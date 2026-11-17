@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cloud-job.schema.json",
+  "title": "CloudJob",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "feature",
+    "targetKey",
+    "targetRevision",
+    "payload",
+    "payloadHash",
+    "bytes",
+    "status",
+    "attempts",
+    "modelIndex",
+    "originDeviceId",
+    "consentHash",
+    "claimToken",
+    "logicalRunId",
+    "revision",
+    "nextTryAt",
+    "createdAt"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "feature": {
+      "enum": [
+        "scope_draft",
+        "second_reader",
+        "clause_cards",
+        "job_summary"
+      ]
+    },
+    "targetKey": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "description": "feature:jobKey:orderKey, or clause_cards:clause, or job_summary:jobKey"
+    },
+    "targetRevision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "jobId": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "orderId": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "payload": {
+      "type": "string",
+      "maxLength": 16000,
+      "description": "the canonical RequestEnvelope text (section 16 C2); empty while it waits for review on its own device"
+    },
+    "payloadHash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 64000
+    },
+    "status": {
+      "enum": [
+        "waiting",
+        "running",
+        "done",
+        "failed",
+        "removed",
+        "blocked",
+        "cancelled"
+      ]
+    },
+    "attempts": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 8
+    },
+    "modelIndex": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4
+    },
+    "model": {
+      "type": "string",
+      "maxLength": 60
+    },
+    "excludeModel": {
+      "type": "string",
+      "maxLength": 60,
+      "description": "A3 only: the cloud model that answered A1"
+    },
+    "originDeviceId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]{20}$"
+    },
+    "consentHash": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{64})?$",
+      "description": "empty blocks running"
+    },
+    "claimToken": {
+      "type": "string",
+      "pattern": "^([A-Za-z0-9]{20})?$"
+    },
+    "logicalRunId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]{20}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "raised by Edit and Remove"
+    },
+    "nextTryAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "claimedBy": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "claimUntil": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "lastError": {
+      "enum": [
+        "none",
+        "quota",
+        "offline",
+        "timeout",
+        "check",
+        "auth",
+        "attestation",
+        "policy",
+        "stale",
+        "cancelled",
+        "other"
+      ]
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "doneAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

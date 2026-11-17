@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "client-fields.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "siteAddress",
+    "phone",
+    "email"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "siteAddress": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "phone": {
+      "type": "string",
+      "maxLength": 30
+    },
+    "email": {
+      "type": "string",
+      "maxLength": 80
+    }
+  }
+}

@@ -1,0 +1,16 @@
+You read one clause from a renovation contract. The clause is about changes to the work.
+Find what the clause requires for a change. Return one card for each requirement you find.
+Kinds:
+- written_order: the change must be in writing.
+- signed_before_work: the change must be signed or approved before the work starts.
+- price_stated: the change must state the change in price.
+- time_stated: the change must state the change in schedule or completion date.
+- notice_within_days: someone must give notice within a number of days. Put that number in "days".
+- other: any other requirement about changes.
+Rules:
+- "quote" must be copied word for word from the clause.
+- Use each kind at most once, except other.
+- At most 8 cards.
+- Do not explain. Do not give advice.
+Clause:
+"""{{CLAUSE}}"""

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "request-envelope.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "feature",
+    "instructions",
+    "input",
+    "outputSchemaId",
+    "models",
+    "targetRevision",
+    "consentVersion"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "feature": {
+      "enum": [
+        "scope_draft",
+        "second_reader",
+        "clause_cards",
+        "job_summary"
+      ]
+    },
+    "instructions": {
+      "type": "string",
+      "maxLength": 4000
+    },
+    "input": {
+      "type": "string",
+      "maxLength": 8000
+    },
+    "outputSchemaId": {
+      "enum": [
+        "scope-draft.schema.json",
+        "second-reader.schema.json",
+        "clause-cards.schema.json",
+        "plain-text"
+      ]
+    },
+    "models": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "gemini-3.5-flash-lite",
+          "gemini-3.8-flash",
+          "gemini-4-hydrogen"
+        ]
+      }
+    },
+    "targetRevision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "consentVersion": {
+      "const": 1
+    }
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "local-journal.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "uid",
+    "operationId",
+    "kind",
+    "target",
+    "documentJson",
+    "digest",
+    "state",
+    "createdAt"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "uid": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "operationId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]{20}$"
+    },
+    "kind": {
+      "enum": [
+        "sign",
+        "replace",
+        "void"
+      ]
+    },
+    "target": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "documentJson": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 750000
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "state": {
+      "enum": [
+        "local",
+        "pending",
+        "synced",
+        "conflict",
+        "failed"
+      ]
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

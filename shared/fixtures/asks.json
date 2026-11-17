@@ -1,0 +1,75 @@
+{
+  "note": "Each ask with the lines expected after the checks, the matcher and the hours rules, priced against W1. Totals from spec section 9.1.",
+  "asks": [
+    {
+      "id": "E1",
+      "ask": "add two pot lights in the hall, client supplies fixtures, adds one day",
+      "days": 1,
+      "lines": [
+        { "id": "l1", "work": "Install pot lights in the hall", "source": "add two pot lights in the hall", "trade": "electrical", "qtyMilli": 2000, "unit": "each", "credit": false, "taskItemId": "t-potlight", "minutes": 180, "minutesFrom": "book", "bundledUnitCents": 1500,
+          "materials": [ { "name": "Pot light fixture", "qtyMilli": 2000, "unit": "each", "clientSupplies": true, "itemId": "m-potlight-fixture", "priceFrom": "client" } ], "needs": [] }
+      ],
+      "totals": { "complete": true, "labourCents": 28800, "materialsCents": 3000, "markupCents": 600, "subtotalCents": 32400, "taxCents": 4860, "totalCents": 37260 }
+    },
+    {
+      "id": "E2",
+      "ask": "add two pot lights in the hall, client supplies fixtures. also move the outlet by the door",
+      "days": 0,
+      "lines": [
+        { "id": "l1", "work": "Install pot lights in the hall", "source": "add two pot lights in the hall", "trade": "electrical", "qtyMilli": 2000, "unit": "each", "credit": false, "taskItemId": "t-potlight", "minutes": 180, "minutesFrom": "book", "bundledUnitCents": 1500,
+          "materials": [ { "name": "Pot light fixture", "qtyMilli": 2000, "unit": "each", "clientSupplies": true, "itemId": "m-potlight-fixture", "priceFrom": "client" } ], "needs": [] },
+        { "id": "l2", "work": "Move the outlet by the door", "source": "also move the outlet by the door", "trade": "electrical", "qtyMilli": 1000, "unit": "each", "credit": false, "taskItemId": "t-outlet-move", "minutes": 60, "minutesFrom": "book", "bundledUnitCents": 1200, "materials": [], "needs": [] }
+      ],
+      "totals": { "complete": true, "labourCents": 38400, "materialsCents": 4200, "markupCents": 840, "subtotalCents": 43440, "taxCents": 6516, "totalCents": 49956 }
+    },
+    {
+      "id": "E4",
+      "ask": "replace the shutoff valve under the sink, about 1.5 hours",
+      "days": 0,
+      "lines": [
+        { "id": "l1", "work": "Replace the shutoff valve under the sink", "source": "replace the shutoff valve under the sink, about 1.5 hours", "trade": "plumbing", "qtyMilli": 1000, "unit": "each", "credit": false, "taskItemId": "t-shutoff", "minutes": 90, "minutesFrom": "stated", "bundledUnitCents": 900, "materials": [], "needs": [] }
+      ],
+      "totals": { "complete": true, "labourCents": 15600, "materialsCents": 900, "markupCents": 180, "subtotalCents": 16680, "taxCents": 2502, "totalCents": 19182 }
+    },
+    {
+      "id": "E5",
+      "ask": "install a heated towel rail in the bathroom",
+      "days": 0,
+      "lines": [
+        { "id": "l1", "work": "Install a heated towel rail in the bathroom", "source": "install a heated towel rail in the bathroom", "trade": "plumbing", "qtyMilli": 1000, "unit": "each", "credit": false, "bundledUnitCents": 0, "materials": [], "needs": [] }
+      ],
+      "totals": { "complete": false, "labourCents": 0, "materialsCents": 0, "markupCents": 0, "subtotalCents": 0, "taxCents": 0, "totalCents": 0 },
+      "lineNeeds": [["hours"]]
+    },
+    {
+      "id": "E6",
+      "ask": "client no longer wants the closet shelf",
+      "days": 0,
+      "lines": [
+        { "id": "l1", "work": "Closet shelf", "source": "client no longer wants the closet shelf", "trade": "carpentry", "qtyMilli": 1000, "unit": "each", "credit": true, "taskItemId": "t-shelf", "minutes": 40, "minutesFrom": "book", "bundledUnitCents": 600, "materials": [], "needs": [] }
+      ],
+      "totals": { "complete": true, "labourCents": -4800, "materialsCents": -600, "markupCents": -120, "subtotalCents": -5520, "taxCents": -828, "totalCents": -6348 }
+    },
+    {
+      "id": "E7",
+      "ask": "paint the hall wall, 14 square metres, client supplies paint",
+      "days": 0,
+      "lines": [
+        { "id": "l1", "work": "Paint the hall wall", "source": "paint the hall wall, 14 square metres", "trade": "drywall", "qtyMilli": 14000, "unit": "m2", "credit": false, "taskItemId": "t-paint-wall", "minutes": 140, "minutesFrom": "book", "bundledUnitCents": 220,
+          "materials": [ { "name": "Paint", "qtyMilli": 1000, "unit": "each", "clientSupplies": true, "itemId": "m-paint", "priceFrom": "client" } ], "needs": [] }
+      ],
+      "totals": { "complete": true, "labourCents": 14933, "materialsCents": 3080, "markupCents": 616, "subtotalCents": 18629, "taxCents": 2794, "totalCents": 21423 }
+    },
+    {
+      "id": "E8",
+      "ask": "add two pot lights in the hall, client supplies fixtures, adds one day. client no longer wants the closet shelf",
+      "days": 1,
+      "lines": [
+        { "id": "l1", "work": "Install pot lights in the hall", "source": "add two pot lights in the hall", "trade": "electrical", "qtyMilli": 2000, "unit": "each", "credit": false, "taskItemId": "t-potlight", "minutes": 180, "minutesFrom": "book", "bundledUnitCents": 1500,
+          "materials": [ { "name": "Pot light fixture", "qtyMilli": 2000, "unit": "each", "clientSupplies": true, "itemId": "m-potlight-fixture", "priceFrom": "client" } ], "needs": [] },
+        { "id": "l2", "work": "Closet shelf", "source": "client no longer wants the closet shelf", "trade": "carpentry", "qtyMilli": 1000, "unit": "each", "credit": true, "taskItemId": "t-shelf", "minutes": 40, "minutesFrom": "book", "bundledUnitCents": 600, "materials": [], "needs": [] }
+      ],
+      "totals": { "complete": true, "labourCents": 24000, "materialsCents": 2400, "markupCents": 480, "subtotalCents": 26880, "taxCents": 4032, "totalCents": 30912 }
+    }
+  ]
+}

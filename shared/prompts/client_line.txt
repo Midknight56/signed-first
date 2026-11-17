@@ -1,0 +1,6 @@
+Split this line about a client into fields.
+Copy each field word for word from the line.
+Leave a field empty when the line does not have it.
+Fields: name, siteAddress, phone, email.
+Line:
+"""{{LINE}}"""

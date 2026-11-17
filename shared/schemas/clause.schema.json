@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "clause.schema.json",
+  "title": "Clause",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "text",
+    "cards",
+    "status",
+    "draftRevision",
+    "reviewedRevision",
+    "updatedAt"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 6000
+    },
+    "cards": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "quote"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "written_order",
+              "signed_before_work",
+              "price_stated",
+              "time_stated",
+              "notice_within_days",
+              "other"
+            ]
+          },
+          "quote": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 120
+          }
+        }
+      }
+    },
+    "dropped": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 50
+    },
+    "removed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 8,
+      "description": "cards the contractor removed"
+    },
+    "draftRevision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reviewedRevision": {
+      "type": "integer",
+      "minimum": -1,
+      "description": "the draftRevision of 'These cards match my clause'; -1 = never"
+    },
+    "status": {
+      "enum": [
+        "none",
+        "waiting",
+        "read",
+        "failed"
+      ]
+    },
+    "source": {
+      "enum": [
+        "ON_DEVICE",
+        "IN_CLOUD"
+      ]
+    },
+    "model": {
+      "type": "string",
+      "maxLength": 60
+    },
+    "readAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "price-item.schema.json",
+  "title": "PriceItem",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "kind",
+    "name",
+    "unit",
+    "unitPriceCents",
+    "currency",
+    "confirmed",
+    "order",
+    "createdAt",
+    "updatedAt"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "kind": {
+      "enum": [
+        "task",
+        "material"
+      ]
+    },
+    "currency": {
+      "enum": [
+        "CAD",
+        "USD",
+        "GBP",
+        "AUD",
+        "NZD",
+        "EUR"
+      ]
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "aliases": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+      }
+    },
+    "trade": {
+      "enum": [
+        "carpentry",
+        "electrical",
+        "plumbing",
+        "drywall",
+        "flooring",
+        "demolition",
+        "hvac",
+        "exterior"
+      ]
+    },
+    "unit": {
+      "enum": [
+        "each",
+        "m",
+        "m2",
+        "hour",
+        "lot"
+      ]
+    },
+    "minutesPerUnit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 6000
+    },
+    "unitPriceCents": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9999999,
+      "description": "material: price for one. task: materials bundled with one unit of the work"
+    },
+    "clientCanSupply": {
+      "type": "boolean"
+    },
+    "confirmed": {
+      "type": "boolean"
+    },
+    "order": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 99999
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "if": {
+    "properties": {
+      "kind": {
+        "const": "task"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "trade",
+      "minutesPerUnit"
+    ]
+  },
+  "else": {
+    "not": {
+      "required": [
+        "minutesPerUnit"
+      ]
+    }
+  }
+}

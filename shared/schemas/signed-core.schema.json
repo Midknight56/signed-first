@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "signed-core.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "jobKey",
+    "orderKey",
+    "revisionKey",
+    "displayLabel",
+    "businessName",
+    "jobName",
+    "clientName",
+    "siteAddress",
+    "currency",
+    "askedOn",
+    "approvalText",
+    "workNotStartedDeclared",
+    "lines",
+    "rates",
+    "totals",
+    "daysAdded",
+    "noteText",
+    "signerName",
+    "signedAtDevice",
+    "signedZoneOffsetMinutes",
+    "strokesDigest"
+  ],
+  "properties": {
+    "version": {
+      "const": 2
+    },
+    "jobKey": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]{20}$"
+    },
+    "orderKey": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]{20}$"
+    },
+    "revisionKey": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]{20}$"
+    },
+    "displayLabel": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "businessName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "jobName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "clientName": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "siteAddress": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "currency": {
+      "enum": [
+        "CAD",
+        "USD",
+        "GBP",
+        "AUD",
+        "NZD",
+        "EUR"
+      ]
+    },
+    "askedOn": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "approvalText": {
+      "const": "I approve the work, supplies, price change and days shown here."
+    },
+    "workNotStartedDeclared": {
+      "const": true
+    },
+    "lines": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {
+        "$ref": "order.schema.json#/$defs/line"
+      }
+    },
+    "rates": {
+      "$ref": "order.schema.json#/properties/rates"
+    },
+    "totals": {
+      "$ref": "order.schema.json#/properties/totals"
+    },
+    "daysAdded": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 60
+    },
+    "noteText": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 400
+    },
+    "signerName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "signedAtDevice": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "signedZoneOffsetMinutes": {
+      "type": "integer",
+      "minimum": -840,
+      "maximum": 840
+    },
+    "strokesDigest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

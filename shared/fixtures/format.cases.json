@@ -1,0 +1,32 @@
+{
+  "fmtMoney": [
+    { "cents": 37260, "currency": "CAD", "out": "$372.60" },
+    { "cents": -6348, "currency": "CAD", "out": "-$63.48" },
+    { "cents": 4899956, "currency": "CAD", "out": "$48,999.56" },
+    { "cents": 0, "currency": "CAD", "out": "$0.00" },
+    { "cents": 5, "currency": "USD", "out": "$0.05" },
+    { "cents": 123456789, "currency": "AUD", "out": "$1,234,567.89" },
+    { "cents": 100, "currency": "GBP", "out": "£1.00" },
+    { "cents": -250, "currency": "EUR", "out": "-€2.50" }
+  ],
+  "fmtDelta": [
+    { "cents": 37260, "currency": "CAD", "out": "+$372.60" },
+    { "cents": -6348, "currency": "CAD", "out": "-$63.48" },
+    { "cents": 0, "currency": "CAD", "out": "$0.00" }
+  ],
+  "daysPhrase": [ { "n": 0, "out": "0 days" }, { "n": 1, "out": "1 day" }, { "n": 3, "out": "3 days" } ],
+  "fmtDaysDelta": [ { "n": 0, "out": "+0 days" }, { "n": 1, "out": "+1 day" }, { "n": 3, "out": "+3 days" } ],
+  "fmtHours": [
+    { "minutes": 180, "out": "3 h" }, { "minutes": 90, "out": "1 h 30 min" },
+    { "minutes": 45, "out": "45 min" }, { "minutes": 0, "out": "No labour" }
+  ],
+  "fmtQty": [
+    { "qtyMilli": 2000, "unit": "each", "out": "2" }, { "qtyMilli": 1500, "unit": "each", "out": "1.5" },
+    { "qtyMilli": 14000, "unit": "m2", "out": "14 m²" }, { "qtyMilli": 2500, "unit": "m", "out": "2.5 m" },
+    { "qtyMilli": 1, "unit": "each", "out": "0.001" }
+  ],
+  "fmtPercent": [ { "bp": 1500, "out": "15%" }, { "bp": 1250, "out": "12.5%" }, { "bp": 0, "out": "0%" }, { "bp": 1, "out": "0.01%" } ],
+  "recordCode": [ { "hash": "3fa9c21b00000000000000000000000000000000000000000000000000000000", "out": "3FA9 C21B" } ],
+  "fmtTime": [ { "iso": "2026-11-17T14:14:09-05:00", "offsetMinutes": -300, "out": "2:14 PM" }, { "iso": "2026-11-17T00:05:00-05:00", "offsetMinutes": -300, "out": "12:05 AM" } ],
+  "fmtDate": [ { "date": "2026-11-17", "out": "17 Nov 2026" }, { "date": "2026-01-02", "out": "2 Jan 2026" } ]
+}

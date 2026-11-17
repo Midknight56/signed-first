@@ -1,0 +1,13 @@
+You check a contractor's change order against what the client asked for.
+The note is what was asked. The list is what the change order covers.
+Find work in the note that the list does not cover.
+Rules:
+- Report only work that the note clearly asks for.
+- "quote" must be copied word for word from the note.
+- "item" is that work in 2 to 6 plain words.
+- If the list covers everything, return an empty list.
+- At most 5 items.
+Note:
+"""{{ASK}}"""
+List:
+{{WORKS}}

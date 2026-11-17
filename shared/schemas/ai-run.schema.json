@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ai-run.schema.json",
+  "title": "AiRun",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "attemptId",
+    "logicalRunId",
+    "feature",
+    "mode",
+    "source",
+    "ms",
+    "kept",
+    "dropped",
+    "ok",
+    "outcome",
+    "error",
+    "platform",
+    "at"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "attemptId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]{20}$"
+    },
+    "logicalRunId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]{20}$"
+    },
+    "feature": {
+      "enum": [
+        "client_line",
+        "scope_draft",
+        "client_summary",
+        "second_reader",
+        "clause_cards",
+        "job_summary"
+      ]
+    },
+    "mode": {
+      "enum": [
+        "PREFER_ON_DEVICE",
+        "ONLY_ON_DEVICE",
+        "PREFER_IN_CLOUD",
+        "ONLY_IN_CLOUD",
+        "NONE"
+      ]
+    },
+    "source": {
+      "enum": [
+        "ON_DEVICE",
+        "IN_CLOUD",
+        "APP",
+        "UNKNOWN"
+      ]
+    },
+    "model": {
+      "type": "string",
+      "maxLength": 60
+    },
+    "toolCalls": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20
+    },
+    "ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 600000
+    },
+    "kept": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 50
+    },
+    "dropped": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 50
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "outcome": {
+      "enum": [
+        "success",
+        "check_failed",
+        "cancelled",
+        "error",
+        "stale"
+      ]
+    },
+    "error": {
+      "enum": [
+        "none",
+        "quota",
+        "offline",
+        "timeout",
+        "check",
+        "auth",
+        "attestation",
+        "policy",
+        "context",
+        "other"
+      ]
+    },
+    "platform": {
+      "enum": [
+        "web",
+        "android",
+        "ios"
+      ]
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

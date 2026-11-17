@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "scope-draft.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "lines"
+  ],
+  "properties": {
+    "lines": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "work",
+          "source",
+          "trade",
+          "qty",
+          "unit",
+          "credit",
+          "materials"
+        ],
+        "properties": {
+          "work": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "the work in a few plain words"
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "copied word for word from the note"
+          },
+          "trade": {
+            "enum": [
+              "carpentry",
+              "electrical",
+              "plumbing",
+              "drywall",
+              "flooring",
+              "demolition",
+              "hvac",
+              "exterior"
+            ]
+          },
+          "qty": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 9999
+          },
+          "unit": {
+            "enum": [
+              "each",
+              "m",
+              "m2",
+              "hour",
+              "lot"
+            ]
+          },
+          "hours": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 100,
+            "description": "only when the note states hours"
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60,
+            "description": "only when the note states added days"
+          },
+          "credit": {
+            "type": "boolean",
+            "description": "true only when the note removes or cancels work"
+          },
+          "materials": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "qty",
+                "unit",
+                "clientSupplies"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "qty": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9999
+                },
+                "unit": {
+                  "enum": [
+                    "each",
+                    "m",
+                    "m2",
+                    "hour",
+                    "lot"
+                  ]
+                },
+                "clientSupplies": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

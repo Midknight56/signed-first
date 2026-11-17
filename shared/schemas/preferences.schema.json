@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "preferences.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "tourDone",
+    "coachCount",
+    "exampleCount",
+    "useCloud",
+    "deviceId",
+    "theme",
+    "cloudPolicyVersion",
+    "standingConsent"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "tourDone": {
+      "type": "boolean"
+    },
+    "coachCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3
+    },
+    "exampleCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3
+    },
+    "useCloud": {
+      "type": "boolean"
+    },
+    "deviceId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]{20}$"
+    },
+    "theme": {
+      "enum": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    "cloudPolicyVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "standingConsent": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 4,
+      "items": {
+        "enum": [
+          "scope_draft",
+          "second_reader",
+          "clause_cards",
+          "job_summary"
+        ]
+      }
+    },
+    "adultConfirmed": {
+      "type": "boolean"
+    },
+    "lastRemoteConfigFetch": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

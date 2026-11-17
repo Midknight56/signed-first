@@ -1,0 +1,675 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "order.schema.json",
+  "title": "Order",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "orderKey",
+    "number",
+    "displayLabel",
+    "status",
+    "ask",
+    "lines",
+    "rates",
+    "totals",
+    "daysAdded",
+    "askedOn",
+    "draftRevision",
+    "detailsApprovedRevision",
+    "createdAt",
+    "updatedAt"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "orderKey": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]{20}$",
+      "description": "random, made with the draft, never changes; goes into the signed record and the PDF file name"
+    },
+    "number": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9999
+    },
+    "displayLabel": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "description": "Change order 3; frozen at signing, never relabelled"
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "signed",
+        "declined",
+        "void"
+      ]
+    },
+    "ask": {
+      "type": "string",
+      "maxLength": 600
+    },
+    "askScrubbed": {
+      "type": "string",
+      "maxLength": 700
+    },
+    "askedOn": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "draftSource": {
+      "enum": [
+        "ON_DEVICE",
+        "IN_CLOUD",
+        "HAND",
+        "WAITING"
+      ]
+    },
+    "draftModel": {
+      "type": "string",
+      "maxLength": 60
+    },
+    "droppedLines": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "string",
+        "maxLength": 200
+      }
+    },
+    "draftRevision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "raised by one on every change to the ask, lines, days, introduction or rates"
+    },
+    "detailsApprovedRevision": {
+      "type": "integer",
+      "minimum": -1,
+      "description": "the draftRevision the contractor marked 'These details are right'; -1 = never"
+    },
+    "lines": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "$ref": "#/$defs/line"
+      }
+    },
+    "rates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "currency",
+        "taxLabel",
+        "taxBp",
+        "markupBp",
+        "tradeRates"
+      ],
+      "properties": {
+        "currency": {
+          "enum": [
+            "CAD",
+            "USD",
+            "GBP",
+            "AUD",
+            "NZD",
+            "EUR"
+          ]
+        },
+        "taxLabel": {
+          "type": "string",
+          "maxLength": 12
+        },
+        "taxBp": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3000
+        },
+        "markupBp": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "tradeRates": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 99999
+          }
+        }
+      }
+    },
+    "totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "complete",
+        "labourCents",
+        "materialsCents",
+        "markupCents",
+        "subtotalCents",
+        "taxCents",
+        "totalCents"
+      ],
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "labourCents": {
+          "type": "integer"
+        },
+        "materialsCents": {
+          "type": "integer"
+        },
+        "markupCents": {
+          "type": "integer"
+        },
+        "subtotalCents": {
+          "type": "integer"
+        },
+        "taxCents": {
+          "type": "integer"
+        },
+        "totalCents": {
+          "type": "integer",
+          "minimum": -99999999,
+          "maximum": 99999999
+        }
+      }
+    },
+    "daysAdded": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 60
+    },
+    "note": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "intro",
+        "introSource",
+        "text"
+      ],
+      "properties": {
+        "intro": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "no digits, no money; see 5.3"
+        },
+        "introSource": {
+          "enum": [
+            "ON_DEVICE",
+            "APP",
+            "TYPED"
+          ]
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "description": "intro + the fixed money sentence + the fixed days sentence, built by code"
+        }
+      }
+    },
+    "secondReader": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "off",
+            "waiting",
+            "agrees",
+            "missed",
+            "seen",
+            "failed",
+            "unavailable"
+          ]
+        },
+        "forRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "missed": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "item",
+              "quote"
+            ],
+            "properties": {
+              "item": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          }
+        },
+        "dropped": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "clauseCheck": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "quote",
+          "met"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "written_order",
+              "signed_before_work",
+              "price_stated",
+              "time_stated",
+              "notice_within_days",
+              "other"
+            ]
+          },
+          "quote": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 120
+          },
+          "met": {
+            "enum": [
+              "yes",
+              "no",
+              "check"
+            ]
+          }
+        }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "signerName",
+        "method",
+        "strokes",
+        "aspectMilli",
+        "signedAtDevice",
+        "signedZoneOffsetMinutes",
+        "signal",
+        "platform",
+        "strokesDigest",
+        "recordHash"
+      ],
+      "properties": {
+        "signerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "method": {
+          "const": "drawn"
+        },
+        "strokes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "p"
+            ],
+            "properties": {
+              "p": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3000,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 600000
+                },
+                "description": "flat triples x, y, t. x and y are 0 to 1000 across the box; t is milliseconds since the first touch, never going down. Code also checks: length divisible by 3, x and y at most 1000, 10,000 points in all strokes together"
+              }
+            }
+          }
+        },
+        "aspectMilli": {
+          "const": 3000
+        },
+        "signedAtDevice": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "signedZoneOffsetMinutes": {
+          "type": "integer",
+          "minimum": -840,
+          "maximum": 840
+        },
+        "signal": {
+          "enum": [
+            "online",
+            "offline"
+          ]
+        },
+        "platform": {
+          "enum": [
+            "web",
+            "android",
+            "ios"
+          ]
+        },
+        "strokesDigest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "recordHash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "evidenceVersion": {
+      "const": 2
+    },
+    "signedCoreJson": {
+      "type": "string",
+      "maxLength": 200000,
+      "description": "the canonical text of signed-core.schema.json; recordHash is its SHA-256"
+    },
+    "signedAtServer": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "declinedAtDevice": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "voidReason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "voidedAtDevice": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "replacedBy": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "revisionOf": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "signed",
+              "void"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "signature",
+          "evidenceVersion",
+          "signedCoreJson",
+          "note"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "declined"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "declinedAtDevice"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "void"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "voidReason",
+          "voidedAtDevice"
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "unit": {
+      "enum": [
+        "each",
+        "m",
+        "m2",
+        "hour",
+        "lot"
+      ]
+    },
+    "qtyMilli": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9999000
+    },
+    "line": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "work",
+        "source",
+        "trade",
+        "qtyMilli",
+        "unit",
+        "credit",
+        "materials",
+        "bundledUnitCents",
+        "needs"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "work": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "the words of the ask this line came from; empty for a hand line"
+        },
+        "trade": {
+          "enum": [
+            "carpentry",
+            "electrical",
+            "plumbing",
+            "drywall",
+            "flooring",
+            "demolition",
+            "hvac",
+            "exterior"
+          ]
+        },
+        "qtyMilli": {
+          "$ref": "#/$defs/qtyMilli"
+        },
+        "unit": {
+          "$ref": "#/$defs/unit"
+        },
+        "credit": {
+          "type": "boolean"
+        },
+        "taskItemId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "minutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6000,
+          "description": "0 only on a line with a priced material and no labour"
+        },
+        "minutesFrom": {
+          "enum": [
+            "stated",
+            "book",
+            "typed"
+          ]
+        },
+        "bundledUnitCents": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999999
+        },
+        "materials": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "qtyMilli",
+              "unit",
+              "clientSupplies",
+              "priceFrom"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "qtyMilli": {
+                "$ref": "#/$defs/qtyMilli"
+              },
+              "unit": {
+                "$ref": "#/$defs/unit"
+              },
+              "clientSupplies": {
+                "type": "boolean"
+              },
+              "itemId": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "unitPriceCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9999999
+              },
+              "priceFrom": {
+                "enum": [
+                  "book",
+                  "typed",
+                  "client",
+                  "none"
+                ]
+              }
+            }
+          }
+        },
+        "calc": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "labourCents",
+            "materialsCents",
+            "markupCents",
+            "lineCents"
+          ],
+          "properties": {
+            "labourCents": {
+              "type": "integer"
+            },
+            "materialsCents": {
+              "type": "integer"
+            },
+            "markupCents": {
+              "type": "integer"
+            },
+            "lineCents": {
+              "type": "integer"
+            }
+          }
+        },
+        "needs": {
+          "type": "array",
+          "maxItems": 12,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(hours|trade|confirm|credit|price:[0-7])$"
+          }
+        }
+      }
+    }
+  }
+}

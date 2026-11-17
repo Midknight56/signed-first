@@ -1,0 +1,78 @@
+{
+  "business": {
+    "schemaVersion": 1,
+    "businessName": "Tall Thistle Renovations",
+    "currency": "CAD",
+    "taxLabel": "Tax",
+    "taxBp": 1500,
+    "markupBp": 2000,
+    "tradeRates": {
+      "carpentry": 7200, "electrical": 9600, "plumbing": 10400, "drywall": 6400,
+      "flooring": 7800, "demolition": 5500, "hvac": 0, "exterior": 0
+    },
+    "usedReadyWorkspace": true
+  },
+  "priceBook": [
+    { "id": "t-potlight", "kind": "task", "name": "Pot light, install in finished ceiling", "aliases": ["pot light", "recessed light", "can light", "downlight"], "trade": "electrical", "unit": "each", "minutesPerUnit": 90, "unitPriceCents": 1500 },
+    { "id": "t-outlet-add", "kind": "task", "name": "Outlet, add new", "aliases": ["add outlet", "new outlet", "extra outlet", "add receptacle"], "trade": "electrical", "unit": "each", "minutesPerUnit": 75, "unitPriceCents": 1800 },
+    { "id": "t-outlet-move", "kind": "task", "name": "Outlet, move", "aliases": ["move outlet", "relocate outlet", "move the outlet"], "trade": "electrical", "unit": "each", "minutesPerUnit": 60, "unitPriceCents": 1200 },
+    { "id": "t-dimmer", "kind": "task", "name": "Dimmer switch, install", "aliases": ["install dimmer", "dimmer install", "add dimmer"], "trade": "electrical", "unit": "each", "minutesPerUnit": 30, "unitPriceCents": 400 },
+    { "id": "t-door-interior", "kind": "task", "name": "Interior door, hang", "aliases": ["hang door", "interior door", "new door"], "trade": "carpentry", "unit": "each", "minutesPerUnit": 150, "unitPriceCents": 2200 },
+    { "id": "t-drywall-patch", "kind": "task", "name": "Drywall patch, up to 60 cm", "aliases": ["drywall patch", "patch drywall", "patch the wall"], "trade": "drywall", "unit": "each", "minutesPerUnit": 80, "unitPriceCents": 1400 },
+    { "id": "t-shutoff", "kind": "task", "name": "Shutoff valve, replace", "aliases": ["shutoff valve", "shut off valve", "replace valve"], "trade": "plumbing", "unit": "each", "minutesPerUnit": 45, "unitPriceCents": 900 },
+    { "id": "t-shelf", "kind": "task", "name": "Closet shelf, install", "aliases": ["closet shelf", "shelf", "shelves"], "trade": "carpentry", "unit": "each", "minutesPerUnit": 40, "unitPriceCents": 600 },
+    { "id": "t-baseboard", "kind": "task", "name": "Baseboard, install", "aliases": ["baseboard", "baseboards"], "trade": "carpentry", "unit": "m", "minutesPerUnit": 12, "unitPriceCents": 150 },
+    { "id": "t-paint-wall", "kind": "task", "name": "Paint wall, two coats", "aliases": ["paint wall", "paint the wall", "paint walls"], "trade": "drywall", "unit": "m2", "minutesPerUnit": 10, "unitPriceCents": 220 },
+    { "id": "m-potlight-fixture", "kind": "material", "name": "Pot light fixture, LED 4 inch", "aliases": ["pot light fixture", "fixture", "recessed fixture"], "unit": "each", "unitPriceCents": 3400, "clientCanSupply": true },
+    { "id": "m-dimmer", "kind": "material", "name": "Dimmer switch, LED rated", "aliases": ["dimmer switch", "dimmer"], "unit": "each", "unitPriceCents": 2900, "clientCanSupply": true },
+    { "id": "m-door-slab", "kind": "material", "name": "Interior door slab, primed", "aliases": ["door slab", "door"], "unit": "each", "unitPriceCents": 11800, "clientCanSupply": true },
+    { "id": "m-cable-142", "kind": "material", "name": "Cable 14/2", "aliases": ["14/2 cable", "cable", "wire"], "unit": "m", "unitPriceCents": 240 },
+    { "id": "m-drywall-sheet", "kind": "material", "name": "Drywall sheet, 1.2 by 2.4 m", "aliases": ["drywall sheet", "sheet of drywall"], "unit": "each", "unitPriceCents": 2100 },
+    { "id": "m-paint", "kind": "material", "name": "Wall paint, 3.78 L", "aliases": ["paint", "can of paint", "wall paint"], "unit": "each", "unitPriceCents": 5800, "clientCanSupply": true }
+  ],
+  "job": {
+    "jobKey": "JJJJJJJJJJJJJJJJJJJJ",
+    "name": "Whitfield basement",
+    "clientName": "Dana Whitfield",
+    "siteAddress": "14 Birch Lane",
+    "clientContact": "902 555 0143",
+    "contractCents": 4850000,
+    "currency": "CAD",
+    "nextNumber": 3
+  },
+  "orders": [
+    {
+      "orderKey": "11111111111111111111",
+      "number": 1,
+      "status": "signed",
+      "ask": "move the outlet behind the tv wall",
+      "askedOn": "2026-11-12",
+      "signedAtDevice": "2026-11-12T14:14:09-05:00",
+      "signedZoneOffsetMinutes": -300,
+      "signerName": "Dana Whitfield",
+      "noteIntro": "The work below is the agreed change.",
+      "lines": [
+        { "id": "l1", "work": "Move the outlet behind the tv wall", "source": "move the outlet behind the tv wall", "trade": "electrical", "qtyMilli": 1000, "unit": "each", "credit": false, "taskItemId": "t-outlet-move", "minutes": 60, "minutesFrom": "book", "bundledUnitCents": 1200, "materials": [], "needs": [] }
+      ],
+      "expectedTotals": { "complete": true, "labourCents": 9600, "materialsCents": 1200, "markupCents": 240, "subtotalCents": 11040, "taxCents": 1656, "totalCents": 12696 },
+      "strokes": [
+        { "p": [100, 500, 0, 150, 450, 20, 200, 500, 40] },
+        { "p": [220, 500, 60, 300, 450, 80, 380, 500, 100] },
+        { "p": [400, 500, 120, 500, 450, 140, 600, 500, 160] }
+      ]
+    },
+    {
+      "orderKey": "22222222222222222222",
+      "number": 2,
+      "status": "declined",
+      "ask": "add a closet shelf",
+      "askedOn": "2026-11-14",
+      "declinedAtDevice": "2026-11-14T10:20:00-05:00",
+      "lines": [
+        { "id": "l1", "work": "Add a closet shelf", "source": "add a closet shelf", "trade": "carpentry", "qtyMilli": 1000, "unit": "each", "credit": false, "taskItemId": "t-shelf", "minutes": 40, "minutesFrom": "book", "bundledUnitCents": 600, "materials": [], "needs": [] }
+      ],
+      "expectedTotals": { "complete": true, "labourCents": 4800, "materialsCents": 600, "markupCents": 120, "subtotalCents": 5520, "taxCents": 828, "totalCents": 6348 }
+    }
+  ],
+  "expectedJobNowCents": 4862696
+}

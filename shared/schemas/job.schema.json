@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "job.schema.json",
+  "title": "Job",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "jobKey",
+    "currency",
+    "name",
+    "status",
+    "nextNumber",
+    "draftRevision",
+    "createdAt",
+    "updatedAt"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "jobKey": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]{20}$",
+      "description": "random, made once, never changes; goes into signed records"
+    },
+    "currency": {
+      "enum": [
+        "CAD",
+        "USD",
+        "GBP",
+        "AUD",
+        "NZD",
+        "EUR"
+      ]
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "clientName": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "siteAddress": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "clientContact": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "contractCents": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9999999999
+    },
+    "status": {
+      "enum": [
+        "open",
+        "closed",
+        "deleted"
+      ]
+    },
+    "draftRevision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "raised by every change that feeds A5"
+    },
+    "nextNumber": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9999
+    },
+    "rollup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "signedCount",
+        "signedTotalCents",
+        "signedDays",
+        "draftCount"
+      ],
+      "properties": {
+        "signedCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "signedTotalCents": {
+          "type": "integer"
+        },
+        "signedDays": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "draftCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "source",
+        "at"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 900
+        },
+        "source": {
+          "enum": [
+            "ON_DEVICE",
+            "IN_CLOUD",
+            "APP"
+          ]
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

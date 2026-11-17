@@ -1,0 +1,10 @@
+{
+  "cloud_model_primary": "gemini-4-hydrogen",
+  "second_reader_model": "gemini-3.8-flash",
+  "cloud_model_list": [
+    "gemini-4-hydrogen",
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash"
+  ],
+  "android_ondevice_model_option": "STABLE"
+}

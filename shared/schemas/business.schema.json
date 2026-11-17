@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "business.schema.json",
+  "title": "Business",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "businessName",
+    "currency",
+    "taxLabel",
+    "taxBp",
+    "markupBp",
+    "tradeRates",
+    "createdAt",
+    "updatedAt"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "businessName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "currency": {
+      "enum": [
+        "CAD",
+        "USD",
+        "GBP",
+        "AUD",
+        "NZD",
+        "EUR"
+      ]
+    },
+    "taxLabel": {
+      "type": "string",
+      "maxLength": 12
+    },
+    "taxBp": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3000
+    },
+    "markupBp": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000
+    },
+    "tradeRates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "carpentry": {
+          "$ref": "#/$defs/rate"
+        },
+        "electrical": {
+          "$ref": "#/$defs/rate"
+        },
+        "plumbing": {
+          "$ref": "#/$defs/rate"
+        },
+        "drywall": {
+          "$ref": "#/$defs/rate"
+        },
+        "flooring": {
+          "$ref": "#/$defs/rate"
+        },
+        "demolition": {
+          "$ref": "#/$defs/rate"
+        },
+        "hvac": {
+          "$ref": "#/$defs/rate"
+        },
+        "exterior": {
+          "$ref": "#/$defs/rate"
+        }
+      }
+    },
+    "usedReadyWorkspace": {
+      "type": "boolean"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "$defs": {
+    "rate": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 99999,
+      "description": "cents per hour; 0 = trade off"
+    }
+  }
+}

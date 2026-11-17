@@ -1,0 +1,34 @@
+[
+  {
+    "id": "carpentry",
+    "label": "Carpentry"
+  },
+  {
+    "id": "electrical",
+    "label": "Electrical"
+  },
+  {
+    "id": "plumbing",
+    "label": "Plumbing"
+  },
+  {
+    "id": "drywall",
+    "label": "Drywall and paint"
+  },
+  {
+    "id": "flooring",
+    "label": "Tile and flooring"
+  },
+  {
+    "id": "demolition",
+    "label": "Demolition and labour"
+  },
+  {
+    "id": "hvac",
+    "label": "Heating and cooling"
+  },
+  {
+    "id": "exterior",
+    "label": "Exterior and roofing"
+  }
+]
