@@ -1,0 +1,1222 @@
+package com.midknightltd.signedfirst.data
+
+import com.midknightltd.hybridkit.ai.KitPrompt
+import com.midknightltd.hybridkit.ai.RunResult
+import com.midknightltd.hybridkit.core.Side
+import com.midknightltd.signedfirst.logic.CODE_INTRO
+import com.midknightltd.signedfirst.logic.ClauseOrderFacts
+import com.midknightltd.signedfirst.logic.ClientFields
+import com.midknightltd.signedfirst.logic.ClientFieldsResult
+import com.midknightltd.signedfirst.logic.Currency
+import com.midknightltd.signedfirst.logic.Line
+import com.midknightltd.signedfirst.logic.MAX_LINE_MINUTES
+import com.midknightltd.signedfirst.logic.PriceItem
+import com.midknightltd.signedfirst.logic.PromptFacts
+import com.midknightltd.signedfirst.logic.PromptLineRow
+import com.midknightltd.signedfirst.logic.Rates
+import com.midknightltd.signedfirst.logic.ReaderContext
+import com.midknightltd.signedfirst.logic.ReaderLine
+import com.midknightltd.signedfirst.logic.ScopeContext
+import com.midknightltd.signedfirst.logic.ScrubContext
+import com.midknightltd.signedfirst.logic.Shared
+import com.midknightltd.signedfirst.logic.Stroke
+import com.midknightltd.signedfirst.logic.SummaryOrder
+import com.midknightltd.signedfirst.logic.TitleFacts
+import com.midknightltd.signedfirst.logic.CODE_SUMMARY_INTRO
+import com.midknightltd.signedfirst.logic.Totals
+import com.midknightltd.signedfirst.logic.buildJobSummary
+import com.midknightltd.signedfirst.logic.buildNote
+import com.midknightltd.signedfirst.logic.buildPrompt
+import com.midknightltd.signedfirst.logic.checkClause
+import com.midknightltd.signedfirst.logic.checkClauseCards
+import com.midknightltd.signedfirst.logic.checkClientFields
+import com.midknightltd.signedfirst.logic.checkIntro
+import com.midknightltd.signedfirst.logic.checkScopeDraft
+import com.midknightltd.signedfirst.logic.checkSecondReader
+import com.midknightltd.signedfirst.logic.checkSummaryIntro
+import com.midknightltd.signedfirst.logic.draftLabel
+import com.midknightltd.signedfirst.logic.fmtDate
+import com.midknightltd.signedfirst.logic.fmtOffset
+import com.midknightltd.signedfirst.logic.fmtTime
+import com.midknightltd.signedfirst.logic.orderTitle
+import com.midknightltd.signedfirst.logic.priceOrder
+import com.midknightltd.signedfirst.logic.recordCode
+import com.midknightltd.signedfirst.logic.scrub
+import com.midknightltd.signedfirst.logic.signOn
+import com.midknightltd.signedfirst.logic.strokesPass
+import com.midknightltd.signedfirst.logic.strokesValid
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+
+data class SigningSession(
+    val orderId: String,
+    val jobId: String,
+    val draftRevision: Int,
+    val core: SignedCore,
+    val replacesLabel: String? = null,
+    val signedOffline: Boolean = false,
+)
+
+data class ExportOrder(
+    val number: Long,
+    val displayLabel: String,
+    val orderKey: String,
+    val status: String,
+    val currency: Currency,
+    val askedOn: String,
+    val signedAt: String,
+    val work: String,
+    val totals: Totals,
+    val days: Long,
+    val recordCode: String,
+)
+
+object LedgerCsv {
+    val header = listOf(
+        "number", "display_label", "order_key", "status", "currency", "asked_on", "signed_at", "work",
+        "labour", "materials", "markup", "subtotal", "tax", "total", "days", "record_code",
+    )
+
+    fun decimal(cents: Long): String {
+        val a = kotlin.math.abs(cents)
+        val sign = if (cents < 0) "-" else ""
+        val rem = a % 100
+        val remStr = if (rem < 10) "0$rem" else "$rem"
+        return "$sign${a / 100}.$remStr"
+    }
+
+    fun build(orders: List<ExportOrder>): String {
+        fun row(cells: List<String>) = cells.joinToString(",") { com.midknightltd.signedfirst.logic.csvCell(it) }
+        val out = mutableListOf(row(header))
+        var signed = Totals(complete = true)
+        var days = 0L
+        for (o in orders.sortedBy { it.number }) {
+            val t = o.totals
+            out.add(
+                row(
+                    listOf(
+                        o.number.toString(), o.displayLabel, o.orderKey, o.status, o.currency, o.askedOn, o.signedAt, o.work,
+                        decimal(t.labourCents), decimal(t.materialsCents), decimal(t.markupCents), decimal(t.subtotalCents),
+                        decimal(t.taxCents), decimal(t.totalCents), o.days.toString(), o.recordCode,
+                    ),
+                ),
+            )
+            if (o.status == "signed") {
+                signed = signed.copy(
+                    labourCents = signed.labourCents + t.labourCents,
+                    materialsCents = signed.materialsCents + t.materialsCents,
+                    markupCents = signed.markupCents + t.markupCents,
+                    subtotalCents = signed.subtotalCents + t.subtotalCents,
+                    taxCents = signed.taxCents + t.taxCents,
+                    totalCents = signed.totalCents + t.totalCents,
+                )
+                days += o.days
+            }
+        }
+        out.add(
+            row(
+                listOf(
+                    "", "Signed total", "", "", orders.firstOrNull()?.currency ?: "", "", "", "",
+                    decimal(signed.labourCents), decimal(signed.materialsCents), decimal(signed.markupCents),
+                    decimal(signed.subtotalCents), decimal(signed.taxCents), decimal(signed.totalCents),
+                    days.toString(), "",
+                ),
+            ),
+        )
+        return out.joinToString("\r\n") + "\r\n"
+    }
+}
+
+sealed interface PdfKind {
+    object Signed : PdfKind
+    data class Void(val reason: String) : PdfKind
+    object Draft : PdfKind
+    data class Refused(val at: String) : PdfKind
+}
+
+data class SignedCoreLike(
+    val displayLabel: String,
+    val orderKey: String,
+    val businessName: String,
+    val jobName: String,
+    val clientName: String,
+    val siteAddress: String,
+    val currency: Currency,
+    val askedOn: String,
+    val lines: List<Line>,
+    val rates: Rates,
+    val totals: Totals,
+    val daysAdded: Long,
+    val noteText: String,
+)
+
+data class PdfSource(
+    val kind: PdfKind,
+    val core: SignedCoreLike,
+    val strokes: List<Stroke>,
+    val signedAtText: String,
+    val recordHash: String,
+)
+
+data class SetupForm(
+    var businessName: String = "",
+    var currency: Currency = "CAD",
+    var tradeRatesCents: Map<String, Long> = emptyMap(),
+    var markupBp: Long = 0L,
+    var taxLabel: String = "Tax",
+    var taxBp: Long = 0L,
+    var starter: Boolean = true,
+)
+
+fun Core.setupError(f: SetupForm): String? {
+    if (clean(f.businessName).isEmpty()) return "setup.error"
+    if (!f.tradeRatesCents.values.any { it > 0 }) return "rates.err"
+    return null
+}
+
+fun Core.saveSetup(f: SetupForm): Boolean {
+    if (setupError(f) != null) return false
+    val now = now()
+    val rates = f.tradeRatesCents.filter { it.value > 0 }
+    val b = BusinessRecord(
+        businessName = clean(f.businessName),
+        currency = f.currency,
+        taxLabel = f.taxLabel,
+        taxBp = f.taxBp,
+        markupBp = f.markupBp,
+        tradeRates = rates,
+        usedReadyWorkspace = false,
+        createdAt = now,
+        updatedAt = now,
+    )
+    val starterBook = if (f.starter) starterItems(f.currency).associateBy { it.id } else emptyMap()
+    val dirty = (listOf("business") + starterBook.keys.map { "price-item/$it" }).toTypedArray()
+    return save({ w ->
+        w.copy(
+            business = b,
+            book = w.book + starterBook,
+            tourDone = true,
+        )
+    }, *dirty)
+}
+
+fun Core.saveBusiness(b: BusinessRecord): Boolean {
+    val next = b.copy(updatedAt = now())
+    return save({ it.copy(business = next) }, "business")
+}
+
+fun Core.completeTour() {
+    save({ it.copy(tourDone = true, preferences = (it.preferences ?: Preferences(deviceId = env.deviceId)).copy(tourDone = true)) })
+}
+
+fun Core.starterItems(currency: Currency): List<PriceBookRecord> {
+    val file = runCatching { Shared.json("fixtures/starter-book.json") }.getOrNull() ?: return emptyList()
+    val rows = file["items"]?.jsonArray ?: return emptyList()
+    val now = now()
+    return rows.mapIndexedNotNull { i, el ->
+        val obj = el.jsonObject
+        val id = obj["id"]?.jsonPrimitive?.content ?: return@mapIndexedNotNull null
+        val kind = obj["kind"]?.jsonPrimitive?.content ?: "task"
+        val name = obj["name"]?.jsonPrimitive?.content ?: ""
+        val aliases = obj["aliases"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
+        val trade = obj["trade"]?.jsonPrimitive?.content
+        val unit = obj["unit"]?.jsonPrimitive?.content ?: "each"
+        val minutesPerUnit = obj["minutesPerUnit"]?.jsonPrimitive?.longOrNull
+        val unitPriceCents = obj["unitPriceCents"]?.jsonPrimitive?.longOrNull ?: 0L
+        val clientCanSupply = obj["clientCanSupply"]?.jsonPrimitive?.booleanOrNull
+        PriceBookRecord(
+            id = id,
+            kind = kind,
+            currency = currency,
+            name = name,
+            aliases = aliases,
+            trade = trade,
+            unit = unit,
+            minutesPerUnit = minutesPerUnit,
+            unitPriceCents = unitPriceCents,
+            clientCanSupply = clientCanSupply,
+            confirmed = false,
+            order = workspace.value.book.size + i,
+            createdAt = now,
+            updatedAt = now,
+        )
+    }
+}
+
+fun Core.loadStarterBook() {
+    val b = business ?: return
+    val existing = workspace.value.book.keys
+    val items = starterItems(b.currency).filter { it.id !in existing }
+    if (items.isEmpty()) return
+    val map = items.associateBy { it.id }
+    save({ it.copy(book = it.book + map) }, *items.map { "price-item/${it.id}" }.toTypedArray())
+}
+
+fun Core.savePriceItem(item: PriceBookRecord): Boolean {
+    val now = now()
+    val next = if (item.id.isEmpty()) {
+        val maxOrder = workspace.value.book.values.maxOfOrNull { it.order } ?: -1
+        item.copy(id = Ids.make(), order = maxOrder + 1, createdAt = now, updatedAt = now)
+    } else {
+        item.copy(updatedAt = now)
+    }
+    return save({ it.copy(book = it.book + (next.id to next)) }, "price-item/${next.id}")
+}
+
+fun Core.deletePriceItem(id: String) {
+    save({ it.copy(book = it.book - id) })
+}
+
+fun Core.confirmPrice(id: String) {
+    val item = workspace.value.book[id] ?: return
+    val updated = item.copy(confirmed = true, updatedAt = now())
+    save({ it.copy(book = it.book + (id to updated)) }, "price-item/$id")
+    for (o in workspace.value.orders.values) {
+        if (o.status == "draft" && o.lines.any { l -> l.taskItemId == id || l.materials.any { m -> m.itemId == id } }) {
+            saveOrder(o, bumpRevision = false)
+        }
+    }
+}
+
+fun Core.loadReadyWorkspace(): Boolean {
+    val w1 = runCatching { Shared.json("fixtures/workspace.w1.json") }.getOrNull() ?: return false
+    val bRaw = w1["business"]?.jsonObject ?: return false
+    val itemsRaw = w1["priceBook"]?.jsonArray ?: return false
+    val jobRaw = w1["job"]?.jsonObject ?: return false
+    val ordersRaw = w1["orders"]?.jsonArray ?: return false
+
+    val now = now()
+    val currency = bRaw["currency"]?.jsonPrimitive?.content ?: "CAD"
+    val b = BusinessRecord(
+        businessName = bRaw["businessName"]?.jsonPrimitive?.content ?: "",
+        currency = currency,
+        taxLabel = bRaw["taxLabel"]?.jsonPrimitive?.content ?: "Tax",
+        taxBp = bRaw["taxBp"]?.jsonPrimitive?.longOrNull ?: 0L,
+        markupBp = bRaw["markupBp"]?.jsonPrimitive?.longOrNull ?: 0L,
+        tradeRates = bRaw["tradeRates"]?.jsonObject?.mapNotNull { (k, v) -> v.jsonPrimitive.longOrNull?.let { k to it } }?.toMap() ?: emptyMap(),
+        usedReadyWorkspace = true,
+        createdAt = now,
+        updatedAt = now,
+    )
+
+    val bookMap = itemsRaw.mapIndexedNotNull { i, el ->
+        val obj = el.jsonObject
+        val id = obj["id"]?.jsonPrimitive?.content ?: return@mapIndexedNotNull null
+        id to PriceBookRecord(
+            id = id,
+            kind = obj["kind"]?.jsonPrimitive?.content ?: "task",
+            currency = currency,
+            name = obj["name"]?.jsonPrimitive?.content ?: "",
+            aliases = obj["aliases"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList(),
+            trade = obj["trade"]?.jsonPrimitive?.content,
+            unit = obj["unit"]?.jsonPrimitive?.content ?: "each",
+            minutesPerUnit = obj["minutesPerUnit"]?.jsonPrimitive?.longOrNull,
+            unitPriceCents = obj["unitPriceCents"]?.jsonPrimitive?.longOrNull ?: 0L,
+            clientCanSupply = obj["clientCanSupply"]?.jsonPrimitive?.booleanOrNull,
+            confirmed = true,
+            order = i,
+            createdAt = now,
+            updatedAt = now,
+        )
+    }.toMap()
+
+    val jobId = Ids.make()
+    val job = JobRecord(
+        id = jobId,
+        jobKey = jobRaw["jobKey"]?.jsonPrimitive?.content ?: Ids.make(),
+        currency = currency,
+        name = jobRaw["name"]?.jsonPrimitive?.content ?: "Basement",
+        clientName = jobRaw["clientName"]?.jsonPrimitive?.content,
+        siteAddress = jobRaw["siteAddress"]?.jsonPrimitive?.content,
+        clientContact = jobRaw["clientContact"]?.jsonPrimitive?.content,
+        contractCents = jobRaw["contractCents"]?.jsonPrimitive?.longOrNull,
+        nextNumber = 3L,
+        rollup = Rollup(signedCount = 0, signedTotalCents = 0, signedDays = 0, draftCount = 0),
+        createdAt = now,
+        updatedAt = now,
+    )
+
+    val ordersMap = mutableMapOf<String, OrderRecord>()
+    val journalMap = mutableMapOf<String, JournalEntry>()
+
+    for (el in ordersRaw) {
+        val oRaw = el.jsonObject
+        val orderId = Ids.make()
+        val num = oRaw["number"]?.jsonPrimitive?.longOrNull ?: 1L
+        val orderKey = oRaw["orderKey"]?.jsonPrimitive?.content ?: Ids.make()
+        val status = oRaw["status"]?.jsonPrimitive?.content ?: "draft"
+        val ask = oRaw["ask"]?.jsonPrimitive?.content ?: ""
+        val askedOn = oRaw["askedOn"]?.jsonPrimitive?.content ?: "2026-11-12"
+        val lines = oRaw["lines"]?.jsonArray?.mapNotNull { lEl ->
+            runCatching { StoreJson.decodeFromJsonElement(Line.serializer(), lEl) }.getOrNull()
+        } ?: emptyList()
+        val totals = oRaw["expectedTotals"]?.let { tEl ->
+            runCatching { StoreJson.decodeFromJsonElement(Totals.serializer(), tEl) }.getOrNull()
+        } ?: Totals(complete = true)
+
+        var order = OrderRecord(
+            id = orderId,
+            jobId = jobId,
+            orderKey = orderKey,
+            number = num,
+            displayLabel = draftLabel(num, orderKey, false),
+            status = status,
+            ask = ask,
+            askScrubbed = ask,
+            askedOn = askedOn,
+            draftSource = "HAND",
+            lines = lines,
+            rates = b.rates,
+            totals = totals,
+            note = NoteRecord(
+                intro = oRaw["noteIntro"]?.jsonPrimitive?.content ?: CODE_INTRO,
+                introSource = "APP",
+                text = buildNote(oRaw["noteIntro"]?.jsonPrimitive?.content ?: CODE_INTRO, totals.totalCents, 0L, currency),
+            ),
+            createdAt = now,
+            updatedAt = now,
+        )
+
+        if (status == "signed") {
+            val signedAt = oRaw["signedAtDevice"]?.jsonPrimitive?.content ?: now
+            val offset = oRaw["signedZoneOffsetMinutes"]?.jsonPrimitive?.intOrNull ?: 0
+            val signer = oRaw["signerName"]?.jsonPrimitive?.content ?: ""
+            val strokes = oRaw["strokes"]?.jsonArray?.mapNotNull { sEl ->
+                runCatching { StoreJson.decodeFromJsonElement(Stroke.serializer(), sEl) }.getOrNull()
+            } ?: emptyList()
+
+            val core = SignedCore(
+                jobKey = job.jobKey,
+                orderKey = orderKey,
+                revisionKey = Ids.make(),
+                displayLabel = order.displayLabel,
+                businessName = b.businessName,
+                jobName = job.name,
+                clientName = job.clientName ?: "",
+                siteAddress = job.siteAddress ?: "",
+                currency = currency,
+                askedOn = askedOn,
+                lines = lines,
+                rates = SignedCore.ratesUsed(b.rates, lines),
+                totals = totals,
+                daysAdded = 0L,
+                noteText = order.note?.text ?: "",
+                signerName = signer,
+                signedAtDevice = signedAt,
+                signedZoneOffsetMinutes = offset,
+                strokesDigest = SignedCore.strokesDigest(strokes),
+            )
+            val canon = core.canonical()
+            val hash = core.hash()
+            val sig = SignatureRecord(
+                signerName = signer,
+                strokes = strokes,
+                signedAtDevice = signedAt,
+                signedZoneOffsetMinutes = offset,
+                signal = "offline",
+                strokesDigest = core.strokesDigest,
+                recordHash = hash,
+            )
+            order = order.copy(
+                signature = sig,
+                evidenceVersion = 2,
+                signedCoreJson = canon,
+            )
+
+            val jEntry = JournalEntry(
+                id = Ids.make(),
+                operationId = Ids.make(),
+                kind = "sign",
+                target = "users/local/jobs/$jobId/orders/$orderId",
+                documentJson = StoreJson.encodeToString(OrderRecord.serializer(), order),
+                digest = com.midknightltd.signedfirst.logic.sha256Hex(canon),
+                state = "local",
+                createdAt = signedAt,
+            )
+            journalMap[jEntry.id] = jEntry
+        } else if (status == "declined") {
+            order = order.copy(declinedAtDevice = oRaw["declinedAtDevice"]?.jsonPrimitive?.content ?: now)
+        }
+        ordersMap[orderId] = order
+    }
+
+    val liveSigned = ordersMap.values.filter { it.status == "signed" }
+    val finalRollup = Rollup(
+        signedCount = liveSigned.size,
+        signedTotalCents = liveSigned.sumOf { it.totals.totalCents },
+        signedDays = liveSigned.sumOf { it.daysAdded },
+        draftCount = ordersMap.values.count { it.status == "draft" },
+    )
+    val finalJob = job.copy(rollup = finalRollup)
+
+    val dirtyKeys = mutableListOf("business", "job/$jobId")
+    bookMap.keys.forEach { dirtyKeys += "price-item/$it" }
+    ordersMap.keys.forEach { dirtyKeys += "order/$jobId/$it" }
+
+    return save({ w ->
+        w.copy(
+            business = b,
+            book = w.book + bookMap,
+            jobs = w.jobs + (jobId to finalJob),
+            orders = w.orders + ordersMap,
+            journal = w.journal + journalMap,
+            tourDone = true,
+            preferences = (w.preferences ?: Preferences(deviceId = env.deviceId)).copy(tourDone = true),
+        )
+    }, *dirtyKeys.toTypedArray())
+}
+
+// ---- Jobs ----
+
+fun Core.makeJob(
+    name: String,
+    clientName: String = "",
+    siteAddress: String = "",
+    clientContact: String = "",
+    contractCents: Long? = null,
+): JobRecord? {
+    val b = business ?: return null
+    val now = now()
+    val id = Ids.make()
+    val job = JobRecord(
+        id = id,
+        jobKey = Ids.make(),
+        currency = b.currency,
+        name = clean(name).take(60),
+        clientName = clean(clientName).takeIf { it.isNotEmpty() },
+        siteAddress = clean(siteAddress).takeIf { it.isNotEmpty() },
+        clientContact = clean(clientContact).takeIf { it.isNotEmpty() },
+        contractCents = contractCents,
+        rollup = Rollup(signedCount = 0, signedTotalCents = 0, signedDays = 0, draftCount = 0),
+        createdAt = now,
+        updatedAt = now,
+    )
+    return if (save({ it.copy(jobs = it.jobs + (id to job)) }, "job/$id")) job else null
+}
+
+fun Core.saveJob(job: JobRecord): Boolean {
+    val next = job.copy(updatedAt = now())
+    return save({ it.copy(jobs = it.jobs + (next.id to next)) }, "job/${next.id}")
+}
+
+fun Core.canDelete(job: JobRecord): Boolean =
+    workspace.value.ordersOf(job.id).all { it.status == "draft" }
+
+fun Core.deleteJob(job: JobRecord) {
+    if (!canDelete(job)) return
+    val drafts = workspace.value.ordersOf(job.id).map { it.id }.toSet()
+    val next = job.copy(status = "deleted", updatedAt = now())
+    save({ w ->
+        w.copy(
+            jobs = w.jobs + (next.id to next),
+            orders = w.orders.filterKeys { it !in drafts },
+        )
+    }, "job/${job.id}")
+}
+
+fun Core.closeJob(job: JobRecord) {
+    saveJob(job.copy(status = "closed"))
+}
+
+fun Core.reopenJob(job: JobRecord) {
+    saveJob(job.copy(status = "open"))
+}
+
+fun Core.rollup(job: JobRecord, replacing: OrderRecord? = null): Rollup {
+    val mine = workspace.value.ordersOf(job.id).filter { it.id != replacing?.id } + listOfNotNull(replacing)
+    val signed = mine.filter { it.status == "signed" && it.rates.currency == job.currency }
+    return Rollup(
+        signedCount = signed.size,
+        signedTotalCents = signed.sumOf { it.totals.totalCents },
+        signedDays = signed.sumOf { it.daysAdded },
+        draftCount = mine.count { it.status == "draft" },
+    )
+}
+
+fun Core.jobNowCents(job: JobRecord): Long =
+    (job.contractCents ?: 0L) + rollup(job).signedTotalCents
+
+// ---- Drafts and Orders ----
+
+fun Core.scrubContext(job: JobRecord): ScrubContext =
+    ScrubContext(
+        clientName = job.clientName,
+        siteAddress = job.siteAddress,
+        clientContact = job.clientContact,
+        businessName = business?.businessName,
+    )
+
+fun Core.scrubbed(text: String, job: JobRecord): String =
+    scrub(text, scrubContext(job))
+
+fun Core.makeDraft(
+    job: JobRecord,
+    ask: String,
+    revisionOf: OrderRecord? = null,
+    copying: OrderRecord? = null,
+): OrderRecord? {
+    val b = business ?: return null
+    val now = now()
+    val id = Ids.make()
+    val key = Ids.make()
+    val num = job.nextNumber
+    var rates = b.rates.copy(currency = job.currency)
+    var order = OrderRecord(
+        id = id,
+        jobId = job.id,
+        orderKey = key,
+        number = num,
+        displayLabel = draftLabel(num, key, false),
+        ask = clean(ask).take(600),
+        askScrubbed = scrubbed(clean(ask).take(600), job),
+        askedOn = env.today(),
+        rates = rates,
+        totals = Totals(complete = false),
+        createdAt = now,
+        updatedAt = now,
+    )
+    if (copying != null) {
+        order = order.copy(
+            lines = copying.lines,
+            daysAdded = copying.daysAdded,
+            draftSource = "HAND",
+            note = copying.note,
+        )
+    }
+    if (revisionOf != null) {
+        order = order.copy(revisionOf = revisionOf.id)
+    }
+    order = recalc(order)
+    val updatedJob = job.copy(nextNumber = num + 1, updatedAt = now)
+    val clash = workspace.value.ordersOf(job.id).any { it.number == num }
+    if (clash) order = order.copy(displayLabel = draftLabel(num, key, true))
+
+    return if (save({ w ->
+        w.copy(
+            jobs = w.jobs + (job.id to updatedJob),
+            orders = w.orders + (id to order),
+        )
+    }, "order/${job.id}/$id", "job/${job.id}")) order else null
+}
+
+fun Core.recalc(o: OrderRecord): OrderRecord {
+    var next = o
+    val priced = runCatching {
+        priceOrder(o.lines, o.rates, workspace.value.unconfirmedItemIds())
+    }.getOrNull()
+    if (priced != null) {
+        next = next.copy(lines = priced.lines, totals = priced.totals)
+    }
+    if (next.lines.isEmpty()) {
+        next = next.copy(note = null)
+    } else {
+        val note = next.note ?: NoteRecord(intro = CODE_INTRO, introSource = "APP", text = "")
+        val built = buildNote(note.intro, next.totals.totalCents, next.daysAdded, next.rates.currency)
+        next = next.copy(note = note.copy(text = built))
+    }
+    val c = workspace.value.clause
+    if (c != null && c.cards.isNotEmpty()) {
+        val facts = ClauseOrderFacts(status = next.status, askedOn = next.askedOn, signedOn = null)
+        val report = checkClause(c.cards, facts, env.today())
+        next = next.copy(
+            clauseCheck = report.results.map {
+                ClauseCheckItem(kind = it.kind, quote = it.quote.take(300), days = it.days, met = it.met)
+            },
+        )
+    } else {
+        next = next.copy(clauseCheck = null)
+    }
+    return next
+}
+
+fun draftLimits(lines: List<Line>, days: Long): List<String> {
+    val out = mutableListOf<String>()
+    if (lines.size > 12) out.add("A change can have 12 lines at most.")
+    if (days < 0L || days > 60L) out.add("Days must be 60 or less.")
+    for ((i, l) in lines.withIndex()) {
+        if (l.qtyMilli < 1L || l.qtyMilli > 9_999_000L) out.add("How many must be above 0 on line ${i + 1}.")
+        val m = l.minutes
+        if (m != null && (m < 0L || m > MAX_LINE_MINUTES)) out.add("Hours must be 100 or less.")
+        if (l.bundledUnitCents < 0L || l.bundledUnitCents > 9_999_999L) out.add("The price cannot be below 0.")
+        for (mat in l.materials) {
+            if (mat.qtyMilli < 1L || mat.qtyMilli > 9_999_000L) out.add("How many must be above 0 on line ${i + 1}.")
+            val p = mat.unitPriceCents
+            if (p != null && (p < 0L || p > 9_999_999L)) out.add("The price cannot be below 0.")
+        }
+    }
+    return out
+}
+
+fun Core.saveOrder(o: OrderRecord, bumpRevision: Boolean = true): Boolean {
+    val job = workspace.value.jobs[o.jobId] ?: return false
+    val limits = draftLimits(o.lines, o.daysAdded)
+    if (limits.isNotEmpty()) return false
+
+    var next = recalc(o)
+    if (bumpRevision) next = next.copy(draftRevision = next.draftRevision + 1)
+    val now = now()
+    next = next.copy(updatedAt = now)
+    val updatedJob = job.copy(rollup = rollup(job, next), updatedAt = now)
+
+    return save({ w ->
+        w.copy(
+            jobs = w.jobs + (job.id to updatedJob),
+            orders = w.orders + (next.id to next),
+        )
+    }, "order/${job.id}/${next.id}", "job/${job.id}")
+}
+
+fun Core.deleteDraft(o: OrderRecord) {
+    if (o.status != "draft") return
+    val job = workspace.value.jobs[o.jobId] ?: return
+    val remaining = workspace.value.orders.filterKeys { it != o.id }
+    val signed = remaining.values.filter { it.jobId == job.id && it.status == "signed" }
+    val nextJob = job.copy(
+        rollup = Rollup(
+            signedCount = signed.size,
+            signedTotalCents = signed.sumOf { it.totals.totalCents },
+            signedDays = signed.sumOf { it.daysAdded },
+            draftCount = remaining.values.count { it.jobId == job.id && it.status == "draft" },
+        ),
+        updatedAt = now(),
+    )
+    save({ w ->
+        w.copy(
+            jobs = w.jobs + (job.id to nextJob),
+            orders = remaining,
+        )
+    }, "job/${job.id}")
+}
+
+fun Core.approveDetails(o: OrderRecord) {
+    val next = o.copy(detailsApprovedRevision = o.draftRevision)
+    saveOrder(next, bumpRevision = false)
+}
+
+fun Core.reviewNewRates(o: OrderRecord) {
+    val b = business ?: return
+    if (o.status != "draft") return
+    val next = o.copy(rates = b.rates.copy(currency = o.rates.currency))
+    saveOrder(next, bumpRevision = true)
+}
+
+fun Core.ratesAreStale(o: OrderRecord): Boolean {
+    val b = business ?: return false
+    if (o.status != "draft") return false
+    val currentRates = b.rates.copy(currency = o.rates.currency)
+    return currentRates != o.rates
+}
+
+fun Core.signBlocker(o: OrderRecord): String? {
+    if (o.status != "draft") return "block.note"
+    val job = workspace.value.jobs[o.jobId] ?: return "block.note"
+    if (o.lines.isEmpty()) return "block.addLine"
+    for ((i, l) in o.lines.withIndex()) {
+        val n = i + 1
+        if ("hours" in l.needs || (l.minutes ?: 0L) > MAX_LINE_MINUTES) {
+            return if ((l.minutes ?: 0L) > MAX_LINE_MINUTES) "block.hoursMax" else "block.hours"
+        }
+        if ("trade" in l.needs) return "block.trade"
+        if ("credit" in l.needs) return "block.credit"
+        if (l.needs.any { it.startsWith("price:") }) return "block.price"
+        if ("confirm" in l.needs) return "block.confirm"
+        val rate = o.rates.tradeRates[l.trade] ?: 0L
+        val labour = (l.minutes ?: 0L) >= 1L && rate in 1L..99_999L
+        val priced = l.bundledUnitCents > 0L || l.materials.any { !it.clientSupplies && it.unitPriceCents != null }
+        if (!labour && !priced) return "block.hours"
+    }
+    if (!o.totals.complete || o.rates.currency != job.currency) return "block.note"
+    val again = runCatching { priceOrder(o.lines, o.rates, workspace.value.unconfirmedItemIds(), reprice = true) }.getOrNull()
+    if (again == null || again.totals != o.totals || kotlin.math.abs(o.totals.totalCents) > 99_999_999L) return "block.note"
+    if (o.detailsApprovedRevision != o.draftRevision) return "block.details"
+    if (o.note == null) return "block.note"
+    return null
+}
+
+fun Core.beginSigning(o: OrderRecord): SigningSession? {
+    if (signBlocker(o) != null) return null
+    val job = workspace.value.jobs[o.jobId] ?: return null
+    val b = business ?: return null
+    val note = o.note ?: return null
+    val core = SignedCore(
+        jobKey = job.jobKey,
+        orderKey = o.orderKey,
+        revisionKey = Ids.make(),
+        displayLabel = o.displayLabel,
+        businessName = b.businessName,
+        jobName = job.name,
+        clientName = job.clientName ?: "",
+        siteAddress = job.siteAddress ?: "",
+        currency = job.currency,
+        askedOn = o.askedOn,
+        lines = o.lines,
+        rates = SignedCore.ratesUsed(o.rates, o.lines),
+        totals = o.totals,
+        daysAdded = o.daysAdded,
+        noteText = note.text,
+        signerName = "",
+        signedAtDevice = "",
+        signedZoneOffsetMinutes = 0,
+        strokesDigest = "",
+    )
+    val replaces = o.revisionOf?.let { workspace.value.orders[it]?.displayLabel }
+    return SigningSession(
+        orderId = o.id,
+        jobId = o.jobId,
+        draftRevision = o.draftRevision,
+        core = core,
+        replacesLabel = replaces,
+        signedOffline = !online,
+    )
+}
+
+fun Core.sign(
+    session: SigningSession,
+    name: String,
+    strokes: List<Stroke>,
+    date: Instant? = null,
+    zone: ZoneId = ZoneId.systemDefault(),
+): OrderRecord {
+    val current = workspace.value.orders[session.orderId] ?: error("order not found")
+    check(current.status == "draft") { "not draft" }
+    check(current.draftRevision == session.draftRevision) { "draft edited" }
+    check(strokesValid(strokes) && strokesPass(strokes) && signOn(name, declared = true, strokesOk = true)) { "bad strokes" }
+
+    val stamp = Dates.deviceStamp(date ?: Instant.ofEpochMilli(env.clock.nowMs()), zone)
+    val core = session.core.copy(
+        signerName = clean(name),
+        signedAtDevice = stamp.first,
+        signedZoneOffsetMinutes = stamp.second,
+        strokesDigest = SignedCore.strokesDigest(strokes),
+    )
+    val text = core.canonical()
+    val hash = core.hash()
+
+    val signed = current.copy(
+        status = "signed",
+        signature = SignatureRecord(
+            signerName = core.signerName,
+            strokes = strokes,
+            signedAtDevice = stamp.first,
+            signedZoneOffsetMinutes = stamp.second,
+            signal = if (session.signedOffline) "offline" else "online",
+            strokesDigest = core.strokesDigest,
+            recordHash = hash,
+        ),
+        evidenceVersion = 2,
+        signedCoreJson = text,
+        updatedAt = now(),
+    )
+
+    var voided: OrderRecord? = null
+    if (current.revisionOf != null) {
+        val old = workspace.value.orders[current.revisionOf]
+        if (old != null && old.status == "signed") {
+            voided = old.copy(
+                status = "void",
+                voidReason = "Replaced by ${signed.displayLabel}",
+                voidedAtDevice = stamp.first,
+                replacedBy = signed.displayLabel.take(40),
+                updatedAt = signed.updatedAt,
+            )
+        }
+    }
+
+    val job = workspace.value.jobs[session.jobId] ?: error("job not found")
+    val all = workspace.value.orders.values.filter { it.id != signed.id && it.id != voided?.id } + listOfNotNull(signed, voided)
+    val live = all.filter { it.jobId == job.id && it.status == "signed" && it.rates.currency == job.currency }
+    val updatedJob = job.copy(
+        rollup = Rollup(
+            signedCount = live.size,
+            signedTotalCents = live.sumOf { it.totals.totalCents },
+            signedDays = live.sumOf { it.daysAdded },
+            draftCount = all.count { it.jobId == job.id && it.status == "draft" },
+        ),
+        draftRevision = job.draftRevision + 1,
+        updatedAt = signed.updatedAt,
+    )
+
+    val docJson = StoreJson.encodeToString(OrderRecord.serializer(), signed)
+    val jEntry = JournalEntry(
+        id = Ids.make(),
+        operationId = Ids.make(),
+        kind = "sign",
+        target = "users/local/jobs/${job.id}/orders/${signed.id}",
+        documentJson = docJson,
+        digest = com.midknightltd.signedfirst.logic.sha256Hex(docJson),
+        state = "local",
+        createdAt = signed.updatedAt,
+    )
+
+    val dirty = mutableListOf("order/${job.id}/${signed.id}", "job/${job.id}")
+    if (voided != null) dirty += "order/${job.id}/${voided.id}"
+
+    save({ w ->
+        val ords = w.orders + (signed.id to signed) + (voided?.let { mapOf(it.id to it) } ?: emptyMap())
+        w.copy(
+            jobs = w.jobs + (job.id to updatedJob),
+            orders = ords,
+            journal = w.journal + (jEntry.id to jEntry),
+        )
+    }, *dirty.toTypedArray())
+
+    return signed
+}
+
+fun Core.decline(o: OrderRecord) {
+    if (o.status != "draft") return
+    val now = now()
+    val next = o.copy(
+        status = "declined",
+        declinedAtDevice = Dates.deviceStamp(Instant.ofEpochMilli(env.clock.nowMs())).first,
+        updatedAt = now,
+    )
+    val job = workspace.value.jobs[o.jobId] ?: return
+    saveOrder(next, bumpRevision = false)
+}
+
+fun Core.voidOrder(o: OrderRecord, reason: String): Boolean {
+    val r = clean(reason)
+    if (o.status != "signed" || r.isEmpty() || r.length > 120) return false
+    val now = now()
+    val next = o.copy(
+        status = "void",
+        voidReason = r,
+        voidedAtDevice = Dates.deviceStamp(Instant.ofEpochMilli(env.clock.nowMs())).first,
+        updatedAt = now,
+    )
+    val job = workspace.value.jobs[o.jobId] ?: return false
+    val updatedJob = job.copy(rollup = rollup(job, next), draftRevision = job.draftRevision + 1, updatedAt = now)
+    return save({ w ->
+        w.copy(
+            jobs = w.jobs + (job.id to updatedJob),
+            orders = w.orders + (next.id to next),
+        )
+    }, "order/${job.id}/${next.id}", "job/${job.id}")
+}
+
+fun Core.replaceDraft(from: OrderRecord): OrderRecord? {
+    val job = workspace.value.jobs[from.jobId] ?: return null
+    return makeDraft(job, from.ask, revisionOf = if (from.status == "signed" || from.status == "void") from else null, copying = from)
+}
+
+fun Core.verify(o: OrderRecord): Boolean {
+    val sig = o.signature ?: return false
+    val text = o.signedCoreJson ?: return false
+    return SignedCore.verify(
+        Claim(
+            signedCoreJson = text,
+            recordHash = sig.recordHash,
+            strokes = sig.strokes,
+            displayLabel = o.displayLabel,
+            signerName = sig.signerName,
+            lines = o.lines,
+            totals = o.totals,
+        ),
+    )
+}
+
+fun Core.title(o: OrderRecord): String {
+    val job = workspace.value.jobs[o.jobId]
+    val others = workspace.value.ordersOf(job?.id ?: "").map {
+        TitleFacts(number = it.number, orderKey = it.orderKey)
+    }
+    return orderTitle(
+        TitleFacts(number = o.number, orderKey = o.orderKey, status = o.status, displayLabel = o.displayLabel),
+        others = others,
+    )
+}
+
+fun Core.saveClause(c: ClauseRecord) {
+    val next = c.copy(updatedAt = now())
+    save({ it.copy(clause = next) }, "clause")
+    for (o in workspace.value.orders.values) {
+        if (o.status == "draft") saveOrder(o, bumpRevision = false)
+    }
+}
+
+fun Core.eraseLocal() {
+    env.store.clear()
+    save({ Workspace(preferences = Preferences(deviceId = env.deviceId)) })
+}
+
+suspend fun Core.deleteMyData(): Boolean {
+    val uid = (env.account.ensure(true) as? com.midknightltd.hybridkit.base.SignInState.SignedIn)?.uid ?: "local"
+    env.account.write("users/$uid/config/erase", buildJsonObject {
+        put("schemaVersion", 1)
+        put("startedAt", now())
+    })
+    val ok = env.account.deleteUser()
+    eraseLocal()
+    return ok
+}
+
+// ---- AI & Router acts ----
+
+suspend fun Core.splitClientLine(line: String): ClientFieldsResult? {
+    val built = buildPrompt("client_line", PromptFacts(line = line))
+    val result = router.text(Features.CLIENT_LINE, KitPrompt(built.text))
+    return if (result is RunResult.Ok) {
+        val checked = checkClientFields(result.reply.text, line)
+        setChipFacts("client_line", ChipFacts(source = "device", model = result.reply.deviceModelName, ms = result.reply.ms))
+        checked
+    } else {
+        null
+    }
+}
+
+fun Core.draftExtra(orderId: String) {
+    env.scope.launch {
+        val order = workspace.value.orders[orderId] ?: return@launch
+        val job = workspace.value.jobs[order.jobId] ?: return@launch
+        val b = business ?: return@launch
+        val tradesWithRate = b.rates.tradeRates.filter { it.value > 0 }.keys.toList()
+        val facts = PromptFacts(ask = order.askScrubbed ?: order.ask, trades = tradesWithRate)
+        val built = buildPrompt("scope_draft", facts)
+
+        val willCloud = router.willUseCloud(Features.SCOPE_DRAFT)
+        setDraftRun(orderId, DraftRun(DraftRun.Phase.Running(onDevice = !willCloud), order.draftRevision, env.clock.nowMs()))
+
+        val res = router.text(Features.SCOPE_DRAFT, KitPrompt(built.text))
+        when (res) {
+            is RunResult.Ok -> {
+                val context = ScopeContext(
+                    askScrubbed = order.askScrubbed ?: order.ask,
+                    tradesWithRate = tradesWithRate,
+                    book = workspace.value.book.values.map { it.item },
+                    currency = order.rates.currency,
+                )
+                val checked = checkScopeDraft(res.reply.text, context)
+                if (checked.failed || checked.lines.isEmpty()) {
+                    setDraftRun(orderId, DraftRun(DraftRun.Phase.NothingFound(canAskCloud = online && !willCloud), order.draftRevision))
+                } else {
+                    var updated = order.copy(
+                        lines = checked.lines,
+                        daysAdded = checked.daysAdded,
+                        droppedLines = checked.droppedLines.takeIf { it.isNotEmpty() },
+                        draftSource = if (res.reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD",
+                        draftModel = if (res.reply.side == Side.DEVICE) res.reply.deviceModelName else res.reply.cloudModel,
+                    )
+                    saveOrder(updated, bumpRevision = true)
+                    setDraftRun(orderId, null)
+                    draftNoteIntro(orderId)
+                    runSecondReader(orderId)
+                }
+            }
+            is RunResult.Failed -> {
+                if (res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED) {
+                    setQuotaSpent(true)
+                    setDraftRun(orderId, DraftRun(DraftRun.Phase.Quota, order.draftRevision))
+                } else if (!online && !gate.isReady) {
+                    setDraftRun(orderId, DraftRun(DraftRun.Phase.NoSignalNoModel, order.draftRevision))
+                } else {
+                    setDraftRun(orderId, DraftRun(DraftRun.Phase.Failed, order.draftRevision))
+                }
+            }
+        }
+    }
+}
+
+fun Core.draftNoteIntro(orderId: String) {
+    env.scope.launch {
+        val order = workspace.value.orders[orderId] ?: return@launch
+        if (order.lines.isEmpty()) return@launch
+        val works = order.lines.map { it.work }
+        val built = buildPrompt("client_summary", PromptFacts(ask = order.askScrubbed ?: order.ask, works = works))
+        val res = router.text(Features.CLIENT_SUMMARY, KitPrompt(built.text))
+        if (res is RunResult.Ok) {
+            val checked = checkIntro(res.reply.text)
+            if (checked.ok) {
+                val updatedNote = NoteRecord(
+                    intro = checked.text,
+                    introSource = "ON_DEVICE",
+                    model = res.reply.deviceModelName,
+                    text = buildNote(checked.text, order.totals.totalCents, order.daysAdded, order.rates.currency),
+                )
+                saveOrder(order.copy(note = updatedNote), bumpRevision = false)
+            }
+        }
+    }
+}
+
+fun Core.runSecondReader(orderId: String) {
+    env.scope.launch {
+        val order = workspace.value.orders[orderId] ?: return@launch
+        if (order.lines.isEmpty()) return@launch
+        if (!online) {
+            val reader = SecondReaderRecord(status = "waiting", forRevision = order.draftRevision)
+            saveOrder(order.copy(secondReader = reader), bumpRevision = false)
+            return@launch
+        }
+        val lineRows = order.lines.map { PromptLineRow(work = it.work, source = it.source) }
+        val built = buildPrompt("second_reader", PromptFacts(ask = order.askScrubbed ?: order.ask, lineRows = lineRows))
+        val res = router.text(Features.SECOND_READER, KitPrompt(built.text))
+        if (res is RunResult.Ok) {
+            val context = ReaderContext(
+                askScrubbed = order.askScrubbed ?: order.ask,
+                lines = order.lines.map { ReaderLine(source = it.source, taskItemId = it.taskItemId) },
+                book = workspace.value.book.values.map { it.item },
+                currency = order.rates.currency,
+            )
+            val checked = checkSecondReader(res.reply.text, context)
+            val reader = SecondReaderRecord(
+                status = checked.status,
+                forRevision = order.draftRevision,
+                missed = checked.missed.map { MissedRecord(item = it.item, quote = it.quote) }.takeIf { it.isNotEmpty() },
+                dropped = checked.dropped.takeIf { it > 0 },
+                model = res.reply.cloudModel,
+                at = now(),
+            )
+            saveOrder(order.copy(secondReader = reader), bumpRevision = false)
+        }
+    }
+}
+
+suspend fun Core.readClause(text: String): Boolean {
+    val built = buildPrompt("clause_cards", PromptFacts(clause = text))
+    val res = router.text(Features.CLAUSE_CARDS, KitPrompt(built.text))
+    return if (res is RunResult.Ok) {
+        val checked = checkClauseCards(res.reply.text, text)
+        val cards = checked.cards.map {
+            com.midknightltd.signedfirst.logic.ClauseCard(kind = it.kind, quote = it.quote, days = it.days)
+        }
+        val record = ClauseRecord(
+            text = text,
+            cards = cards,
+            dropped = checked.dropped.takeIf { it > 0 },
+            status = if (checked.failed) "failed" else "read",
+            source = if (res.reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD",
+            model = if (res.reply.side == Side.DEVICE) res.reply.deviceModelName else res.reply.cloudModel,
+            readAt = now(),
+            updatedAt = now(),
+        )
+        saveClause(record)
+        true
+    } else {
+        false
+    }
+}
+
+suspend fun Core.runJobSummary(jobId: String): Boolean {
+    val job = workspace.value.jobs[jobId] ?: return false
+    val signedOrders = workspace.value.ordersOf(job.id).filter { it.status == "signed" }
+    if (signedOrders.isEmpty()) return false
+    val summaryOrders = signedOrders.map {
+        SummaryOrder(
+            label = it.displayLabel,
+            works = it.lines.joinToString("; ") { l -> l.work },
+            totalCents = it.totals.totalCents,
+            days = it.daysAdded,
+        )
+    }
+    val built = buildPrompt("job_summary", PromptFacts(works = summaryOrders.map { "${it.label}: ${it.works}" }))
+    val res = router.text(Features.JOB_SUMMARY, KitPrompt(built.text))
+    var intro = CODE_SUMMARY_INTRO
+    var source = "APP"
+    var model: String? = null
+    if (res is RunResult.Ok) {
+        val checked = checkSummaryIntro(res.reply.text)
+        if (checked.ok) {
+            intro = checked.text
+        }
+        source = if (res.reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD"
+        model = if (res.reply.side == Side.DEVICE) res.reply.deviceModelName else res.reply.cloudModel
+    } else if (res is RunResult.Failed && res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED) {
+        setQuotaSpent(true)
+    }
+    val text = buildJobSummary(intro, summaryOrders, job.currency)
+    val rec = JobSummaryRecord(
+        text = text,
+        source = source,
+        model = model,
+        at = now(),
+    )
+    saveJob(job.copy(summary = rec))
+    return res is RunResult.Ok
+}
+
+// ---- Exports ----
+
+fun Core.exportOrders(job: JobRecord): List<ExportOrder> =
+    workspace.value.ordersOf(job.id).map { o ->
+        val whenDate = if (o.status == "signed") o.signature?.signedAtDevice?.take(10) ?: "" else ""
+        ExportOrder(
+            number = o.number,
+            displayLabel = o.displayLabel,
+            orderKey = o.orderKey,
+            status = o.status,
+            currency = o.rates.currency,
+            askedOn = o.askedOn,
+            signedAt = whenDate,
+            work = o.lines.joinToString("; ") { it.work },
+            totals = o.totals,
+            days = o.daysAdded,
+            recordCode = o.signature?.let { recordCode(it.recordHash) } ?: "",
+        )
+    }
+
+fun Core.ledgerCsv(job: JobRecord): String =
+    LedgerCsv.build(exportOrders(job))
+
+fun Core.pdfSource(o: OrderRecord): PdfSource? {
+    val job = workspace.value.jobs[o.jobId] ?: return null
+    if ((o.status == "signed" || o.status == "void") && o.signedCoreJson != null && o.signature != null) {
+        val core = runCatching { StoreJson.decodeFromString(SignedCore.serializer(), o.signedCoreJson) }.getOrNull()
+        if (core != null) {
+            val at = "Signed ${fmtTime(o.signature.signedAtDevice, o.signature.signedZoneOffsetMinutes.toLong())}, ${fmtDate(o.signature.signedAtDevice)} (${fmtOffset(o.signature.signedZoneOffsetMinutes.toLong())})"
+            val kind = if (o.status == "void") PdfKind.Void(o.voidReason ?: "") else PdfKind.Signed
+            val like = SignedCoreLike(
+                displayLabel = core.displayLabel,
+                orderKey = core.orderKey,
+                businessName = core.businessName,
+                jobName = core.jobName,
+                clientName = core.clientName,
+                siteAddress = core.siteAddress,
+                currency = core.currency,
+                askedOn = core.askedOn,
+                lines = core.lines,
+                rates = core.rates,
+                totals = core.totals,
+                daysAdded = core.daysAdded,
+                noteText = core.noteText,
+            )
+            return PdfSource(kind = kind, core = like, strokes = o.signature.strokes, signedAtText = at, recordHash = o.signature.recordHash)
+        }
+    }
+
+    val like = SignedCoreLike(
+        displayLabel = o.displayLabel,
+        orderKey = o.orderKey,
+        businessName = business?.businessName ?: "",
+        jobName = job.name,
+        clientName = job.clientName ?: "",
+        siteAddress = job.siteAddress ?: "",
+        currency = job.currency,
+        askedOn = o.askedOn,
+        lines = o.lines,
+        rates = o.rates,
+        totals = o.totals,
+        daysAdded = o.daysAdded,
+        noteText = o.note?.text ?: "",
+    )
+
+    return when (o.status) {
+        "declined" -> {
+            val at = o.declinedAtDevice?.let { "${fmtTime(it, 0L)}, ${fmtDate(it)}" } ?: ""
+            PdfSource(kind = PdfKind.Refused(at), core = like, strokes = emptyList(), signedAtText = "", recordHash = "")
+        }
+        else -> PdfSource(kind = PdfKind.Draft, core = like, strokes = emptyList(), signedAtText = "", recordHash = "")
+    }
+}
