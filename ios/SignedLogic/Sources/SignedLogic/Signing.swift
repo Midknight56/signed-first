@@ -1,0 +1,99 @@
+import Foundation
+
+public struct Stroke: Codable, Equatable, Sendable {
+  public var p: [Int]
+  public init(p: [Int]) { self.p = p }
+}
+
+public struct TitleFacts: Sendable {
+  public var number: Int
+  public var orderKey: String
+  public var status: String?
+  public var displayLabel: String?
+
+  public init(number: Int, orderKey: String, status: String? = nil, displayLabel: String? = nil) {
+    self.number = number
+    self.orderKey = orderKey
+    self.status = status
+    self.displayLabel = displayLabel
+  }
+}
+
+/// The can sign gate, the stroke test, titles, the note and ledger cells (spec 6.7, 6.6, 5.3, 6.9).
+public enum Signing {
+  public static let caps = (strokes: 100, pointsPerStroke: 1000, pointsTotal: 10_000, maxT: 600_000)
+
+  public static func strokesValid(_ strokes: [Stroke]) -> Bool {
+    if strokes.count < 1 || strokes.count > caps.strokes { return false }
+    var lastT = -1
+    var total = 0
+    for s in strokes {
+      let p = s.p
+      if p.count < 3 || p.count % 3 != 0 || p.count / 3 > caps.pointsPerStroke { return false }
+      total += p.count / 3
+      for i in stride(from: 0, to: p.count, by: 3) {
+        let (x, y, t) = (p[i], p[i + 1], p[i + 2])
+        if x < 0 || x > 1000 || y < 0 || y > 1000 || t < 0 || t > caps.maxT || t < lastT { return false }
+        lastT = t
+      }
+    }
+    return total <= caps.pointsTotal
+  }
+
+  public static func strokesPass(_ strokes: [Stroke]) -> Bool {
+    if strokes.isEmpty { return false }
+    var n = 0
+    var minX = Int.max, maxX = Int.min
+    for s in strokes {
+      for i in stride(from: 0, to: s.p.count - 2, by: 3) {
+        n += 1
+        minX = min(minX, s.p[i])
+        maxX = max(maxX, s.p[i])
+      }
+    }
+    return n >= 8 && maxX - minX >= 100
+  }
+
+  public static func signOn(name: String, declared: Bool, strokesOk: Bool) -> Bool {
+    !Text.trim(name).isEmpty && declared && strokesOk
+  }
+
+  public static func draftLabel(number: Int, orderKey: String, clash: Bool) -> String {
+    clash ? "Change order \(number) (\(String(orderKey.suffix(6)).uppercased()))" : "Change order \(number)"
+  }
+
+  public static func orderTitle(_ o: TitleFacts, others: [TitleFacts]) -> String {
+    if let status = o.status, status != "draft", let label = o.displayLabel, !label.isEmpty { return label }
+    let clash = others.contains { $0.number == o.number && $0.orderKey != o.orderKey }
+    return draftLabel(number: o.number, orderKey: o.orderKey, clash: clash)
+  }
+
+  public static let codeIntro = "The work below is the agreed change."
+
+  public static func moneySentence(_ cents: Int, _ currency: Currency) -> String {
+    if cents > 0 { return "This change adds \(Fmt.money(cents, currency)) to the price." }
+    if cents < 0 { return "This change reduces the price by \(Fmt.money(-cents, currency))." }
+    return "This change does not change the price."
+  }
+
+  public static func buildNote(intro: String, totalCents: Int, days: Int, currency: Currency) -> String {
+    "\(Text.trim(intro)) \(moneySentence(totalCents, currency)) Days added: \(Fmt.daysPhrase(days))."
+  }
+
+  private static let introBad = Rx(#"[0-9$£€<>*#_`\r\n]|\[phone\]|\[email\]|\[address\]|\p{Cc}"#)
+
+  /// The introduction a model or the contractor writes: no digits, no money, 1 to 240 characters.
+  public static func introOk(_ text: String) -> Bool {
+    let t = Text.trim(text)
+    let n = Text.count(t)
+    return n >= 1 && n <= 240 && !introBad.test(t)
+  }
+
+  /// RFC 4180 quoting with a guard against formula cells.
+  public static func csvCell(_ value: String) -> String {
+    var v = value
+    if let first = Text.trimStart(v).first, "=+-@".contains(first) { v = "'" + v }
+    let needsQuotes = v.unicodeScalars.contains { $0 == "\"" || $0 == "," || $0 == "\r" || $0 == "\n" }
+    return needsQuotes ? "\"" + v.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : v
+  }
+}

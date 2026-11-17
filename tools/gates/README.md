@@ -10,6 +10,7 @@ in hybrid-kit, each with a planted fault that must fail.
 | `model_gate.mjs` | Every model name is on the allow list; the Remote Config country list matches `cloud-regions.json`; `cloud_enabled` defaults to false. |
 | `secrets_gate.mjs` | No secrets, config files, debug tokens, coding tool files or trace words in the tree or commit messages; no paid plan SDK. |
 | `public_text_gate.mjs` | No dash between words and no banned word in public text. |
+| `internal_names_gate.mjs` | No internal planning names (plan file names, old working names, planning repo and lane names) in any tracked file, code included. The private kit skips `docs/` and its INTERFACE.md hand off notes with `internalNamesIgnore`. |
 | `release_gate.mjs` | The built release holds no test model and no debug token. |
 | `layout_gate.mjs` | Every control fits its screen at five phone sizes and one desktop size (needs `layout.routes.json`). |
 

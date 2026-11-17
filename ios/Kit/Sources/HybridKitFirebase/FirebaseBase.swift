@@ -1,0 +1,90 @@
+import FirebaseAppCheck
+import FirebaseAuth
+import FirebaseCore
+import FirebaseFirestore
+import FirebaseRemoteConfig
+import Foundation
+import HybridKit
+
+/// Which App Check provider the app uses. The app passes `.debug` from its own `#if DEBUG` block; a package
+/// cannot see the app's build setting.
+public enum AppCheckMode: Sendable {
+  /// Debug builds and the simulator. The debug token is registered in the console, never in the repo.
+  case debug
+  /// Release builds on a real iPhone.
+  case appAttest
+}
+
+final class AppAttestFactory: NSObject, AppCheckProviderFactory {
+  func createProvider(with app: FirebaseApp) -> (any AppCheckProvider)? { AppAttestProvider(app: app) }
+}
+
+/// Starts Firebase the same way in every app: App Check first, then the app, Firestore's offline cache,
+/// and Remote Config defaults.
+public enum FirebaseBase {
+  /// Call once, first thing in the app's `init`. Reads `GoogleService-Info.plist` from the app bundle.
+  @MainActor
+  public static func start(appCheck: AppCheckMode, remoteDefaults: [String: String]) {
+    switch appCheck {
+    case .debug: AppCheck.setAppCheckProviderFactory(AppCheckDebugProviderFactory())
+    case .appAttest: AppCheck.setAppCheckProviderFactory(AppAttestFactory())
+    }
+    FirebaseApp.configure()
+
+    let settings = FirestoreSettings()
+    settings.cacheSettings = PersistentCacheSettings()
+    Firestore.firestore().settings = settings
+
+    let config = RemoteConfig.remoteConfig()
+    let rcSettings = RemoteConfigSettings()
+    rcSettings.minimumFetchInterval = 3600
+    config.configSettings = rcSettings
+    config.setDefaults(remoteDefaults.mapValues { $0 as NSObject })
+  }
+
+  public enum SignIn: String, Sendable {
+    case signedIn = "signed_in"
+    /// No signal on the first run. The app shows "Connect once to finish setup."
+    case needsSignal = "needs_signal"
+    /// The server refused (for example sign in is not turned on for the project). See `lastSignInError`.
+    case failed
+  }
+
+  /// The error of the last failed sign in, for the app's log. Never shown to the person.
+  nonisolated(unsafe) public private(set) static var lastSignInError: String?
+
+  /// Anonymous sign in. With no signal it answers `needsSignal`; any other refusal is `failed`. Never throws.
+  public static func signInQuietly() async -> SignIn {
+    if Auth.auth().currentUser != nil { return .signedIn }
+    do {
+      _ = try await Auth.auth().signInAnonymously()
+      lastSignInError = nil
+      return .signedIn
+    } catch {
+      lastSignInError = String(describing: error)
+      let ns = error as NSError
+      let network = ns.domain == AuthErrorDomain && ns.code == AuthErrorCode.networkError.rawValue
+      return network ? .needsSignal : .failed
+    }
+  }
+
+  public static var uid: String? { Auth.auth().currentUser?.uid }
+
+  /// Fetch and activate Remote Config (least interval 3,600 s). True when the fetch worked; then call
+  /// `KitConfig.markFetched()`.
+  public static func fetchRemoteConfig() async -> Bool {
+    guard let status = try? await RemoteConfig.remoteConfig().fetchAndActivate() else { return false }
+    return status != .error
+  }
+}
+
+/// Remote Config as the kit's `ConfigSource`. Only values that came from the server count as fetched, so the
+/// kit's own defaults and allow list decide the rest.
+public struct RemoteConfigSource: ConfigSource {
+  public init() {}
+
+  public func string(_ key: String) -> String? {
+    let value = RemoteConfig.remoteConfig().configValue(forKey: key)
+    return value.source == .remote ? value.stringValue : nil
+  }
+}
