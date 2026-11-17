@@ -1,6 +1,6 @@
 # iPhone app log
 
-Lane ios-signed-first. Branch `ios-app`. Kit vendored from hybrid-kit commit e40a817.
+iPhone lane. Branch `ios-app`. Kit vendored from the shared kit, commit e40a817.
 
 ## M1: the logic package (17 Nov 2026)
 
@@ -30,16 +30,16 @@ is a lighter navy, a disabled primary button is form blue wash.
 - Logic package: 50 tests (added the signed core and its hash against the web's E1 text and hash, Verify, the ledger CSV,
   the PDF text model, the request envelope). App tests: 36 (model answer checks against the shared fixtures with the kit
   `SchemaGuard`, the store, setup, the ready workspace total $48,626.96, every can sign message, signing with the journal
-  first, edit while Sign is open, replace and void, delete my data, restart, CSV and PDF, the six AI calls on `FakeBackend`,
+  first, edit while Sign is open, replace and void, delete my data, restart, CSV and PDF, the six AI calls on the kit test backend,
   the `price_line` tool, the stroke pad).
 - Planted faults, each turned a test red, then reverted (all green again after):
   1. labour rounded down instead of half away: 2 logic tests red (the 45 minute at $90.10 case and the W1 order totals);
   2. canonical JSON keys sorted by length first: 5 logic tests red (hash vectors, E1 text and hash);
   3. Sign accepts a draft that was edited while Sign was open: `aDraftEditedWhileSignIsOpenIsRefused` red (2 expectations).
-- AI calls: all six go through the kit `HybridRouter` with the kit `FakeBackend`. Debug builds script it with the shared
+- AI calls: all six go through the kit `HybridRouter` with the kit test backend (`FakeBackend`). Debug builds script it with the shared
   `model/` fixtures (`DemoModel.swift`, `#if DEBUG`). Modes follow spec 5 (A0 and A2 only on device, A1 prefer device with
   device only until consent, A3 only cloud, A4 and A5 prefer cloud). A1 can take the `price_line` tool path (`useTools`);
-  the tool test runs one call on the fake. Release builds have no scripted model: no model answers until the lead wires
+  the tool test runs one call on the kit test backend. Release builds have no scripted model: no model answers until the lead wires
   `FirebaseBackend`.
 
 Notes for the lead (not done by me, by rule):
@@ -47,10 +47,12 @@ Notes for the lead (not done by me, by rule):
   (`KitConfig.isCloudOn` is false until a fetch) and "Link Google" answers with its error line.
 - The cloud queue is a local list in `AIService` (What goes up shows it). The kit `CloudQueue` with its Firestore store is
   the lead's step.
-- `HybridKitTesting` is linked into the app target so debug screen runs can use `FakeBackend`. For a release bundle the
+- `HybridKitTesting` is linked into the app target so debug screen runs can use the test backend. For a release bundle the
   lead drops that product for the Release configuration (the `release_no_fake_gate` check).
 - Kit gap: `SchemaGuard` does not know `if`, `then`, `else` and `not`, so `price-item` and `order` rules of that kind are
   not checked by the guard. The app keeps those rules in code (the sign gate, the void and decline fields).
 - Fonts: system condensed type stands in for Barlow until the font files are bundled.
 - Home shows "Getting the on device model" with no percent: Apple gives no download percent.
 - No `swift test` for the checks in the package: they need the kit guard, so their tests run in the app target.
+- The vendored kit files carry internal plan names in some comments (`ios/Kit/Sources/HybridKit`: CloudQueue, HybridRouter,
+  ModelGate, Telemetry). The internal names gate fails on them. That is kit code, so I left it for the kit lane.
