@@ -2,16 +2,11 @@
 import { useState } from 'preact/hooks';
 import { app, t, go, Field, parseMoney, parsePercent, TopBar } from '../core';
 import { TRADES, CURRENCIES, type Currency, type Trade } from '../../domain/types';
-
-const TOUR_ART = [
-  <svg viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><rect x="58" y="14" width="44" height="84" rx="6" /><path d="M66 32h28M66 42h20M66 52h24" /><path d="M20 108h120" stroke-dasharray="6 6" /></svg>,
-  <svg viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><rect x="20" y="30" width="120" height="60" rx="4" /><path d="M34 74c12-22 20 8 30-10s14 16 26 2 12-6 18-4" /><path d="M34 80h92" stroke-dasharray="4 5" /></svg>,
-  <svg viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><rect x="58" y="14" width="44" height="84" rx="6" /><path d="M68 62v10M78 54v18M88 46v26M64 44l32 32" /></svg>,
-];
+import { WIDE, TOUR_ART } from '../../theme/theme';
 
 export function Tour() {
   const [i, setI] = useState(0);
-  const wide = matchMedia('(min-width: 900px)').matches;
+  const wide = matchMedia(WIDE).matches;
   const cards = [1, 2, 3].map((n) => ({ title: t(`tour.c${n}.title`), body: t(`tour.c${n}.body`), art: TOUR_ART[n - 1] }));
   const done = async () => {
     await app.w.db.setPrefs({ tourDone: true });

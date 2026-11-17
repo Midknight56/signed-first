@@ -320,7 +320,7 @@ export function PriceCard(p: { orderKey: string }) {
       {!running && o.lines.length === 0 ? <p class="muted">{t('card.empty')}</p> : null}
       {!running ? o.lines.map((l) => (
         <div class="lineitem" key={l.id}>
-          <button class="text" style="justify-content:flex-start;text-align:left;text-decoration:none;color:inherit;padding:8px;flex:1" onClick={() => lineTap(l)}>
+          <button class="text linebtn" onClick={() => lineTap(l)}>
             <span class="stack tight">
               <span class="work">{l.work}</span>
               <span class="muted small">{t('card.lineSub', { qty: fmtQty(l.qtyMilli, l.unit), hours: l.minutes !== undefined ? fmtHours(l.minutes) : '?', trade: t(`trade.${l.trade}`) })}</span>
@@ -505,7 +505,7 @@ export function LineEdit(p: { orderKey: string; lineId: string }) {
         <section class="card">
           <h3>{t('line.materials')}</h3>
           {mats.map((x, i) => (
-            <div class="stack" key={i} style="border-bottom:1px solid var(--rule);padding-bottom:12px">
+            <div class="stack divided" key={i}>
               <Field label={t('line.materialName')} value={x.name} max={80} onInput={(v) => {
                 const hit = matchItem(v, db.items(), { kind: 'material', currency: o.rates.currency }).item;
                 setMat(i, hit && hit.name.toLowerCase() === v.toLowerCase() ? { name: v, itemId: hit.id, unitPriceCents: hit.unitPriceCents, priceFrom: 'book', unit: hit.unit } : { name: v, priceFrom: x.priceFrom === 'book' ? 'none' : x.priceFrom });

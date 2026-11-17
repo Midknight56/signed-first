@@ -8,6 +8,7 @@ import type { Ai } from '../app/ai';
 import type { RunMeta } from '../app/db';
 import { fmtHours } from '../domain/format';
 import { fill } from '../domain/sentences';
+import { NavIcon, EmptyArt, SYNC_GLYPH } from '../theme/theme';
 
 const S = strings as Record<string, string>;
 
@@ -93,9 +94,9 @@ export function SyncChip() {
   const w = app.w;
   const waiting = waitingCount.value;
   const label = !w.online.value ? t('sync.noSignal') : waiting > 0 ? t('sync.waiting', { n: waiting }) : t('sync.saved');
-  const icon = !w.online.value ? '⊘' : waiting > 0 ? '◷' : '✓';
+  const icon = !w.online.value ? SYNC_GLYPH.offline : waiting > 0 ? SYNC_GLYPH.waiting : SYNC_GLYPH.saved;
   return (
-    <a class="chip btn" href="#/wgu" style="min-height:48px" aria-label={label}>
+    <a class="chip btn tapchip" href="#/wgu" aria-label={label}>
       <span aria-hidden="true">{icon}</span> {label}
     </a>
   );
@@ -153,12 +154,6 @@ export function TopBar(p: { title: string; back?: string | (() => void); right?:
   );
 }
 
-const ICONS: Record<string, JSX.Element> = {
-  home: <path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z" />,
-  book: <path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11" />,
-  ledger: <path d="M4 5h16M4 10h16M4 15h16M4 20h10" />,
-  settings: <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2" />,
-};
 export function Nav() {
   const top = parts()[0] ?? '';
   const items: Array<[string, string, string]> = [
@@ -172,7 +167,7 @@ export function Nav() {
     <nav class="nav" aria-label="Main">
       {items.map(([k, href, label]) => (
         <a href={`#${href}`} aria-current={current(k) ? 'page' : undefined} key={k}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">{ICONS[k]}</svg>
+          <NavIcon name={k} />
           {label}
         </a>
       ))}
@@ -201,7 +196,7 @@ export function Field(p: { label: string; value: string; onInput: (v: string) =>
 export function Stepper(p: { label: string; value: number; min: number; max: number; onChange: (n: number) => void }) {
   return (
     <div class="row between">
-      <span id={`st-${p.label}`} style="font-weight:500">{p.label}</span>
+      <span class="mid" id={`st-${p.label}`}>{p.label}</span>
       <div class="stepper" role="group" aria-labelledby={`st-${p.label}`}>
         <button aria-label={`${p.label} -1`} disabled={p.value <= p.min} onClick={() => p.onChange(p.value - 1)}>-</button>
         <output aria-live="polite">{p.value}</output>
@@ -241,11 +236,7 @@ export function useSignalValue<T>(s: Signal<T>): T {
 export function EmptyBook(p: { text: string; children?: ComponentChildren }) {
   return (
     <div class="empty">
-      <svg viewBox="0 0 120 90" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <rect x="18" y="8" width="84" height="74" rx="3" />
-        <path d="M18 44h84" stroke-dasharray="3 5" />
-        <path d="M30 22h50M30 30h36M30 58h50M30 66h30" opacity="0.6" />
-      </svg>
+      <EmptyArt />
       <p class="muted">{p.text}</p>
       {p.children}
     </div>

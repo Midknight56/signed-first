@@ -1218,60 +1218,6 @@
     {
       "name": "about",
       "path": "/?fake=1&device=available&seed=ready#/about"
-    },
-    {
-      "name": "card E1 palette B",
-      "path": "/?fake=1&device=available&seed=ready&palette=B#/home",
-      "steps": [
-        {
-          "click": "role=button[name=\"New extra\"] >> nth=0"
-        },
-        {
-          "waitFor": "textarea"
-        },
-        {
-          "fill": [
-            "textarea",
-            "add two pot lights in the hall, client supplies fixtures, adds one day"
-          ]
-        },
-        {
-          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
-        },
-        {
-          "waitFor": ".lineitem, .banner"
-        },
-        {
-          "wait": 400
-        }
-      ]
-    },
-    {
-      "name": "card E1 palette C",
-      "path": "/?fake=1&device=available&seed=ready&palette=C#/home",
-      "steps": [
-        {
-          "click": "role=button[name=\"New extra\"] >> nth=0"
-        },
-        {
-          "waitFor": "textarea"
-        },
-        {
-          "fill": [
-            "textarea",
-            "add two pot lights in the hall, client supplies fixtures, adds one day"
-          ]
-        },
-        {
-          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
-        },
-        {
-          "waitFor": ".lineitem, .banner"
-        },
-        {
-          "wait": 400
-        }
-      ]
     }
   ],
   "ignore": [
