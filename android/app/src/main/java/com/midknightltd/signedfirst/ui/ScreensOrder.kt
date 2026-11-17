@@ -311,7 +311,7 @@ fun LineEditScreen(
         SectionTitle(S("line.trade"))
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
         ) {
             listOf("carpentry", "electrical", "plumbing", "general").forEach { t ->
                 val selected = t == trade
@@ -322,7 +322,7 @@ fun LineEditScreen(
                         .background(if (selected) Tokens.copyWash else Tokens.sheet, RoundedCornerShape(Tokens.corner))
                         .border(Tokens.outline, if (selected) Tokens.copy else Tokens.rule, RoundedCornerShape(Tokens.corner))
                         .clickable(role = Role.RadioButton) { trade = t }
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(t.replaceFirstChar { it.uppercase() }, style = Type.label.copy(fontSize = 12.sp))
@@ -377,23 +377,12 @@ fun LineEditScreen(
             )
         }
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(S("line.credit"), style = Type.body)
-            Switch(
-                checked = credit,
-                onCheckedChange = { credit = it },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Tokens.pencil,
-                    checkedTrackColor = Tokens.pencilWash,
-                ),
-            )
-        }
+        SwitchRow(
+            label = S("line.credit"),
+            checked = credit,
+            onCheckedChange = { credit = it },
+            tag = "credit",
+        )
 
         if (error != null) {
             ErrorLine(error!!)

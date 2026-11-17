@@ -100,24 +100,12 @@ fun SignScreen(
         }
 
         // Work not started declaration
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Checkbox(
-                checked = declared,
-                onCheckedChange = { declared = it },
-                colors = CheckboxDefaults.colors(
-                    checkedColor = Tokens.pencil,
-                    checkmarkColor = Tokens.paper,
-                ),
-                modifier = Modifier.testTag("check:declared"),
-            )
-            Text(S("sign.declared"), style = Type.body)
-        }
+        SFCheckbox(
+            checked = declared,
+            onCheckedChange = { declared = it },
+            label = S("sign.declared"),
+            tag = "check:declared",
+        )
 
         // Signature box
         SectionTitle(S("sign.boxLabel"))

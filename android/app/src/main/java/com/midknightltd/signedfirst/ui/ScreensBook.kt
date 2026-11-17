@@ -196,7 +196,7 @@ fun PriceItemEditScreen(
         // Kind selector
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
         ) {
             listOf("task" to S("item.kindTask"), "material" to S("item.kindMaterial")).forEach { (k, label) ->
                 val selected = k == kind
@@ -234,7 +234,7 @@ fun PriceItemEditScreen(
             SectionTitle(S("item.trade"))
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
             ) {
                 BOOK_TRADES.take(4).forEach { t ->
                     val selected = t == trade
@@ -245,7 +245,7 @@ fun PriceItemEditScreen(
                             .background(if (selected) Tokens.copyWash else Tokens.sheet, RoundedCornerShape(Tokens.corner))
                             .border(Tokens.outline, if (selected) Tokens.copy else Tokens.rule, RoundedCornerShape(Tokens.corner))
                             .clickable(role = Role.RadioButton) { trade = t }
-                            .padding(horizontal = 4.dp, vertical = 8.dp),
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(t.replaceFirstChar { it.uppercase() }, style = Type.label.copy(fontSize = 11.sp))
@@ -269,21 +269,12 @@ fun PriceItemEditScreen(
                 limit = 12,
                 tag = "itemUnit",
             )
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(S("item.clientCanSupply"), style = Type.body)
-                Switch(
-                    checked = clientCanSupply,
-                    onCheckedChange = { clientCanSupply = it },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Tokens.pencil,
-                        checkedTrackColor = Tokens.pencilWash,
-                    ),
-                )
-            }
+            SwitchRow(
+                label = S("item.clientCanSupply"),
+                checked = clientCanSupply,
+                onCheckedChange = { clientCanSupply = it },
+                tag = "clientCanSupply",
+            )
         }
 
         SFField(
@@ -295,21 +286,12 @@ fun PriceItemEditScreen(
             tag = "itemPrice",
         )
 
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(S("item.confirmed"), style = Type.body)
-            Checkbox(
-                checked = confirmed,
-                onCheckedChange = { confirmed = it },
-                colors = CheckboxDefaults.colors(
-                    checkedColor = Tokens.pencil,
-                    checkmarkColor = Tokens.paper,
-                ),
-            )
-        }
+        SFCheckbox(
+            checked = confirmed,
+            onCheckedChange = { confirmed = it },
+            label = S("item.confirmed"),
+            tag = "itemConfirmed",
+        )
 
         if (error != null) {
             ErrorLine(error!!)

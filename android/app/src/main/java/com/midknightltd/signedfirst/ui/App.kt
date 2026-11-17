@@ -11,7 +11,7 @@ import com.midknightltd.signedfirst.data.Core
 fun SignedApp(
     core: Core,
     initialDest: ScreenDest? = null,
-    nav: Navigator = remember(core) {
+    nav: Navigator = remember(core, initialDest) {
         val tourDone = core.workspace.value.preferences?.tourDone ?: core.workspace.value.tourDone
         val start = initialDest ?: when {
             !tourDone -> ScreenDest.Tour

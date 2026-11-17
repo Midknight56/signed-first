@@ -193,7 +193,7 @@ fun SetupScreen(
         SectionTitle(S("setup.currency"))
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
         ) {
             listOf("CAD", "USD", "GBP", "EUR", "AUD").forEach { cur ->
                 val selected = cur == currency
@@ -204,7 +204,7 @@ fun SetupScreen(
                         .background(if (selected) Tokens.copyWash else Tokens.sheet, RoundedCornerShape(Tokens.corner))
                         .border(Tokens.outline, if (selected) Tokens.copy else Tokens.rule, RoundedCornerShape(Tokens.corner))
                         .clickable(role = Role.RadioButton) { currency = cur }
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(cur, style = Type.label.copy(fontSize = 13.sp))
@@ -256,26 +256,13 @@ fun SetupScreen(
         }
 
         if (!fromSettings) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(S("setup.starter"), style = Type.body)
-                    Hint(S("setup.starterHint"))
-                }
-                Switch(
-                    checked = starter,
-                    onCheckedChange = { starter = it },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Tokens.pencil,
-                        checkedTrackColor = Tokens.pencilWash,
-                    ),
-                )
-            }
+            SwitchRow(
+                label = S("setup.starter"),
+                subtext = S("setup.starterHint"),
+                checked = starter,
+                onCheckedChange = { starter = it },
+                tag = "setupStarter",
+            )
         }
 
         if (error != null) {

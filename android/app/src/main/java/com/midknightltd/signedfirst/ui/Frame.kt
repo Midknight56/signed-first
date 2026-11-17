@@ -111,10 +111,12 @@ fun BottomBar(
             .navigationBarsPadding(),
     ) {
         Perforation(Modifier.padding(horizontal = Tokens.edge))
+        Spacer(Modifier.height(Tokens.gap))
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = Tokens.edge, vertical = 6.dp),
+                .padding(horizontal = Tokens.edge)
+                .padding(bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
             verticalAlignment = Alignment.CenterVertically,
         ) {

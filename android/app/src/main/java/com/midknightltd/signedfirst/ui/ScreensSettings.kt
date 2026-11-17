@@ -111,27 +111,16 @@ fun ModelsScreen(
 
         SectionTitle(S("models.cloudSection"))
         PaperCard {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(S("models.useCloud"), style = Type.bodyStrong)
-                    Hint(S("models.cloudHint"))
-                }
-                Switch(
-                    checked = useCloud,
-                    onCheckedChange = { chk ->
-                        useCloud = chk
-                        core.savePrefs(prefs.copy(useCloud = chk))
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Tokens.pencil,
-                        checkedTrackColor = Tokens.pencilWash,
-                    ),
-                )
-            }
+            SwitchRow(
+                label = S("models.useCloud"),
+                subtext = S("models.cloudHint"),
+                checked = useCloud,
+                onCheckedChange = { chk ->
+                    useCloud = chk
+                    core.savePrefs(prefs.copy(useCloud = chk))
+                },
+                tag = "useCloud",
+            )
         }
     }
 }

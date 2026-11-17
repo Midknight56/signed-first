@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -310,32 +312,116 @@ fun SFField(
                 Text("${value.length}/$limit", style = Type.small)
             }
         }
-        Box(
-            Modifier
+        BasicTextField(
+            value = value,
+            onValueChange = { new ->
+                if (limit == null || new.length <= limit) onValueChange(new)
+            },
+            modifier = modifier
                 .fillMaxWidth()
                 .heightIn(min = Tokens.touch)
-                .background(Tokens.sheet, shape)
-                .border(Tokens.outline, if (error != null) Tokens.stamp else Tokens.rule, shape)
-                .padding(Tokens.pad),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (value.isEmpty() && placeholder.isNotEmpty()) {
-                Text(placeholder, style = Type.body.copy(color = Tokens.inkFaint))
-            }
-            BasicTextField(
-                value = value,
-                onValueChange = { new ->
-                    if (limit == null || new.length <= limit) onValueChange(new)
-                },
-                modifier = Modifier.fillMaxWidth().testTag("field:$tag"),
-                textStyle = Type.body,
-                singleLine = singleLine,
-                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-                cursorBrush = SolidColor(Tokens.ink),
-            )
-        }
+                .testTag("field:$tag"),
+            textStyle = Type.body,
+            singleLine = singleLine,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            cursorBrush = SolidColor(Tokens.ink),
+            decorationBox = { innerTextField ->
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = Tokens.touch)
+                        .background(Tokens.sheet, shape)
+                        .border(Tokens.outline, if (error != null) Tokens.stamp else Tokens.rule, shape)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (value.isEmpty() && placeholder.isNotEmpty()) {
+                        Text(placeholder, style = Type.body.copy(color = Tokens.inkFaint))
+                    }
+                    innerTextField()
+                }
+            },
+        )
         if (error != null) {
             ErrorLine(error)
+        }
+    }
+}
+
+@Composable
+fun SwitchRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    subtext: String? = null,
+    enabled: Boolean = true,
+    tag: String = label,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = Tokens.touch)
+            .clickable(enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }
+            .testTag("switch:$tag")
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(label, style = Type.bodyStrong)
+            if (!subtext.isNullOrEmpty()) {
+                Text(subtext, style = Type.small.copy(color = Tokens.inkSoft))
+            }
+        }
+        Spacer(Modifier.width(Tokens.gap))
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Tokens.sheet,
+                checkedTrackColor = Tokens.ink,
+                uncheckedThumbColor = Tokens.sheet,
+                uncheckedTrackColor = Tokens.rule,
+            ),
+        )
+    }
+}
+
+@Composable
+fun SFCheckbox(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    enabled: Boolean = true,
+    tag: String? = null,
+) {
+    val m = modifier
+        .heightIn(min = Tokens.touch)
+        .clickable(enabled = enabled, role = Role.Checkbox) { onCheckedChange(!checked) }
+        .let { if (tag != null) it.testTag(tag) else it }
+        .padding(horizontal = 8.dp, vertical = 8.dp)
+
+    Row(
+        m,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
+    ) {
+        Box(
+            Modifier
+                .size(24.dp)
+                .background(if (checked) Tokens.ink else Tokens.sheet, RoundedCornerShape(4.dp))
+                .border(Tokens.outline, Tokens.ink, RoundedCornerShape(4.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) {
+                Text("✓", style = Type.bodyStrong.copy(color = Tokens.sheet, fontSize = 14.sp))
+            }
+        }
+        if (label != null) {
+            Text(label, style = Type.body)
         }
     }
 }
@@ -385,7 +471,7 @@ fun SFCounter(
     ) {
         Text(label, style = Type.body)
         Row(
-            horizontalArrangement = Arrangement.spacedBy(Tokens.pad),
+            horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("$value", style = Type.title, modifier = Modifier.padding(horizontal = 4.dp))
