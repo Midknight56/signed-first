@@ -53,7 +53,7 @@ struct PriceBookScreen: View {
   private func row(_ i: PriceBookRecord) -> some View {
     PaperCard {
       HStack(alignment: .top) {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Tokens.space.hair) {
           Text(i.name).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink).multilineTextAlignment(.leading)
           if i.kind == .task {
             Text(T("book.taskRow", ["hours": Fmt.hours(i.minutesPerUnit ?? 0), "money": Fmt.money(i.unitPriceCents, i.currency)])).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
@@ -64,7 +64,7 @@ struct PriceBookScreen: View {
           }
         }
         Spacer(minLength: Tokens.pad)
-        if !i.confirmed { Chip(text: T("book.checkPrice"), icon: "circle.fill", style: .copy) }
+        if !i.confirmed { Chip(text: T("book.checkPrice"), icon: Tokens.icon.dot, style: .copy) }
       }
     }
   }
@@ -103,7 +103,7 @@ struct ItemEditSheet: View {
             Picker(T("item.trade"), selection: $trade) { ForEach(Trade.allCases, id: \.self) { Text(app.rules.tradeLabel($0.rawValue)).tag($0) } }.tint(Tokens.ink)
           }
           row(T("item.unit")) { unitPicker }
-          VStack(alignment: .leading, spacing: 4) {
+          VStack(alignment: .leading, spacing: Tokens.space.tight) {
             Text(T("item.timeOne")).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
             FlowRow {
               Counter(label: "\(hours) h", value: $hours, range: 0...100)
@@ -136,7 +136,7 @@ struct ItemEditSheet: View {
   }
 
   private func row<C: View>(_ label: String, @ViewBuilder _ content: () -> C) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
+    VStack(alignment: .leading, spacing: Tokens.space.tight) {
       Text(label).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
       content().frame(minHeight: Tokens.touch)
     }
@@ -198,7 +198,7 @@ struct RatesScreen: View {
         Field(label: T("setup.taxName"), text: $taxLabel, limit: 12)
         Field(label: T("setup.tax"), text: $tax, placeholder: "0", keyboard: .decimalPad, limit: 6)
       }
-      VStack(alignment: .leading, spacing: 4) {
+      VStack(alignment: .leading, spacing: Tokens.space.tight) {
         Text(T("setup.currency")).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
         Picker(T("setup.currency"), selection: $currency) { ForEach(Currency.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
       }
@@ -247,8 +247,8 @@ struct ClauseScreen: View {
       TextField("", text: $text, axis: .vertical)
         .lineLimit(5...12)
         .font(Tokens.body).foregroundStyle(Tokens.ink).tint(Tokens.ink)
-        .padding(Tokens.pad).frame(minHeight: 120, alignment: .topLeading).background(Tokens.sheet)
-        .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: 1.5))
+        .padding(Tokens.pad).frame(minHeight: Tokens.size.textBox, alignment: .topLeading).background(Tokens.sheet)
+        .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: Tokens.line.rule))
         .onChange(of: text) { _, new in if new.count > 6000 { text = String(new.prefix(6000)) } }
         .accessibilityLabel(T("settings.clause"))
       HStack { Spacer(); Text(T("clause.counter", ["n": text.count])).font(Tokens.small).foregroundStyle(Tokens.inkSoft) }

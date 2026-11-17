@@ -24,7 +24,7 @@ struct StatusChip: View {
   var body: some View {
     switch order.status {
     case .draft: Chip(text: app.statusWords(order), style: .copy)
-    case .signed: Chip(text: app.statusWords(order), icon: "checkmark", style: .pencil)
+    case .signed: Chip(text: app.statusWords(order), icon: Tokens.icon.done, style: .pencil)
     case .declined: Chip(text: app.statusWords(order), style: .stamp)
     case .void: Chip(text: app.statusWords(order), style: .wash)
     }
@@ -114,7 +114,7 @@ struct JobRow: View {
     let r = app.rollup(for: job)
     PaperCard {
       HStack(alignment: .top) {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Tokens.space.hair) {
           Text(job.name).font(Tokens.title(20)).foregroundStyle(Tokens.ink)
           if let c = job.clientName, !c.isEmpty { Text(c).font(Tokens.small).foregroundStyle(Tokens.inkSoft) }
         }
@@ -123,7 +123,7 @@ struct JobRow: View {
           .accessibilityLabel(Spoken.money(r.signedTotalCents, job.currency))
       }
       FlowRow {
-        if r.signedCount > 0 { Chip(text: T("home.signedCount", ["n": r.signedCount]), icon: "checkmark", style: .pencil) }
+        if r.signedCount > 0 { Chip(text: T("home.signedCount", ["n": r.signedCount]), icon: Tokens.icon.done, style: .pencil) }
         if r.draftCount > 0 { Chip(text: T("home.draftCount", ["n": r.draftCount]), style: .copy) }
         if job.status == .closed { Chip(text: T("job.closed"), style: .wash) }
       }
@@ -322,7 +322,7 @@ struct JobScreen: View {
             } else {
               Button(T("job.close")) { var j = job; j.status = .closed; app.saveJob(j) }
             }
-          } label: { Image(systemName: "ellipsis.circle").frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
+          } label: { Image(systemName: Tokens.icon.more).frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
             .accessibilityLabel("More")
         }
       }

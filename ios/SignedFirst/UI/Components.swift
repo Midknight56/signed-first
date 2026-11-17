@@ -20,9 +20,9 @@ struct PaperButtonStyle: ButtonStyle {
       .padding(.vertical, Tokens.pad)
       .frame(maxWidth: full ? .infinity : nil, minHeight: Tokens.touch)
       .background(background(pressed))
-      .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(border, lineWidth: kind == .text ? 0 : 2))
+      .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(border, lineWidth: kind == .text ? Tokens.line.none : Tokens.line.strong))
       .overlay(alignment: .bottom) {
-        if kind == .primary && enabled { Rectangle().fill(Tokens.copy).frame(height: 3).padding(.horizontal, 2).offset(y: -1) }
+        if kind == .primary && enabled { Rectangle().fill(Tokens.copy).frame(height: Tokens.size.copyBar).padding(.horizontal, Tokens.space.hair).offset(y: -1) }
       }
       .clipShape(RoundedRectangle(cornerRadius: Tokens.corner))
       .opacity(enabled || kind == .primary ? 1 : 0.5)
@@ -60,15 +60,15 @@ struct Chip: View {
   var style: Style = .outline
 
   var body: some View {
-    HStack(spacing: 4) {
+    HStack(spacing: Tokens.space.tight) {
       if let icon { Image(systemName: icon).font(.caption2.weight(.bold)) }
       Text(text).font(Tokens.title(13)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
     }
     .foregroundStyle(foreground)
     .padding(.horizontal, Tokens.pad)
-    .padding(.vertical, 4)
+    .padding(.vertical, Tokens.space.chipY)
     .background(background)
-    .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(border, lineWidth: 1.5))
+    .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(border, lineWidth: Tokens.line.rule))
     .clipShape(RoundedRectangle(cornerRadius: Tokens.corner))
   }
 
@@ -122,7 +122,7 @@ struct SourceChip: View {
     } else {
       switch source {
       case .onDevice: Chip(text: T("chip.onDevice"), style: .solid)
-      case .inCloud: Chip(text: T("chip.inCloud"), icon: "cloud", style: .copy)
+      case .inCloud: Chip(text: T("chip.inCloud"), icon: Tokens.icon.cloud, style: .copy)
       case .byApp: Chip(text: T("chip.byApp"), style: .outline)
       }
     }
@@ -160,7 +160,7 @@ struct SyncChip: View {
 
   var body: some View {
     let words = app.syncWords
-    let icon = !app.online ? "wifi.slash" : (app.waitingCount > 0 ? "clock" : "checkmark")
+    let icon = !app.online ? Tokens.icon.offline : (app.waitingCount > 0 ? Tokens.icon.waiting : Tokens.icon.done)
     Chip(text: words, icon: icon, style: !app.online ? .stamp : (app.waitingCount > 0 ? .copy : .pencil))
       .accessibilityLabel(words)
   }
@@ -176,7 +176,7 @@ struct PaperCard<Content: View>: View {
       .padding(Tokens.gap)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(wash ? Tokens.ruleWash : Tokens.sheet)
-      .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: 1.5))
+      .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: Tokens.line.rule))
   }
 }
 
@@ -188,9 +188,9 @@ struct Perforation: View {
         p.move(to: CGPoint(x: 0, y: 1))
         p.addLine(to: CGPoint(x: g.size.width, y: 1))
       }
-      .stroke(Tokens.rule, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [0.1, 8]))
+      .stroke(Tokens.rule, style: StrokeStyle(lineWidth: Tokens.line.perforation, lineCap: .round, dash: [0.1, 8]))
     }
-    .frame(height: 3)
+    .frame(height: Tokens.size.perforation)
     .accessibilityHidden(true)
   }
 }
@@ -218,7 +218,7 @@ struct ErrorLine: View {
   init(_ text: String) { self.text = text }
 
   var body: some View {
-    Label(text, systemImage: "exclamationmark.circle").font(Tokens.small).foregroundStyle(Tokens.stamp)
+    Label(text, systemImage: Tokens.icon.problem).font(Tokens.small).foregroundStyle(Tokens.stamp)
       .fixedSize(horizontal: false, vertical: true)
   }
 }
@@ -234,7 +234,7 @@ struct Field: View {
   var error: String?
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
+    VStack(alignment: .leading, spacing: Tokens.space.tight) {
       Text(label).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
       TextField(placeholder, text: $text, axis: axis)
         .keyboardType(keyboard)
@@ -244,7 +244,7 @@ struct Field: View {
         .padding(Tokens.pad)
         .frame(minHeight: Tokens.touch, alignment: .topLeading)
         .background(Tokens.sheet)
-        .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(error == nil ? Tokens.rule : Tokens.stamp, lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(error == nil ? Tokens.rule : Tokens.stamp, lineWidth: Tokens.line.rule))
         .onChange(of: text) { _, new in if let limit, new.count > limit { text = String(new.prefix(limit)) } }
       if let error { ErrorLine(error) }
     }
@@ -328,11 +328,11 @@ struct Screen<Content: View>: View {
 struct BookDrawing: View {
   var body: some View {
     ZStack {
-      RoundedRectangle(cornerRadius: 4).stroke(Tokens.ink, lineWidth: 2).frame(width: 96, height: 72)
-      RoundedRectangle(cornerRadius: 4).stroke(Tokens.copy, lineWidth: 3).frame(width: 96, height: 72).offset(x: 6, y: 6)
-      VStack(spacing: 8) { ForEach(0..<3, id: \.self) { _ in Rectangle().fill(Tokens.rule).frame(width: 60, height: 2) } }
+      RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.ink, lineWidth: Tokens.line.strong).frame(Tokens.size.book)
+      RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.copy, lineWidth: Tokens.line.copy).frame(Tokens.size.book).offset(x: 6, y: 6)
+      VStack(spacing: Tokens.space.drawingLines) { ForEach(0..<3, id: \.self) { _ in Rectangle().fill(Tokens.rule).frame(Tokens.size.bookLine) } }
     }
-    .frame(width: 110, height: 86)
+    .frame(Tokens.size.bookBox)
     .accessibilityHidden(true)
   }
 }
@@ -346,10 +346,10 @@ struct Counter: View {
 
   var body: some View {
     HStack(spacing: Tokens.pad) {
-      Text(label).font(Tokens.body).foregroundStyle(Tokens.ink).frame(minWidth: 56, alignment: .leading)
-      Button { value = max(range.lowerBound, value - step) } label: { Image(systemName: "minus").frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
+      Text(label).font(Tokens.body).foregroundStyle(Tokens.ink).frame(minWidth: Tokens.size.counterLabel, alignment: .leading)
+      Button { value = max(range.lowerBound, value - step) } label: { Image(systemName: Tokens.icon.minus).frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
         .buttonStyle(.paper(.secondary)).disabled(value <= range.lowerBound).accessibilityLabel("Less")
-      Button { value = min(range.upperBound, value + step) } label: { Image(systemName: "plus").frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
+      Button { value = min(range.upperBound, value + step) } label: { Image(systemName: Tokens.icon.plus).frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
         .buttonStyle(.paper(.secondary)).disabled(value >= range.upperBound).accessibilityLabel("More")
     }
     .accessibilityElement(children: .contain)

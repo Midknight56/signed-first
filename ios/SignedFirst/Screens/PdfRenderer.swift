@@ -11,7 +11,7 @@ enum PdfRenderer {
 
   struct Style {
     var font: UIFont
-    var color: UIColor = UIColor(Tokens.ink)
+    var color: UIColor = Tokens.ui.ink
   }
 
   private static func font(_ size: CGFloat, bold: Bool = false) -> UIFont {
@@ -27,7 +27,7 @@ enum PdfRenderer {
   }
 
   private static func attrs(_ f: UIFont, _ align: NSTextAlignment = .left) -> [NSAttributedString.Key: Any] {
-    [.font: f, .foregroundColor: UIColor(Tokens.ink), .paragraphStyle: para(align)]
+    [.font: f, .foregroundColor: Tokens.ui.ink, .paragraphStyle: para(align)]
   }
 
   private static func height(_ text: String, _ f: UIFont, width: CGFloat) -> CGFloat {
@@ -88,17 +88,17 @@ enum PdfRenderer {
       guard case .footer(let label, let key, let code, let hash)? = footer else { return }
       let f = font(7)
       let line1 = "\(label)   \(key)   \(code)"
-      (line1 as NSString).draw(in: CGRect(x: margin, y: ph - margin - 24, width: w, height: 10), withAttributes: attrs(f))
-      (hash as NSString).draw(in: CGRect(x: margin, y: ph - margin - 14, width: w * 0.8, height: 10), withAttributes: attrs(f))
+      (line1 as NSString).draw(in: CGRect(x: margin, y: ph - margin - 24, width: w, height: Tokens.pdf.footerLine), withAttributes: attrs(f))
+      (hash as NSString).draw(in: CGRect(x: margin, y: ph - margin - 14, width: w * 0.8, height: Tokens.pdf.footerLine), withAttributes: attrs(f))
       let pageText = T("pdf.page", ["n": page, "total": total == 0 ? page : total])
-      (pageText as NSString).draw(in: CGRect(x: margin, y: ph - margin - 14, width: w, height: 10), withAttributes: attrs(f, .right))
+      (pageText as NSString).draw(in: CGRect(x: margin, y: ph - margin - 14, width: w, height: Tokens.pdf.footerLine), withAttributes: attrs(f, .right))
     }
     func columns() -> [CGFloat] { [w * 0.52, w * 0.14, w * 0.14, w * 0.20] }
     func drawTableHeader(_ cells: [String]) {
       let cols = columns()
       var x = margin
       for (i, c) in cells.enumerated() {
-        (c as NSString).draw(in: CGRect(x: x, y: y, width: cols[i], height: 14), withAttributes: attrs(font(10, bold: true), i == 3 ? .right : .left))
+        (c as NSString).draw(in: CGRect(x: x, y: y, width: cols[i], height: Tokens.pdf.tableHead), withAttributes: attrs(font(10, bold: true), i == 3 ? .right : .left))
         x += cols[i]
       }
       y += 16
@@ -108,7 +108,7 @@ enum PdfRenderer {
       let p = UIBezierPath()
       p.move(to: CGPoint(x: margin, y: y))
       p.addLine(to: CGPoint(x: margin + w, y: y))
-      UIColor(Tokens.ink).setStroke()
+      Tokens.ui.ink.setStroke()
       p.lineWidth = 0.6
       p.stroke()
       y += 6
@@ -128,7 +128,7 @@ enum PdfRenderer {
     let blocks = model.blocks
     while i < blocks.count {
       switch blocks[i] {
-      case .banner(let t): text(t, font(16, bold: true), color: UIColor(Tokens.stamp)); y += 4
+      case .banner(let t): text(t, font(16, bold: true), color: Tokens.ui.stamp); y += 4
       case .title(let l, let r):
         let rw = w * 0.4
         let lh = height(l, font(18, bold: true), width: w - rw - 8)
@@ -161,8 +161,8 @@ enum PdfRenderer {
         for g in group {
           guard case .total(let label, let amount, let big) = g else { continue }
           let f = font(big ? 14 : 10, bold: big)
-          (label as NSString).draw(in: CGRect(x: margin + w * 0.5, y: y, width: w * 0.28, height: 18), withAttributes: attrs(f))
-          (amount as NSString).draw(in: CGRect(x: margin + w * 0.78, y: y, width: w * 0.22, height: 18), withAttributes: attrs(f, .right))
+          (label as NSString).draw(in: CGRect(x: margin + w * 0.5, y: y, width: w * 0.28, height: Tokens.pdf.totalRow), withAttributes: attrs(f))
+          (amount as NSString).draw(in: CGRect(x: margin + w * 0.78, y: y, width: w * 0.22, height: Tokens.pdf.totalRow), withAttributes: attrs(f, .right))
           y += big ? 22 : 16
         }
         i = j - 1
@@ -184,7 +184,7 @@ enum PdfRenderer {
         let bw: CGFloat = 240, bh: CGFloat = 80
         need(bh + 8)
         let box = CGRect(x: margin, y: y, width: bw, height: bh)
-        UIColor(Tokens.ink).setStroke()
+        Tokens.ui.ink.setStroke()
         let outline = UIBezierPath(rect: box)
         outline.lineWidth = 0.6
         outline.stroke()
