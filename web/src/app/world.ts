@@ -18,6 +18,7 @@ import { Db } from './db';
 import template from '../../../remoteconfig.template.json';
 import allowList from '../../../shared/rules/allow-list.json';
 import events from '../../../shared/tables/events.json';
+import { servable } from './servable';
 
 export type FeatureId = 'client_line' | 'scope_draft' | 'client_summary' | 'second_reader' | 'clause_cards' | 'job_summary';
 
@@ -49,6 +50,8 @@ function itemGuard(g: SchemaGuard): SchemaGuard {
   const perItem = new Set(['scope-draft.schema.json', 'second-reader.schema.json', 'clause-cards.schema.json', 'client-fields.schema.json']);
   return {
     ...g,
+    modelSchema: (id) => servable(g.modelSchema(id)),
+    openApiSchema: (id) => servable(g.openApiSchema(id)),
     check: (id, v) => (perItem.has(id) ? (typeof v === 'object' && v !== null && !Array.isArray(v) ? { ok: true, errors: [] } : g.check(id, v)) : g.check(id, v)),
   };
 }
