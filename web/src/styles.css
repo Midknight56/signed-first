@@ -43,13 +43,14 @@ p { margin: 0; }
 
 /* Shell */
 .shell { display: flex; min-height: 100dvh; }
-.main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
-.topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 8px 16px; background: var(--bg); border-bottom: 2px solid var(--rule); }
+.shellbody { display: contents; }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+.topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 80px; padding: 16px; background: var(--bg); border-bottom: 2px solid var(--rule); }
 .topbar h1 { font-size: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar .left { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .content { padding: 16px; display: flex; flex-direction: column; gap: 16px; max-width: 1100px; width: 100%; }
-.nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); background: var(--card); border-top: 2px solid var(--rule); }
-.nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 52px; min-width: 48px; border-radius: var(--radius); color: var(--muted); text-decoration: none; font-weight: 500; font-size: 14px; gap: 2px; }
+.nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); background: var(--card); border-top: 2px solid var(--rule); }
+.nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 60px; min-width: 48px; padding: 8px; border-radius: var(--radius); color: var(--muted); text-decoration: none; font-weight: 500; font-size: 14px; line-height: 1.15; text-align: center; gap: 2px; }
 .nav a svg { width: 22px; height: 22px; }
 .nav a[aria-current='page'] { color: var(--primary); background: color-mix(in srgb, var(--accent) 35%, transparent); }
 [data-palette='B'] .nav a[aria-current='page'] { color: var(--text); }
@@ -101,6 +102,7 @@ label.check { display: flex; align-items: center; gap: 12px; min-height: 48px; f
 .chip.warn { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 30%, var(--card)); }
 button.chip { min-height: 48px; padding: 8px 14px; border-width: 2px; }
 .chips { display: flex; flex-wrap: wrap; gap: 12px; }
+.chips .chip { white-space: normal; text-align: left; max-width: 100%; }
 
 /* Duplicate book page (palette A signature) */
 .page { position: relative; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; display: flex; flex-direction: column; gap: 12px;
@@ -131,6 +133,9 @@ table.grid td.num, table.grid th.num { text-align: right; }
 .scrim { position: fixed; inset: 0; z-index: 20; background: rgba(10, 20, 30, 0.45); display: flex; align-items: flex-end; justify-content: center; }
 .sheet { background: var(--card); color: var(--text); width: 100%; max-width: 640px; max-height: 92dvh; overflow: auto; border-radius: 12px 12px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
 @media (min-width: 900px) { .scrim { align-items: center; } .sheet { border-radius: 12px; } }
+.sheetsplit { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
+.sheetsplit .sbody { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; }
+.sheetsplit .sfoot { flex: none; display: flex; flex-direction: column; gap: 12px; }
 .sheet pre { white-space: pre-wrap; word-break: break-word; font-size: 14px; background: var(--bg); border: 1px solid var(--rule); border-radius: var(--radius); padding: 12px; margin: 0; max-height: 40dvh; overflow: auto; }
 .toast { position: fixed; left: 16px; right: 16px; bottom: calc(92px + env(safe-area-inset-bottom)); z-index: 30; background: var(--text); color: var(--bg); padding: 12px 16px; border-radius: var(--radius); font-weight: 500; }
 

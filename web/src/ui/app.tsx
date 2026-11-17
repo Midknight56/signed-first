@@ -1,6 +1,6 @@
 // The app shell: routes, the first run order (Tour, Setup, Model gate) and the preview sheet.
 import { useState } from 'preact/hooks';
-import { app, t, go, route, parts, Nav, SheetHost, openSheet, toast } from './core';
+import { app, t, go, route, parts, Nav, SheetHost, openSheet, toast, sheet } from './core';
 import { Tour, Setup, ModelGate } from './screens/start';
 import { Home, JobEdit, JobView } from './screens/jobs';
 import { Ask, PriceCard, LineEdit } from './screens/draft';
@@ -21,28 +21,34 @@ function PreviewBody(p: { ask: PreviewAsk; close: (v?: unknown) => void }) {
   const bytes = new TextEncoder().encode(p.ask.envelope.instructions + input).length;
   const answer = (decision: PreviewAnswer['decision']): PreviewAnswer => ({ decision, ...(words !== p.ask.words ? { words } : {}), ...(always ? { always: true } : {}) });
   return (
-    <div class="stack">
-      <h2 id="sheet-title">{t('preview.title')}</h2>
-      <p class="muted">{t(FEATURE_TITLE[p.ask.feature] ?? 'feature.draft')}</p>
-      {p.ask.words ? (
-        <>
-          <h3>{t('preview.words')}</h3>
-          {editing ? (
-            <textarea maxLength={600} value={words} aria-label={t('preview.words')} onInput={(e) => setWords((e.target as HTMLTextAreaElement).value)} />
-          ) : <pre data-testid="preview-words">{words}</pre>}
-        </>
-      ) : null}
-      <details>
-        <summary class="btn text" style="justify-content:flex-start">{t('preview.instructions')}</summary>
-        <pre>{p.ask.envelope.instructions}</pre>
-        <pre>{input}</pre>
-      </details>
-      <p class="hint">{t('preview.shape')}: {p.ask.envelope.outputSchemaId}. {t('preview.bytes', { n: bytes })}</p>
-      <label class="check"><input type="checkbox" checked={always} onChange={(e) => setAlways((e.target as HTMLInputElement).checked)} />{t('preview.always')}</label>
-      <button class="primary full" disabled={words.trim().length === 0 && !!p.ask.words} onClick={() => p.close(answer('send'))}>{t('preview.send')}</button>
-      {p.ask.words ? <button class="full" onClick={() => setEditing(!editing)}>{editing ? t('common.done') : t('preview.edit')}</button> : null}
-      {p.ask.deviceReady ? <button class="full" onClick={() => p.close(answer('device'))}>{t('preview.useDevice')}</button> : null}
-      <button class="text" onClick={() => p.close(answer('hand'))}>{t('preview.byHand')}</button>
+    <div class="sheetsplit">
+      <div class="sbody">
+        <h2 id="sheet-title">{t('preview.title')}</h2>
+        <p class="muted">{t(FEATURE_TITLE[p.ask.feature] ?? 'feature.draft')}</p>
+        {p.ask.words ? (
+          <>
+            <h3>{t('preview.words')}</h3>
+            {editing ? (
+              <textarea maxLength={600} value={words} aria-label={t('preview.words')} onInput={(e) => setWords((e.target as HTMLTextAreaElement).value)} />
+            ) : <pre data-testid="preview-words">{words}</pre>}
+          </>
+        ) : null}
+        <details>
+          <summary class="btn text" style="justify-content:flex-start">{t('preview.instructions')}</summary>
+          <pre>{p.ask.envelope.instructions}</pre>
+          <pre>{input}</pre>
+        </details>
+      </div>
+      <div class="sfoot">
+        <p class="hint">{t('preview.shape')}: {p.ask.envelope.outputSchemaId}. {t('preview.bytes', { n: bytes })}</p>
+        <label class="check"><input type="checkbox" checked={always} onChange={(e) => setAlways((e.target as HTMLInputElement).checked)} />{t('preview.always')}</label>
+        <button class="primary full" disabled={words.trim().length === 0 && !!p.ask.words} onClick={() => p.close(answer('send'))}>{t('preview.send')}</button>
+        <div class="row">
+          {p.ask.words ? <button style="flex:1" onClick={() => setEditing(!editing)}>{editing ? t('common.done') : t('preview.edit')}</button> : null}
+          {p.ask.deviceReady ? <button style="flex:1" onClick={() => p.close(answer('device'))}>{t('preview.useDevice')}</button> : null}
+        </div>
+        <button class="text" onClick={() => p.close(answer('hand'))}>{t('preview.byHand')}</button>
+      </div>
     </div>
   );
 }
@@ -97,8 +103,11 @@ export function App() {
   const nav = top !== undefined && !NO_NAV.has(top);
   return (
     <div class={nav ? 'shell withnav' : 'shell'}>
-      {nav ? <Nav /> : null}
-      {body}
+      {/* While a sheet is open the page behind it cannot be reached (a modal). */}
+      <div class="shellbody" inert={sheet.value ? true : undefined}>
+        {nav ? <Nav /> : null}
+        {body}
+      </div>
       <SheetHost />
       {toast.value ? <div class="toast" role="status">{toast.value}</div> : null}
     </div>

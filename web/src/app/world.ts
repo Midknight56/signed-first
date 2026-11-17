@@ -5,7 +5,7 @@ import { createRouter } from '../../kit/router';
 import { createWebGate } from '../../kit/gate';
 import { createKitConfig } from '../../kit/remoteConfig';
 import { createLedger, createKvLedgerStore } from '../../kit/ledger';
-import { createSignalWatcher } from '../../kit/signal';
+import { createSignalWatcher, createManualSignal } from '../../kit/signal';
 import { createIdbStore, createMemoryStore } from '../../kit/store';
 import { createCloudQueue, createMemoryJobStore } from '../../kit/queue';
 import { createTelemetry } from '../../kit/telemetry';
@@ -90,7 +90,10 @@ export async function makeWorld(): Promise<World> {
   const kv = fake ? createMemoryStore() : createIdbStore('signed-first', 'kv');
   const db = new Db(kv);
   await db.load();
-  const sig = createSignalWatcher();
+  // Test mode only: `seed=ready` opens on the ready workspace; `net=0` starts with no signal (layout checks, captures).
+  if (fake && q.get('seed') === 'ready') { await db.setPrefs({ tourDone: true }); await db.loadReadyWorkspace(); }
+  if (fake && q.get('seed') === 'setup') await db.setPrefs({ tourDone: true });
+  const sig = fake && q.get('net') === '0' ? createManualSignal(false) : createSignalWatcher();
   const online = signal(sig.online());
   sig.subscribe((v) => (online.value = v));
 

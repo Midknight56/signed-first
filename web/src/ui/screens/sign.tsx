@@ -53,7 +53,7 @@ function SignatureBox(p: { strokes: Stroke[]; onChange: (s: Stroke[]) => void; r
         style="color:var(--text)"
         onPointerDown={(e) => {
           if (p.strokes.length >= STROKE_CAPS.strokes || total() >= STROKE_CAPS.pointsTotal) return;
-          (e.target as HTMLElement).setPointerCapture(e.pointerId);
+          try { (e.target as HTMLElement).setPointerCapture(e.pointerId); } catch { /* no capture for this pointer */ }
           cur.current = [...point(e)];
         }}
         onPointerMove={(e) => {

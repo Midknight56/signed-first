@@ -17,7 +17,8 @@ export async function makeReal(defaults: Record<string, string>) {
       messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
       appId: env.VITE_FIREBASE_APP_ID,
     },
-    recaptchaSiteKey: env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY,
+    // With a debug token (development only) App Check uses the debug exchange, so the site key is not read.
+    recaptchaSiteKey: env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY || (env.DEV ? 'debug-only' : ''),
     ...(env.DEV && env.VITE_APP_CHECK_DEBUG_TOKEN ? { appCheckDebugToken: env.VITE_APP_CHECK_DEBUG_TOKEN as string } : {}),
   });
   const ready = kit.signInQuietly();

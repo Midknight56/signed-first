@@ -4,5 +4,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'],
+    // The rules tests need the Firestore emulator: `npm run test:rules` (vitest.rules.config.ts).
+    exclude: ['tests/rules/**', 'node_modules/**'],
   },
 });

@@ -320,7 +320,7 @@ export function PriceCard(p: { orderKey: string }) {
       {!running && o.lines.length === 0 ? <p class="muted">{t('card.empty')}</p> : null}
       {!running ? o.lines.map((l) => (
         <div class="lineitem" key={l.id}>
-          <button class="text" style="justify-content:flex-start;text-align:left;text-decoration:none;color:inherit;padding:8px 0" onClick={() => lineTap(l)}>
+          <button class="text" style="justify-content:flex-start;text-align:left;text-decoration:none;color:inherit;padding:8px;flex:1" onClick={() => lineTap(l)}>
             <span class="stack tight">
               <span class="work">{l.work}</span>
               <span class="muted small">{t('card.lineSub', { qty: fmtQty(l.qtyMilli, l.unit), hours: l.minutes !== undefined ? fmtHours(l.minutes) : '?', trade: t(`trade.${l.trade}`) })}</span>

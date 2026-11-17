@@ -7,6 +7,7 @@ import type { World } from '../app/world';
 import type { Ai } from '../app/ai';
 import type { RunMeta } from '../app/db';
 import { fmtHours } from '../domain/format';
+import { fill } from '../domain/sentences';
 
 const S = strings as Record<string, string>;
 
@@ -14,7 +15,7 @@ const S = strings as Record<string, string>;
 export function t(key: string, vars: Record<string, string | number> = {}): string {
   const s = S[key];
   if (s === undefined) throw new Error(`no string ${key}`);
-  return s.replace(/\{(\w+)\}/g, (_, k: string) => (k in vars ? String(vars[k]) : `{${k}}`));
+  return fill(s, vars);
 }
 
 // ---------- app handles (set once at start) ----------

@@ -37,7 +37,7 @@ export function PriceBook() {
             <tbody>
               {list.map((i) => (
                 <tr key={i.id}>
-                  <td><a href={`#/book/${i.id}`} class="btn text" style="justify-content:flex-start;padding:8px 0">{i.name}</a></td>
+                  <td><a href={`#/book/${i.id}`} class="btn text" style="justify-content:flex-start;padding:8px">{i.name}</a></td>
                   <td>{i.kind === 'task' ? t('item.task') : t('item.material')}</td>
                   <td>{i.trade ? t(`trade.${i.trade}`) : ''}</td>
                   <td>{i.kind === 'task' ? fmtHours(i.minutesPerUnit ?? 0) : ''}</td>
