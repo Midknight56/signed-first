@@ -67,10 +67,10 @@ Notes for the lead (not done by me, by rule):
   `Tokens.font.*`, `Tokens.icon.*`, `Tokens.pdf.*`, `Tokens.ui.*` (UIKit colours). No view holds one. A redesign is a swap of
   that file. Palette A is the only theme. There was no palette B or C, no `-palette` flag and no palette control in this repo
   (checked with a search for "palette"), so nothing was left to remove.
-- Theme check: `ios-theme-check.sh ... 'Tokens.swift'` was 87 hits, the owner then widened it (any width, height or size
+- Theme check (the kit theme check script on `Tokens.swift`): 87 hits at first, the owner then widened it (any width, height or size
   number), and it now prints PASS.
-- Planted fault: a `Color(red:)` put back in `AskScreen.swift` gave `ios-theme-check: FAIL (1 hard coded values outside
-  Tokens.swift)`; taken out it prints PASS.
+- Planted fault: a `Color(red:)` put back in `AskScreen.swift` made the theme check FAIL with 1 hard coded value outside
+  `Tokens.swift`; taken out it prints PASS.
 - Tests: logic package 50 passed. App tests 36 passed (after the last edit too).
 - Pictures: all 31 retaken in `docs/ios-screens/` and compared with the old ones, ignoring the status bar. 22 are identical.
   The rest differ only in text that changes by itself: the record code (a hash), the drafting seconds counter, the text caret,
