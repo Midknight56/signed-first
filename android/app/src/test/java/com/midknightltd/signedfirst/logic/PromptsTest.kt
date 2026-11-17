@@ -20,12 +20,7 @@ class PromptsTest {
         }
     }
 
-    private val guard by lazy {
-        SchemaGuard { path ->
-            val rel = if (path.startsWith("schemas/")) path else "schemas/$path"
-            Shared.reader(rel)
-        }
-    }
+    private val guard get() = schemaGuard()
 
     private val fixtureGuard = TestShared.fixture("guard.cases.json")
     private val fixtureW1 = TestShared.fixture("workspace.w1.json")

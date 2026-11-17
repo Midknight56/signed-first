@@ -20,12 +20,7 @@ const val CODE_SUMMARY_INTRO = "These are the signed changes on this job."
 const val SUMMARY_MAX = 900
 private const val SUMMARY_TAIL = "See the ledger export for every change."
 
-private val guard by lazy {
-    SchemaGuard { path ->
-        val rel = if (path.startsWith("schemas/")) path else "schemas/$path"
-        Shared.reader(rel)
-    }
-}
+private val guard get() = schemaGuard()
 
 private val hoursWordsJson by lazy { Shared.json("rules/hours-words.json") }
 private val numberWordsMap by lazy {
