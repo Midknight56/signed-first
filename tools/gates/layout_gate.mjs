@@ -179,6 +179,8 @@ function measure({ rules, ignore }) {
     .filter((el) => {
       const r = el.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) return false;
+      // Behind an open sheet or dialog the page is inert: it cannot be clicked, so it is not measured.
+      if (el.closest('[inert]')) return false;
       if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
       // A link inside a sentence is text, not a control.
       if (el.tagName === 'A' && getComputedStyle(el).display === 'inline') {
