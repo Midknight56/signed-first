@@ -1,0 +1,258 @@
+// Schema guard: a small JSON Schema 2020-12 validator with a fixed keyword list, plus the reduced
+// copy of each schema that the models take. The same keyword list is written for Kotlin and Swift.
+import type { GuardError, GuardResult, SchemaGuard } from './interfaces';
+import type { JsonSchema } from './types';
+
+/** Keywords that hold a check. */
+const CHECKS = [
+  'type', 'properties', 'required', 'additionalProperties', 'enum', 'const', 'minimum', 'maximum',
+  'exclusiveMinimum', 'exclusiveMaximum', 'minLength', 'maxLength', 'pattern', 'format', 'minItems', 'maxItems',
+  'items', 'uniqueItems', 'oneOf', 'anyOf', 'allOf', 'not', 'if', 'then', 'else', '$ref', '$defs',
+] as const;
+/** Keywords kept only as notes. */
+const NOTES = ['$schema', '$id', '$comment', 'title', 'description', 'default', 'examples'] as const;
+export const KEYWORDS: readonly string[] = [...CHECKS, ...NOTES];
+const KNOWN = new Set<string>(KEYWORDS);
+
+const FORMATS: Record<string, RegExp> = {
+  'date-time': /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/,
+  date: /^\d{4}-\d{2}-\d{2}$/,
+  email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+  uri: /^[a-zA-Z][a-zA-Z0-9+.-]*:[^\s]*$/,
+  uuid: /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/,
+};
+
+/** Keywords removed from the copy the models get (the guard still checks them after the answer). */
+const MODEL_DROP = new Set(['$schema', '$id', '$comment', '$defs', 'examples', 'default', 'title', 'format', 'pattern', 'uniqueItems', 'if', 'then', 'else', 'not']);
+
+type Schema = JsonSchema | boolean;
+interface Loc { file: string; schema: Schema }
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+function dirOf(file: string): string {
+  const i = file.lastIndexOf('/');
+  return i < 0 ? '' : file.slice(0, i + 1);
+}
+
+function joinPath(base: string, rel: string): string {
+  const parts = (base + rel).split('/');
+  const out: string[] = [];
+  for (const p of parts) {
+    if (p === '..') out.pop();
+    else if (p !== '.' && p !== '') out.push(p);
+  }
+  return out.join('/');
+}
+
+function pointerGet(doc: unknown, pointer: string): unknown {
+  if (pointer === '' || pointer === '/') return doc;
+  let cur: unknown = doc;
+  for (const raw of pointer.replace(/^\//, '').split('/')) {
+    const key = raw.replace(/~1/g, '/').replace(/~0/g, '~');
+    if (!isObj(cur) || !(key in cur)) return undefined;
+    cur = cur[key];
+  }
+  return cur;
+}
+
+function canon(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canon).join(',')}]`;
+  if (isObj(v)) return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}`;
+  return JSON.stringify(v);
+}
+
+function typeOk(t: string, v: unknown): boolean {
+  switch (t) {
+    case 'null': return v === null;
+    case 'boolean': return typeof v === 'boolean';
+    case 'integer': return typeof v === 'number' && Number.isInteger(v);
+    case 'number': return typeof v === 'number' && Number.isFinite(v);
+    case 'string': return typeof v === 'string';
+    case 'array': return Array.isArray(v);
+    case 'object': return isObj(v);
+    default: throw new Error(`schema guard: unknown type "${t}"`);
+  }
+}
+
+export function createSchemaGuard(files: Record<string, JsonSchema>): SchemaGuard {
+  const byId = new Map<string, JsonSchema>();
+  for (const [key, s] of Object.entries(files)) {
+    byId.set(key, s);
+    const id = s.$id;
+    if (typeof id === 'string' && !byId.has(id)) byId.set(id, s);
+  }
+
+  function resolve(fromFile: string, ref: string): Loc {
+    const [filePart, frag = ''] = ref.split('#');
+    const file = filePart ? joinPath(dirOf(fromFile), filePart) : fromFile;
+    const doc = byId.get(file) ?? (filePart ? byId.get(filePart) : undefined);
+    if (!doc) throw new Error(`schema guard: ${fromFile} refers to ${ref}, and ${file} is not loaded`);
+    const target = pointerGet(doc, frag);
+    if (target === undefined || (typeof target !== 'boolean' && !isObj(target))) {
+      throw new Error(`schema guard: ${fromFile} refers to ${ref}, which does not exist`);
+    }
+    return { file: byId.has(file) ? file : filePart!, schema: target as Schema };
+  }
+
+  // Load: every keyword must be known and every ref must resolve.
+  function walk(file: string, s: unknown, where: string): void {
+    if (typeof s === 'boolean') return;
+    if (!isObj(s)) throw new Error(`schema guard: ${file}${where} is not a schema`);
+    for (const k of Object.keys(s)) {
+      if (!KNOWN.has(k)) throw new Error(`schema guard: ${file}${where} uses the keyword "${k}", which the guard does not know`);
+    }
+    if (typeof s.$ref === 'string') resolve(file, s.$ref);
+    for (const k of ['properties', '$defs'] as const) {
+      const m = s[k];
+      if (isObj(m)) for (const [name, sub] of Object.entries(m)) walk(file, sub, `${where}/${k}/${name}`);
+    }
+    for (const k of ['items', 'not', 'if', 'then', 'else'] as const) if (k in s) walk(file, s[k], `${where}/${k}`);
+    if (isObj(s.additionalProperties)) walk(file, s.additionalProperties, `${where}/additionalProperties`);
+    for (const k of ['oneOf', 'anyOf', 'allOf'] as const) {
+      const a = s[k];
+      if (Array.isArray(a)) a.forEach((sub, i) => walk(file, sub, `${where}/${k}/${i}`));
+    }
+  }
+  for (const [key, s] of Object.entries(files)) walk(key, s, '');
+
+  function validate(file: string, s: Schema, v: unknown, path: string, errs: GuardError[]): void {
+    if (s === true) return;
+    if (s === false) { errs.push({ path, rule: 'false', message: 'no value is allowed here' }); return; }
+    const add = (rule: string, message: string, at = path) => errs.push({ path: at, rule, message });
+
+    if (typeof s.$ref === 'string') {
+      const loc = resolve(file, s.$ref);
+      validate(loc.file, loc.schema, v, path, errs);
+    }
+    if (s.type !== undefined) {
+      const types = Array.isArray(s.type) ? (s.type as string[]) : [s.type as string];
+      if (!types.some((t) => typeOk(t, v))) { add('type', `must be ${types.join(' or ')}`); return; }
+    }
+    if (Array.isArray(s.enum) && !s.enum.some((e) => canon(e) === canon(v))) add('enum', 'must be one of the allowed values');
+    if ('const' in s && canon(s.const) !== canon(v)) add('const', 'must be the fixed value');
+
+    if (typeof v === 'number') {
+      if (typeof s.minimum === 'number' && v < s.minimum) add('minimum', `must be ${s.minimum} or more`);
+      if (typeof s.maximum === 'number' && v > s.maximum) add('maximum', `must be ${s.maximum} or less`);
+      if (typeof s.exclusiveMinimum === 'number' && v <= s.exclusiveMinimum) add('exclusiveMinimum', `must be more than ${s.exclusiveMinimum}`);
+      if (typeof s.exclusiveMaximum === 'number' && v >= s.exclusiveMaximum) add('exclusiveMaximum', `must be less than ${s.exclusiveMaximum}`);
+    }
+    if (typeof v === 'string') {
+      const len = Array.from(v).length;
+      if (typeof s.minLength === 'number' && len < s.minLength) add('minLength', `must be at least ${s.minLength} characters`);
+      if (typeof s.maxLength === 'number' && len > s.maxLength) add('maxLength', `must be at most ${s.maxLength} characters`);
+      if (typeof s.pattern === 'string' && !new RegExp(s.pattern, 'u').test(v)) add('pattern', 'does not match the pattern');
+      if (typeof s.format === 'string') {
+        const re = FORMATS[s.format];
+        if (!re) throw new Error(`schema guard: unknown format "${s.format}"`);
+        if (!re.test(v) || (s.format.startsWith('date') && Number.isNaN(Date.parse(v)))) add('format', `must be a ${s.format}`);
+      }
+    }
+    if (Array.isArray(v)) {
+      if (typeof s.minItems === 'number' && v.length < s.minItems) add('minItems', `must have at least ${s.minItems} items`);
+      if (typeof s.maxItems === 'number' && v.length > s.maxItems) add('maxItems', `must have at most ${s.maxItems} items`);
+      if (s.uniqueItems === true && new Set(v.map(canon)).size !== v.length) add('uniqueItems', 'items must not repeat');
+      if (s.items !== undefined) v.forEach((item, i) => validate(file, s.items as Schema, item, `${path}/${i}`, errs));
+    }
+    if (isObj(v)) {
+      if (Array.isArray(s.required)) for (const k of s.required as string[]) if (!(k in v)) add('required', `"${k}" is missing`);
+      const props = isObj(s.properties) ? s.properties : {};
+      for (const [k, sub] of Object.entries(props)) if (k in v) validate(file, sub as Schema, v[k], `${path}/${k}`, errs);
+      if (s.additionalProperties !== undefined) {
+        for (const k of Object.keys(v)) {
+          if (k in props) continue;
+          if (s.additionalProperties === false) add('additionalProperties', `"${k}" is not allowed`, `${path}/${k}`);
+          else validate(file, s.additionalProperties as Schema, v[k], `${path}/${k}`, errs);
+        }
+      }
+    }
+    const passes = (sub: Schema) => { const e: GuardError[] = []; validate(file, sub, v, path, e); return e.length === 0; };
+    if (Array.isArray(s.allOf)) for (const sub of s.allOf as Schema[]) validate(file, sub, v, path, errs);
+    if (Array.isArray(s.anyOf) && !(s.anyOf as Schema[]).some(passes)) add('anyOf', 'must match one of the allowed shapes');
+    if (Array.isArray(s.oneOf) && (s.oneOf as Schema[]).filter(passes).length !== 1) add('oneOf', 'must match exactly one allowed shape');
+    if (s.not !== undefined && passes(s.not as Schema)) add('not', 'must not match');
+    if (s.if !== undefined) {
+      if (passes(s.if as Schema)) { if (s.then !== undefined) validate(file, s.then as Schema, v, path, errs); }
+      else if (s.else !== undefined) validate(file, s.else as Schema, v, path, errs);
+    }
+  }
+
+  function root(id: string): JsonSchema {
+    const s = byId.get(id);
+    if (!s) throw new Error(`schema guard: no schema "${id}"`);
+    return s;
+  }
+
+  function check(id: string, value: unknown): GuardResult {
+    const errors: GuardError[] = [];
+    validate(id, root(id), value, '', errors);
+    return { ok: errors.length === 0, errors };
+  }
+
+  function inline(file: string, s: Schema, seen: string[]): Schema {
+    if (typeof s === 'boolean') return s;
+    let out: Record<string, unknown> = {};
+    if (typeof s.$ref === 'string') {
+      const key = `${file}#${s.$ref}`;
+      if (seen.includes(key)) throw new Error(`schema guard: ${s.$ref} refers to itself; the models cannot take that`);
+      const loc = resolve(file, s.$ref);
+      const inner = inline(loc.file, loc.schema, [...seen, key]);
+      if (typeof inner === 'object') out = { ...inner };
+    }
+    for (const [k, val] of Object.entries(s)) {
+      if (k === '$ref' || MODEL_DROP.has(k)) continue;
+      if (k === 'const') { out.enum = [val]; continue; }
+      if (k === 'properties' && isObj(val)) {
+        out.properties = Object.fromEntries(Object.entries(val).map(([n, sub]) => [n, inline(file, sub as Schema, seen)]));
+      } else if ((k === 'items' || k === 'additionalProperties') && isObj(val)) {
+        out[k] = inline(file, val as Schema, seen);
+      } else if ((k === 'oneOf' || k === 'anyOf' || k === 'allOf') && Array.isArray(val)) {
+        out[k === 'oneOf' ? 'anyOf' : k] = val.map((sub) => inline(file, sub as Schema, seen));
+      } else {
+        out[k] = val;
+      }
+    }
+    return out;
+  }
+
+  function nullable(s: unknown): unknown {
+    if (Array.isArray(s)) return s.map(nullable);
+    if (!isObj(s)) return s;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(s)) out[k] = k === 'enum' || k === 'required' ? v : nullable(v);
+    if (Array.isArray(out.type)) {
+      const types = (out.type as string[]).filter((t) => t !== 'null');
+      if (types.length < (out.type as string[]).length) out.nullable = true;
+      out.type = types.length === 1 ? types[0] : types;
+    }
+    return out;
+  }
+
+  return {
+    check,
+    checkEach(id, value, arrayKey) {
+      const s = root(id);
+      const items = isObj(value) ? value[arrayKey] : undefined;
+      const props = isObj(s.properties) ? s.properties : {};
+      const arr = props[arrayKey];
+      if (!Array.isArray(items) || !isObj(arr) || arr.items === undefined) {
+        const r = check(id, value);
+        return { kept: [], dropped: [{ index: -1, errors: r.ok ? [{ path: `/${arrayKey}`, rule: 'type', message: 'must be array' }] : r.errors }] };
+      }
+      const kept: unknown[] = [];
+      const dropped: Array<{ index: number; errors: GuardError[] }> = [];
+      items.forEach((item, i) => {
+        const errs: GuardError[] = [];
+        validate(id, arr.items as Schema, item, `/${arrayKey}/${i}`, errs);
+        if (errs.length === 0) kept.push(item);
+        else dropped.push({ index: i, errors: errs });
+      });
+      return { kept, dropped };
+    },
+    modelSchema: (id) => inline(id, root(id), []) as JsonSchema,
+    openApiSchema: (id) => nullable(inline(id, root(id), [])) as JsonSchema,
+    retryLine: (rule) => `Your last answer broke this rule: ${rule}. Follow every rule.`,
+    has: (id) => byId.has(id),
+  };
+}

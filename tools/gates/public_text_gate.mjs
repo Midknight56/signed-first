@@ -1,0 +1,73 @@
+// public_text_gate: public text has no dash between words and no banned word.
+// Lets through: code (fenced and inline), web addresses, file names and paths, and the quoted names in
+// "publicTextAllow" (another product's own setting name, for example a Chrome flag).
+// Usage: node tools/gates/public_text_gate.mjs [file or folder ...]   (default: "publicText" in kit.gates.json)
+import { existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { loadConfig, walk, read, finish } from './_common.mjs';
+
+const { root, config, files } = loadConfig();
+const targets = files.length ? files : config.publicText ?? ['README.md', 'docs'];
+const allowQuoted = config.publicTextAllow ?? [];
+
+const BANNED = [
+  'sandbox', 'fake', 'fakes', 'faked', 'sample', 'samples', 'simulated', 'simulation', 'for this demo',
+  'revolutionary', 'revolutionize', 'game changer', 'cutting edge', 'seamless', 'seamlessly', 'effortless',
+  'effortlessly', 'groundbreaking', 'unleash', 'supercharge', 'world class', 'best in class', 'blazing',
+  'next generation', 'state of the art', 'magical',
+];
+const bannedRe = new RegExp(`\\b(${BANNED.map((w) => w.replace(/ /g, '\\s+')).join('|')})\\b`, 'i');
+const DASH_WORDS = /[\p{L}\p{N}]-[\p{L}]|[\p{L}]-[\p{N}]/u;
+const LONG_DASH = /[‒–—―⸺⸻]/;
+
+function clean(text, file) {
+  let t = text;
+  if (/\.md$/i.test(file)) {
+    t = t.replace(/```[\s\S]*?```/g, (m) => '\n'.repeat(m.split('\n').length - 1));
+    t = t.replace(/`[^`\n]*`/g, ' ');
+    t = t.replace(/\]\([^)]*\)/g, '] '); // link targets
+    t = t.replace(/<!--[\s\S]*?-->/g, ' ');
+    t = t.replace(/^\s*\|?\s*:?-{3,}.*$/gm, ' '); // table rule rows
+    t = t.replace(/^\s*-{3,}\s*$/gm, ' '); // horizontal rules
+    t = t.replace(/^(\s*)[-*+] /gm, '$1  '); // list bullets
+  }
+  if (/\.(vtt|srt)$/i.test(file)) t = t.split(/\r?\n/).map((l) => (l.includes('-->') ? '' : l)).join('\n');
+  for (const q of allowQuoted) t = t.split(`"${q}"`).join(' ').split(`'${q}'`).join(' ').split(`“${q}”`).join(' ');
+  t = t.replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, ' '); // web addresses
+  t = t.replace(/\b(?:www\.)\S+/gi, ' ');
+  t = t.replace(/(?:^|\s)[\w.@-]*[\\/][\w./\\@-]+/g, ' '); // paths
+  t = t.replace(/\b[\w-]+\.(?:md|json|ts|tsx|js|mjs|kt|swift|txt|vtt|srt|png|jpg|pdf|html|css|yml|yaml|xml|gradle|plist)\b/gi, ' '); // file names
+  return t;
+}
+
+function jsonStrings(text) {
+  const out = [];
+  const visit = (v, path) => {
+    if (typeof v === 'string') out.push([path, v]);
+    else if (Array.isArray(v)) v.forEach((x, i) => visit(x, `${path}[${i}]`));
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) visit(x, path ? `${path}.${k}` : k);
+  };
+  visit(JSON.parse(text), '');
+  return out;
+}
+
+const list = targets.flatMap((t) => {
+  const p = join(root, t);
+  if (!existsSync(p)) return [];
+  return statSync(p).isDirectory() ? walk(root, t).filter((f) => /\.(md|txt|vtt|srt|json|strings|xml)$/i.test(f)) : [t];
+});
+
+const problems = [];
+for (const f of list) {
+  const raw = read(root, f);
+  const units = /\.json$/i.test(f)
+    ? (() => { try { return jsonStrings(raw).map(([k, v]) => [k, clean(v, f)]); } catch { return [['(file)', 'not valid JSON']]; } })()
+    : clean(raw, f).split(/\r?\n/).map((l, i) => [String(i + 1), l]);
+  for (const [where, text] of units) {
+    const dash = LONG_DASH.test(text) ? 'a long dash' : DASH_WORDS.test(text) ? `a dash between words ("${text.match(/\S*[\p{L}\p{N}]-[\p{L}\p{N}]\S*/u)?.[0]}")` : null;
+    if (dash) problems.push(`${f}:${where}: ${dash}`);
+    const b = text.match(bannedRe);
+    if (b) problems.push(`${f}:${where}: the word "${b[1]}"`);
+  }
+}
+finish('public_text_gate', problems, `${list.length} files`);
