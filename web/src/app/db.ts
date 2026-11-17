@@ -149,7 +149,6 @@ export interface Prefs {
   consent?: Partial<Record<string, boolean>>;
   adult?: boolean;
   cloudSwitch?: boolean;
-  palette?: 'A' | 'B' | 'C';
   setupDone?: boolean;
 }
 

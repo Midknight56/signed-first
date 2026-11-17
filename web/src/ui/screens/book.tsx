@@ -5,6 +5,7 @@ import { fmtMoney, fmtHours } from '../../domain/format';
 import { matchItem } from '../../domain/matcher';
 import { TRADES, CURRENCIES, type Currency, type Trade, type Unit } from '../../domain/types';
 import type { Item } from '../../app/db';
+import { WIDE } from '../../theme/theme';
 
 function rowText(i: Item): string {
   return i.kind === 'task'
@@ -25,7 +26,7 @@ export function PriceBook() {
     const words = q.toLowerCase();
     return list.filter((i) => ids.has(i.id) || i.name.toLowerCase().includes(words) || (i.aliases ?? []).some((a) => a.toLowerCase().includes(words)));
   };
-  const wide = matchMedia('(min-width: 900px)').matches;
+  const wide = matchMedia(WIDE).matches;
   const group = (kind: 'task' | 'material', title: string) => {
     const list = filter(kind);
     return (
@@ -37,7 +38,7 @@ export function PriceBook() {
             <tbody>
               {list.map((i) => (
                 <tr key={i.id}>
-                  <td><a href={`#/book/${i.id}`} class="btn text" style="justify-content:flex-start;padding:8px">{i.name}</a></td>
+                  <td><a href={`#/book/${i.id}`} class="btn text linkcell">{i.name}</a></td>
                   <td>{i.kind === 'task' ? t('item.task') : t('item.material')}</td>
                   <td>{i.trade ? t(`trade.${i.trade}`) : ''}</td>
                   <td>{i.kind === 'task' ? fmtHours(i.minutesPerUnit ?? 0) : ''}</td>
@@ -71,7 +72,7 @@ export function PriceBook() {
           </EmptyBook>
         ) : (
           <>
-            <div class="row"><div style="flex:1;min-width:200px"><Field label={t('book.search')} value={q} onInput={setQ} /></div><button class="primary" style="align-self:flex-end" onClick={() => go('/book/new')}>{t('book.add')}</button></div>
+            <div class="row"><div class="growwide"><Field label={t('book.search')} value={q} onInput={setQ} /></div><button class="primary selfend" onClick={() => go('/book/new')}>{t('book.add')}</button></div>
             {group('task', t('book.usualJobs'))}
             {group('material', t('book.materials'))}
           </>
@@ -125,7 +126,7 @@ export function ItemEdit(p: { id?: string }) {
       <TopBar title={it ? it.name : t('book.add')} back="/book" />
       <main class="content">
         <section class="card">
-          <div class="stack tight"><span style="font-weight:500">{t('item.kind')}</span>
+          <div class="stack tight"><span class="mid">{t('item.kind')}</span>
             <div class="seg" role="group"><button aria-pressed={kind === 'task'} onClick={() => setKind('task')}>{t('item.task')}</button><button aria-pressed={kind === 'material'} onClick={() => setKind('material')}>{t('item.material')}</button></div>
           </div>
           <Field label={t('item.name')} value={name} onInput={setName} max={80} error={errs.name ?? null} />

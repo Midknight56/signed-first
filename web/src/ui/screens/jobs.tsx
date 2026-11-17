@@ -4,10 +4,11 @@ import { app, t, go, Field, TopBar, SourceChip, sourceKind, openSheet, confirmSh
 import { fmtDelta, fmtMoney, daysPhrase, fmtTime, fmtDate } from '../../domain/format';
 import { exportLedgerCsv, exportLedgerPdf } from '../../app/files';
 import type { Job, Order } from '../../app/db';
+import { WIDE } from '../../theme/theme';
 
 export function orderChip(o: Order): { label: string; cls: string } {
   if (o.status === 'draft') return { label: t('job.status.draft'), cls: 'chip warn' };
-  if (o.status === 'declined') return { label: t('job.status.declined'), cls: 'chip stamp' };
+  if (o.status === 'declined') return { label: t('job.status.declined'), cls: 'chip no' };
   if (o.status === 'void') return { label: t('job.status.void'), cls: 'chip' };
   const s = o.signature!;
   return { label: t('job.status.signed', { time: fmtTime(s.signedAtDevice, s.signedZoneOffsetMinutes), date: fmtDate(s.signedAtDevice).replace(/ \d{4}$/, '') }), cls: 'chip ok' };
@@ -50,7 +51,7 @@ export function Home(p: { pick?: string }) {
   const w = app.w;
   const db = w.db;
   const jobs = db.jobs();
-  const wide = matchMedia('(min-width: 900px)').matches;
+  const wide = matchMedia(WIDE).matches;
   const picked = p.pick ?? (wide ? jobs[0]?.jobKey : undefined);
   const s = w.gateState.value;
   const prefs = db.prefs();
@@ -68,12 +69,14 @@ export function Home(p: { pick?: string }) {
     <div class="main">
       <TopBar title={t('home.title')} />
       {s.kind === 'downloading' ? <div class="progress" title={t('home.downloading', { pct: Math.round(s.progress * 100) })}><div style={`width:${Math.round(s.progress * 100)}%`} /></div> : null}
-      {s.kind === 'downloading' ? <p class="hint" style="padding:4px 16px">{t('home.downloading', { pct: Math.round(s.progress * 100) })}</p> : null}
+      {s.kind === 'downloading' ? <p class="hint padded">{t('home.downloading', { pct: Math.round(s.progress * 100) })}</p> : null}
       <main class="content">
         {wide && picked ? <div class="panes">{list}<JobView jobKey={picked} embedded /></div> : list}
-        <div style="position:sticky;bottom:calc(84px + env(safe-area-inset-bottom));padding-top:8px">
-          <button class="primary full" onClick={() => { if (coach) void db.setPrefs({ coachSeen: (prefs.coachSeen ?? 0) + 1 }); void newExtra(); }}>{t('home.newExtra')}</button>
-        </div>
+        {wide && picked ? null : (
+          <div class="dock">
+            <button class="primary full" onClick={() => { if (coach) void db.setPrefs({ coachSeen: (prefs.coachSeen ?? 0) + 1 }); void newExtra(); }}>{t('home.newExtra')}</button>
+          </div>
+        )}
       </main>
     </div>
   );

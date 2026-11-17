@@ -113,8 +113,6 @@ routes = [
     ('delete confirm', R + '#/delete', [btn('Delete everything'), {'waitFor': '.sheet'}]),
     ('about', R + '#/about', []),
 ]
-for pal in ('B', 'C'):
-    routes.append((f'card E1 palette {pal}', f'/?fake=1&device=available&seed=ready&palette={pal}#/home', draft(E1)))
 
 out = {
     'serve': {'command': 'npm --prefix web run preview -- --host 127.0.0.1 --port 4180 --strictPort', 'url': 'http://127.0.0.1:4180'},

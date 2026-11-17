@@ -49,7 +49,7 @@ export function Clause() {
           <section class="card">
             <p class="hint">{t('clause.hint')}</p>
             <label class="field"><span class="sr">{t('clause.title')}</span>
-              <textarea maxLength={6000} value={text} style="min-height:220px" onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
+              <textarea class="tall" maxLength={6000} value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
             </label>
             <span class="hint">{t('clause.counter', { n: text.length })}</span>
             <button class="primary full" disabled={!text.trim() || !!busy} onClick={read}>{busy === 'cloud' ? t('clause.readingCloud') : busy === 'device' ? t('clause.readingDevice') : t('clause.read')}</button>
@@ -85,7 +85,7 @@ export function Settings() {
     <div class="main">
       <TopBar title={t('settings.title')} />
       <main class="content">
-        <div class="list">{items.map(([href, key]) => <a class="rowcard btn" style="justify-content:center" key={href} href={`#${href}`}>{t(key)}</a>)}</div>
+        <div class="list">{items.map(([href, key]) => <a class="rowcard btn center" key={href} href={`#${href}`}>{t(key)}</a>)}</div>
       </main>
     </div>
   );
@@ -332,12 +332,12 @@ export function LedgerScreen() {
       <main class="content">
         {rows === null ? <p>{t('ledger.counting')}</p> : null}
         {rows !== null && rows.length === 0 ? <p class="muted">{t('ledger.empty')}</p> : null}
-        <div style="overflow-x:auto" data-fit-skip>
+        <div class="scrollx" data-fit-skip>
           <table class="grid">
             <thead><tr><th /><th class="num">{t('ledger.col.device')}</th><th class="num">{t('ledger.col.cloud')}</th><th class="num">{t('ledger.col.app')}</th><th class="num">{t('ledger.col.waiting')}</th></tr></thead>
             <tbody>
               {features.map((f) => (
-                <tr key={f} onClick={() => runs(f)} style="cursor:pointer">
+                <tr class="clickable" key={f} onClick={() => runs(f)}>
                   <td><strong>{t(FEATURE_NAME[f]!)}</strong><div class="hint">{t(MODE_LINE[f]!)}</div></td>
                   <td class="num">{count(f, 'device')}</td><td class="num">{count(f, 'cloud')}</td><td class="num">{count(f, 'app')}</td><td class="num">{waitingOf(f)}</td>
                 </tr>
@@ -403,7 +403,7 @@ export function About() {
         <section class="card">
           <h2>{t('about.counts')}</h2>
           <p class="hint">{t('about.eventCount', { n: app.w.events.length })}</p>
-          <p class="small" style="word-break:break-word">{names.join(', ')}</p>
+          <p class="small breakword">{names.join(', ')}</p>
         </section>
         <section class="card">
           <h2>{t('about.licences')}</h2>

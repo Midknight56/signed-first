@@ -34,7 +34,7 @@ function PreviewBody(p: { ask: PreviewAsk; close: (v?: unknown) => void }) {
           </>
         ) : null}
         <details>
-          <summary class="btn text" style="justify-content:flex-start">{t('preview.instructions')}</summary>
+          <summary class="btn text start">{t('preview.instructions')}</summary>
           <pre>{p.ask.envelope.instructions}</pre>
           <pre>{input}</pre>
         </details>
@@ -44,8 +44,8 @@ function PreviewBody(p: { ask: PreviewAsk; close: (v?: unknown) => void }) {
         <label class="check"><input type="checkbox" checked={always} onChange={(e) => setAlways((e.target as HTMLInputElement).checked)} />{t('preview.always')}</label>
         <button class="primary full" disabled={words.trim().length === 0 && !!p.ask.words} onClick={() => p.close(answer('send'))}>{t('preview.send')}</button>
         <div class="row">
-          {p.ask.words ? <button style="flex:1" onClick={() => setEditing(!editing)}>{editing ? t('common.done') : t('preview.edit')}</button> : null}
-          {p.ask.deviceReady ? <button style="flex:1" onClick={() => p.close(answer('device'))}>{t('preview.useDevice')}</button> : null}
+          {p.ask.words ? <button class="grow" onClick={() => setEditing(!editing)}>{editing ? t('common.done') : t('preview.edit')}</button> : null}
+          {p.ask.deviceReady ? <button class="grow" onClick={() => p.close(answer('device'))}>{t('preview.useDevice')}</button> : null}
         </div>
         <button class="text" onClick={() => p.close(answer('hand'))}>{t('preview.byHand')}</button>
       </div>

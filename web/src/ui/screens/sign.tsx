@@ -7,6 +7,13 @@ import { verifyRecord, APPROVAL_TEXT, type Snapshot } from '../../app/record';
 import { missingGlyphs, shareOrderPdf } from '../../app/files';
 import { orderChip } from './jobs';
 import type { Order } from '../../app/db';
+import { SIGN_STROKE } from '../../theme/theme';
+
+/** The customer copy tears off and then leaves no gap. */
+function TornCopy(p: { label: string }) {
+  const [gone, setGone] = useState(false);
+  return gone ? null : <div class="copy" aria-hidden="true" onAnimationEnd={() => setGone(true)}>{p.label}</div>;
+}
 
 /** Pointer Events capture into 0 to 1000 units (spec 6.7). */
 function SignatureBox(p: { strokes: Stroke[]; onChange: (s: Stroke[]) => void; readOnly?: boolean }) {
@@ -24,7 +31,7 @@ function SignatureBox(p: { strokes: Stroke[]; onChange: (s: Stroke[]) => void; r
     g.scale(dpr, dpr);
     g.lineCap = 'round';
     g.lineJoin = 'round';
-    g.lineWidth = Math.max(2, (4 / 1000) * r.width);
+    g.lineWidth = Math.max(SIGN_STROKE.min, SIGN_STROKE.perWidth * r.width);
     g.strokeStyle = getComputedStyle(c).color;
     for (const s of all) {
       g.beginPath();
@@ -43,14 +50,13 @@ function SignatureBox(p: { strokes: Stroke[]; onChange: (s: Stroke[]) => void; r
     const clamp = (v: number) => Math.max(0, Math.min(1000, Math.round(v)));
     return [clamp(((e.clientX - r.left) / r.width) * 1000), clamp(((e.clientY - r.top) / r.height) * 1000), Math.min(STROKE_CAPS.maxT, Math.max(0, Math.round(e.timeStamp - t0.current)))];
   };
-  if (p.readOnly) return <div class="sigbox" aria-label={t('sign.boxLabel')}><canvas ref={ref} style="color:var(--text)" /></div>;
+  if (p.readOnly) return <div class="sigbox" aria-label={t('sign.boxLabel')}><canvas class="ink" ref={ref} /></div>;
   return (
     <div class="sigbox">
-      <canvas
+      <canvas class="ink"
         ref={ref}
         role="img"
         aria-label={t('sign.boxLabel')}
-        style="color:var(--text)"
         onPointerDown={(e) => {
           if (p.strokes.length >= STROKE_CAPS.strokes || total() >= STROKE_CAPS.pointsTotal) return;
           try { (e.target as HTMLElement).setPointerCapture(e.pointerId); } catch { /* no capture for this pointer */ }
@@ -154,11 +160,11 @@ export function Sign(p: { orderKey: string }) {
       </div>
       {replaces ? <p class="banner">{t('sign.replaces', { label: replaces.displayLabel })}</p> : null}
       <h1>{snap.displayLabel}</h1>
-      <p style="font-size:20px">{snap.noteText}</p>
+      <p class="fs-amount">{snap.noteText}</p>
       <p class="big" aria-label={moneySentence(snap.totals.totalCents, cur)}>{fmtDelta(snap.totals.totalCents, cur)}</p>
-      <p style="font-size:20px;font-weight:600">{fmtDaysDelta(snap.daysAdded)}</p>
+      <p class="fs-amount bold">{fmtDaysDelta(snap.daysAdded)}</p>
       <section class="page"><LinesReadOnly o={snap} /></section>
-      <p style="font-weight:600">{APPROVAL_TEXT}</p>
+      <p class="bold">{APPROVAL_TEXT}</p>
       <label class="check"><input type="checkbox" checked={declared} onChange={(e) => setDeclared((e.target as HTMLInputElement).checked)} />{t('sign.notStarted')}</label>
       <label class="field">{t('sign.name')}
         <input value={name} maxLength={80} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
@@ -204,18 +210,18 @@ export function Signed(p: { orderKey: string }) {
   return (
     <div class="main">
       <TopBar title={o.displayLabel} back={`/job/${o.jobKey}`} />
-      <main class="content" style="max-width:560px;margin:0 auto">
-        <section class="page" style="align-items:center;text-align:center">
+      <main class="content signedcol">
+        <section class="page centered">
           <div class="stamp" aria-label={`${t('signed.stamp')} ${fmtTime(s.signedAtDevice, s.signedZoneOffsetMinutes)}, ${fmtDate(s.signedAtDevice)}`}>
             <span aria-hidden="true">{t('signed.stamp')}</span>
             <small aria-hidden="true">{fmtTime(s.signedAtDevice, s.signedZoneOffsetMinutes)}, {fmtDate(s.signedAtDevice)}</small>
           </div>
           <p class="big">{fmtDelta(o.totals.totalCents, cur)}, {fmtDaysDelta(o.daysAdded)}</p>
           <p>{t('signed.by', { name: s.signerName })}</p>
-          <div class="perf" style="align-self:stretch" aria-hidden="true" />
-          <div class="copy" aria-hidden="true">{o.displayLabel}</div>
+          <div class="perf stretch" aria-hidden="true" />
+          <TornCopy label={o.displayLabel} />
           <p role="status">{syncLine(o)}</p>
-          {job.contractCents !== undefined ? <p style="font-weight:600">{t('signed.jobNow', { money: fmtMoney(db.jobNowCents(job), cur) })}</p> : null}
+          {job.contractCents !== undefined ? <p class="bold">{t('signed.jobNow', { money: fmtMoney(db.jobNowCents(job), cur) })}</p> : null}
           <p class="muted">{t('signed.recordCode', { code: recordCode(s.recordHash) })}</p>
         </section>
         <button class="primary full" disabled={making} onClick={share}>{making ? t('signed.makingPdf') : t('signed.share')}</button>
@@ -277,13 +283,13 @@ export function SignedExtra(p: { orderKey: string }) {
             {o.status === 'declined' && o.declinedAtDevice ? <p class="banner bad">{t('extra.refusedAt', { time: fmtTime(o.declinedAtDevice, offsetOf(o.declinedAtDevice)), date: fmtDate(o.declinedAtDevice) })}</p> : null}
             {s ? (
               <>
-                <div class="stamp" style="animation:none"><span>{t('signed.stamp')}</span><small>{fmtTime(s.signedAtDevice, s.signedZoneOffsetMinutes)}, {fmtDate(s.signedAtDevice)}</small></div>
+                <div class="stamp still"><span>{t('signed.stamp')}</span><small>{fmtTime(s.signedAtDevice, s.signedZoneOffsetMinutes)}, {fmtDate(s.signedAtDevice)}</small></div>
                 <p>{t('signed.by', { name: s.signerName })}</p>
                 <div class="row between">
                   <span class="muted">{t('signed.recordCode', { code: recordCode(s.recordHash) })}</span>
                   <button class="text" onClick={verify}>{t('extra.verify')}</button>
                 </div>
-                {verified !== null ? <p role="status" style="font-weight:600">{verified ? t('extra.matches') : t('extra.noMatch')}</p> : null}
+                {verified !== null ? <p class="bold" role="status">{verified ? t('extra.matches') : t('extra.noMatch')}</p> : null}
                 {verified !== null ? <p class="hint">{t('extra.verifyNote')}</p> : null}
               </>
             ) : null}
