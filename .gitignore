@@ -32,3 +32,4 @@ xcuserdata/
 DerivedData/
 web/.playwright-profile/
 docs/receipts/private/
+test-results/

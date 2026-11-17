@@ -303,5 +303,234 @@
       "in": "plain",
       "out": "plain"
     }
+  ],
+  "canSign": [
+    {
+      "status": "draft",
+      "complete": true,
+      "recalcEqual": true,
+      "draftRevision": 4,
+      "detailsApprovedRevision": 4,
+      "hasNote": true,
+      "lines": [
+        {
+          "needs": [],
+          "minutes": 60
+        }
+      ],
+      "id": "ok",
+      "out": null
+    },
+    {
+      "status": "draft",
+      "complete": false,
+      "recalcEqual": true,
+      "draftRevision": 4,
+      "detailsApprovedRevision": 4,
+      "hasNote": true,
+      "lines": [],
+      "id": "no lines",
+      "out": "Add a line."
+    },
+    {
+      "status": "draft",
+      "complete": false,
+      "recalcEqual": true,
+      "draftRevision": 4,
+      "detailsApprovedRevision": 4,
+      "hasNote": true,
+      "lines": [
+        {
+          "needs": [],
+          "minutes": 60
+        },
+        {
+          "needs": [
+            "hours"
+          ],
+          "minutes": null
+        }
+      ],
+      "id": "hours line 2",
+      "out": "Add hours on line 2."
+    },
+    {
+      "status": "draft",
+      "complete": false,
+      "recalcEqual": true,
+      "draftRevision": 4,
+      "detailsApprovedRevision": 4,
+      "hasNote": true,
+      "lines": [
+        {
+          "needs": [
+            "hours"
+          ],
+          "minutes": 6001
+        }
+      ],
+      "id": "hours over 100",
+      "out": "Hours must be 100 or less."
+    },
+    {
+      "status": "draft",
+      "complete": false,
+      "recalcEqual": true,
+      "draftRevision": 4,
+      "detailsApprovedRevision": 4,
+      "hasNote": true,
+      "lines": [
+        {
+          "needs": [
+            "trade"
+          ],
+          "minutes": 60
+        },
+        {
+          "needs": [
+            "hours"
+          ],
+          "minutes": null
+        }
+      ],
+      "id": "hours before trade",
+      "out": "Add hours on line 2."
+    },
+    {
+      "status": "draft",
+      "complete": false,
+      "recalcEqual": true,
+      "draftRevision": 4,
+      "detailsApprovedRevision": 4,
+      "hasNote": true,
+      "lines": [
+        {
+          "needs": [
+            "trade"
+          ],
+          "minutes": 60
+        }
+      ],
+      "id": "trade",
+      "out": "Pick a trade on line 1."
+    },
+    {
+      "status": "draft",
+      "complete": false,
+      "recalcEqual": true,
+      "draftRevision": 4,
+      "detailsApprovedRevision": 4,
+      "hasNote": true,
+      "lines": [
+        {
+          "needs": [
+            "credit"
+          ],
+          "minutes": 60
+        }
+      ],
+      "id": "credit",
+      "out": "Check add or take off on line 1."
+    },
+    {
+      "status": "draft",
+      "complete": false,
+      "recalcEqual": true,
+      "draftRevision": 4,
+      "detailsApprovedRevision": 4,
+      "hasNote": true,
+      "lines": [
+        {
+          "needs": [
+            "price:0"
+          ],
+          "minutes": 60
+        }
+      ],
+      "id": "price",
+      "out": "Add a price on line 1."
+    },
+    {
+      "status": "draft",
+      "complete": false,
+      "recalcEqual": true,
+      "draftRevision": 4,
+      "detailsApprovedRevision": 4,
+      "hasNote": true,
+      "lines": [
+        {
+          "needs": [
+            "confirm"
+          ],
+          "minutes": 60
+        }
+      ],
+      "id": "confirm",
+      "out": "Check the price on line 1."
+    },
+    {
+      "status": "draft",
+      "complete": true,
+      "recalcEqual": true,
+      "draftRevision": 4,
+      "detailsApprovedRevision": 3,
+      "hasNote": true,
+      "lines": [
+        {
+          "needs": [],
+          "minutes": 60
+        }
+      ],
+      "id": "details",
+      "out": "Check the details first."
+    },
+    {
+      "status": "draft",
+      "complete": true,
+      "recalcEqual": true,
+      "draftRevision": 4,
+      "detailsApprovedRevision": 4,
+      "hasNote": false,
+      "lines": [
+        {
+          "needs": [],
+          "minutes": 60
+        }
+      ],
+      "id": "note",
+      "out": "The note is not ready yet."
+    },
+    {
+      "status": "draft",
+      "complete": true,
+      "recalcEqual": false,
+      "draftRevision": 4,
+      "detailsApprovedRevision": 4,
+      "hasNote": true,
+      "lines": [
+        {
+          "needs": [],
+          "minutes": 60
+        }
+      ],
+      "id": "recalc differs",
+      "out": "Check the details first."
+    },
+    {
+      "status": "signed",
+      "complete": true,
+      "recalcEqual": true,
+      "draftRevision": 4,
+      "detailsApprovedRevision": 4,
+      "hasNote": true,
+      "lines": [
+        {
+          "needs": [],
+          "minutes": 60
+        }
+      ],
+      "id": "not a draft",
+      "out": "Check the details first."
+    }
   ]
 }

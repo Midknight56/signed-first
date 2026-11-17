@@ -1,0 +1,218 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function owner(uid) { return request.auth != null && request.auth.uid == uid; }
+    function erasing(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid)/config/erase);
+    }
+    // Every create and update outside the erase marker: no writes once erasure has started.
+    function writable(uid) {
+      return owner(uid)
+        && !existsAfter(/databases/$(database)/documents/users/$(uid)/config/erase);
+    }
+    function isStr(v, max) { return v is string && v.size() <= max; }
+    function isInt(v, lo, hi) { return v is int && v >= lo && v <= hi; }
+    function isKey(v) { return v is string && v.matches('^[A-Za-z0-9]{20}$'); }
+    function currencies() { return ['CAD', 'USD', 'GBP', 'AUD', 'NZD', 'EUR']; }
+    function trades() {
+      return ['carpentry', 'electrical', 'plumbing', 'drywall', 'flooring', 'demolition', 'hvac', 'exterior'];
+    }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    function validBusiness(d) {
+      return d.keys().hasOnly(['schemaVersion', 'businessName', 'currency', 'taxLabel', 'taxBp', 'markupBp',
+                               'tradeRates', 'usedReadyWorkspace', 'createdAt', 'updatedAt'])
+        && d.schemaVersion == 1
+        && isStr(d.businessName, 80) && d.businessName.size() > 0
+        && d.currency in currencies()
+        && isStr(d.taxLabel, 12)
+        && isInt(d.taxBp, 0, 3000)
+        && isInt(d.markupBp, 0, 10000)
+        && d.tradeRates is map
+        && d.tradeRates.keys().hasOnly(trades());
+    }
+    function validClause(d) {
+      return d.schemaVersion == 1
+        && isStr(d.text, 6000)
+        && d.cards is list && d.cards.size() <= 8
+        && d.status in ['none', 'waiting', 'read', 'failed']
+        && isInt(d.draftRevision, 0, 1000000)
+        && isInt(d.reviewedRevision, -1, 1000000);
+    }
+    function validItem(d) {
+      return d.schemaVersion == 1
+        && d.kind in ['task', 'material']
+        && isStr(d.name, 80) && d.name.size() > 0
+        && d.unit in ['each', 'm', 'm2', 'hour', 'lot']
+        && d.currency in currencies()
+        && isInt(d.unitPriceCents, 0, 9999999)
+        && d.confirmed is bool
+        && (!('aliases' in d) || (d.aliases is list && d.aliases.size() <= 6))
+        && (d.kind != 'task' || (d.trade in trades() && isInt(d.minutesPerUnit, 1, 6000)))
+        && (d.kind != 'material' || !('minutesPerUnit' in d));
+    }
+    function validJob(d) {
+      return d.schemaVersion == 1
+        && isKey(d.jobKey)
+        && d.currency in currencies()
+        && isStr(d.name, 60) && d.name.size() > 0
+        && d.status in ['open', 'closed', 'deleted']
+        && isInt(d.nextNumber, 1, 9999)
+        && isInt(d.draftRevision, 0, 1000000)
+        && (!('clientName' in d) || isStr(d.clientName, 80))
+        && (!('siteAddress' in d) || isStr(d.siteAddress, 120))
+        && (!('clientContact' in d) || isStr(d.clientContact, 80))
+        && (!('contractCents' in d) || isInt(d.contractCents, 0, 9999999999));
+    }
+    function signedOk(d) {
+      return d.totals.complete == true
+        && d.signature is map
+        && d.signature.method == 'drawn'
+        && isStr(d.signature.signerName, 80) && d.signature.signerName.size() > 0
+        && d.signature.strokes is list
+        && d.signature.strokes.size() >= 1 && d.signature.strokes.size() <= 100
+        && d.signature.recordHash.matches('^[0-9a-f]{64}$')
+        && d.signature.strokesDigest.matches('^[0-9a-f]{64}$');
+    }
+    function validFrozen(d) {
+      return d.evidenceVersion == 2
+        && isStr(d.signedCoreJson, 200000) && d.signedCoreJson.size() > 0
+        && signedOk(d);
+    }
+    function validVoid(d) {
+      return isStr(d.voidReason, 120) && d.voidReason.size() > 0 && isStr(d.voidedAtDevice, 40);
+    }
+    function validOrder(d) {
+      return d.schemaVersion == 1
+        && isKey(d.orderKey)
+        && isInt(d.number, 1, 9999)
+        && isStr(d.displayLabel, 80) && d.displayLabel.size() > 0
+        && d.status in ['draft', 'signed', 'declined', 'void']
+        && isStr(d.ask, 600)
+        && d.lines is list && d.lines.size() <= 12
+        && d.rates is map && d.rates.currency in currencies()
+        && d.totals is map
+        && isInt(d.daysAdded, 0, 60)
+        && isInt(d.draftRevision, 0, 1000000)
+        && isInt(d.detailsApprovedRevision, -1, 1000000)
+        && (!(d.status in ['signed', 'void']) || validFrozen(d))
+        && (d.status != 'void' || validVoid(d))
+        && (d.status != 'declined' || isStr(d.declinedAtDevice, 40));
+    }
+    function validCloudJob(d) {
+      return d.schemaVersion == 1
+        && d.feature in ['scope_draft', 'second_reader', 'clause_cards', 'job_summary']
+        && isStr(d.targetKey, 160) && d.targetKey.size() > 0
+        && isInt(d.targetRevision, 0, 1000000)
+        && isStr(d.payload, 16000)
+        && d.payloadHash.matches('^[0-9a-f]{64}$')
+        && isInt(d.bytes, 0, 64000)
+        && d.status in ['waiting', 'running', 'done', 'failed', 'removed', 'blocked', 'cancelled']
+        && isInt(d.attempts, 0, 8)
+        && isInt(d.modelIndex, 0, 4)
+        && isKey(d.originDeviceId)
+        && isKey(d.logicalRunId)
+        && isInt(d.revision, 0, 1000000)
+        && !('clientName' in d) && !('siteAddress' in d) && !('clientContact' in d) && !('signature' in d);
+    }
+    function validRun(d) {
+      return d.schemaVersion == 1
+        && isKey(d.attemptId) && isKey(d.logicalRunId)
+        && d.feature in ['client_line', 'scope_draft', 'client_summary', 'second_reader', 'clause_cards', 'job_summary']
+        && d.source in ['ON_DEVICE', 'IN_CLOUD', 'APP', 'UNKNOWN']
+        && isInt(d.ms, 0, 600000)
+        && d.ok is bool;
+    }
+
+    match /users/{uid} {
+      allow read, write: if false;
+
+      match /config/{docId} {
+        allow read: if owner(uid);
+        // The erase marker: create only, stamped by the server, never changed or removed by the app.
+        allow create: if owner(uid) && docId == 'erase'
+          && request.resource.data.keys().hasOnly(['schemaVersion', 'startedAt'])
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.startedAt == request.time;
+        allow create, update: if writable(uid) && (
+             (docId == 'business' && validBusiness(request.resource.data))
+          || (docId == 'clause' && validClause(request.resource.data)));
+        allow delete: if owner(uid) && docId != 'erase';
+      }
+
+      match /priceBook/{itemId} {
+        allow read, delete: if owner(uid);
+        allow create, update: if writable(uid) && validItem(request.resource.data);
+      }
+
+      match /jobs/{jobId} {
+        allow read: if owner(uid);
+        allow create, update: if writable(uid) && validJob(request.resource.data);
+        // A job is never physically deleted outside erasure, so no signed child can be orphaned.
+        allow delete: if owner(uid) && erasing(uid);
+
+        match /orders/{orderId} {
+          allow read: if owner(uid);
+
+          // A new order is a draft, or was signed or refused while offline before its first sync.
+          allow create: if writable(uid)
+            && validOrder(request.resource.data)
+            && (request.resource.data.status == 'draft'
+                || request.resource.data.status == 'declined'
+                || (request.resource.data.status == 'signed'
+                    && request.resource.data.signedAtServer == request.time
+                    && request.resource.data.detailsApprovedRevision == request.resource.data.draftRevision));
+
+          allow update: if writable(uid) && validOrder(request.resource.data) && (
+            // A draft edit raises draftRevision by exactly one and leaves the approval alone.
+            (resource.data.status == 'draft' && request.resource.data.status == 'draft'
+              && request.resource.data.draftRevision == resource.data.draftRevision + 1
+              && request.resource.data.detailsApprovedRevision == resource.data.detailsApprovedRevision)
+            // Readers' results on a draft: no revision change.
+            || (resource.data.status == 'draft' && request.resource.data.status == 'draft'
+              && changed().hasOnly(['secondReader', 'clauseCheck', 'updatedAt']))
+            // "These details are right": approves exactly the current revision.
+            || (resource.data.status == 'draft' && request.resource.data.status == 'draft'
+              && changed().hasOnly(['detailsApprovedRevision', 'updatedAt'])
+              && request.resource.data.detailsApprovedRevision == resource.data.draftRevision)
+            // Signing: the approved revision, unchanged, stamped by the server.
+            || (resource.data.status == 'draft' && request.resource.data.status == 'signed'
+              && request.resource.data.draftRevision == resource.data.draftRevision
+              && request.resource.data.detailsApprovedRevision == resource.data.draftRevision
+              && request.resource.data.signedAtServer == request.time)
+            // Refusal.
+            || (resource.data.status == 'draft' && request.resource.data.status == 'declined')
+            // A signed order is frozen. Only the readers' results may be added.
+            || (resource.data.status == 'signed' && request.resource.data.status == 'signed'
+              && changed().hasOnly(['secondReader', 'clauseCheck', 'updatedAt']))
+            // Or it is voided, keeping every frozen field.
+            || (resource.data.status == 'signed' && request.resource.data.status == 'void'
+              && changed().hasOnly(['status', 'voidReason', 'voidedAtDevice', 'replacedBy', 'updatedAt']))
+            // A refused order is frozen except for the second reader's result.
+            || (resource.data.status == 'declined' && request.resource.data.status == 'declined'
+              && changed().hasOnly(['secondReader', 'updatedAt']))
+          );
+
+          // Only a draft can be deleted, unless the owner is erasing everything.
+          allow delete: if owner(uid) && (resource.data.status == 'draft' || erasing(uid));
+        }
+      }
+
+      match /cloudJobs/{cloudJobId} {
+        allow read, delete: if owner(uid);
+        allow create, update: if writable(uid) && validCloudJob(request.resource.data);
+      }
+
+      match /aiRuns/{runId} {
+        allow read, delete: if owner(uid);
+        allow create: if writable(uid) && validRun(request.resource.data);
+        allow update: if false;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

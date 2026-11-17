@@ -47,7 +47,7 @@ struct SignedFirstApp: App {
 
   init() {
     // Navy ink in the bars, never the system black or grey.
-    let ink = UIColor(Tokens.ink)
+    let ink = Tokens.ui.ink
     let nav = UINavigationBarAppearance()
     nav.configureWithTransparentBackground()
     nav.titleTextAttributes = [.foregroundColor: ink]
@@ -63,8 +63,8 @@ struct SignedFirstApp: App {
       item.selected.titleTextAttributes = [.foregroundColor: ink]
     }
     let seg = UISegmentedControl.appearance()
-    seg.backgroundColor = UIColor(Tokens.ruleWash)
-    seg.selectedSegmentTintColor = UIColor(Tokens.copy)
+    seg.backgroundColor = Tokens.ui.ruleWash
+    seg.selectedSegmentTintColor = Tokens.ui.copy
     seg.setTitleTextAttributes([.foregroundColor: ink], for: .normal)
     seg.setTitleTextAttributes([.foregroundColor: ink], for: .selected)
     UITabBar.appearance().standardAppearance = tab
@@ -102,15 +102,15 @@ struct RootView: View {
           NavigationStack(path: $nav.home) {
             HomeScreen().navigationDestination(for: HomeRoute.self) { RouteView(route: $0) }
           }
-          .tabItem { Label(T("nav.home"), systemImage: "house") }.tag(AppTab.home)
+          .tabItem { Label(T("nav.home"), systemImage: Tokens.icon.tabHome) }.tag(AppTab.home)
           NavigationStack { PriceBookScreen() }
-            .tabItem { Label(T("nav.priceBook"), systemImage: "list.bullet.rectangle") }.tag(AppTab.book)
+            .tabItem { Label(T("nav.priceBook"), systemImage: Tokens.icon.book) }.tag(AppTab.book)
           NavigationStack { LedgerScreen() }
-            .tabItem { Label(T("nav.ledger"), systemImage: "chart.bar.doc.horizontal") }.tag(AppTab.ledger)
+            .tabItem { Label(T("nav.ledger"), systemImage: Tokens.icon.ledger) }.tag(AppTab.ledger)
           NavigationStack(path: $nav.settings) {
             SettingsScreen().navigationDestination(for: SettingsRoute.self) { SettingsRouteView(route: $0) }
           }
-          .tabItem { Label(T("nav.settings"), systemImage: "gearshape") }.tag(AppTab.settings)
+          .tabItem { Label(T("nav.settings"), systemImage: Tokens.icon.tabSettings) }.tag(AppTab.settings)
         }
       }
     }
@@ -241,7 +241,7 @@ struct Narrow<Content: View>: View {
   var body: some View {
     #if DEBUG
     if let w = Launch.value("-width").flatMap({ Double($0) }) {
-      content.frame(width: w).frame(maxWidth: .infinity).background(Color.black)
+      content.frame(width: w).frame(maxWidth: .infinity).background(Tokens.narrowBackdrop)
     } else { content }
     #else
     content

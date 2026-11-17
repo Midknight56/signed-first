@@ -12,3 +12,10 @@ Each test file was run before its code existed. The failing run is recorded here
 | 17 Nov 2026, 5:50 PM | checks (A0 to A5 guard, prompt builders) | `Cannot find module '../../src/domain/checks'`, no tests ran | 284 of 287; D1 found "Tall Thistle" in 3 prompts |
 | 17 Nov 2026, 5:52 PM | pricing | new case "trade with no rate and no hours": 1 failed | passed after the trade flag was added |
 | 17 Nov 2026, 5:55 PM | scrub | new case S18 "Tall Thistle will add a shelf": 1 failed | 291 passed after the business name rule |
+| 17 Nov 2026, about 5:20 PM | end to end flow (12) | before the screens existed: every test stopped at the first screen | 12 passed (6 phone, 6 desktop) |
+| 17 Nov 2026, about 5:45 PM | layout gate (69 routes, 6 sizes) | first run: 4643 faults (bar and nav padding, controls behind open sheets, long sheets) | PASS, 414 screens |
+| 17 Nov 2026, about 5:50 PM | plural forms | `Cannot find module '../../src/domain/sentences'`, no tests ran | 320 passed |
+| 17 Nov 2026, about 5:55 PM | Firestore rules (17) | run against allow everything rules: 16 failed | 17 passed on the spec rules |
+| 17 Nov 2026, 6:03 PM | Firestore sync (5) | with the draft revision check removed: 1 failed, 3 writes refused `PERMISSION_DENIED` | 22 passed (rules and sync) |
+| 17 Nov 2026, 6:45 PM | theme check (2) | first run: 6 raw viewport heights left in styles.css | 322 passed after they moved to tokens.css |
+| 17 Nov 2026, 7:05 PM | real cloud draft | HTTP 400 "The specified schema produces a constraint that has too many states for serving" | HTTP 200, card total +$372.60 "In the cloud" after the model got the light schema |

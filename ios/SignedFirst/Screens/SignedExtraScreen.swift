@@ -69,7 +69,7 @@ struct SignedExtraScreen: View {
             Menu {
               Button(T("extra.replace")) { if let d = app.replaceDraft(from: o) { nav.home.append(.card(d.id)) } }
               Button(T("extra.void"), role: .destructive) { voiding = true }
-            } label: { Image(systemName: "ellipsis.circle").frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
+            } label: { Image(systemName: Tokens.icon.more).frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
               .accessibilityLabel("More")
           }
         }
@@ -101,7 +101,7 @@ struct SignedExtraScreen: View {
           Button(T("extra.verify")) { verified = app.verify(o) }.buttonStyle(.paper(.secondary))
         }
         if let verified {
-          Label(verified ? T("extra.matches") : T("extra.noMatch"), systemImage: verified ? "checkmark.circle" : "xmark.octagon")
+          Label(verified ? T("extra.matches") : T("extra.noMatch"), systemImage: verified ? Tokens.icon.matches : Tokens.icon.noMatch)
             .font(Tokens.body.weight(.semibold)).foregroundStyle(verified ? Tokens.pencil : Tokens.stamp)
           Hint(T("extra.verifyNote"))
         }
@@ -114,7 +114,7 @@ struct SignedExtraScreen: View {
     return PaperCard {
       ForEach(Array(o.lines.enumerated()), id: \.element.id) { _, l in
         HStack(alignment: .top) {
-          VStack(alignment: .leading, spacing: 2) {
+          VStack(alignment: .leading, spacing: Tokens.space.hair) {
             Text("\(l.credit ? "\(T("line.take")): " : "")\(l.work)").font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
             ForEach(Array(l.materials.enumerated()), id: \.offset) { _, m in
               Text(m.clientSupplies ? T("card.materialClient", ["name": m.name, "qty": Fmt.milliText(m.qtyMilli)]) : "\(m.name) x \(Fmt.milliText(m.qtyMilli))")
@@ -125,7 +125,7 @@ struct SignedExtraScreen: View {
           if let calc = l.calc { Text(Fmt.money(calc.lineCents, c)).font(Tokens.money(17)).foregroundStyle(Tokens.ink) }
         }
       }
-      Rectangle().fill(Tokens.rule).frame(height: 1.5)
+      Rectangle().fill(Tokens.rule).frame(height: Tokens.line.rule)
       HStack {
         Text(T("card.total")).font(Tokens.title(20)).foregroundStyle(Tokens.ink)
         Spacer()

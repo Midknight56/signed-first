@@ -1,0 +1,126 @@
+/* The one theme file. Every colour, font, type size, space, radius, line width and fixed size of the web app lives here.
+   Screens and styles.css only point at these names; tests/unit/theme.test.ts fails on a raw value anywhere else.
+   A redesign is a change to this file (plus src/theme/theme.tsx for icons and art). */
+@font-face { font-family: 'Barlow'; src: url('/fonts/Barlow-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Barlow'; src: url('/fonts/Barlow-Medium.ttf') format('truetype'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Barlow'; src: url('/fonts/Barlow-SemiBold.ttf') format('truetype'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Barlow Condensed'; src: url('/fonts/BarlowCondensed-SemiBold.ttf') format('truetype'); font-weight: 600; font-display: swap; }
+
+/* Duplicate book. Contrast checked: ink on paper 12.4:1, white on ink 13.0:1, red on sheet 5.3:1. */
+:root {
+  color-scheme: light;
+
+  /* colour */
+  --bg: #FBF7EE;
+  --card: #FFFFFF;
+  --text: #16324F;
+  --muted: #3E5770;
+  --primary: #16324F;
+  --on-primary: #FFFFFF;
+  --accent: #F6D55C;
+  --stamp: #C8372D;
+  --ok: #2E7D5B;
+  --rule: #9DB7D5;
+  --refused: #F4B6C2;
+  --field: #FFFFFF;
+  --scrim: rgba(10, 20, 30, 0.45);
+  --shadow: 0 1px 0 rgba(22, 50, 79, 0.12), 0 2px 8px rgba(22, 50, 79, 0.08);
+
+  /* type */
+  --title-font: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --body-font: 'Barlow', system-ui, sans-serif;
+  --fs-xs: 14px;
+  --fs-s: 15px;
+  --fs-body: 17px;
+  --fs-h3: 19px;
+  --fs-amount: 20px;
+  --fs-h2: 22px;
+  --fs-bar: 24px;
+  --fs-h1: 28px;
+  --fs-total: 30px;
+  --fs-stamp: 34px;
+  --fs-big: 44px;
+  --fw-body: 400;
+  --fw-mid: 500;
+  --fw-bold: 600;
+  --lh-body: 1.4;
+  --lh-tight: 1.15;
+  --lh-control: 1.2;
+  --lh-big: 1.05;
+  --track-title: 0.01em;
+  --track-stamp: 0.08em;
+
+  /* space */
+  --sp-xxs: 2px;
+  --sp-xs: 4px;
+  --sp-chip-gap: 6px;
+  --sp-s: 8px;
+  --sp-chip-x: 10px;
+  --sp-m: 12px;
+  --sp-chip-btn-x: 14px;
+  --sp-l: 16px;
+  --sp-stamp-x: 18px;
+  --sp-xl: 24px;
+
+  /* radius */
+  --radius: 4px;
+  --btn-radius: 4px;
+  --radius-progress: 3px;
+  --radius-stamp: 8px;
+  --radius-sheet: 12px;
+  --radius-pill: 999px;
+
+  /* lines */
+  --line-thin: 1px;
+  --line: 2px;
+  --line-focus: 3px;
+  --line-heavy: 4px;
+  --line-page-top: 6px;
+  --focus-offset: 2px;
+  --underline-offset: 3px;
+  --btn-border: var(--line) solid var(--primary);
+  --btn-under: inset 0 -3px 0 var(--accent);
+
+  /* fixed sizes */
+  --tap: 48px;
+  --check: 24px;
+  --nav-item: 60px;
+  --nav-item-wide: 64px;
+  --nav-icon: 22px;
+  --nav-wide: 120px;
+  --bar: 80px;
+  --row-min: 64px;
+  --skeleton: 64px;
+  --progress: 6px;
+  --dot: 10px;
+  --perf-h: 10px;
+  --perf-w: 14px;
+  --perf-dot: 2.5px;
+  --perf-fade: 3px;
+  --textarea: 120px;
+  --textarea-tall: 220px;
+  --content-max: 1100px;
+  --sheet-max: 640px;
+  --sign-max: 480px;
+  --signed-max: 560px;
+  --pane-min: 300px;
+  --search-min: 200px;
+  --pane-max: 380px;
+  --room-under-nav: 100px;
+  --toast-above-nav: 92px;
+  --sticky-above-nav: 84px;
+  --empty-art-w: 120px;
+  --empty-art-h: 90px;
+  --tour-art-w: 160px;
+  --tour-art-h: 120px;
+  --tear-x: 24px;
+  --tear-y: 40px;
+  --full-h: 100dvh;
+  --sheet-h: 92dvh;
+  --pre-h: 40dvh;
+
+  /* motion */
+  --shimmer: 1.4s;
+  --stamp-in: 0.5s;
+  --tear: 0.9s;
+}

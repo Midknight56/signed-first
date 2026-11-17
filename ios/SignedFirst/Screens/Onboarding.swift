@@ -9,9 +9,9 @@ struct TourScreen: View {
   @State private var page = 0
 
   private let cards: [(icon: String, title: String, body: String)] = [
-    ("iphone.gen3", "tour.c1.title", "tour.c1.body"),
-    ("signature", "tour.c2.title", "tour.c2.body"),
-    ("antenna.radiowaves.left.and.right.slash", "tour.c3.title", "tour.c3.body"),
+    (Tokens.icon.tourPhone, "tour.c1.title", "tour.c1.body"),
+    (Tokens.icon.tourSign, "tour.c2.title", "tour.c2.body"),
+    (Tokens.icon.tourOffline, "tour.c3.title", "tour.c3.body"),
   ]
 
   var body: some View {
@@ -24,13 +24,13 @@ struct TourScreen: View {
         ForEach(Array(cards.enumerated()), id: \.offset) { i, c in
           VStack(spacing: Tokens.edge) {
             ZStack {
-              RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.ink, lineWidth: 2).background(Tokens.sheet)
-              RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.copy, lineWidth: 3).offset(x: 6, y: 6)
-              Image(systemName: c.icon).symbolRenderingMode(.monochrome).font(.system(size: 64, weight: .light)).foregroundStyle(Tokens.ink)
+              RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.ink, lineWidth: Tokens.line.strong).background(Tokens.sheet)
+              RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.copy, lineWidth: Tokens.line.copy).offset(x: 6, y: 6)
+              Image(systemName: c.icon).symbolRenderingMode(.monochrome).font(Tokens.font.tourIcon).foregroundStyle(Tokens.ink)
             }
-            .frame(width: 150, height: 150)
+            .frame(Tokens.size.tourArt)
             .accessibilityHidden(true)
-            Text(T(c.title)).font(Tokens.title(30)).foregroundStyle(Tokens.ink).multilineTextAlignment(.center)
+            Text(T(c.title)).font(Tokens.font.tourTitle).foregroundStyle(Tokens.ink).multilineTextAlignment(.center)
             Text(T(c.body)).font(Tokens.body).foregroundStyle(Tokens.inkSoft).multilineTextAlignment(.center)
               .fixedSize(horizontal: false, vertical: true)
           }
@@ -39,9 +39,9 @@ struct TourScreen: View {
         }
       }
       .tabViewStyle(.page(indexDisplayMode: .never))
-      HStack(spacing: 8) {
+      HStack(spacing: Tokens.space.tourDots) {
         ForEach(0..<cards.count, id: \.self) { i in
-          Circle().fill(i == page ? Tokens.ink : Tokens.rule).frame(width: 10, height: 10)
+          Circle().fill(i == page ? Tokens.ink : Tokens.rule).frame(Tokens.size.tourDot)
         }
       }
       .accessibilityElement(children: .ignore)
@@ -77,7 +77,7 @@ struct SetupScreen: View {
       Screen {
         if !app.online { PaperCard(wash: true) { ErrorLine(T("setup.noSignal")); Button(T("common.tryAgain")) {}.buttonStyle(.paper(.secondary)) } }
         Field(label: T("setup.businessName"), text: $form.businessName, limit: 80)
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Tokens.space.tight) {
           Text(T("setup.currency")).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
           Picker(T("setup.currency"), selection: $form.currency) {
             ForEach(Currency.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -94,7 +94,7 @@ struct SetupScreen: View {
           Field(label: T("setup.tax"), text: $tax, placeholder: "0", keyboard: .decimalPad, limit: 6)
         }
         Toggle(isOn: $form.starter) {
-          VStack(alignment: .leading, spacing: 2) {
+          VStack(alignment: .leading, spacing: Tokens.space.hair) {
             Text(T("setup.starter")).foregroundStyle(Tokens.ink)
             Hint(T("setup.starterHint"))
           }
@@ -152,8 +152,8 @@ struct ModelGateScreen: View {
     let content = Screen {
       PaperCard {
         HStack(alignment: .top, spacing: Tokens.gap) {
-          Image(systemName: state == .ready ? "checkmark.seal" : "cpu").font(.title).foregroundStyle(state == .ready ? Tokens.pencil : Tokens.ink)
-          VStack(alignment: .leading, spacing: 4) {
+          Image(systemName: state == .ready ? Tokens.icon.ready : Tokens.icon.model).font(.title).foregroundStyle(state == .ready ? Tokens.pencil : Tokens.ink)
+          VStack(alignment: .leading, spacing: Tokens.space.tight) {
             Text(T("gate.title")).font(Tokens.title(22)).foregroundStyle(Tokens.ink)
             Text(sentence(state)).font(Tokens.body).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true)
           }

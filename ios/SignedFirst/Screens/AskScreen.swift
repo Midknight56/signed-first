@@ -26,9 +26,9 @@ struct AskScreen: View {
         .foregroundStyle(Tokens.ink)
         .tint(Tokens.ink)
         .padding(Tokens.pad)
-        .frame(minHeight: 120, alignment: .topLeading)
+        .frame(minHeight: Tokens.size.textBox, alignment: .topLeading)
         .background(Tokens.sheet)
-        .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: Tokens.line.rule))
         .onChange(of: text) { _, new in if new.count > 600 { text = String(new.prefix(600)) } }
         .accessibilityLabel(T("ask.placeholder"))
       HStack {

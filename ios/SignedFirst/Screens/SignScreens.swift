@@ -64,9 +64,9 @@ struct SignaturePad: View {
       ZStack {
         Rectangle().fill(Tokens.sheet)
         Path { p in
-          p.move(to: CGPoint(x: 12, y: h * 0.72))
-          p.addLine(to: CGPoint(x: w - 12, y: h * 0.72))
-        }.stroke(Tokens.rule, lineWidth: 1.5)
+          p.move(to: CGPoint(x: Tokens.space.signLineInset, y: h * 0.72))
+          p.addLine(to: CGPoint(x: w - Tokens.space.signLineInset, y: h * 0.72))
+        }.stroke(Tokens.rule, lineWidth: Tokens.line.rule)
         if live && model.pointCount == 0 {
           Text(T("sign.here")).font(Tokens.title(20)).foregroundStyle(Tokens.rule)
         }
@@ -79,7 +79,7 @@ struct SignaturePad: View {
               let pt = CGPoint(x: p.0 / 1000 * size.width, y: p.1 / 1000 * size.height)
               if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
             }
-            if s.count == 1, let p = s.first { path.addEllipse(in: CGRect(x: p.0 / 1000 * size.width - 1.5, y: p.1 / 1000 * size.height - 1.5, width: 3, height: 3)) }
+            if s.count == 1, let p = s.first { path.addEllipse(in: CGRect(x: p.0 / 1000 * size.width - 1.5, y: p.1 / 1000 * size.height - 1.5, width: Tokens.size.inkDot, height: Tokens.size.inkDot)) }
             ctx.stroke(path, with: .color(Tokens.ink), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
           }
         }
@@ -91,7 +91,7 @@ struct SignaturePad: View {
       }.onEnded { _ in model.end() } : nil)
     }
     .aspectRatio(3, contentMode: .fit)
-    .overlay(Rectangle().stroke(Tokens.ink, lineWidth: 2))
+    .overlay(Rectangle().stroke(Tokens.ink, lineWidth: Tokens.line.strong))
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(T("sign.boxLabel"))
     .accessibilityAddTraits(.allowsDirectInteraction)
@@ -121,14 +121,14 @@ struct SignScreen: View {
     ScrollView {
       VStack(alignment: .leading, spacing: Tokens.gap) {
         HStack {
-          Button { nav.cover = nil } label: { Label(T("common.back"), systemImage: "chevron.left") }.buttonStyle(.paper(.text))
+          Button { nav.cover = nil } label: { Label(T("common.back"), systemImage: Tokens.icon.back) }.buttonStyle(.paper(.text))
           Spacer()
         }
         if let label = session.replacesLabel { Text(T("sign.replaces", ["label": label])).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.stamp) }
         Text(core.businessName).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
         Text(core.displayLabel).font(Tokens.title(28)).foregroundStyle(Tokens.ink)
         Perforation()
-        Text(core.noteText).font(.system(size: 20, weight: .regular)).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true)
+        Text(core.noteText).font(Tokens.font.noteText).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true)
         Text(Fmt.delta(core.totals.totalCents, core.currency)).font(Tokens.money(46)).foregroundStyle(Tokens.ink)
           .minimumScaleFactor(0.6).lineLimit(1)
           .accessibilityLabel(Spoken.money(core.totals.totalCents, core.currency))
@@ -145,7 +145,7 @@ struct SignScreen: View {
         Text(T("sign.approval")).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true)
         Button { declared.toggle() } label: {
           HStack(alignment: .top, spacing: Tokens.pad) {
-            Image(systemName: declared ? "checkmark.square.fill" : "square").font(.title2).foregroundStyle(Tokens.ink)
+            Image(systemName: declared ? Tokens.icon.boxOn : Tokens.icon.boxOff).font(.title2).foregroundStyle(Tokens.ink)
             Text(T("sign.notStarted")).font(Tokens.body).foregroundStyle(Tokens.ink).multilineTextAlignment(.leading)
             Spacer()
           }.frame(minHeight: Tokens.touch)
@@ -209,13 +209,13 @@ struct SignedScreen: View {
         VStack(spacing: Tokens.edge) {
           ZStack {
             RoundedRectangle(cornerRadius: Tokens.corner).fill(Tokens.sheet)
-              .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: 1.5))
+              .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: Tokens.line.rule))
             VStack(spacing: Tokens.pad) {
               Text(o.displayLabel).font(Tokens.title(22)).foregroundStyle(Tokens.ink)
               Text("\(Fmt.delta(o.totals.totalCents, o.rates.currency)), \(Fmt.daysDelta(o.daysAdded))").font(Tokens.money(34)).foregroundStyle(Tokens.ink)
                 .minimumScaleFactor(0.6).lineLimit(1)
                 .accessibilityLabel("\(Spoken.money(o.totals.totalCents, o.rates.currency)), \(Fmt.daysDelta(o.daysAdded))")
-            }.padding(.top, 28).padding(.bottom, 96)
+            }.padding(.top, Tokens.space.stampedTop).padding(.bottom, Tokens.space.stampedBottom)
             Stamp(time: Fmt.time(sig.signedAtDevice, offsetMinutes: sig.signedZoneOffsetMinutes), date: Fmt.date(sig.signedAtDevice))
               .rotationEffect(.degrees(stamped ? -8 : -30))
               .scaleEffect(stamped ? 1 : 1.8)
@@ -224,14 +224,13 @@ struct SignedScreen: View {
           }
           .overlay(alignment: .bottomTrailing) {
             // The yellow copy tears off along the perforation.
-            Rectangle().fill(Tokens.copy).frame(width: 70, height: 26)
-              .overlay(Rectangle().stroke(Tokens.ink.opacity(0.0), lineWidth: 0))
+            Rectangle().fill(Tokens.copy).frame(Tokens.size.copyTab)
               .rotationEffect(.degrees(torn ? 14 : 0), anchor: .topLeading)
               .offset(x: torn ? 26 : 0, y: torn ? 44 : 8)
               .opacity(torn ? 0.0 : 1)
               .accessibilityHidden(true)
           }
-          .frame(height: 230)
+          .frame(height: Tokens.size.signedCard)
           Text(T("signed.by", ["name": sig.signerName])).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
           Text(saveLine(o)).font(Tokens.body).foregroundStyle(Tokens.inkSoft).multilineTextAlignment(.center)
           Text(T("signed.jobNow", ["money": Fmt.money(app.jobNowCents(job), job.currency)])).font(Tokens.money(22)).foregroundStyle(Tokens.ink)
@@ -282,15 +281,15 @@ struct Stamp: View {
   var date: String
 
   var body: some View {
-    VStack(spacing: 0) {
-      Text(T("signed.stamp")).font(.system(size: 34, weight: .heavy).width(.condensed)).tracking(3)
-      Text("\(time), \(date)").font(.system(size: 14, weight: .semibold).width(.condensed))
+    VStack(spacing: Tokens.space.none) {
+      Text(T("signed.stamp")).font(Tokens.font.stampWord).tracking(3)
+      Text("\(time), \(date)").font(Tokens.font.stampTime)
     }
     .foregroundStyle(Tokens.stamp)
-    .padding(.horizontal, 14)
-    .padding(.vertical, 6)
-    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Tokens.stamp, lineWidth: 4))
-    .overlay(RoundedRectangle(cornerRadius: 3).stroke(Tokens.stamp, lineWidth: 1).padding(5))
+    .padding(.horizontal, Tokens.space.stampX)
+    .padding(.vertical, Tokens.space.stampY)
+    .overlay(RoundedRectangle(cornerRadius: Tokens.radius.stampOuter).stroke(Tokens.stamp, lineWidth: Tokens.line.stamp))
+    .overlay(RoundedRectangle(cornerRadius: Tokens.radius.stampInner).stroke(Tokens.stamp, lineWidth: Tokens.line.hair).padding(Tokens.space.stampInset))
     .background(Tokens.sheet.opacity(0.5))
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("\(T("signed.stamp")) \(time), \(date)")

@@ -1,0 +1,191 @@
+// Builds every kit part once. `?fake=1` swaps the Firebase backend for the kit's test model (tests and captures only;
+// the release gate fails a build that ships it).
+import { signal, type Signal } from '@preact/signals';
+import { createRouter } from '../../kit/router';
+import { createWebGate } from '../../kit/gate';
+import { createKitConfig } from '../../kit/remoteConfig';
+import { createLedger, createKvLedgerStore } from '../../kit/ledger';
+import { createSignalWatcher, createManualSignal } from '../../kit/signal';
+import { createIdbStore, createMemoryStore } from '../../kit/store';
+import { createCloudQueue, createMemoryJobStore } from '../../kit/queue';
+import { createTelemetry } from '../../kit/telemetry';
+import { createPreview } from '../../kit/preview';
+import { getDeviceId } from '../../kit/ids';
+import type { AiBackend, CloudQueue, JobStore, Preview, KeyValueStore, KitConfig, Ledger, ModelGate, RemoteSource, Router, SchemaGuard, SignalWatcher, Telemetry } from '../../kit/interfaces';
+import type { FeatureSpec, GateState, Json, QueuePolicy } from '../../kit/types';
+import { schemaGuard } from '../domain/schemas';
+import { Db } from './db';
+import template from '../../../remoteconfig.template.json';
+import allowList from '../../../shared/rules/allow-list.json';
+import events from '../../../shared/tables/events.json';
+import { servable } from './servable';
+
+export type FeatureId = 'client_line' | 'scope_draft' | 'client_summary' | 'second_reader' | 'clause_cards' | 'job_summary';
+
+/** Spec 5: the six calls and their modes. */
+export const FEATURES: FeatureSpec[] = [
+  { id: 'client_line', mode: 'ONLY_ON_DEVICE', deviceOnly: true, modelListKey: 'cloud_model_list', output: 'json', schemaId: 'client-fields.schema.json' },
+  { id: 'scope_draft', mode: 'PREFER_ON_DEVICE', modelListKey: 'cloud_model_list', output: 'json', schemaId: 'scope-draft.schema.json', deviceTimeoutMs: 120000, cloudTimeoutMs: 45000 },
+  { id: 'client_summary', mode: 'ONLY_ON_DEVICE', deviceOnly: true, modelListKey: 'cloud_model_list', output: 'text' },
+  { id: 'second_reader', mode: 'ONLY_IN_CLOUD', modelListKey: 'second_reader_model', output: 'json', schemaId: 'second-reader.schema.json', cloudTimeoutMs: 45000 },
+  { id: 'clause_cards', mode: 'PREFER_IN_CLOUD', modelListKey: 'cloud_model_list', output: 'json', schemaId: 'clause-cards.schema.json', deviceTimeoutMs: 120000 },
+  { id: 'job_summary', mode: 'PREFER_IN_CLOUD', modelListKey: 'cloud_model_list', output: 'text' },
+];
+
+/** Spec 6.11 back off: min(1800, 30 x 2^(k-1)) seconds plus 0 to 20%; failed after attempt 8. */
+export const QUEUE_POLICY: QueuePolicy = {
+  backoffMs: (k) => Math.min(1800, 30 * 2 ** (k - 1)) * 1000,
+  jitterMs: 6000,
+  stepDownAfter: 1,
+  onListSpent: 'wait_quota',
+  quotaRetryAt: (t, _w, retry) => t + Math.max(retry ?? 0, 30 * 60 * 1000),
+  maxAttempts: 8,
+  minGapMs: 2000,
+  leaseMs: 120000,
+  busyRetriesMs: [1000, 3000],
+};
+
+/** The model answer is checked item by item by the app (spec 5.0): the router only sees that it is an object. */
+function itemGuard(g: SchemaGuard): SchemaGuard {
+  const perItem = new Set(['scope-draft.schema.json', 'second-reader.schema.json', 'clause-cards.schema.json', 'client-fields.schema.json']);
+  return {
+    ...g,
+    modelSchema: (id) => servable(g.modelSchema(id)),
+    openApiSchema: (id) => servable(g.openApiSchema(id)),
+    check: (id, v) => (perItem.has(id) ? (typeof v === 'object' && v !== null && !Array.isArray(v) ? { ok: true, errors: [] } : g.check(id, v)) : g.check(id, v)),
+  };
+}
+
+const DEFAULTS: Record<string, string> = Object.fromEntries(
+  Object.entries(template.parameters as Record<string, { defaultValue: { value: string } }>).map(([k, v]) => [k, v.defaultValue.value]),
+);
+
+export interface World {
+  fake: boolean;
+  db: Db;
+  kv: KeyValueStore;
+  signal: SignalWatcher;
+  online: Signal<boolean>;
+  gate: ModelGate;
+  gateState: Signal<GateState>;
+  config: KitConfig;
+  configFetchedAt: Signal<number | null>;
+  router: Router;
+  ledger: Ledger;
+  queue: CloudQueue;
+  jobStore: JobStore;
+  /** Set only in the real build: the Firestore copy (sync and Delete my data). */
+  cloud?: { erase(): Promise<void>; flush(): Promise<void> };
+  sentLog: Preview;
+  telemetry: Telemetry;
+  events: Array<{ name: string; params: Record<string, string | number>; at: number }>;
+  backend: AiBackend;
+  auth: { kind: 'anon' | 'google' | 'none'; email?: string; ready: Promise<'signed_in' | 'needs_signal'>; linkGoogle(): Promise<'linked' | 'in_use' | 'cancelled' | 'other'>; signOut(): Promise<void> };
+  cloudAccess: Signal<'ok' | 'failed'>;
+  quotaOut: Signal<boolean>;
+  handlers: Partial<Record<FeatureId, (payload: Json) => Promise<Json>>>;
+  onJobDone: Set<(feature: string, result: Json, payload: Json | null) => void>;
+}
+
+export async function makeWorld(): Promise<World> {
+  const q = new URLSearchParams(location.search);
+  const fake = q.get('fake') === '1';
+  const kv = fake ? createMemoryStore() : createIdbStore('signed-first', 'kv');
+  const db = new Db(kv);
+  await db.load();
+  // Test mode only: `seed=ready` opens on the ready workspace; `net=0` starts with no signal (layout checks, captures).
+  if (fake && q.get('seed') === 'ready') { await db.setPrefs({ tourDone: true }); await db.loadReadyWorkspace(); }
+  if (fake && q.get('seed') === 'setup') await db.setPrefs({ tourDone: true });
+  const sig = fake && q.get('net') === '0' ? createManualSignal(false) : createSignalWatcher();
+  const online = signal(sig.online());
+  sig.subscribe((v) => (online.value = v));
+
+  let backend: AiBackend;
+  let source: RemoteSource;
+  let languageModel: { availability(o?: unknown): Promise<string> } | undefined;
+  let auth: World['auth'];
+  let refreshAuth: (() => Promise<void>) | undefined;
+  let cloud: World['cloud'];
+  if (fake) {
+    const f = await import('./fakeWorld');
+    const made = f.makeFakeBackend(q, sig);
+    backend = made.backend;
+    languageModel = made.languageModel;
+    source = f.fakeRemote(DEFAULTS, q.get('cloud') !== '0');
+    auth = { kind: 'anon', ready: Promise.resolve('signed_in'), linkGoogle: async () => 'cancelled', signOut: async () => {} };
+  } else {
+    const r = await import('./realWorld');
+    const made = await r.makeReal(DEFAULTS);
+    backend = made.backend;
+    source = made.source;
+    languageModel = (globalThis as { LanguageModel?: typeof languageModel }).LanguageModel;
+    auth = made.auth;
+    refreshAuth = made.refreshAuth;
+    const { createSync } = await import('./sync');
+    const sync = createSync({ fs: made.kit.db, user: () => made.kit.currentUser(), db, kv, onError: (where, e) => console.warn('sync', where, (e as Error)?.message ?? e) });
+    cloud = { erase: () => sync.erase(), flush: () => sync.flushJournal() };
+    void made.auth.ready.then((r) => { if (r === 'signed_in') void sync.start(); });
+    sig.subscribe((on) => { if (on) void sync.flushJournal(); });
+  }
+
+  const config = createKitConfig({ defaults: DEFAULTS, allowList: allowList as string[], modelListKeys: ['cloud_model_list', 'second_reader_model'], source });
+  if (db.prefs().cloudSwitch === false) config.setUserCloudSwitch(false);
+  const ledger = createLedger({ store: createKvLedgerStore(kv) });
+  const routerRef: { r?: Router } = {};
+  const gate = createWebGate({ init: (cb) => routerRef.r!.initializeDeviceModel(cb), languageModel });
+  const gateState = signal<GateState>(gate.current());
+  gate.subscribe((s) => (gateState.value = s));
+  void gate.refresh().then((s) => (gateState.value = s));
+  // Consent is asked by the app before every cloud call (spec 16 C2); this kit part only keeps the log of what went up.
+  const sentLog = createPreview({ store: kv, ask: async () => 'not_now' });
+  await sentLog.load();
+  const router = createRouter({ backend, config, gate, features: FEATURES, guard: itemGuard(schemaGuard()), ledger, signal: sig, preview: sentLog });
+  routerRef.r = router;
+
+  const evts: World['events'] = [];
+  const telemetry = createTelemetry({
+    events: events as unknown as Record<string, Record<string, 'int' | string[]>>,
+    sink: (name, params) => { evts.unshift({ name, params, at: Date.now() }); evts.length = Math.min(evts.length, 500); },
+    strict: fake,
+  });
+
+  const configFetchedAt = signal<number | null>(null);
+  const cloudAccess = signal<'ok' | 'failed'>('ok');
+  const quotaOut = signal(false);
+  const handlers: World['handlers'] = {};
+  const onJobDone = new Set<World['onJobDone'] extends Set<infer T> ? T : never>();
+  const jobStore = createMemoryJobStore();
+  const queue = createCloudQueue({
+    store: jobStore,
+    payloads: kv,
+    deviceId: await getDeviceId(kv),
+    policy: QUEUE_POLICY,
+    handlers: Object.fromEntries(FEATURES.map((f) => [f.id, async (job) => {
+      const h = handlers[f.id as FeatureId];
+      if (!h) throw new Error('no handler');
+      return h(job.payload);
+    }])),
+    signal: sig,
+    isCloudOn: () => config.cloudEnabled(),
+    modelCount: (feat) => config.modelList(FEATURES.find((f) => f.id === feat)?.modelListKey ?? 'cloud_model_list').length,
+    ...(refreshAuth ? { refreshAuth } : {}),
+    onFinished: (job) => { if (job.status === 'done' && job.result !== null) onJobDone.forEach((cb) => cb(job.feature, job.result!, job.payload)); },
+  });
+  queue.subscribe((s) => (quotaOut.value = s.waitingForCloud));
+
+  const w: World = { fake, db, kv, signal: sig, online, gate, gateState, config, configFetchedAt, router, ledger, queue, jobStore, sentLog, telemetry, ...(cloud ? { cloud } : {}), events: evts, backend, auth, cloudAccess, quotaOut, handlers, onJobDone };
+  void fetchConfig(w);
+  queue.start();
+  return w;
+}
+
+export async function fetchConfig(w: World): Promise<boolean> {
+  if (!w.signal.online()) return false;
+  try {
+    const ok = await w.config.fetch();
+    w.configFetchedAt.value = Date.now();
+    return ok;
+  } catch {
+    return false;
+  }
+}

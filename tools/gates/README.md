@@ -7,7 +7,7 @@ in hybrid-kit, each with a planted fault that must fail.
 | Gate | What it checks |
 | --- | --- |
 | `billing_gate.mjs` | The Firebase project has no billing linked (`billingInfo`). |
-| `model_gate.mjs` | Every model name is on the allow list; the Remote Config country list matches `cloud-regions.json`; `cloud_enabled` defaults to false. |
+| `model_gate.mjs` | Every model name is on the allow list; the Remote Config country list matches `cloud-regions.json`; `cloud_enabled` defaults to false. A name inside a `chrome://flags/#...` link is a browser setting and is skipped. |
 | `secrets_gate.mjs` | No secrets, config files, debug tokens, coding tool files or trace words in the tree or commit messages; no paid plan SDK. |
 | `public_text_gate.mjs` | No dash between words and no banned word in public text. |
 | `internal_names_gate.mjs` | No internal planning names (plan file names, old working names, planning repo and lane names) in any tracked file, code included. The private kit skips `docs/` and its INTERFACE.md hand off notes with `internalNamesIgnore`. |
@@ -54,7 +54,10 @@ It measures every button, link button, field, select, tab and switch:
 - Nothing goes past the screen edge, the page does not scroll sideways, and no control is covered by another element.
 
 A link inside a sentence is text, not a control, and is skipped. A control inside a side scroller (a row that scrolls
-sideways on purpose) is not edge checked. Mark anything else to skip with `data-layout-ignore` and a reason in the
+sideways on purpose) is not edge checked. A control inside an `inert` subtree (the page behind an open sheet or
+dialog) cannot be clicked and is skipped; the sheet's own controls are still measured. A control in a fixed sheet that scrolls, cut off by that sheet, is
+not checked against the top and bottom edges (it is reached by scrolling the sheet); a sheet that cannot scroll is
+still checked. Mark anything else to skip with `data-layout-ignore` and a reason in the
 routes file.
 
 It fails naming the route, the size and the control, and saves a full page picture of each failing screen with the

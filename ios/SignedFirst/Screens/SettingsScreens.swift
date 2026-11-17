@@ -8,15 +8,15 @@ import SwiftUI
 struct SettingsScreen: View {
   var body: some View {
     Screen {
-      link(.rates, "settings.rates", "slider.horizontal.3")
-      link(.book, "settings.book", "list.bullet.rectangle")
-      link(.clause, "settings.clause", "doc.text")
-      link(.models, "settings.models", "cpu")
-      link(.account, "settings.account", "person.crop.circle")
-      link(.wgu, "settings.whatGoesUp", "arrow.up.circle")
-      link(.ledger, "settings.ledger", "chart.bar.doc.horizontal")
-      link(.delete, "settings.delete", "trash")
-      link(.about, "settings.about", "info.circle")
+      link(.rates, "settings.rates", Tokens.icon.rates)
+      link(.book, "settings.book", Tokens.icon.book)
+      link(.clause, "settings.clause", Tokens.icon.clause)
+      link(.models, "settings.models", Tokens.icon.model)
+      link(.account, "settings.account", Tokens.icon.account)
+      link(.wgu, "settings.whatGoesUp", Tokens.icon.goesUp)
+      link(.ledger, "settings.ledger", Tokens.icon.ledger)
+      link(.delete, "settings.delete", Tokens.icon.delete)
+      link(.about, "settings.about", Tokens.icon.about)
     }
     .navigationTitle(T("settings.title"))
     .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
@@ -25,15 +25,15 @@ struct SettingsScreen: View {
   private func link(_ r: SettingsRoute, _ key: String, _ icon: String) -> some View {
     NavigationLink(value: r) {
       HStack(spacing: Tokens.gap) {
-        Image(systemName: icon).frame(width: 28).foregroundStyle(Tokens.ink)
+        Image(systemName: icon).frame(width: Tokens.size.settingsIcon).foregroundStyle(Tokens.ink)
         Text(T(key)).font(Tokens.body).foregroundStyle(Tokens.ink)
         Spacer()
-        Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Tokens.inkSoft)
+        Image(systemName: Tokens.icon.next).font(.footnote).foregroundStyle(Tokens.inkSoft)
       }
       .padding(Tokens.gap)
       .frame(minHeight: Tokens.touch)
       .background(Tokens.sheet)
-      .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: 1.5))
+      .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: Tokens.line.rule))
     }
     .buttonStyle(.plain)
   }
@@ -52,7 +52,7 @@ struct ModelsScreen: View {
     Screen {
       PaperCard {
         HStack {
-          VStack(alignment: .leading, spacing: 2) {
+          VStack(alignment: .leading, spacing: Tokens.space.hair) {
             Text(T("models.device")).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
             Text(stateWords(state)).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
           }
@@ -262,13 +262,13 @@ struct WhatGoesUpScreen: View {
   @ViewBuilder private var sync: some View {
     PaperCard {
       ForEach(["wgu.sync.jobs", "wgu.sync.client", "wgu.sync.signed", "wgu.sync.book"], id: \.self) { k in
-        Label(T(k), systemImage: "arrow.triangle.2.circlepath").font(Tokens.body).foregroundStyle(Tokens.ink)
+        Label(T(k), systemImage: Tokens.icon.syncing).font(Tokens.body).foregroundStyle(Tokens.ink)
       }
     }
     PaperCard(wash: true) {
-      Label(T("wgu.sync.local"), systemImage: "iphone").font(Tokens.body).foregroundStyle(Tokens.ink)
+      Label(T("wgu.sync.local"), systemImage: Tokens.icon.thisPhone).font(Tokens.body).foregroundStyle(Tokens.ink)
       let n = app.journal.filter { $0.state == .local || $0.state == .pending }.count
-      Label("\(T("wgu.sync.pending")): \(n)", systemImage: "clock").font(Tokens.body).foregroundStyle(Tokens.ink)
+      Label("\(T("wgu.sync.pending")): \(n)", systemImage: Tokens.icon.waiting).font(Tokens.body).foregroundStyle(Tokens.ink)
     }
   }
 }
@@ -295,17 +295,17 @@ struct LedgerScreen: View {
       if counting { Hint(T("ledger.counting")) }
       if !any && !counting { Text(T("ledger.empty")).font(Tokens.body).foregroundStyle(Tokens.inkSoft) }
       PaperCard {
-        HStack(spacing: 4) {
+        HStack(spacing: Tokens.space.tight) {
           Text("").frame(maxWidth: .infinity, alignment: .leading)
           ForEach(["ledger.col.device", "ledger.col.cloud", "ledger.col.app", "ledger.col.waiting"], id: \.self) { k in
-            Text(T(k)).font(.system(size: 10, weight: .semibold).width(.condensed)).foregroundStyle(Tokens.inkSoft).frame(width: 52).multilineTextAlignment(.center)
+            Text(T(k)).font(Tokens.font.ledgerHead).foregroundStyle(Tokens.inkSoft).frame(width: Tokens.size.ledgerColumn).multilineTextAlignment(.center)
           }
         }
         ForEach(rows, id: \.feature) { r in
           let c = counts[r.feature] ?? LedgerCounts()
           Button { showRuns = r.feature } label: {
-            VStack(alignment: .leading, spacing: 2) {
-              HStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: Tokens.space.hair) {
+              HStack(spacing: Tokens.space.tight) {
                 Text(T(r.name)).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink).frame(maxWidth: .infinity, alignment: .leading)
                 ForEach([c.device, c.cloud, c.app, c.waiting], id: \.self) { _ in EmptyView() }
                 num(c.device); num(c.cloud); num(c.app); num(c.waiting)
@@ -313,7 +313,7 @@ struct LedgerScreen: View {
               Text(T(r.mode)).font(Tokens.small).foregroundStyle(Tokens.inkSoft).multilineTextAlignment(.leading)
             }
           }.buttonStyle(.plain).frame(minHeight: Tokens.touch)
-          Rectangle().fill(Tokens.ruleWash).frame(height: 1)
+          Rectangle().fill(Tokens.ruleWash).frame(height: Tokens.size.divider)
         }
       }
       let failed = counts.values.reduce(0) { $0 + $1.rejected }
@@ -354,7 +354,7 @@ struct LedgerScreen: View {
   }
 
   private func num(_ n: Int) -> some View {
-    Text("\(n)").font(Tokens.money(17)).foregroundStyle(Tokens.ink).frame(width: 52)
+    Text("\(n)").font(Tokens.font.ledgerCount).foregroundStyle(Tokens.ink).frame(width: Tokens.size.ledgerColumn)
   }
 
   private func load() async {

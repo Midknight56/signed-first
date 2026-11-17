@@ -100,3 +100,11 @@ describe('sign gate, titles, note, csv (spec 6.7, 6.6, 5.3, 6.9)', () => {
   it.each(G.introCheck)('intro ok: $ok', (c) => expect(introOk(c.text)).toBe(c.ok));
   it.each(G.csvCells)('csv "$in"', (c) => expect(csvCell(c.in)).toBe(c.out));
 });
+
+describe('can sign gate (spec 6.7)', () => {
+  const C = loadShared<{ canSign: Array<Record<string, any>> }>('fixtures/gate.cases.json').canSign;
+  it.each(C)('$id', async (c) => {
+    const { signBlocker } = await import('../../src/domain/signing');
+    expect(signBlocker(c as never)).toBe(c.out);
+  });
+});

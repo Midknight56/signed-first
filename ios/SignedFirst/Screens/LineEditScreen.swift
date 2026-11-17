@@ -33,10 +33,10 @@ struct LineEditScreen: View {
     Screen {
       Field(label: T("line.work"), text: $line.work, limit: 120, error: errors["work"])
       if !line.source.isEmpty {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Tokens.space.hair) {
           Text(T("line.fromWords")).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
           Text(line.source).font(Tokens.body).foregroundStyle(Tokens.ink).padding(Tokens.pad).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Tokens.copyWash).overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.copy, lineWidth: 1.5))
+            .background(Tokens.copyWash).overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.copy, lineWidth: Tokens.line.rule))
         }
       }
       Picker("", selection: $line.credit) {
@@ -89,7 +89,7 @@ struct LineEditScreen: View {
   }
 
   private func labeled<C: View>(_ label: String, @ViewBuilder _ content: () -> C) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
+    VStack(alignment: .leading, spacing: Tokens.space.tight) {
       Text(label).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
       content()
     }
@@ -105,7 +105,7 @@ struct LineEditScreen: View {
   }
 
   @ViewBuilder private var hoursEditor: some View {
-    VStack(alignment: .leading, spacing: 4) {
+    VStack(alignment: .leading, spacing: Tokens.space.tight) {
       Text(T("line.hours")).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
       FlowRow {
         Counter(label: "\(hoursPart) h", value: $hoursPart, range: 0...100)

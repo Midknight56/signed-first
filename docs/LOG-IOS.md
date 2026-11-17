@@ -60,4 +60,24 @@ Notes for the lead (not done by me, by rule):
   leaves its margin. In the top bar at 320 the sync chip shrinks to its icon (its words stay in the accessibility label).
 - Extra pictures of states: drafting, cloud preview, no signal with no model, offline price card, void extra, refused extra.
 
+## Theme lane (17 Nov)
+
+- Every colour, font size, corner radius, spacing value, stroke width, fixed size and icon name now lives in
+  `ios/SignedFirst/UI/Tokens.swift`, by role: `Tokens.space.*`, `Tokens.radius.*`, `Tokens.line.*`, `Tokens.size.*`,
+  `Tokens.font.*`, `Tokens.icon.*`, `Tokens.pdf.*`, `Tokens.ui.*` (UIKit colours). No view holds one. A redesign is a swap of
+  that file. Palette A is the only theme. There was no palette B or C, no `-palette` flag and no palette control in this repo
+  (checked with a search for "palette"), so nothing was left to remove.
+- Theme check (the kit theme check script on `Tokens.swift`): 87 hits at first, the owner then widened it (any width, height or size
+  number), and it now prints PASS.
+- Planted fault: a `Color(red:)` put back in `AskScreen.swift` made the theme check FAIL with 1 hard coded value outside
+  `Tokens.swift`; taken out it prints PASS.
+- Tests: logic package 50 passed. App tests 36 passed (after the last edit too).
+- Pictures: all 31 retaken in `docs/ios-screens/` and compared with the old ones, ignoring the status bar. 22 are identical.
+  The rest differ only in text that changes by itself: the record code (a hash), the drafting seconds counter, the text caret,
+  and the Home and Home empty tab bar edge. Two earlier mismatches came from wrong launch flags and were retaken with the
+  right ones (`-gate ready` for the model gate, `-cloud -gate off` for the cloud preview, `-cloud` for Models), then matched
+  exactly. The new pictures show the Dynamic Island that the old ones did not. The gate sheet title in the "off" picture is
+  now navy where the old picture had it black.
+- Internal names gate: PASS (261 files).
+
 DONE
