@@ -1,0 +1,203 @@
+{
+  "cases": [
+    {
+      "id": "S1",
+      "ctx": {
+        "clientName": "Dana Whitfield",
+        "siteAddress": "14 Birch Lane",
+        "clientContact": "902 555 0143",
+        "businessName": "Tall Thistle Renovations"
+      },
+      "text": "Dana wants two pot lights",
+      "out": "the client wants two pot lights"
+    },
+    {
+      "id": "S2",
+      "ctx": {
+        "clientName": "Dana Whitfield",
+        "siteAddress": "14 Birch Lane",
+        "clientContact": "902 555 0143",
+        "businessName": "Tall Thistle Renovations"
+      },
+      "text": "Mrs. Whitfield asked for a shelf",
+      "out": "the client asked for a shelf"
+    },
+    {
+      "id": "S3",
+      "ctx": {
+        "clientName": "Dana Whitfield",
+        "siteAddress": "14 Birch Lane",
+        "clientContact": "902 555 0143",
+        "businessName": "Tall Thistle Renovations"
+      },
+      "text": "Dana Whitfield said ok",
+      "out": "the client said ok"
+    },
+    {
+      "id": "S4",
+      "ctx": {
+        "clientName": "Dana Whitfield",
+        "siteAddress": "14 Birch Lane",
+        "clientContact": "902 555 0143",
+        "businessName": "Tall Thistle Renovations"
+      },
+      "text": "call 902 555 0143 when done",
+      "out": "call [phone] when done"
+    },
+    {
+      "id": "S5",
+      "ctx": {
+        "clientName": "Dana Whitfield",
+        "siteAddress": "14 Birch Lane",
+        "clientContact": "902 555 0143",
+        "businessName": "Tall Thistle Renovations"
+      },
+      "text": "send to dana@example.com",
+      "out": "send to [email]"
+    },
+    {
+      "id": "S6",
+      "ctx": {
+        "clientName": "Dana Whitfield",
+        "siteAddress": "14 Birch Lane",
+        "clientContact": "902 555 0143",
+        "businessName": "Tall Thistle Renovations"
+      },
+      "text": "the job at 14 Birch Lane",
+      "out": "the job at [address]"
+    },
+    {
+      "id": "S7",
+      "ctx": {
+        "clientName": "Dana Whitfield",
+        "siteAddress": "14 Birch Lane",
+        "clientContact": "902 555 0143",
+        "businessName": "Tall Thistle Renovations"
+      },
+      "text": "2400 by 1200 sheet, 12 m of 14/2 cable",
+      "out": "2400 by 1200 sheet, 12 m of 14/2 cable"
+    },
+    {
+      "id": "S8",
+      "ctx": {
+        "clientName": "Dana Whitfield",
+        "siteAddress": "14 Birch Lane",
+        "clientContact": "902 555 0143",
+        "businessName": "Tall Thistle Renovations"
+      },
+      "text": "install 2 three way switches",
+      "out": "install 2 three way switches"
+    },
+    {
+      "id": "S9",
+      "ctx": {
+        "clientName": "Dana Whitfield",
+        "siteAddress": "14 Birch Lane",
+        "clientContact": "902 555 0143",
+        "businessName": "Tall Thistle Renovations"
+      },
+      "text": "danagram board",
+      "out": "danagram board"
+    },
+    {
+      "id": "S10",
+      "ctx": {
+        "clientName": "Al Wu"
+      },
+      "text": "Al Wu wants a shelf",
+      "out": "the client wants a shelf"
+    },
+    {
+      "id": "S11",
+      "ctx": {
+        "clientName": "Al Wu"
+      },
+      "text": "Al wants a shelf",
+      "out": "Al wants a shelf"
+    },
+    {
+      "id": "S12a",
+      "ctx": {
+        "clientName": "("
+      },
+      "text": "add a shelf please",
+      "out": "add a shelf please"
+    },
+    {
+      "id": "S12b",
+      "ctx": {
+        "clientName": "a+b"
+      },
+      "text": "add a shelf please",
+      "out": "add a shelf please"
+    },
+    {
+      "id": "S14",
+      "ctx": {
+        "clientName": "Dana Whitfield",
+        "siteAddress": "14 Birch Lane",
+        "clientContact": "902 555 0143",
+        "businessName": "Tall Thistle Renovations"
+      },
+      "text": "Tall Thistle Renovations will add a shelf for Dana",
+      "out": "the contractor will add a shelf for the client"
+    },
+    {
+      "id": "S15",
+      "ctx": {
+        "clientName": "Dana Whitfield",
+        "siteAddress": "14 Birch Lane",
+        "clientContact": "902 555 0143",
+        "businessName": "Tall Thistle Renovations"
+      },
+      "text": "phone +15551234567 or Dr Whitfield",
+      "out": "phone [phone] or the client"
+    },
+    {
+      "id": "S16",
+      "ctx": {
+        "clientName": "Dana Whitfield",
+        "clientContact": "dana.w@mail.example"
+      },
+      "text": "write dana.w@mail.example",
+      "out": "write [email]"
+    },
+    {
+      "id": "S17",
+      "ctx": {
+        "clientName": "",
+        "businessName": "  "
+      },
+      "text": "add a shelf",
+      "out": "add a shelf"
+    }
+  ],
+  "idempotent": "S13: scrub(scrub(x)) equals scrub(x) for every case above",
+  "normQuote": [
+    {
+      "haystack": "Add two pot lights in the hall.",
+      "quote": "two pot lights",
+      "pass": true
+    },
+    {
+      "haystack": "the  change in the\nContract   Time",
+      "quote": "the change in the Contract Time.",
+      "pass": true
+    },
+    {
+      "haystack": "the Owner’s written notice",
+      "quote": "\"the owner's written notice\"",
+      "pass": true
+    },
+    {
+      "haystack": "also move the outlet by the door",
+      "quote": "also move the outlet by the doors",
+      "pass": false
+    },
+    {
+      "haystack": "within 5 days",
+      "quote": "",
+      "pass": false
+    }
+  ]
+}

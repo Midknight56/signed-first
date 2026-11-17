@@ -1,0 +1,228 @@
+{
+  "note": "Canonical JSON (spec 6.8 step 3) and SHA-256. Each hash was computed with Python hashlib from a canonical writer made apart from the app code.",
+  "vectors": [
+    {
+      "name": "keys sorted",
+      "value": {
+        "b": 1,
+        "a": "x"
+      },
+      "canonical": "{\"a\":\"x\",\"b\":1}",
+      "sha256": "cdab067e9f3beb32d1252cfd63e492592fecbf591b0d08cadb24bb17f3864246"
+    },
+    {
+      "name": "tab",
+      "value": {
+        "t": "a\tb"
+      },
+      "canonical": "{\"t\":\"a\\u0009b\"}",
+      "sha256": "ff18b8d9de6344ea959956f5a3bf7363f72b849d2257c87982bb1049664bcfcb"
+    },
+    {
+      "name": "newline",
+      "value": {
+        "n": "line1\nline2"
+      },
+      "canonical": "{\"n\":\"line1\\u000aline2\"}",
+      "sha256": "cf617ee8d9c0ad3dc5e935bc95ff8736f3563b71644474f4a5aa49f001191f21"
+    },
+    {
+      "name": "quote",
+      "value": {
+        "q": "say \"hi\""
+      },
+      "canonical": "{\"q\":\"say \\\"hi\\\"\"}",
+      "sha256": "5c015fa57dbe910409b3a1031098c480da346e97777505547b993b6f790cb6b0"
+    },
+    {
+      "name": "backslash",
+      "value": {
+        "s": "a\\b"
+      },
+      "canonical": "{\"s\":\"a\\\\b\"}",
+      "sha256": "675e03f1ba4341dac7e2a1ff82fffa0006cd4afdbc2badaf0657df0dabeb3108"
+    },
+    {
+      "name": "e acute U+00E9",
+      "value": {
+        "e": "café"
+      },
+      "canonical": "{\"e\":\"café\"}",
+      "sha256": "218fc48054afb30d529b71d2b6602e3ce0426933ecda1ea19fd585d5275bce09"
+    },
+    {
+      "name": "decomposed accent",
+      "value": {
+        "e": "café"
+      },
+      "canonical": "{\"e\":\"café\"}",
+      "sha256": "aee272add7c150337f25f2049092462537547613ca50e9cc1a35c36dacb44edd"
+    },
+    {
+      "name": "supplementary character",
+      "value": {
+        "x": "😀"
+      },
+      "canonical": "{\"x\":\"😀\"}",
+      "sha256": "c10cb8a0c573e0eafbed00d33a65f0a83da0cb03445908aed65f7deecc63019e"
+    },
+    {
+      "name": "code point key order",
+      "value": {
+        "！": 1,
+        "😀": 2,
+        "a": 3
+      },
+      "canonical": "{\"a\":3,\"！\":1,\"😀\":2}",
+      "sha256": "1cb20763a6b45513ee9e334349ca09000d34b61c451e21b601b7df47e6b38fe4"
+    },
+    {
+      "name": "nested and negative",
+      "value": {
+        "z": [
+          3,
+          -1,
+          {
+            "b": false,
+            "a": true
+          }
+        ],
+        "m2": "14 m²"
+      },
+      "canonical": "{\"m2\":\"14 m²\",\"z\":[3,-1,{\"a\":true,\"b\":false}]}",
+      "sha256": "a5783937272728483521224c9a99d354e35d5511ec299f5bd7dfd79e87931969"
+    },
+    {
+      "name": "control U+001F",
+      "value": {
+        "c": "\u001f"
+      },
+      "canonical": "{\"c\":\"\\u001f\"}",
+      "sha256": "c201e1274f031e63b2a41713a1b6ff8a0d20ee6a74bfeebf24a1667ebdadd08a"
+    }
+  ],
+  "refused": [
+    {
+      "name": "null",
+      "json": "{\"a\":null}"
+    },
+    {
+      "name": "fraction",
+      "json": "{\"a\":1.5}"
+    },
+    {
+      "name": "unpaired surrogate",
+      "json": "{\"a\":\"\\ud800\"}"
+    }
+  ],
+  "e1": {
+    "strokes": [
+      {
+        "p": [
+          100,
+          500,
+          0,
+          150,
+          420,
+          30,
+          210,
+          560,
+          60,
+          260,
+          440,
+          90
+        ]
+      },
+      {
+        "p": [
+          300,
+          520,
+          200,
+          360,
+          470,
+          230,
+          420,
+          530,
+          260,
+          480,
+          480,
+          290
+        ]
+      }
+    ],
+    "strokesDigest": "b6cecf0ab0eda6258b0f25f7f7dbe43d391c3024f0be371f3fafe88139ed0fb9",
+    "core": {
+      "version": 2,
+      "jobKey": "JJJJJJJJJJJJJJJJJJJJ",
+      "orderKey": "33333333333333333333",
+      "revisionKey": "RRRRRRRRRRRRRRRRRRRR",
+      "displayLabel": "Change order 3",
+      "businessName": "Tall Thistle Renovations",
+      "jobName": "Whitfield basement",
+      "clientName": "Dana Whitfield",
+      "siteAddress": "14 Birch Lane",
+      "currency": "CAD",
+      "askedOn": "2026-11-17",
+      "approvalText": "I approve the work, supplies, price change and days shown here.",
+      "workNotStartedDeclared": true,
+      "lines": [
+        {
+          "id": "l1",
+          "work": "Install pot lights in the hall",
+          "source": "add two pot lights in the hall",
+          "trade": "electrical",
+          "qtyMilli": 2000,
+          "unit": "each",
+          "credit": false,
+          "taskItemId": "t-potlight",
+          "minutes": 180,
+          "minutesFrom": "book",
+          "bundledUnitCents": 1500,
+          "materials": [
+            {
+              "name": "Pot light fixture",
+              "qtyMilli": 2000,
+              "unit": "each",
+              "clientSupplies": true,
+              "itemId": "m-potlight-fixture",
+              "priceFrom": "client"
+            }
+          ],
+          "needs": [],
+          "calc": {
+            "labourCents": 28800,
+            "materialsCents": 3000,
+            "markupCents": 600,
+            "lineCents": 32400
+          }
+        }
+      ],
+      "rates": {
+        "currency": "CAD",
+        "taxLabel": "Tax",
+        "taxBp": 1500,
+        "markupBp": 2000,
+        "tradeRates": {
+          "electrical": 9600
+        }
+      },
+      "totals": {
+        "complete": true,
+        "labourCents": 28800,
+        "materialsCents": 3000,
+        "markupCents": 600,
+        "subtotalCents": 32400,
+        "taxCents": 4860,
+        "totalCents": 37260
+      },
+      "daysAdded": 1,
+      "noteText": "The work below is the agreed change. This change adds $372.60 to the price. Days added: 1 day.",
+      "signerName": "Dana Whitfield",
+      "signedAtDevice": "2026-11-17T14:14:09-05:00",
+      "signedZoneOffsetMinutes": -300,
+      "strokesDigest": "b6cecf0ab0eda6258b0f25f7f7dbe43d391c3024f0be371f3fafe88139ed0fb9"
+    },
+    "canonical": "{\"approvalText\":\"I approve the work, supplies, price change and days shown here.\",\"askedOn\":\"2026-11-17\",\"businessName\":\"Tall Thistle Renovations\",\"clientName\":\"Dana Whitfield\",\"currency\":\"CAD\",\"daysAdded\":1,\"displayLabel\":\"Change order 3\",\"jobKey\":\"JJJJJJJJJJJJJJJJJJJJ\",\"jobName\":\"Whitfield basement\",\"lines\":[{\"bundledUnitCents\":1500,\"calc\":{\"labourCents\":28800,\"lineCents\":32400,\"markupCents\":600,\"materialsCents\":3000},\"credit\":false,\"id\":\"l1\",\"materials\":[{\"clientSupplies\":true,\"itemId\":\"m-potlight-fixture\",\"name\":\"Pot light fixture\",\"priceFrom\":\"client\",\"qtyMilli\":2000,\"unit\":\"each\"}],\"minutes\":180,\"minutesFrom\":\"book\",\"needs\":[],\"qtyMilli\":2000,\"source\":\"add two pot lights in the hall\",\"taskItemId\":\"t-potlight\",\"trade\":\"electrical\",\"unit\":\"each\",\"work\":\"Install pot lights in the hall\"}],\"noteText\":\"The work below is the agreed change. This change adds $372.60 to the price. Days added: 1 day.\",\"orderKey\":\"33333333333333333333\",\"rates\":{\"currency\":\"CAD\",\"markupBp\":2000,\"taxBp\":1500,\"taxLabel\":\"Tax\",\"tradeRates\":{\"electrical\":9600}},\"revisionKey\":\"RRRRRRRRRRRRRRRRRRRR\",\"signedAtDevice\":\"2026-11-17T14:14:09-05:00\",\"signedZoneOffsetMinutes\":-300,\"signerName\":\"Dana Whitfield\",\"siteAddress\":\"14 Birch Lane\",\"strokesDigest\":\"b6cecf0ab0eda6258b0f25f7f7dbe43d391c3024f0be371f3fafe88139ed0fb9\",\"totals\":{\"complete\":true,\"labourCents\":28800,\"markupCents\":600,\"materialsCents\":3000,\"subtotalCents\":32400,\"taxCents\":4860,\"totalCents\":37260},\"version\":2,\"workNotStartedDeclared\":true}",
+    "recordHash": "ea4fa5bcdd2b20f92f71307525983feadedfabf6046036447935af55105da39e"
+  }
+}

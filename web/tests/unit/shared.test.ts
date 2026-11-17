@@ -58,3 +58,11 @@ describe('shared folder', () => {
     for (const l of lines) expect(lineCheck(l), JSON.stringify(lineCheck.errors)).toBe(true);
   });
 });
+
+describe('signed core fixture', () => {
+  it('E1 signed core passes signed-core.schema.json (K1)', () => {
+    const X = loadShared('fixtures/hash.cases.json');
+    const check = ajv.getSchema('signed-core.schema.json')!;
+    expect(check(X.e1.core), JSON.stringify(check.errors)).toBe(true);
+  });
+});

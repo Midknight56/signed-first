@@ -1,0 +1,208 @@
+{
+  "note": "Against the W1 price book. trade and unit default to the expected item's own; a row with no match names them.",
+  "cases": [
+    {
+      "id": "M1",
+      "text": "Install pot lights in the hall",
+      "kind": "task",
+      "trade": "electrical",
+      "unit": "each",
+      "expect": "t-potlight"
+    },
+    {
+      "id": "M2",
+      "text": "recessed lights",
+      "kind": "task",
+      "trade": "electrical",
+      "unit": "each",
+      "expect": "t-potlight"
+    },
+    {
+      "id": "M3",
+      "text": "light",
+      "kind": "task",
+      "trade": "electrical",
+      "unit": "each",
+      "expect": null
+    },
+    {
+      "id": "M4",
+      "text": "move the outlet by the door",
+      "kind": "task",
+      "trade": "electrical",
+      "unit": "each",
+      "expect": "t-outlet-move"
+    },
+    {
+      "id": "M5",
+      "text": "add an outlet in the garage",
+      "kind": "task",
+      "trade": "electrical",
+      "unit": "each",
+      "expect": "t-outlet-add"
+    },
+    {
+      "id": "M6",
+      "text": "outlet",
+      "kind": "task",
+      "trade": "electrical",
+      "unit": "each",
+      "expect": null
+    },
+    {
+      "id": "M7",
+      "text": "hang interior door",
+      "kind": "task",
+      "trade": "carpentry",
+      "unit": "each",
+      "expect": "t-door-interior"
+    },
+    {
+      "id": "M8",
+      "text": "14/2 cable",
+      "kind": "material",
+      "unit": "m",
+      "expect": "m-cable-142"
+    },
+    {
+      "id": "M9",
+      "text": "pot light fixture",
+      "kind": "material",
+      "unit": "each",
+      "expect": "m-potlight-fixture"
+    },
+    {
+      "id": "M10",
+      "text": "boxes of screws",
+      "kind": "material",
+      "unit": "each",
+      "expect": null
+    },
+    {
+      "id": "M11",
+      "text": "",
+      "kind": "task",
+      "trade": "electrical",
+      "unit": "each",
+      "expect": null
+    },
+    {
+      "id": "M11b",
+      "text": "",
+      "kind": "material",
+      "unit": "each",
+      "expect": null
+    },
+    {
+      "id": "M12",
+      "text": "Pôt lights",
+      "kind": "task",
+      "trade": "electrical",
+      "unit": "each",
+      "expect": "t-potlight"
+    },
+    {
+      "id": "M13",
+      "text": "install the garage heater",
+      "kind": "task",
+      "trade": "electrical",
+      "unit": "each",
+      "expect": null,
+      "extraItems": [
+        {
+          "id": "x-heater-a",
+          "kind": "task",
+          "name": "Heater A, mount",
+          "aliases": [
+            "garage heater"
+          ],
+          "trade": "electrical",
+          "unit": "each",
+          "minutesPerUnit": 60,
+          "unitPriceCents": 0
+        },
+        {
+          "id": "x-heater-b",
+          "kind": "task",
+          "name": "Heater B, mount",
+          "aliases": [
+            "garage heater"
+          ],
+          "trade": "electrical",
+          "unit": "each",
+          "minutesPerUnit": 60,
+          "unitPriceCents": 0
+        }
+      ],
+      "tied": [
+        "x-heater-a",
+        "x-heater-b"
+      ]
+    },
+    {
+      "id": "M14",
+      "text": "move the outlet by the door",
+      "kind": "task",
+      "trade": "plumbing",
+      "unit": "each",
+      "expect": null,
+      "suggestions": [
+        "t-outlet-move"
+      ]
+    },
+    {
+      "id": "M15",
+      "text": "paint the hall wall",
+      "kind": "task",
+      "trade": "drywall",
+      "unit": "each",
+      "expect": null
+    }
+  ],
+  "tokens": [
+    {
+      "text": "Install pot lights in the hall",
+      "out": [
+        "install",
+        "pot",
+        "light",
+        "hall"
+      ]
+    },
+    {
+      "text": "boxes of screws",
+      "out": [
+        "box",
+        "screw"
+      ]
+    },
+    {
+      "text": "glasses and brushes",
+      "out": [
+        "glass",
+        "brush"
+      ]
+    },
+    {
+      "text": "gas has",
+      "out": [
+        "gas",
+        "has"
+      ]
+    },
+    {
+      "text": "14/2 cable",
+      "out": [
+        "14",
+        "2",
+        "cable"
+      ]
+    },
+    {
+      "text": "Pôt",
+      "out": [
+        "pot"
+      ]
+    }
+  ]
+}

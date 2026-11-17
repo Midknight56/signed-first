@@ -1,0 +1,130 @@
+{
+  "note": "Decision for 'a bare number with no unit': a number at the end of the source or before a comma, full stop or semicolon, with no unit after it (for example 'replace valve, 2'). A number before a word is a quantity. A number written in words with 'point' (for example 'one point five hours') is ambiguous too.",
+  "cases": [
+    {
+      "source": "two outlets, 1.5 hours total",
+      "qtyMilli": 2000,
+      "out": {
+        "kind": "stated",
+        "minutes": 90
+      }
+    },
+    {
+      "source": "two outlets, 1.5 hours each",
+      "qtyMilli": 2000,
+      "out": {
+        "kind": "stated",
+        "minutes": 180
+      }
+    },
+    {
+      "source": "replace the shutoff valve under the sink, about 1.5 hours",
+      "qtyMilli": 1000,
+      "out": {
+        "kind": "stated",
+        "minutes": 90
+      }
+    },
+    {
+      "source": "patch the wall, half an hour",
+      "qtyMilli": 1000,
+      "out": {
+        "kind": "stated",
+        "minutes": 30
+      }
+    },
+    {
+      "source": "hang the door, 1 hour 30 minutes",
+      "qtyMilli": 1000,
+      "out": {
+        "kind": "stated",
+        "minutes": 90
+      }
+    },
+    {
+      "source": "fix the trim, 45 mins",
+      "qtyMilli": 1000,
+      "out": {
+        "kind": "stated",
+        "minutes": 45
+      }
+    },
+    {
+      "source": "three hrs to frame it",
+      "qtyMilli": 1000,
+      "out": {
+        "kind": "stated",
+        "minutes": 180
+      }
+    },
+    {
+      "source": "two shelves, 20 minutes a piece",
+      "qtyMilli": 2000,
+      "out": {
+        "kind": "stated",
+        "minutes": 40
+      }
+    },
+    {
+      "source": "add two pot lights in the hall",
+      "qtyMilli": 2000,
+      "out": {
+        "kind": "none"
+      }
+    },
+    {
+      "source": "paint the hall wall, 14 square metres",
+      "qtyMilli": 14000,
+      "out": {
+        "kind": "none"
+      }
+    },
+    {
+      "source": "2 hours to remove and 1 hour to refit",
+      "qtyMilli": 1000,
+      "out": {
+        "kind": "ambiguous"
+      }
+    },
+    {
+      "source": "replace valve, 2",
+      "qtyMilli": 1000,
+      "out": {
+        "kind": "ambiguous"
+      }
+    },
+    {
+      "source": "one point five hours",
+      "qtyMilli": 1000,
+      "out": {
+        "kind": "ambiguous"
+      }
+    }
+  ],
+  "credit": [
+    {
+      "source": "client no longer wants the closet shelf",
+      "credit": true
+    },
+    {
+      "source": "take off the second coat",
+      "credit": true
+    },
+    {
+      "source": "skip the baseboard",
+      "credit": true
+    },
+    {
+      "source": "add two pot lights",
+      "credit": false
+    },
+    {
+      "source": "don't want the trim",
+      "credit": true
+    },
+    {
+      "source": "removed nothing",
+      "credit": false
+    }
+  ]
+}

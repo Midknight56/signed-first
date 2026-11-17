@@ -1,0 +1,119 @@
+{
+  "labels": {
+    "written_order": "In writing",
+    "price_stated": "States the price change",
+    "time_stated": "States the time change",
+    "signed_before_work": "Signed before the work starts",
+    "notice_within_days": "Notice within {days} days",
+    "other": "Check this yourself"
+  },
+  "cases": [
+    {
+      "id": "C5",
+      "status": "signed",
+      "askedOn": "2026-11-17",
+      "signedOn": "2026-11-17",
+      "today": "2026-11-17",
+      "met": [
+        "yes",
+        "check",
+        "yes",
+        "yes",
+        "check"
+      ],
+      "shownAs": [
+        "Written record saved",
+        "Check signatures and work start",
+        "Price change recorded",
+        "Days recorded",
+        "Check notice delivery and the start date"
+      ],
+      "daysApart": 0
+    },
+    {
+      "id": "C6",
+      "status": "draft",
+      "askedOn": "2026-11-12",
+      "today": "2026-11-17",
+      "met": [
+        "yes",
+        "check",
+        "check",
+        "check",
+        "check"
+      ],
+      "shownAs": [
+        "Written record saved",
+        "Check signatures and work start",
+        "Check the price",
+        "Check the completion date",
+        "Check notice delivery and the start date"
+      ],
+      "daysApart": 5
+    },
+    {
+      "id": "C7",
+      "status": "signed",
+      "askedOn": "2026-03-06",
+      "signedOn": "2026-03-10",
+      "today": "2026-03-20",
+      "met": [
+        "yes",
+        "check",
+        "yes",
+        "yes",
+        "check"
+      ],
+      "daysApart": 4,
+      "why": "daylight saving starts 8 Mar 2026 in North America; still a whole number"
+    }
+  ],
+  "timeDateWords": [
+    {
+      "kind": "time_stated",
+      "quote": "the work will be complete by the agreed date",
+      "status": "signed",
+      "met": "check",
+      "shownAs": "Check the completion date"
+    }
+  ],
+  "daysApart": [
+    {
+      "from": "2026-11-12",
+      "to": "2026-11-17",
+      "n": 5
+    },
+    {
+      "from": "2026-11-17",
+      "to": "2026-11-17",
+      "n": 0
+    },
+    {
+      "from": "2026-03-07",
+      "to": "2026-03-09",
+      "n": 2
+    },
+    {
+      "from": "2026-10-31",
+      "to": "2026-11-02",
+      "n": 2
+    }
+  ],
+  "askedOnRefused": [
+    {
+      "askedOn": "2026-11-18",
+      "today": "2026-11-17",
+      "why": "future"
+    },
+    {
+      "askedOn": "2026-02-30",
+      "today": "2026-11-17",
+      "why": "impossible date"
+    },
+    {
+      "askedOn": "17 Nov 2026",
+      "today": "2026-11-17",
+      "why": "not YYYY-MM-DD"
+    }
+  ]
+}

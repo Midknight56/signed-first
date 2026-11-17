@@ -1,0 +1,307 @@
+{
+  "strokes": [
+    {
+      "id": "T1",
+      "points": 7,
+      "width": 500,
+      "pass": false
+    },
+    {
+      "id": "T2",
+      "points": 8,
+      "width": 99,
+      "pass": false
+    },
+    {
+      "id": "T3",
+      "points": 8,
+      "width": 100,
+      "pass": true
+    },
+    {
+      "id": "T4",
+      "points": 0,
+      "width": 0,
+      "pass": false
+    }
+  ],
+  "signOn": [
+    {
+      "name": "Dana Whitfield",
+      "declared": true,
+      "strokesPass": true,
+      "on": true
+    },
+    {
+      "name": "   ",
+      "declared": true,
+      "strokesPass": true,
+      "on": false
+    },
+    {
+      "name": "",
+      "declared": true,
+      "strokesPass": true,
+      "on": false
+    },
+    {
+      "name": "Dana",
+      "declared": false,
+      "strokesPass": true,
+      "on": false
+    },
+    {
+      "name": "Dana",
+      "declared": true,
+      "strokesPass": false,
+      "on": false
+    }
+  ],
+  "strokeChecks": [
+    {
+      "strokes": [
+        {
+          "p": [
+            0,
+            0,
+            0,
+            1000,
+            1000,
+            5
+          ]
+        }
+      ],
+      "ok": true
+    },
+    {
+      "strokes": [
+        {
+          "p": [
+            0,
+            0,
+            0,
+            1000,
+            1000
+          ]
+        }
+      ],
+      "ok": false,
+      "why": "length not divisible by 3"
+    },
+    {
+      "strokes": [
+        {
+          "p": [
+            0,
+            1001,
+            0
+          ]
+        }
+      ],
+      "ok": false,
+      "why": "y above 1000"
+    },
+    {
+      "strokes": [
+        {
+          "p": [
+            0,
+            0,
+            10,
+            5,
+            5,
+            9
+          ]
+        }
+      ],
+      "ok": false,
+      "why": "t goes down"
+    },
+    {
+      "strokes": [
+        {
+          "p": [
+            0,
+            0,
+            10
+          ]
+        },
+        {
+          "p": [
+            5,
+            5,
+            9
+          ]
+        }
+      ],
+      "ok": false,
+      "why": "t goes down across strokes"
+    },
+    {
+      "strokes": [
+        {
+          "p": [
+            0,
+            0,
+            600001
+          ]
+        }
+      ],
+      "ok": false,
+      "why": "t above 600,000"
+    },
+    {
+      "strokes": [],
+      "ok": false,
+      "why": "no stroke"
+    }
+  ],
+  "blockerMessages": [
+    "Add a line.",
+    "Add hours on line {n}.",
+    "Hours must be 100 or less.",
+    "Pick a trade on line {n}.",
+    "Check add or take off on line {n}.",
+    "Add a price on line {n}.",
+    "Check the price on line {n}.",
+    "Check the details first.",
+    "The note is not ready yet."
+  ],
+  "titles": [
+    {
+      "number": 3,
+      "orderKey": "XXXXXXXXXXXXXXA1B2C3",
+      "others": [],
+      "out": "Change order 3"
+    },
+    {
+      "number": 3,
+      "orderKey": "XXXXXXXXXXXXXXa1b2c3",
+      "others": [
+        {
+          "number": 3,
+          "orderKey": "YYYYYYYYYYYYYYD4E5F6"
+        }
+      ],
+      "out": "Change order 3 (A1B2C3)"
+    },
+    {
+      "number": 3,
+      "orderKey": "YYYYYYYYYYYYYYD4E5F6",
+      "others": [
+        {
+          "number": 3,
+          "orderKey": "XXXXXXXXXXXXXXa1b2c3"
+        }
+      ],
+      "out": "Change order 3 (D4E5F6)"
+    },
+    {
+      "number": 3,
+      "status": "signed",
+      "displayLabel": "Change order 3 (A1B2C3)",
+      "orderKey": "XXXXXXXXXXXXXXA1B2C3",
+      "others": [],
+      "out": "Change order 3 (A1B2C3)"
+    }
+  ],
+  "notes": [
+    {
+      "intro": "The work below is the agreed change.",
+      "totalCents": 37260,
+      "days": 1,
+      "currency": "CAD",
+      "out": "The work below is the agreed change. This change adds $372.60 to the price. Days added: 1 day."
+    },
+    {
+      "intro": "The closet shelf is no longer part of the job.",
+      "totalCents": -6348,
+      "days": 0,
+      "currency": "CAD",
+      "out": "The closet shelf is no longer part of the job. This change reduces the price by $63.48. Days added: 0 days."
+    },
+    {
+      "intro": "One item is swapped for another.",
+      "totalCents": 0,
+      "days": 3,
+      "currency": "CAD",
+      "out": "One item is swapped for another. This change does not change the price. Days added: 3 days."
+    }
+  ],
+  "introCheck": [
+    {
+      "text": "Two new pot lights go in the hall ceiling.",
+      "ok": true
+    },
+    {
+      "text": "It costs $400.00 in all.",
+      "ok": false
+    },
+    {
+      "text": "It adds 3 days of work.",
+      "ok": false
+    },
+    {
+      "text": "It adds some days of work.",
+      "ok": true
+    },
+    {
+      "text": "Call [phone] first.",
+      "ok": false
+    },
+    {
+      "text": "Line one\nline two",
+      "ok": false
+    },
+    {
+      "text": "**Bold** words",
+      "ok": false
+    },
+    {
+      "text": "   ",
+      "ok": false
+    },
+    {
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "ok": true
+    },
+    {
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "ok": false
+    },
+    {
+      "text": "Costs £ more",
+      "ok": false
+    }
+  ],
+  "csvCells": [
+    {
+      "in": "=SUM(A1)",
+      "out": "'=SUM(A1)"
+    },
+    {
+      "in": "  +1",
+      "out": "'  +1"
+    },
+    {
+      "in": "-2",
+      "out": "'-2"
+    },
+    {
+      "in": "@home",
+      "out": "'@home"
+    },
+    {
+      "in": "Pot lights, hall",
+      "out": "\"Pot lights, hall\""
+    },
+    {
+      "in": "say \"hi\"",
+      "out": "\"say \"\"hi\"\"\""
+    },
+    {
+      "in": "plain",
+      "out": "plain"
+    }
+  ]
+}

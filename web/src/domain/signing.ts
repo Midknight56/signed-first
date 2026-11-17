@@ -1,0 +1,92 @@
+// The can sign gate, the stroke test, titles, the note and ledger cells (spec 6.7, 6.6, 5.3, 6.9).
+import { daysPhrase, fmtMoney } from './format';
+import type { Currency } from './types';
+
+export interface Stroke {
+  p: number[];
+}
+
+export const STROKE_CAPS = { strokes: 100, pointsPerStroke: 1000, pointsTotal: 10000, maxT: 600000 };
+
+export function strokesValid(strokes: readonly Stroke[]): boolean {
+  if (strokes.length < 1 || strokes.length > STROKE_CAPS.strokes) return false;
+  let lastT = -1;
+  let total = 0;
+  for (const s of strokes) {
+    const p = s.p;
+    if (!Array.isArray(p) || p.length < 3 || p.length % 3 !== 0) return false;
+    if (p.length / 3 > STROKE_CAPS.pointsPerStroke) return false;
+    total += p.length / 3;
+    for (let i = 0; i < p.length; i += 3) {
+      const [x, y, t] = [p[i]!, p[i + 1]!, p[i + 2]!];
+      if (![x, y, t].every(Number.isSafeInteger)) return false;
+      if (x < 0 || x > 1000 || y < 0 || y > 1000 || t < 0 || t > STROKE_CAPS.maxT || t < lastT) return false;
+      lastT = t;
+    }
+  }
+  return total <= STROKE_CAPS.pointsTotal;
+}
+
+export function strokesPass(strokes: readonly Stroke[]): boolean {
+  if (strokes.length < 1) return false;
+  let n = 0;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  for (const s of strokes) {
+    for (let i = 0; i + 2 < s.p.length; i += 3) {
+      n++;
+      minX = Math.min(minX, s.p[i]!);
+      maxX = Math.max(maxX, s.p[i]!);
+    }
+  }
+  return n >= 8 && maxX - minX >= 100;
+}
+
+export function signOn(name: string, declared: boolean, strokesOk: boolean): boolean {
+  return name.trim().length > 0 && declared && strokesOk;
+}
+
+export interface TitleFacts {
+  number: number;
+  orderKey: string;
+  status?: string;
+  displayLabel?: string;
+}
+
+export function draftLabel(number: number, orderKey: string, clash: boolean): string {
+  return clash ? `Change order ${number} (${orderKey.slice(-6).toUpperCase()})` : `Change order ${number}`;
+}
+
+export function orderTitle(o: TitleFacts, others: readonly TitleFacts[]): string {
+  if (o.status && o.status !== 'draft' && o.displayLabel) return o.displayLabel;
+  const clash = others.some((x) => x.number === o.number && x.orderKey !== o.orderKey);
+  return draftLabel(o.number, o.orderKey, clash);
+}
+
+export const CODE_INTRO = 'The work below is the agreed change.';
+
+export function moneySentence(totalCents: number, currency: Currency): string {
+  if (totalCents > 0) return `This change adds ${fmtMoney(totalCents, currency)} to the price.`;
+  if (totalCents < 0) return `This change reduces the price by ${fmtMoney(-totalCents, currency)}.`;
+  return 'This change does not change the price.';
+}
+
+export function buildNote(intro: string, totalCents: number, days: number, currency: Currency): string {
+  return `${intro.trim()} ${moneySentence(totalCents, currency)} Days added: ${daysPhrase(days)}.`;
+}
+
+const INTRO_BAD = /[0-9$£€<>*#_`\r\n]|\[phone\]|\[email\]|\[address\]|\p{Cc}/u;
+
+export function introOk(text: string): boolean {
+  const t = text.trim();
+  const n = [...t].length;
+  return n >= 1 && n <= 240 && !INTRO_BAD.test(t);
+}
+
+/** RFC 4180 quoting with a guard against formula cells (V56). */
+export function csvCell(value: string): string {
+  let v = value;
+  const first = v.trimStart()[0];
+  if (first === '=' || first === '+' || first === '-' || first === '@') v = `'${v}`;
+  return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
