@@ -32,6 +32,8 @@ for (const f of list) {
   lines.forEach((line, i) => {
     for (const m of line.matchAll(NAME)) {
       const name = m[0].toLowerCase();
+      // A Chrome flag link (chrome://flags/#...) names a browser setting, not a model the app calls.
+      if (/chrome:\/\/flags\/#[\w-]*$/i.test(line.slice(0, m.index + m[0].length))) continue;
       if (!allow.has(name)) problems.push(`${f}:${i + 1}: "${m[0]}" is not on the allow list (${allowFile})`);
     }
   });
