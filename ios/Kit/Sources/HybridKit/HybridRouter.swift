@@ -12,7 +12,7 @@ public final class HybridRouter: Sendable {
   public let clock: any Clock
   public let toolCounter: ToolCallCounter?
 
-  /// The line put at the top of the prompt for the one retry after a failed check (SPEC-LOSS-LIST 5a). It goes
+  /// The line put at the top of the prompt for the one retry after a failed check. It goes
   /// first so the input stays last, as in the web kit.
   public static func retryLine(_ rule: String) -> String {
     "Your last answer broke this rule: \(rule). Follow every rule."

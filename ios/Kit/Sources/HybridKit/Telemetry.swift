@@ -1,7 +1,7 @@
 import Foundation
 
 /// A telemetry parameter. Only enum words and whole numbers are allowed, so no event can carry typed text, a name,
-/// an amount or an id (SPEC-SIGNED-FIRST 4.9).
+/// an amount or an id.
 public enum TelemetryValue: Sendable, Equatable, Codable {
   case word(String)
   case number(Int)

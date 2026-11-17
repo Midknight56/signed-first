@@ -59,7 +59,7 @@ public struct CloudJob: Codable, Sendable, Equatable, Identifiable {
   public var isLive: Bool { status == .waiting || status == .running || status == .waitingQuota }
 }
 
-/// Each app's own numbers for the queue (SPEC-LOSS-LIST 5a, SPEC-SIGNED-FIRST 6.11, SPEC-HEMLEDGER 5k).
+/// Each app's own numbers for the queue: back off, model step, give up and claim times.
 public struct QueuePolicy: Sendable {
   public enum ListSpent: Sendable {
     /// Wait until the top of the next hour with `waitingQuota`, then start the list again.
@@ -104,20 +104,20 @@ public struct QueuePolicy: Sendable {
     self.busyRetries = busyRetries
   }
 
-  /// SPEC-LOSS-LIST 5a: min(15 s x 2^n, 15 min) plus 0 to 5 s; step after 2 in a row; list spent waits for the hour.
+  /// Highwater List: min(15 s x 2^n, 15 min) plus 0 to 5 s; step after 2 in a row; list spent waits for the hour.
   public static let lossList = QueuePolicy(
     wait: { n in .seconds(min(15 * pow(2, Double(n - 1)), 900)) },
     jitterSeconds: 5, rateLimitsPerStep: 2, listSpent: .waitUntilNextHour, maxAttempts: nil,
     claimFor: .seconds(600), minGap: .seconds(4)
   )
 
-  /// SPEC-SIGNED-FIRST 6.11: min(30 min, 30 s x 2^attempts); step on each 429; failed after 8; claim 2 minutes.
+  /// Signed First: min(30 min, 30 s x 2^attempts); step on each 429; failed after 8; claim 2 minutes.
   public static let signedFirst = QueuePolicy(
     wait: { n in .seconds(min(1800, 30 * pow(2, Double(n)))) },
     rateLimitsPerStep: 1, listSpent: .wrap, maxAttempts: 8, claimFor: .seconds(120), minGap: .seconds(4)
   )
 
-  /// SPEC-HEMLEDGER 5k: 1, 5, 30, then 120 minutes; step each time and wrap; failed after 8; claim 10 minutes.
+  /// Chalk Ticket: 1, 5, 30, then 120 minutes; step each time and wrap; failed after 8; claim 10 minutes.
   public static let chalkTicket = QueuePolicy(
     wait: { n in .seconds([60, 300, 1800, 7200][min(max(n, 1), 4) - 1]) },
     rateLimitsPerStep: 1, listSpent: .wrap, maxAttempts: 8, claimFor: .seconds(600), minGap: .seconds(4)

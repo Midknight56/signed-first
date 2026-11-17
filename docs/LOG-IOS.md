@@ -19,10 +19,10 @@ iPhone lane. Branch `ios-app`. Kit vendored from the shared kit, commit e40a817.
 
 ## M2: the app, every screen, the tests (17 Nov 2026)
 
-`ios/project.yml` (xcodegen), app `ios/SignedFirst`, tests `ios/SignedFirstTests`. Palette A (spec 11), no grey: quiet text
+`ios/project.yml` (xcodegen), app `ios/SignedFirst`, tests `ios/SignedFirstTests`. Palette A, no grey: quiet text
 is a lighter navy, a disabled primary button is form blue wash.
 
-- Screens of spec section 3 (all 23): Tour, Setup, Model gate, Home, Job edit, Job, Ask, Price card (with its sheets: details,
+- Screens (all 23): Tour, Setup, Model gate, Home, Job edit, Job, Ask, Price card (with its sheets: details,
   dropped lines, second reader, contract, price check, cloud preview, no signal, quota), Line edit, Sign, Signed, Signed extra
   (signed, refused, void), Price book, Item edit, Rate card, Contract clause, Settings, Models, Account, What goes up, Ledger,
   Delete my data, About. One picture each (and extra states) in `docs/ios-screens/`, taken by `ios/tools/screens.sh` in the
@@ -37,7 +37,7 @@ is a lighter navy, a disabled primary button is form blue wash.
   2. canonical JSON keys sorted by length first: 5 logic tests red (hash vectors, E1 text and hash);
   3. Sign accepts a draft that was edited while Sign was open: `aDraftEditedWhileSignIsOpenIsRefused` red (2 expectations).
 - AI calls: all six go through the kit `HybridRouter` with the kit test backend (`FakeBackend`). Debug builds script it with the shared
-  `model/` fixtures (`DemoModel.swift`, `#if DEBUG`). Modes follow spec 5 (A0 and A2 only on device, A1 prefer device with
+  `model/` fixtures (`DemoModel.swift`, `#if DEBUG`). Modes follow the plan (A0 and A2 only on device, A1 prefer device with
   device only until consent, A3 only cloud, A4 and A5 prefer cloud). A1 can take the `price_line` tool path (`useTools`);
   the tool test runs one call on the kit test backend. Release builds have no scripted model: no model answers until the lead wires
   `FirebaseBackend`.

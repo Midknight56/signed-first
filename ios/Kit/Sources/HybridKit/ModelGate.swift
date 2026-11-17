@@ -1,7 +1,7 @@
 import Foundation
 
 /// The model gate's state: what the on device model can do now, and why not when it cannot.
-/// The app shows its own words; `defaultSentence` holds the words of SPEC-LOSS-LIST 5b as a fallback.
+/// The app shows its own words; `defaultSentence` holds the plain fallback words for a phone that cannot run the model.
 public struct ModelGate: Sendable {
   public enum Reason: String, Sendable, CaseIterable {
     case deviceNotEligible = "device_not_eligible"
