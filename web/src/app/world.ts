@@ -72,7 +72,7 @@ export interface World {
   queue: CloudQueue;
   jobStore: JobStore;
   /** Set only in the real build: the Firestore copy (sync and Delete my data). */
-  cloud?: { erase(): Promise<void> };
+  cloud?: { erase(): Promise<void>; flush(): Promise<void> };
   sentLog: Preview;
   telemetry: Telemetry;
   events: Array<{ name: string; params: Record<string, string | number>; at: number }>;
@@ -102,6 +102,7 @@ export async function makeWorld(): Promise<World> {
   let languageModel: { availability(o?: unknown): Promise<string> } | undefined;
   let auth: World['auth'];
   let refreshAuth: (() => Promise<void>) | undefined;
+  let cloud: World['cloud'];
   if (fake) {
     const f = await import('./fakeWorld');
     const made = f.makeFakeBackend(q, sig);
@@ -117,6 +118,11 @@ export async function makeWorld(): Promise<World> {
     languageModel = (globalThis as { LanguageModel?: typeof languageModel }).LanguageModel;
     auth = made.auth;
     refreshAuth = made.refreshAuth;
+    const { createSync } = await import('./sync');
+    const sync = createSync({ fs: made.kit.db, user: () => made.kit.currentUser(), db, kv, onError: (where, e) => console.warn('sync', where, (e as Error)?.message ?? e) });
+    cloud = { erase: () => sync.erase(), flush: () => sync.flushJournal() };
+    void made.auth.ready.then((r) => { if (r === 'signed_in') void sync.start(); });
+    sig.subscribe((on) => { if (on) void sync.flushJournal(); });
   }
 
   const config = createKitConfig({ defaults: DEFAULTS, allowList: allowList as string[], modelListKeys: ['cloud_model_list', 'second_reader_model'], source });
@@ -164,7 +170,7 @@ export async function makeWorld(): Promise<World> {
   });
   queue.subscribe((s) => (quotaOut.value = s.waitingForCloud));
 
-  const w: World = { fake, db, kv, signal: sig, online, gate, gateState, config, configFetchedAt, router, ledger, queue, jobStore, sentLog, telemetry, events: evts, backend, auth, cloudAccess, quotaOut, handlers, onJobDone };
+  const w: World = { fake, db, kv, signal: sig, online, gate, gateState, config, configFetchedAt, router, ledger, queue, jobStore, sentLog, telemetry, ...(cloud ? { cloud } : {}), events: evts, backend, auth, cloudAccess, quotaOut, handlers, onJobDone };
   void fetchConfig(w);
   queue.start();
   return w;

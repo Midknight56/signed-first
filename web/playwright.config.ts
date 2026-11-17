@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 5174;
+const PORT = 4181; // lane B uses 4180 to 4189
 
 export default defineConfig({
   testDir: 'tests/e2e',
