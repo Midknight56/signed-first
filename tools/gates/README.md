@@ -55,7 +55,9 @@ It measures every button, link button, field, select, tab and switch:
 
 A link inside a sentence is text, not a control, and is skipped. A control inside a side scroller (a row that scrolls
 sideways on purpose) is not edge checked. A control inside an `inert` subtree (the page behind an open sheet or
-dialog) cannot be clicked and is skipped; the sheet's own controls are still measured. Mark anything else to skip with `data-layout-ignore` and a reason in the
+dialog) cannot be clicked and is skipped; the sheet's own controls are still measured. A control in a fixed sheet that scrolls, cut off by that sheet, is
+not checked against the top and bottom edges (it is reached by scrolling the sheet); a sheet that cannot scroll is
+still checked. Mark anything else to skip with `data-layout-ignore` and a reason in the
 routes file.
 
 It fails naming the route, the size and the control, and saves a full page picture of each failing screen with the

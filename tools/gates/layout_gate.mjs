@@ -200,6 +200,18 @@ function measure({ rules, ignore }) {
   const fixedAncestor = (el) => { for (let e = el; e; e = e.parentElement) { const p = getComputedStyle(e).position; if (p === 'fixed' || p === 'sticky') return e; } return null; };
   const sideScroller = (el) => { for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) { const s = getComputedStyle(e); if (/(auto|scroll)/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 1) return e; } return null; };
 
+  // A box that scrolls up and down and cuts the control off: the control is reached by scrolling that box.
+  const clippedByScroller = (el, r) => {
+    for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+      const s = getComputedStyle(e);
+      if (/(auto|scroll)/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 1) {
+        const b = e.getBoundingClientRect();
+        return r.top < b.top - 0.5 || r.bottom > b.bottom + 0.5;
+      }
+    }
+    return false;
+  };
+
   const sx = window.scrollX, sy = window.scrollY;
   const info = controls.map((el, i) => {
     el.setAttribute('data-layout-id', String(i));
@@ -243,7 +255,7 @@ function measure({ rules, ignore }) {
         if (vw - vr.right < rules.edge - 0.5) add(c, `is ${Math.round(vw - vr.right)} px from the right edge (needs ${rules.edge})`);
       }
     }
-    if (c.fixed) {
+    if (c.fixed && !clippedByScroller(el, vr)) {
       if (vr.top < rules.edge - 0.5) add(c, `is ${Math.round(vr.top)} px from the top edge (needs ${rules.edge})`);
       if (vh - vr.bottom < rules.edge - 0.5) add(c, `is ${Math.round(vh - vr.bottom)} px from the bottom edge (needs ${rules.edge})`);
     }
