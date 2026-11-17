@@ -1,0 +1,88 @@
+# Gates
+
+Each gate is a plain Node script with no packages. It reads `kit.gates.json` at the app root (or `--root <folder>`),
+prints `PASS` or `FAIL` with one line per problem, and exits 0 or 1. Tests: `node --test tools/gates/test/gates.test.mjs`
+in hybrid-kit, each with a planted fault that must fail.
+
+| Gate | What it checks |
+| --- | --- |
+| `billing_gate.mjs` | The Firebase project has no billing linked (`billingInfo`). |
+| `model_gate.mjs` | Every model name is on the allow list; the Remote Config country list matches `cloud-regions.json`; `cloud_enabled` defaults to false. |
+| `secrets_gate.mjs` | No secrets, config files, debug tokens, coding tool files or trace words in the tree or commit messages; no paid plan SDK. |
+| `public_text_gate.mjs` | No dash between words and no banned word in public text. |
+| `release_gate.mjs` | The built release holds no test model and no debug token. |
+| `layout_gate.mjs` | Every control fits its screen at five phone sizes and one desktop size (needs `layout.routes.json`). |
+
+## Paths a gate skips
+
+`secretsIgnore` in `kit.gates.json` lists folders `secrets_gate` does not read.
+
+In hybrid-kit itself the list is `tools/gates/test/` (planted faults), `configs/` (the Firebase config files, on
+purpose) and `docs/`. `docs/` holds the lanes' briefs, which name the coding tools. That is fine there: hybrid-kit is
+private and `tools/vendor.mjs` copies only `web/src` and `tools/gates`, never `docs/`. App repos do not skip `docs/`:
+their docs go public.
+
+## layout_gate
+
+Opens every route in headless Chromium (no window, sound muted) at these sizes, in CSS pixels:
+
+| Size | Width x height |
+| --- | --- |
+| iPhone SE 2nd gen | 375 x 667 |
+| iPhone 11 | 414 x 896 |
+| Pixel 4a | 393 x 851 |
+| Galaxy A51 | 412 x 914 |
+| small Android | 360 x 640 |
+| desktop | 1280 x 800 |
+
+It measures every button, link button, field, select, tab and switch:
+
+- Text and icons sit inside the control with 8 px on each side, and no text is cut off.
+- Each control is 16 px or more from the left and right screen edges. Controls in a fixed or sticky bar are also
+  16 px from the top and bottom edges. Headless Chromium has no notch, so the safe area is the screen edge.
+- Neighbouring controls are 12 px or more apart, and no two overlap.
+- Nothing goes past the screen edge, the page does not scroll sideways, and no control is covered by another element.
+
+A link inside a sentence is text, not a control, and is skipped. A control inside a side scroller (a row that scrolls
+sideways on purpose) is not edge checked. Mark anything else to skip with `data-layout-ignore` and a reason in the
+routes file.
+
+It fails naming the route, the size and the control, and saves a full page picture of each failing screen with the
+failing controls outlined in red (`test-results/layout/<route>-<w>x<h>.png`).
+
+It starts only with 8 GB or more free memory: it waits up to 10 minutes, then exits 3 ("NOT RUN"). Exit 2 is a setup
+error. Neither is a pass.
+
+### layout.routes.json (the app lane fills it, at the app root)
+
+```json
+{
+  "serve": { "command": "npm --prefix web run preview -- --port 4180 --strictPort", "url": "http://127.0.0.1:4180" },
+  "playwrightFrom": "web",
+  "waitFor": "main",
+  "routes": [
+    { "name": "home", "path": "/" },
+    { "name": "settings", "path": "/settings" },
+    { "name": "delete confirm", "path": "/settings", "steps": [{ "click": "#delete-data" }, { "waitFor": "dialog[open]" }] }
+  ],
+  "ignore": []
+}
+```
+
+- `serve`: the gate starts this command, waits for `url`, and stops it (and its children) at the end. Build first
+  (`npm --prefix web run build`). Or give `baseUrl` instead and start the server yourself.
+- `playwrightFrom`: the folder whose `package.json` pins `@playwright/test` (1.65.1). Once per PC:
+  `npx playwright install --only-shell chromium` in that folder.
+- `routes`: every screen and every state a person can reach (dialogs, menus, sheets, error lines). `steps` takes
+  `click`, `fill` (`[selector, text]`), `press`, `waitFor`, `wait` (ms) and `eval`.
+- `sizes`, `outDir`, `settleMs`, `minFreeGb` may be set too; the defaults are the table above, `test-results/layout`,
+  300 and 8.
+
+Run it:
+
+```bash
+npm --prefix web run build
+node tools/gates/layout_gate.mjs
+```
+
+One route only: `node tools/gates/layout_gate.mjs --only settings`.
