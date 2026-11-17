@@ -1,0 +1,403 @@
+package com.midknightltd.hybridkit.ai
+
+import com.midknightltd.hybridkit.core.Clock
+import com.midknightltd.hybridkit.core.DeviceOption
+import com.midknightltd.hybridkit.core.FailureKind
+import com.midknightltd.hybridkit.core.Failures
+import com.midknightltd.hybridkit.core.KitFailure
+import com.midknightltd.hybridkit.core.Mode
+import com.midknightltd.hybridkit.core.Side
+import com.midknightltd.hybridkit.core.SignalSource
+import com.midknightltd.hybridkit.gate.DeviceStatusSource
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+
+/**
+ * One AI feature of an app. [cloudModels] is read on every call, so a Remote Config change takes effect at once;
+ * it must already be filtered by the allow list (see ModelConfig).
+ */
+data class Feature(
+    val id: String,
+    val mode: Mode,
+    val cloudModels: () -> List<String>,
+    val deviceTimeoutMs: Long = 90_000,
+    val cloudTimeoutMs: Long = 30_000,
+    /** Step down the cloud model list on a 429. False means a 429 fails at once (the app shows "The cloud is busy."). */
+    val stepDownOnQuota: Boolean = true,
+    /** PREFER_IN_CLOUD only: when every cloud model is out of quota, ask the device model (the SDK does not). */
+    val deviceAfterQuota: Boolean = true,
+    val maxOutputTokens: Int? = null,
+    val temperature: Float? = null,
+)
+
+/** A model answer the app can show. [side] comes only from the SDK's response. */
+data class ModelReply<T>(
+    val value: T,
+    val text: String,
+    val side: Side,
+    val cloudModel: String?,
+    val ms: Long,
+    val deviceModelName: String?,
+    val attempts: Int,
+)
+
+sealed interface RunResult<out T> {
+    data class Ok<T>(val reply: ModelReply<T>) : RunResult<T>
+    data class Failed(val failure: KitFailure, val triedModels: List<String>) : RunResult<Nothing>
+}
+
+/** One record per call the app makes (not per retry inside it). The ledger and telemetry listen to these. */
+data class RunRecord(
+    val feature: String,
+    val side: Side?,
+    val ok: Boolean,
+    val failure: FailureKind?,
+    val rejectReason: String?,
+    val cloudModel: String?,
+    val ms: Long,
+    val payloadBytes: Int,
+    val attempts: Int,
+)
+
+fun interface RunListener {
+    suspend fun onRun(record: RunRecord)
+}
+
+/** Whether cloud steps are allowed now: the user's switch, Remote Config's switch and the region rule together. */
+fun interface CloudSwitch {
+    fun cloudOn(): Boolean
+}
+
+/** The result of a call whose answer must pass a plain code check before it is shown. */
+data class Checked<T>(
+    /** The accepted model value, or null when the app must use its plain code path. */
+    val value: T?,
+    /** DEVICE or CLOUD when a model answer passed; APP when the plain code path must answer. */
+    val side: Side,
+    val reply: ModelReply<T>?,
+    /** Each failed check's rule text, in order. */
+    val rejects: List<String>,
+    val failure: KitFailure?,
+)
+
+/** Inside [HybridRouter.checked], records are held here so the check's verdict can be added before they are written. */
+private class RecordSink : AbstractCoroutineContextElement(Key) {
+    var last: RunRecord? = null
+    companion object Key : CoroutineContext.Key<RecordSink>
+}
+
+/**
+ * The hybrid router. It builds one model instance per feature, mode and cloud model, runs each call with the right
+ * time limit, steps down the cloud model list on a 429, retries busy errors, and reports the side the SDK says
+ * answered.
+ */
+class HybridRouter(
+    private val engine: ModelEngine,
+    private val gate: DeviceStatusSource,
+    private val signal: SignalSource,
+    private val cloud: CloudSwitch,
+    private val clock: Clock = Clock.SYSTEM,
+    private val sleeper: suspend (Long) -> Unit = { delay(it) },
+    private val listener: RunListener? = null,
+) {
+    /** The line added to a prompt when a model answer broke a rule. */
+    var retryLine: String = "Your last answer broke this rule: {rule}. Follow every rule."
+
+    private val features = ConcurrentHashMap<String, Feature>()
+    private val specs: MutableSet<InstanceSpec> = ConcurrentHashMap.newKeySet()
+
+    fun register(feature: Feature) {
+        features[feature.id] = feature
+    }
+
+    fun feature(id: String): Feature = features[id] ?: error("feature not registered: $id")
+
+    /** Answers before the call: will this feature's next call (with this prompt) go to the cloud? */
+    fun willUseCloud(featureId: String, prompt: KitPrompt? = null): Boolean {
+        val f = feature(featureId)
+        val cloudOk = cloud.cloudOn() && signal.online.value
+        return when (f.mode) {
+            Mode.ONLY_ON_DEVICE -> false
+            Mode.ONLY_IN_CLOUD, Mode.PREFER_IN_CLOUD -> cloudOk
+            Mode.PREFER_ON_DEVICE -> cloudOk && (!gate.isReady || (prompt != null && tooBigForDevice(prompt)))
+        }
+    }
+
+    /** Text answer. [force] pins the side (used to ask the same side again). */
+    suspend fun text(featureId: String, prompt: KitPrompt, force: Side? = null): RunResult<String> =
+        run(featureId, prompt, force) { spec -> engine.generateText(spec, prompt) }
+
+    /** Typed answer through the @Generable schema. */
+    suspend fun <T : Any> obj(featureId: String, prompt: KitPrompt, schema: KitSchema<T>, force: Side? = null): RunResult<T> =
+        run(featureId, prompt, force) { spec -> engine.generateObject(spec, prompt, schema) }
+
+    /**
+     * Streams a text answer (no retries inside a stream). The side of the first chunk is the side for the whole
+     * answer. One record is written when the stream ends.
+     */
+    fun stream(featureId: String, prompt: KitPrompt): Flow<EngineChunk> = flow {
+        val f = feature(featureId)
+        val plan = plan(f, null)
+        if (plan is Plan.Refuse) throw plan.failure
+        plan as Plan.Go
+        val model = plan.models.firstOrNull() ?: DEVICE_ONLY_MODEL
+        val spec = spec(f, plan.mode, model, gate.option)
+        val started = clock.nowMs()
+        var side: Side? = null
+        try {
+            engine.streamText(spec, prompt).collect { chunk ->
+                if (side == null) side = chunk.side
+                emit(chunk)
+            }
+            emitRecord(RunRecord(f.id, side, true, null, null, model.takeIf { side == Side.CLOUD }, clock.nowMs() - started,
+                if (side == Side.CLOUD) prompt.textBytes + prompt.imageBytes else 0, 1))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            val failure = Failures.classify(e)
+            emitRecord(RunRecord(f.id, null, false, failure.kind, null, null, clock.nowMs() - started, 0, 1))
+            throw failure
+        }
+    }
+
+    /**
+     * Runs a call whose answer must pass [check] (null means it passed, else the rule it broke).
+     * Order: ask; on a failed check ask the same side once more with [retryLine]; if that fails too and
+     * [cloudOnSecondFail] is set, the first answer came from the device and the cloud is allowed, ask the cloud once;
+     * then hand back Side.APP so the app uses its plain code path. An answer that failed a check is never returned.
+     */
+    suspend fun <T> checked(
+        featureId: String,
+        prompt: KitPrompt,
+        call: suspend (KitPrompt, Side?) -> RunResult<T>,
+        check: (T) -> String?,
+        cloudOnSecondFail: Boolean = false,
+    ): Checked<T> {
+        val f = feature(featureId)
+        val rejects = mutableListOf<String>()
+        var lastFailure: KitFailure? = null
+
+        suspend fun attempt(p: KitPrompt, side: Side?): Pair<ModelReply<T>?, String?> {
+            val sink = RecordSink()
+            val result = withContext(sink) { call(p, side) }
+            val record = sink.last
+            return when (result) {
+                is RunResult.Failed -> {
+                    lastFailure = result.failure
+                    record?.let { emitRecord(it) }
+                    null to null
+                }
+                is RunResult.Ok -> {
+                    val rule = check(result.reply.value)
+                    if (rule != null) {
+                        rejects += rule
+                        record?.let { emitRecord(it.copy(ok = false, rejectReason = rule)) }
+                    } else {
+                        record?.let { emitRecord(it) }
+                    }
+                    result.reply to rule
+                }
+            }
+        }
+
+        val (first, rule1) = attempt(prompt, null)
+        if (first == null) return Checked(null, Side.APP, null, rejects, lastFailure)
+        if (rule1 == null) return Checked(first.value, first.side, first, rejects, null)
+
+        val (second, rule2) = attempt(prompt.plus(retryLine.replace("{rule}", rule1)), first.side)
+        if (second != null && rule2 == null) return Checked(second.value, second.side, second, rejects, null)
+
+        if (cloudOnSecondFail && first.side == Side.DEVICE && f.mode.canUseCloud &&
+            cloud.cloudOn() && signal.online.value
+        ) {
+            val (third, rule3) = attempt(prompt, Side.CLOUD)
+            if (third != null && rule3 == null) return Checked(third.value, third.side, third, rejects, null)
+        }
+        return Checked(null, Side.APP, null, rejects, lastFailure)
+    }
+
+    /** For tests: the instance specs built so far. */
+    fun builtSpecs(): Set<InstanceSpec> = specs.toSet()
+
+    // ---- the call itself ----
+
+    private sealed interface Plan {
+        data class Go(val mode: Mode, val models: List<String>) : Plan
+        data class Refuse(val failure: KitFailure) : Plan
+    }
+
+    /** Picks the mode for this call from the feature, the forced side, the cloud switch, the signal and the gate. */
+    private fun plan(f: Feature, force: Side?): Plan {
+        val cloudOk = cloud.cloudOn()
+        val online = signal.online.value
+        var mode = when (force) {
+            Side.DEVICE -> Mode.ONLY_ON_DEVICE
+            Side.CLOUD -> Mode.ONLY_IN_CLOUD
+            else -> f.mode
+        }
+        if (!cloudOk) {
+            if (mode == Mode.ONLY_IN_CLOUD) return Plan.Refuse(KitFailure(FailureKind.CLOUD_OFF))
+            mode = Mode.ONLY_ON_DEVICE
+        }
+        val ready = gate.isReady
+        when (mode) {
+            Mode.ONLY_ON_DEVICE -> if (!ready) return Plan.Refuse(KitFailure(FailureKind.DEVICE_MISSING))
+            Mode.ONLY_IN_CLOUD -> if (!online) return Plan.Refuse(KitFailure(FailureKind.OFFLINE))
+            Mode.PREFER_ON_DEVICE, Mode.PREFER_IN_CLOUD ->
+                if (!ready && !online) return Plan.Refuse(KitFailure(FailureKind.OFFLINE))
+        }
+        val models = f.cloudModels()
+        if (mode.canUseCloud && models.isEmpty()) {
+            if (mode == Mode.ONLY_IN_CLOUD) return Plan.Refuse(KitFailure(FailureKind.CLOUD_OFF, "no cloud model"))
+            mode = Mode.ONLY_ON_DEVICE
+            if (!ready) return Plan.Refuse(KitFailure(FailureKind.DEVICE_MISSING))
+        }
+        return Plan.Go(mode, models)
+    }
+
+    private fun spec(f: Feature, mode: Mode, model: String, option: DeviceOption) =
+        InstanceSpec(f.id, mode, model, option, f.maxOutputTokens, f.temperature).also { specs += it }
+
+    private fun timeoutFor(f: Feature, mode: Mode): Long = when (mode) {
+        Mode.ONLY_ON_DEVICE -> f.deviceTimeoutMs
+        Mode.ONLY_IN_CLOUD -> f.cloudTimeoutMs
+        Mode.PREFER_ON_DEVICE -> if (gate.isReady) f.deviceTimeoutMs else f.cloudTimeoutMs
+        Mode.PREFER_IN_CLOUD -> if (signal.online.value) f.cloudTimeoutMs else f.deviceTimeoutMs
+    }
+
+    private suspend fun <T> run(
+        featureId: String,
+        prompt: KitPrompt,
+        force: Side?,
+        call: suspend (InstanceSpec) -> EngineReply<T>,
+    ): RunResult<T> {
+        val f = feature(featureId)
+        val started = clock.nowMs()
+        val tried = mutableListOf<String>()
+        var attempts = 0
+
+        suspend fun failed(failure: KitFailure): RunResult<T> {
+            emitRecord(RunRecord(f.id, null, false, failure.kind, null, null, clock.nowMs() - started, 0, attempts))
+            return RunResult.Failed(failure, tried.toList())
+        }
+
+        val plan = plan(f, force)
+        if (plan is Plan.Refuse) return failed(plan.failure)
+        plan as Plan.Go
+
+        var mode = plan.mode
+        var models = if (mode == Mode.ONLY_ON_DEVICE) listOf(plan.models.firstOrNull() ?: DEVICE_ONLY_MODEL) else plan.models
+        var index = 0
+        var option = gate.option
+        var optionStepped = false
+        var deviceAfterQuotaUsed = false
+        var rebuild = false
+        var lastFailure = KitFailure(FailureKind.OTHER)
+
+        while (true) {
+            if (index >= models.size) {
+                // Every cloud model is out. PREFER_IN_CLOUD may still ask the device (the SDK only does so offline).
+                if (f.mode == Mode.PREFER_IN_CLOUD && force == null && f.deviceAfterQuota && !deviceAfterQuotaUsed &&
+                    gate.isReady && lastFailure.kind == FailureKind.RATE_LIMITED
+                ) {
+                    deviceAfterQuotaUsed = true
+                    mode = Mode.ONLY_ON_DEVICE
+                    models = listOf(models.firstOrNull() ?: DEVICE_ONLY_MODEL)
+                    index = 0
+                    continue
+                }
+                return failed(lastFailure)
+            }
+            val model = models[index]
+            val spec = spec(f, mode, model, option)
+            if (mode.canUseCloud && model !in tried) tried += model
+            var serverRetries = 0
+            var deviceRetries = 0
+            var stepModel = false
+            while (!stepModel) {
+                attempts++
+                val failure: KitFailure = try {
+                    val reply = withTimeout(timeoutFor(f, mode)) { call(spec) }
+                    val cloudModel = model.takeIf { reply.side == Side.CLOUD }
+                    val ms = clock.nowMs() - started
+                    val bytes = if (reply.side == Side.CLOUD) prompt.textBytes + prompt.imageBytes else 0
+                    emitRecord(RunRecord(f.id, reply.side, true, null, null, cloudModel, ms, bytes, attempts))
+                    return RunResult.Ok(
+                        ModelReply(reply.value, reply.text, reply.side, cloudModel, ms, reply.deviceModelName, attempts),
+                    )
+                } catch (e: TimeoutCancellationException) {
+                    KitFailure(FailureKind.TIMEOUT, "no answer in time", e)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Failures.classify(e)
+                }
+                lastFailure = failure
+                when (failure.kind) {
+                    FailureKind.SERVER_BUSY -> {
+                        // Contest FAQ: "retry temporary errors (503) with exponential backoff". 2, 4, 8 s, then as a 429.
+                        if (serverRetries < 3) {
+                            sleeper(2_000L shl serverRetries)
+                            serverRetries++
+                        } else {
+                            lastFailure = KitFailure(FailureKind.RATE_LIMITED, "still busy after retries", failure)
+                            if (mode.canUseCloud && f.stepDownOnQuota) stepModel = true else return failed(lastFailure)
+                        }
+                    }
+                    FailureKind.DEVICE_BUSY -> {
+                        // AICore's per app quota: "consider using exponential backoff". 1, 2, 4 s.
+                        if (deviceRetries < 3) {
+                            sleeper(1_000L shl deviceRetries)
+                            deviceRetries++
+                        } else {
+                            return failed(failure)
+                        }
+                    }
+                    FailureKind.RATE_LIMITED -> {
+                        if (mode.canUseCloud && f.stepDownOnQuota) stepModel = true else return failed(failure)
+                    }
+                    FailureKind.DEVICE_MISSING -> {
+                        if (mode == Mode.ONLY_ON_DEVICE && !optionStepped &&
+                            option != DeviceOption.STABLE && gate.isReady
+                        ) {
+                            gate.onOptionFailed(option)
+                            option = DeviceOption.STABLE
+                            optionStepped = true
+                            rebuild = true
+                            stepModel = true
+                        } else {
+                            return failed(failure)
+                        }
+                    }
+                    else -> return failed(failure)
+                }
+            }
+            if (rebuild) rebuild = false else index++
+        }
+    }
+
+    private suspend fun emitRecord(record: RunRecord) {
+        val sink = currentCoroutineContext()[RecordSink]
+        if (sink != null) sink.last = record else listener?.onRun(record)
+    }
+
+    private fun tooBigForDevice(prompt: KitPrompt): Boolean = prompt.text.length / CHARS_PER_TOKEN > DEVICE_TOKEN_LIMIT
+
+    companion object {
+        /** "The maximum token limit for the entire on-device inference request is 4000 tokens" (Android get started). */
+        const val DEVICE_TOKEN_LIMIT = 4_000
+        /** A plain estimate: about four characters of English per token. */
+        const val CHARS_PER_TOKEN = 4
+        /** An ONLY_ON_DEVICE instance still needs a cloud model name in the SDK's call; it is never used. */
+        const val DEVICE_ONLY_MODEL = "gemini-3.5-flash-lite"
+    }
+}

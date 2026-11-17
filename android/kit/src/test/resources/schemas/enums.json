@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "enums.json",
+  "$defs": {
+    "uuid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "cents": { "type": "integer", "minimum": 0, "maximum": 100000000 },
+    "category": { "enum": ["furniture", "electronics", "clothing", "kitchen", "other"] }
+  }
+}

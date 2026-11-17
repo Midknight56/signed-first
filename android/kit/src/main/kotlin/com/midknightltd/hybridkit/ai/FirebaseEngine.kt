@@ -1,0 +1,101 @@
+package com.midknightltd.hybridkit.ai
+
+import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
+import com.google.firebase.ai.InferenceMode
+import com.google.firebase.ai.InferenceSource
+import com.google.firebase.ai.OnDeviceConfig
+import com.google.firebase.ai.OnDeviceModelOption
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.GenerateContentResponse
+import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.generationConfig
+import com.midknightltd.hybridkit.core.DeviceOption
+import com.midknightltd.hybridkit.core.FailureKind
+import com.midknightltd.hybridkit.core.KitFailure
+import com.midknightltd.hybridkit.core.Mode
+import com.midknightltd.hybridkit.core.Side
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
+
+/**
+ * The real engine: Firebase AI Logic with the Gemini Developer API backend. One GenerativeModel per [InstanceSpec]
+ * (the contest FAQ: "you create a separate model instance for each configuration"). The side of each answer is read
+ * from `response.inferenceSource` and nothing else.
+ */
+class FirebaseEngine : ModelEngine {
+    private val instances = ConcurrentHashMap<InstanceSpec, GenerativeModel>()
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun model(spec: InstanceSpec): GenerativeModel = instances.getOrPut(spec) { build(spec) }
+
+    override suspend fun generateText(spec: InstanceSpec, prompt: KitPrompt): EngineReply<String> {
+        val model = model(spec)
+        val response = model.generateContent(prompt.toContent())
+        val side = response.side()
+        val text = response.text ?: throw KitFailure(FailureKind.BAD_OUTPUT, "empty answer")
+        return EngineReply(text, text, side, deviceName(model, side))
+    }
+
+    override suspend fun <T : Any> generateObject(spec: InstanceSpec, prompt: KitPrompt, schema: KitSchema<T>): EngineReply<T> {
+        val model = model(spec)
+        val response = model.generateObject(schema.firebase(), prompt.toContent())
+        val raw = response.response.text.orEmpty()
+        val value: T = runCatching { response.getObject() }.getOrNull()
+            ?: runCatching { json.decodeFromString(schema.serializer, raw) }.getOrNull()
+            ?: throw KitFailure(FailureKind.BAD_OUTPUT, "the answer does not fit the type")
+        val side = response.response.side()
+        return EngineReply(value, raw, side, deviceName(model, side))
+    }
+
+    override fun streamText(spec: InstanceSpec, prompt: KitPrompt): Flow<EngineChunk> =
+        model(spec).generateContentStream(prompt.toContent()).map { EngineChunk(it.text.orEmpty(), it.side()) }
+
+    private fun build(spec: InstanceSpec): GenerativeModel {
+        val cloudConfig = generationConfig {
+            spec.maxOutputTokens?.let { maxOutputTokens = it }
+            spec.temperature?.let { temperature = it }
+        }
+        val deviceConfig = OnDeviceConfig(
+            mode = spec.mode.toSdk(),
+            maxOutputTokens = spec.maxOutputTokens,
+            temperature = spec.temperature,
+            modelOption = spec.deviceOption.toSdk(),
+        )
+        return Firebase.ai(backend = GenerativeBackend.googleAI())
+            .generativeModel(modelName = spec.cloudModel, generationConfig = cloudConfig, onDeviceConfig = deviceConfig)
+    }
+
+    private suspend fun deviceName(model: GenerativeModel, side: Side): String? =
+        if (side == Side.DEVICE) runCatching { model.onDeviceExtension?.getModelName() }.getOrNull() else null
+
+    private fun KitPrompt.toContent(): Content {
+        val img = image
+        return content {
+            if (img != null) image(img)
+            text(this@toContent.text)
+        }
+    }
+
+    private fun GenerateContentResponse.side(): Side =
+        if (inferenceSource == InferenceSource.ON_DEVICE) Side.DEVICE else Side.CLOUD
+
+    companion object {
+        fun Mode.toSdk(): InferenceMode = when (this) {
+            Mode.PREFER_ON_DEVICE -> InferenceMode.PREFER_ON_DEVICE
+            Mode.ONLY_ON_DEVICE -> InferenceMode.ONLY_ON_DEVICE
+            Mode.PREFER_IN_CLOUD -> InferenceMode.PREFER_IN_CLOUD
+            Mode.ONLY_IN_CLOUD -> InferenceMode.ONLY_IN_CLOUD
+        }
+
+        fun DeviceOption.toSdk(): OnDeviceModelOption = when (this) {
+            DeviceOption.PREVIEW -> OnDeviceModelOption.PREVIEW
+            DeviceOption.PREVIEW_FAST -> OnDeviceModelOption.PREVIEW_FAST
+            DeviceOption.STABLE -> OnDeviceModelOption.STABLE
+        }
+    }
+}
