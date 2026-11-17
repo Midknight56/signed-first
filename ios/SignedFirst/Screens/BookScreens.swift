@@ -41,6 +41,11 @@ struct PriceBookScreen: View {
     }
     .navigationTitle(T("book.title"))
     .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    .onAppear {
+      #if DEBUG
+      if Launch.screen == "item", editing == nil { editing = app.book.first }
+      #endif
+    }
     .sheet(item: $editing) { ItemEditSheet(item: $0) }
     .sheet(isPresented: $adding) { ItemEditSheet(item: nil) }
   }
@@ -101,8 +106,8 @@ struct ItemEditSheet: View {
           VStack(alignment: .leading, spacing: 4) {
             Text(T("item.timeOne")).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
             FlowRow {
-              Stepper(value: $hours, in: 0...100) { Text("\(hours) h").font(Tokens.body).foregroundStyle(Tokens.ink) }
-              Stepper(value: $minutes, in: 0...55, step: 5) { Text("\(minutes) min").font(Tokens.body).foregroundStyle(Tokens.ink) }
+              Counter(label: "\(hours) h", value: $hours, range: 0...100)
+              Counter(label: "\(minutes) min", value: $minutes, range: 0...55, step: 5)
             }
             if let e = errors["time"] { ErrorLine(e) }
           }

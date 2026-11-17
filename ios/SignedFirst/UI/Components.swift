@@ -336,3 +336,22 @@ struct BookDrawing: View {
     .accessibilityHidden(true)
   }
 }
+
+/// A value with minus and plus buttons in the palette (the system stepper is grey).
+struct Counter: View {
+  var label: String
+  @Binding var value: Int
+  var range: ClosedRange<Int>
+  var step = 1
+
+  var body: some View {
+    HStack(spacing: Tokens.pad) {
+      Text(label).font(Tokens.body).foregroundStyle(Tokens.ink).frame(minWidth: 56, alignment: .leading)
+      Button { value = max(range.lowerBound, value - step) } label: { Image(systemName: "minus").frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
+        .buttonStyle(.paper(.secondary)).disabled(value <= range.lowerBound).accessibilityLabel("Less")
+      Button { value = min(range.upperBound, value + step) } label: { Image(systemName: "plus").frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
+        .buttonStyle(.paper(.secondary)).disabled(value >= range.upperBound).accessibilityLabel("More")
+    }
+    .accessibilityElement(children: .contain)
+  }
+}

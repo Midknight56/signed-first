@@ -1,3 +1,4 @@
+import SignedLogic
 import SwiftUI
 
 enum HomeRoute: Hashable {
@@ -61,17 +62,24 @@ struct SignedFirstApp: App {
       item.selected.iconColor = ink
       item.selected.titleTextAttributes = [.foregroundColor: ink]
     }
+    let seg = UISegmentedControl.appearance()
+    seg.backgroundColor = UIColor(Tokens.ruleWash)
+    seg.selectedSegmentTintColor = UIColor(Tokens.copy)
+    seg.setTitleTextAttributes([.foregroundColor: ink], for: .normal)
+    seg.setTitleTextAttributes([.foregroundColor: ink], for: .selected)
     UITabBar.appearance().standardAppearance = tab
     UITabBar.appearance().scrollEdgeAppearance = tab
   }
 
   var body: some Scene {
     WindowGroup {
-      RootView()
-        .environment(app)
-        .environment(nav)
-        .tint(Tokens.ink)
-        .preferredColorScheme(.light)
+      Narrow {
+        RootView()
+          .environment(app)
+          .environment(nav)
+          .tint(Tokens.ink)
+          .preferredColorScheme(.light)
+      }
     }
   }
 }
@@ -144,6 +152,27 @@ struct RootView: View {
     case "signed": if let s = signed { nav.cover = .signed(s.id) }
     case "extra": if let job, let s = signed { nav.home = [.job(job.id), .extra(s.id)] }
     case "extra-refused": if let job, let s = declined { nav.home = [.job(job.id), .extra(s.id)] }
+    case "card-loading", "card-preview", "card-nosignal":
+      if let job {
+        let ask = "add two pot lights in the hall, client supplies fixtures, adds one day"
+        if id == "card-loading" {
+          let raw = Demo.fixtureRaw(app, "model/scope_draft/e1.json") ?? "{}"
+          app.fake?.push(.slow(.seconds(120), .answer(raw, source: .onDevice)))
+        }
+        if let o = app.makeDraft(job: job, ask: ask) {
+          app.ai.draft(orderId: o.id)
+          nav.home = [.job(job.id), .card(o.id)]
+        }
+      }
+    case "extra-void":
+      if let job, let d = drafts.first, let o = app.order(d.id) {
+        app.approveDetails(o)
+        if let s = app.order(d.id).flatMap(app.beginSigning),
+           let signedOrder = try? app.sign(s, name: "Dana Whitfield", strokes: [Stroke(p: [100, 500, 0, 150, 420, 30, 210, 560, 60, 260, 440, 90, 300, 520, 120, 360, 470, 150, 420, 530, 180, 480, 480, 210])]) {
+          _ = app.voidOrder(signedOrder, reason: "Client changed the hall")
+          nav.home = [.job(job.id), .extra(signedOrder.id)]
+        }
+      }
     case "book": nav.tab = .book
     case "ledger": nav.tab = .ledger
     case "settings": nav.tab = .settings
@@ -202,5 +231,20 @@ struct SettingsRouteView: View {
     case .delete: DeleteScreen()
     case .about: AboutScreen()
     }
+  }
+}
+
+/// A debug run can make the app 320 points wide (`-width 320`), the smallest phone layout of spec 3.0, to check the fit.
+struct Narrow<Content: View>: View {
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    #if DEBUG
+    if let w = Launch.value("-width").flatMap({ Double($0) }) {
+      content.frame(width: w).frame(maxWidth: .infinity).background(Color.black)
+    } else { content }
+    #else
+    content
+    #endif
   }
 }

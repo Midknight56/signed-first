@@ -22,7 +22,7 @@ iPhone lane. Branch `ios-app`. Kit vendored from the shared kit, commit e40a817.
 `ios/project.yml` (xcodegen), app `ios/SignedFirst`, tests `ios/SignedFirstTests`. Palette A (spec 11), no grey: quiet text
 is a lighter navy, a disabled primary button is form blue wash.
 
-- Screens of spec section 3 (23): Tour, Setup, Model gate, Home, Job edit, Job, Ask, Price card (with its sheets: details,
+- Screens of spec section 3 (all 23): Tour, Setup, Model gate, Home, Job edit, Job, Ask, Price card (with its sheets: details,
   dropped lines, second reader, contract, price check, cloud preview, no signal, quota), Line edit, Sign, Signed, Signed extra
   (signed, refused, void), Price book, Item edit, Rate card, Contract clause, Settings, Models, Account, What goes up, Ledger,
   Delete my data, About. One picture each (and extra states) in `docs/ios-screens/`, taken by `ios/tools/screens.sh` in the
@@ -56,3 +56,8 @@ Notes for the lead (not done by me, by rule):
 - No `swift test` for the checks in the package: they need the kit guard, so their tests run in the app target.
 - The vendored kit files carry internal plan names in some comments (`ios/Kit/Sources/HybridKit`: CloudQueue, HybridRouter,
   ModelGate, Telemetry). The internal names gate fails on them. That is kit code, so I left it for the kit lane.
+- Fit: `-width 320` makes a debug run 320 points wide. Card, Line edit, Setup and Sign were looked at in that width: nothing
+  leaves its margin. In the top bar at 320 the sync chip shrinks to its icon (its words stay in the accessibility label).
+- Extra pictures of states: drafting, cloud preview, no signal with no model, offline price card, void extra, refused extra.
+
+DONE

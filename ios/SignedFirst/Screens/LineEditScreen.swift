@@ -108,9 +108,9 @@ struct LineEditScreen: View {
     VStack(alignment: .leading, spacing: 4) {
       Text(T("line.hours")).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
       FlowRow {
-        Stepper(value: $hoursPart, in: 0...100) { Text("\(hoursPart) h").font(Tokens.body).foregroundStyle(Tokens.ink) }
+        Counter(label: "\(hoursPart) h", value: $hoursPart, range: 0...100)
           .onChange(of: hoursPart) { _, _ in typed() }
-        Stepper(value: $minutesPart, in: 0...55, step: 5) { Text("\(minutesPart) min").font(Tokens.body).foregroundStyle(Tokens.ink) }
+        Counter(label: "\(minutesPart) min", value: $minutesPart, range: 0...55, step: 5)
           .onChange(of: minutesPart) { _, _ in typed() }
       }
       if let from = line.minutesFrom { Hint(T("line.from.\(from.rawValue)")) }
