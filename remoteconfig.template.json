@@ -1,0 +1,76 @@
+{
+  "conditions": [
+    {
+      "name": "cloud_allow_region",
+      "expression": "device.country in ['us', 'ca', 'au', 'nz', 'jm']",
+      "tagColor": "GREEN"
+    }
+  ],
+  "parameters": {
+    "cloud_enabled": {
+      "defaultValue": {
+        "value": "false"
+      },
+      "conditionalValues": {
+        "cloud_allow_region": {
+          "value": "true"
+        }
+      },
+      "description": "Cloud model calls. On only in the allow list of shared/rules/cloud-regions.json."
+    },
+    "cloud_policy_version": {
+      "defaultValue": {
+        "value": "1"
+      },
+      "description": "Raised when the region list or the terms change; the app asks for consent again."
+    },
+    "cloud_model_primary": {
+      "defaultValue": {
+        "value": "gemini-3.5-flash-lite"
+      },
+      "description": "Cloud side of the draft, the clause and the job summary."
+    },
+    "second_reader_model": {
+      "defaultValue": {
+        "value": "gemini-3.8-flash"
+      },
+      "description": "The second reader. Never the model that drafted."
+    },
+    "cloud_model_list": {
+      "defaultValue": {
+        "value": "[\"gemini-3.5-flash-lite\",\"gemini-4-hydrogen\",\"gemini-3.8-flash\"]"
+      },
+      "description": "Order to try when a model answers 429."
+    },
+    "android_ondevice_model_option": {
+      "defaultValue": {
+        "value": "STABLE"
+      },
+      "description": "STABLE, PREVIEW or PREVIEW_FAST. Set after the phone proof."
+    },
+    "analytics_enabled": {
+      "defaultValue": {
+        "value": "false"
+      },
+      "description": "No remote sink in this release. Turning it on needs a new privacy text."
+    },
+    "ask_max_chars": {
+      "defaultValue": {
+        "value": "600"
+      },
+      "description": "Upper limit only; the app never goes above 600."
+    },
+    "clause_max_chars": {
+      "defaultValue": {
+        "value": "6000"
+      },
+      "description": "Upper limit only; the app never goes above 6000."
+    },
+    "min_version": {
+      "defaultValue": {
+        "value": "0.1"
+      },
+      "description": "Oldest app version that may run."
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "projectId": "signed-first-mk",
+  "allowList": "shared/rules/allow-list.json",
+  "modelScan": [
+    "web/src",
+    "shared",
+    "remoteconfig.template.json"
+  ],
+  "cloudRegions": "shared/rules/cloud-regions.json",
+  "rcTemplate": "remoteconfig.template.json",
+  "publicText": [
+    "README.md",
+    "docs",
+    "shared/strings",
+    "NOTICE"
+  ],
+  "publicTextAllow": [],
+  "receipts": "docs/receipts",
+  "releaseScan": "web/dist",
+  "secretsIgnore": [
+    "tools/gates/"
+  ]
+}
