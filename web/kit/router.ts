@@ -1,0 +1,328 @@
+// Hybrid router: one model instance per feature, mode and cloud model; reports the side from the SDK answer.
+import { HybridError, classifyError } from './errors';
+import type {
+  AiBackend,
+  AiModel,
+  KitConfig,
+  Ledger,
+  ModelGate,
+  Preview,
+  Router,
+  RunCheckedOptions,
+  SchemaGuard,
+  SignalWatcher,
+} from './interfaces';
+import type { CallInput, CheckedResult, FeatureSpec, Mode, PayloadDescription, RunOptions, RunResult } from './types';
+
+const DEVICE_TIMEOUT_MS = 90_000;
+const CLOUD_TIMEOUT_MS = 45_000;
+const DEVICE_IMAGE_TYPES = new Set(['image/jpeg', 'image/png']);
+const utf8Bytes = (s: string) => new TextEncoder().encode(s).length;
+
+interface CallOutcome<T> extends RunResult<T> {}
+
+export function createRouter(o: {
+  backend: AiBackend;
+  config: KitConfig;
+  gate: ModelGate;
+  features: FeatureSpec[];
+  guard?: SchemaGuard;
+  preview?: Preview;
+  ledger?: Ledger;
+  signal?: SignalWatcher;
+  now?: () => number;
+}): Router {
+  const now = o.now ?? (() => Date.now());
+  const features = new Map(o.features.map((f) => [f.id, f]));
+  const instances = new Map<string, AiModel>();
+  const online = () => o.signal?.online() ?? true;
+
+  for (const f of o.features) {
+    if (f.deviceOnly && f.mode !== 'ONLY_ON_DEVICE') throw new Error(`router: ${f.id} is device only, so its mode must be ONLY_ON_DEVICE`);
+    if (f.output === 'json' && (!f.schemaId || !o.guard?.has(f.schemaId))) throw new Error(`router: ${f.id} needs a schema the guard has`);
+  }
+
+  function feature(id: string): FeatureSpec {
+    const f = features.get(id);
+    if (!f) throw new Error(`router: no feature "${id}"`);
+    return f;
+  }
+
+  /** The mode the SDK gets after the device only rule and the cloud switch. */
+  function effectiveMode(f: FeatureSpec, opts: RunOptions): Mode {
+    const asked = opts.mode ?? f.mode;
+    if (f.deviceOnly && asked !== 'ONLY_ON_DEVICE') throw new HybridError('forbidden_mode', `${f.id} may only run on this device`);
+    if (!o.config.cloudEnabled()) {
+      if (asked === 'ONLY_IN_CLOUD') throw new HybridError('cloud_off', 'the cloud is off');
+      return 'ONLY_ON_DEVICE';
+    }
+    return asked;
+  }
+
+  function deviceCanTake(f: FeatureSpec, input: CallInput | undefined): boolean {
+    const atts = input?.attachments ?? [];
+    if (atts.length === 0) return true;
+    const takesImages = (f.expectedInputs ?? ['text']).includes('image');
+    return takesImages && atts.every((a) => DEVICE_IMAGE_TYPES.has(a.mimeType));
+  }
+
+  async function deviceReady(f: FeatureSpec): Promise<boolean> {
+    const s = await o.gate.check(f.expectedInputs ?? ['text']);
+    return s.kind === 'available';
+  }
+
+  function predictCloud(mode: Mode, ready: boolean, canTake: boolean): boolean {
+    switch (mode) {
+      case 'ONLY_IN_CLOUD': return true;
+      case 'ONLY_ON_DEVICE': return false;
+      case 'PREFER_ON_DEVICE': return !(ready && canTake);
+      case 'PREFER_IN_CLOUD': return online() || !(ready && canTake);
+    }
+  }
+
+  function models(f: FeatureSpec): string[] {
+    return o.config.modelList(f.modelListKey);
+  }
+
+  function describeFor(f: FeatureSpec, input: CallInput, modelName: string | null): PayloadDescription {
+    if (o.preview) return o.preview.describe(f.id, f.payloadKind ?? 'text', input, modelName);
+    const attachments = (input.attachments ?? []).map((a) => ({ mimeType: a.mimeType, bytes: a.bytes, ...(a.label ? { label: a.label } : {}) }));
+    return { feature: f.id, kind: f.payloadKind ?? 'text', text: input.prompt, attachments, bytes: utf8Bytes(input.prompt) + attachments.reduce((n, a) => n + a.bytes, 0), modelName };
+  }
+
+  function instance(f: FeatureSpec, mode: Mode, cloudModel: string | null): AiModel {
+    const key = `${f.id}|${mode}|${cloudModel ?? '-'}`;
+    let m = instances.get(key);
+    if (!m) {
+      m = o.backend.model({
+        mode,
+        cloudModel,
+        expectedInputs: f.expectedInputs ?? ['text'],
+        cloudTimeoutMs: f.cloudTimeoutMs ?? CLOUD_TIMEOUT_MS,
+        ...(f.output === 'json' && f.schemaId && o.guard ? { jsonSchema: o.guard.modelSchema(f.schemaId) } : {}),
+      });
+      instances.set(key, m);
+    }
+    return m;
+  }
+
+  async function withTimeout<T>(ms: number, outer: AbortSignal | undefined, fn: (s: AbortSignal) => Promise<T>): Promise<T> {
+    const ctl = new AbortController();
+    const onOuter = () => ctl.abort(outer?.reason);
+    outer?.addEventListener('abort', onOuter);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_r, rej) => {
+      timer = setTimeout(() => {
+        const err = new HybridError('timeout', `no answer in ${ms} ms`);
+        ctl.abort(err);
+        rej(err);
+      }, ms);
+    });
+    try {
+      return await Promise.race([fn(ctl.signal), timeout]);
+    } finally {
+      clearTimeout(timer);
+      outer?.removeEventListener('abort', onOuter);
+    }
+  }
+
+  function parse<T>(f: FeatureSpec, text: string): { value?: T; reason?: string; rule?: string } {
+    if (f.output !== 'json') return {};
+    const body = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    let value: unknown;
+    try {
+      value = JSON.parse(body);
+    } catch {
+      return { reason: 'not_json', rule: 'answer with JSON only' };
+    }
+    const g = o.guard!.check(f.schemaId!, value);
+    if (!g.ok) {
+      const e = g.errors[0]!;
+      return { reason: 'schema', rule: `${e.path || 'the answer'} ${e.message}` };
+    }
+    return { value: value as T };
+  }
+
+  /** One SDK call path with consent, step down and the device after cloud step. Does not write the ledger for a success. */
+  async function call<T>(f: FeatureSpec, input: CallInput, opts: RunOptions): Promise<CallOutcome<T>> {
+    let mode = effectiveMode(f, opts);
+    const canTake = deviceCanTake(f, input);
+    const ready = mode === 'ONLY_IN_CLOUD' ? false : await deviceReady(f);
+    if (mode === 'ONLY_ON_DEVICE' && !(ready && canTake)) throw new HybridError('device_missing', 'the on device model is not ready');
+
+    const list = models(f);
+    const start = Math.min(Math.max(0, opts.modelIndex ?? 0), Math.max(0, list.length - 1));
+    let cloud = predictCloud(mode, ready, canTake);
+    const desc = describeFor(f, input, cloud ? list[start] ?? null : null);
+
+    if (cloud && f.previewBeforeCloud !== false && !opts.consentGiven && o.preview) {
+      const decision = await o.preview.confirm(desc);
+      if (decision === 'not_now') throw new HybridError('declined', 'kept for later');
+      if (decision === 'private') {
+        if (!(ready && canTake)) throw new HybridError('declined', 'kept on this device, and no model is here');
+        mode = 'ONLY_ON_DEVICE';
+        cloud = false;
+      }
+    }
+
+    const stepDown = opts.stepDown ?? true;
+    const timeoutMs = cloud ? f.cloudTimeoutMs ?? CLOUD_TIMEOUT_MS : f.deviceTimeoutMs ?? DEVICE_TIMEOUT_MS;
+
+    const once = async (m: Mode, idx: number | null): Promise<CallOutcome<T>> => {
+      const cloudModel = m === 'ONLY_ON_DEVICE' ? null : list[idx ?? 0] ?? null;
+      const inst = instance(f, m, cloudModel);
+      const t0 = now();
+      let soFar = '';
+      const res = await withTimeout(m === 'ONLY_ON_DEVICE' ? f.deviceTimeoutMs ?? DEVICE_TIMEOUT_MS : timeoutMs, opts.signal, (s) =>
+        opts.onText
+          ? inst.stream(input, (chunk) => { soFar += chunk; opts.onText!(soFar, chunk); }, s)
+          : inst.generate(input, s),
+      );
+      const isCloud = res.source === 'cloud';
+      const parsed = parse<T>(f, res.text);
+      return {
+        text: res.text,
+        ...(parsed.value !== undefined ? { value: parsed.value } : {}),
+        source: res.source,
+        modelName: isCloud ? cloudModel : null,
+        modelIndex: isCloud ? idx : null,
+        ms: now() - t0,
+        mode: m,
+        bytesUp: isCloud ? desc.bytes : 0,
+        ...(parsed.reason ? { __reject: parsed } : {}),
+      } as CallOutcome<T>;
+    };
+
+    let idx = start;
+    for (;;) {
+      try {
+        const r = await once(mode, mode === 'ONLY_ON_DEVICE' ? null : idx);
+        if (r.source === 'cloud') await o.preview?.recordSent({ ...desc, modelName: r.modelName });
+        else await o.preview?.recordKept(desc.bytes);
+        return r;
+      } catch (e) {
+        const err = classifyError(e, { online: online() });
+        err.source ??= cloud && mode !== 'ONLY_ON_DEVICE' ? 'cloud' : 'device';
+        const modelName = mode === 'ONLY_ON_DEVICE' ? undefined : list[idx];
+        if (modelName && err.source === 'cloud') err.modelName = modelName;
+        await o.ledger?.record({ feature: f.id, source: err.source, ok: false, failure: err.kind, modelName: err.modelName ?? null, ms: 0, bytesUp: 0 });
+        if (err.kind === 'rate_limited' && mode !== 'ONLY_ON_DEVICE') {
+          if (stepDown && idx + 1 < list.length) { idx++; continue; }
+          if (mode === 'PREFER_IN_CLOUD' && (opts.deviceAfterCloud ?? true) && ready && canTake) {
+            mode = 'ONLY_ON_DEVICE';
+            continue;
+          }
+        }
+        throw err;
+      }
+    }
+  }
+
+  const rejectOf = (r: RunResult): { reason: string; rule?: string } | undefined =>
+    (r as RunResult & { __reject?: { reason: string; rule?: string } }).__reject;
+  const strip = <T>(r: RunResult<T>): RunResult<T> => {
+    const { __reject: _x, ...rest } = r as RunResult<T> & { __reject?: unknown };
+    return rest;
+  };
+  const okRow = (f: FeatureSpec, r: RunResult) =>
+    o.ledger?.record({ feature: f.id, source: r.source, ok: true, modelName: r.modelName, ms: r.ms, bytesUp: r.bytesUp });
+  const rejectRow = (f: FeatureSpec, r: RunResult, reason: string) =>
+    o.ledger?.record({ feature: f.id, source: r.source, ok: false, rejectReason: reason, failure: 'bad_output', modelName: r.modelName, ms: r.ms, bytesUp: r.bytesUp });
+
+  return {
+    feature,
+
+    async run<T>(featureId: string, input: CallInput, opts: RunOptions = {}): Promise<RunResult<T>> {
+      const f = feature(featureId);
+      const r = await call<T>(f, input, opts);
+      const rej = rejectOf(r);
+      if (rej) {
+        await rejectRow(f, r, rej.reason);
+        const err = new HybridError('bad_output', `${rej.reason}: ${rej.rule ?? ''}`);
+        err.source = r.source;
+        if (r.modelName) err.modelName = r.modelName;
+        throw err;
+      }
+      await okRow(f, r);
+      return strip(r);
+    },
+
+    async runChecked<T>(featureId: string, input: CallInput, c: RunCheckedOptions<T> = {}): Promise<CheckedResult<T>> {
+      const f = feature(featureId);
+      let tries = 0;
+      type Rejection = { reason: string; rule?: string };
+      type Attempt =
+        | { tag: 'good'; good: RunResult<T> }
+        | { tag: 'failed'; failed: HybridError }
+        | { tag: 'rejected'; rejected: Rejection; r: RunResult<T> };
+      const attempt = async (inp: CallInput, opts: RunOptions): Promise<Attempt> => {
+        tries++;
+        let r: CallOutcome<T>;
+        try {
+          r = await call<T>(f, inp, opts);
+        } catch (e) {
+          const err = classifyError(e);
+          return { tag: 'failed', failed: err };
+        }
+        let rej: Rejection | undefined = rejectOf(r);
+        if (!rej && c.check) {
+          const v = c.check((r.value ?? (r.text as unknown)) as T, r.text);
+          if (!v.ok) rej = { reason: v.reason, ...(v.rule ? { rule: v.rule } : {}) };
+        }
+        if (rej) {
+          await rejectRow(f, r, rej.reason);
+          return { tag: 'rejected', rejected: rej, r };
+        }
+        await okRow(f, r);
+        return { tag: 'good', good: strip(r) };
+      };
+
+      const first = await attempt(input, c.opts ?? {});
+      if (first.tag === 'good') return { ok: true, tries, ...first.good };
+      if (first.tag === 'failed') {
+        return { ok: false, tries, reason: first.failed.kind, failure: first.failed.kind, ...(first.failed.source ? { source: first.failed.source } : {}) };
+      }
+
+      // Same side once more, with the broken rule named at the top so the input stays last.
+      const side = first.r.source;
+      const line = o.guard ? o.guard.retryLine(first.rejected.rule ?? first.rejected.reason) : `Your last answer broke this rule: ${first.rejected.rule ?? first.rejected.reason}. Follow every rule.`;
+      const retryOpts: RunOptions = {
+        ...(c.opts ?? {}),
+        mode: side === 'device' ? 'ONLY_ON_DEVICE' : 'ONLY_IN_CLOUD',
+        consentGiven: true,
+        ...(first.r.modelIndex !== null ? { modelIndex: first.r.modelIndex } : {}),
+      };
+      const second = await attempt({ ...input, prompt: `${line}\n\n${input.prompt}` }, retryOpts);
+      if (second.tag === 'good') return { ok: true, tries, ...second.good };
+      let last: Rejection = second.tag === 'rejected' ? second.rejected : { reason: second.failed.kind };
+
+      if (side === 'device' && !f.deviceOnly && c.escalateToCloud?.({ reason: last.reason, input }) && o.config.cloudEnabled() && online()) {
+        const third = await attempt(input, { ...(c.opts ?? {}), mode: 'ONLY_IN_CLOUD', consentGiven: false });
+        if (third.tag === 'good') return { ok: true, tries, ...third.good };
+        last = third.tag === 'rejected' ? third.rejected : { reason: third.failed.kind };
+      }
+      return { ok: false, tries, reason: last.reason, ...(last.rule ? { rule: last.rule } : {}), source: side };
+    },
+
+    async willUseCloud(featureId, input, opts = {}) {
+      const f = feature(featureId);
+      let mode: Mode;
+      try {
+        mode = effectiveMode(f, opts);
+      } catch {
+        return false;
+      }
+      if (mode === 'ONLY_ON_DEVICE') return false;
+      const ready = mode === 'ONLY_IN_CLOUD' ? false : await deviceReady(f);
+      return predictCloud(mode, ready, deviceCanTake(f, input));
+    },
+
+    describe(featureId, input, opts = {}) {
+      const f = feature(featureId);
+      const list = models(f);
+      return describeFor(f, input, list[opts.modelIndex ?? 0] ?? null);
+    },
+
+    initializeDeviceModel: (cb) => o.backend.initializeDeviceModel(cb),
+  };
+}
