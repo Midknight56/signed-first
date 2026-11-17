@@ -1,0 +1,133 @@
+import { describe, it, expect } from 'vitest';
+import { loadShared } from './fixtures';
+import {
+  checkScopeDraft, checkSecondReader, checkClauseCards, checkClientFields, checkIntro, checkSummaryIntro,
+  buildJobSummary, CODE_SUMMARY_INTRO,
+} from '../../src/domain/checks';
+import { buildPrompt, estimateTokens } from '../../src/domain/prompts';
+import { scrub } from '../../src/domain/scrub';
+import { priceOrder, ratesFromBusiness } from '../../src/domain/pricing';
+import type { PriceItem, Trade } from '../../src/domain/types';
+
+type Rows = Record<string, any>[];
+const G = loadShared<{ trades: Trade[]; drafts: Rows; guard: Rows; reader: Rows; clause: Rows; client: Rows; notes: Rows; summaries: Rows }>('fixtures/guard.cases.json');
+const W1 = loadShared<{ priceBook: PriceItem[]; job: any; business: any }>('fixtures/workspace.w1.json');
+const book: PriceItem[] = W1.priceBook.map((p) => ({ ...p, currency: 'CAD', confirmed: true }));
+const raw = (path: string) => loadShared<{ raw: string }>(`fixtures/${path}`).raw;
+const ctx = (ask: string, trades?: Trade[]) => ({ askScrubbed: ask, tradesWithRate: trades ?? G.trades, book, currency: 'CAD' as const });
+
+describe('A1 scope draft check (spec 5.2), the asks', () => {
+  it.each(G.drafts)('$id', (c) => {
+    const out = checkScopeDraft(raw(c.reply), ctx(c.ask));
+    expect(out.failed).toBe(false);
+    expect(out.lines).toEqual(c.lines);
+    expect(out.daysAdded).toBe(c.daysAdded);
+    expect(out.dropped).toBe(c.dropped);
+    expect(out.droppedLines).toEqual(c.droppedLines);
+  });
+});
+
+describe('A1 guard cases (G1 to G7, V04, V05, V08, V10)', () => {
+  it.each(G.guard)('$id', (c) => {
+    const out = checkScopeDraft(raw(c.reply), ctx(c.ask, c.trades));
+    if (c.failed) {
+      expect(out.failed).toBe(true);
+      expect(out.lines).toEqual([]);
+      return;
+    }
+    expect(out.lines.map((l) => l.work)).toEqual(c.keptWorks);
+    expect(out.dropped).toBe(c.dropped);
+    if (c.droppedLines) expect(out.droppedLines).toEqual(c.droppedLines);
+    if (c.minutes) expect(out.lines.map((l) => l.minutes)).toEqual(c.minutes);
+    if (c.minutesFrom) expect(out.lines.map((l) => l.minutesFrom)).toEqual(c.minutesFrom);
+    if (c.credit) expect(out.lines.map((l) => l.credit)).toEqual(c.credit);
+    if (c.needs) expect(out.lines.map((l) => l.needs)).toEqual(c.needs);
+    if (c.pricedNeeds) expect(priceOrder(out.lines, ratesFromBusiness(W1.business), new Set()).lines.map((l) => l.needs)).toEqual(c.pricedNeeds);
+    if (c.daysAdded !== undefined) expect(out.daysAdded).toBe(c.daysAdded);
+  });
+});
+
+describe('A3 second reader check (spec 5.4)', () => {
+  it.each(G.reader)('$id', (c) => {
+    const out = checkSecondReader(raw(c.reply), {
+      askScrubbed: c.ask,
+      lines: c.lineSources.map((s: string, i: number) => ({ source: s, taskItemId: c.lineItems[i] })),
+      book,
+      currency: 'CAD',
+    });
+    if (c.failed) return expect(out.failed).toBe(true);
+    expect(out.status).toBe(c.status);
+    expect(out.missed).toEqual(c.missed);
+    expect(out.dropped).toBe(c.dropped);
+  });
+});
+
+describe('A4 clause cards check (spec 5.5)', () => {
+  const c1 = loadShared<{ text: string }>('fixtures/clause.c1.json');
+  it.each(G.clause)('$id', (c) => {
+    const out = checkClauseCards(raw(c.reply), c1.text);
+    expect([out.cards.length, out.dropped]).toEqual([c.kept, c.dropped]);
+  });
+});
+
+describe('A0 client fields check (spec 5.1)', () => {
+  it.each(G.client)('$id', (c) => {
+    const out = checkClientFields(raw(c.reply), c.line);
+    expect(out.fields).toEqual(c.out);
+    expect(out.dropped).toBe(c.dropped);
+    expect(out.nothingFilled).toBe(!!c.nothingFilled);
+  });
+  it('a reply that is not JSON fills nothing', () => {
+    expect(checkClientFields('no', 'Dana, 902 555 0143').nothingFilled).toBe(true);
+  });
+});
+
+describe('A2 and A5 text checks', () => {
+  it.each(G.notes)('A2 $id', (c) => expect(checkIntro(raw(c.reply)).ok).toBe(c.ok));
+  it.each(G.summaries)('A5 $id', (c) => expect(checkSummaryIntro(raw(c.reply)).ok).toBe(c.ok));
+  it('A5 full summary: count, money, days, ledger lines, code intro', () => {
+    const s = buildJobSummary(CODE_SUMMARY_INTRO, [
+      { label: 'Change order 1', works: 'Move the outlet behind the tv wall', totalCents: 12696, days: 0 },
+      { label: 'Change order 3', works: 'Install pot lights in the hall', totalCents: 37260, days: 1 },
+    ], 'CAD');
+    expect(s).toBe(
+      'These are the signed changes on this job. 2 signed changes add $499.56 to the price and 1 day to the job. ' +
+        'Change order 1: Move the outlet behind the tv wall, +$126.96. Change order 3: Install pot lights in the hall, +$372.60.',
+    );
+    const many = Array.from({ length: 40 }, (_, i) => ({ label: `Change order ${i + 1}`, works: 'Paint the long hall wall and trim', totalCents: -1000, days: 0 }));
+    const t = buildJobSummary(CODE_SUMMARY_INTRO, many, 'CAD');
+    expect([...t].length).toBeLessThanOrEqual(900);
+    expect(t).toContain('reduce the price by $400.00');
+    expect(t.endsWith('See the ledger export for every change.')).toBe(true);
+  });
+});
+
+describe('prompt builders (spec 6.4, D1, D3)', () => {
+  const sctx = { clientName: W1.job.clientName, siteAddress: W1.job.siteAddress, clientContact: W1.job.clientContact, businessName: W1.business.businessName };
+  const personalAsk = 'Dana Whitfield at 14 Birch Lane, call 902 555 0143 or dana@example.com: Tall Thistle will add two pot lights';
+  const facts = {
+    ask: scrub(personalAsk, sctx),
+    trades: G.trades,
+    works: [scrub('Install pot lights for Dana', sctx)],
+    lineRows: [{ work: 'Install pot lights', source: 'add two pot lights' }],
+    clause: scrub('The Owner Dana Whitfield must sign. ' + 'x'.repeat(10), sctx),
+    line: 'ignored',
+  };
+  const features = ['scope_draft', 'scope_draft_tools', 'client_summary', 'second_reader', 'clause_cards', 'job_summary'] as const;
+  it.each(features)('D1 %s holds no personal detail', (f) => {
+    const p = buildPrompt(f, facts);
+    for (const bad of ['Dana', 'Whitfield', '902 555 0143', 'example.com', 'Birch', 'strokes', 'Tall Thistle']) expect(p.text).not.toContain(bad);
+    expect(p.text).not.toMatch(/\{\{[A-Z_]+\}\}/);
+    expect(p.text).toBe(p.instructions + p.input);
+  });
+  it.each(features)('D3 %s stays under 3,000 estimated tokens at the largest inputs', (f) => {
+    const big = {
+      ask: 'a'.repeat(600), trades: G.trades, works: Array.from({ length: 20 }, () => 'w'.repeat(120)),
+      lineRows: Array.from({ length: 12 }, () => ({ work: 'w'.repeat(120), source: 's'.repeat(200) })), clause: 'c'.repeat(6000), line: 'l'.repeat(200),
+    };
+    expect(estimateTokens(buildPrompt(f, big).text)).toBeLessThan(3000);
+  });
+  it('client_line takes the raw line (it never leaves the device)', () => {
+    expect(buildPrompt('client_line', facts).text).toContain('"""ignored"""');
+  });
+});

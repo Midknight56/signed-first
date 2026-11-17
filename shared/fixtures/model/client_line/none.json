@@ -1,0 +1,6 @@
+{
+  "feature": "client_line",
+  "case": "none",
+  "source": "ON_DEVICE",
+  "raw": "{\"name\": \"Bob\", \"siteAddress\": \"\", \"phone\": \"\", \"email\": \"\"}"
+}

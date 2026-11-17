@@ -1,49 +1,378 @@
 {
   "rounding": [
-    { "n": 405450, "d": 60, "out": 6758, "why": "45 minutes at $90.10: 6,757.5 rounds to 6,758" },
-    { "n": 9500, "d": 60, "out": 158 },
-    { "n": 15000, "d": 10000, "out": 2, "why": "tax on 10 cents at 15%: 1.5 rounds to 2" },
-    { "n": -405450, "d": 60, "out": -6758 },
-    { "n": 0, "d": 60, "out": 0 },
-    { "n": 896000, "d": 60, "out": 14933 }
+    {
+      "n": 405450,
+      "d": 60,
+      "out": 6758,
+      "why": "45 minutes at $90.10: 6,757.5 rounds to 6,758"
+    },
+    {
+      "n": 9500,
+      "d": 60,
+      "out": 158
+    },
+    {
+      "n": 15000,
+      "d": 10000,
+      "out": 2,
+      "why": "tax on 10 cents at 15%: 1.5 rounds to 2"
+    },
+    {
+      "n": -405450,
+      "d": 60,
+      "out": -6758
+    },
+    {
+      "n": 0,
+      "d": 60,
+      "out": 0
+    },
+    {
+      "n": 896000,
+      "d": 60,
+      "out": 14933
+    }
   ],
   "lines": [
-    { "name": "half a cent in labour", "rates": { "tradeRates": { "electrical": 9010 }, "markupBp": 0, "taxBp": 0 },
-      "line": { "trade": "electrical", "qtyMilli": 1000, "minutes": 45, "credit": false, "bundledUnitCents": 0, "materials": [] },
-      "calc": { "labourCents": 6758, "materialsCents": 0, "markupCents": 0, "lineCents": 6758 }, "needs": [] },
-    { "name": "one minute", "rates": { "tradeRates": { "electrical": 9500 }, "markupBp": 0, "taxBp": 0 },
-      "line": { "trade": "electrical", "qtyMilli": 1000, "minutes": 1, "credit": false, "bundledUnitCents": 0, "materials": [] },
-      "calc": { "labourCents": 158, "materialsCents": 0, "markupCents": 0, "lineCents": 158 }, "needs": [] },
-    { "name": "take off, half a cent", "rates": { "tradeRates": { "electrical": 9010 }, "markupBp": 0, "taxBp": 0 },
-      "line": { "trade": "electrical", "qtyMilli": 1000, "minutes": 45, "credit": true, "bundledUnitCents": 0, "materials": [] },
-      "calc": { "labourCents": -6758, "materialsCents": 0, "markupCents": 0, "lineCents": -6758 }, "needs": [] },
-    { "name": "quantity in thousandths", "rates": { "tradeRates": { "drywall": 6400 }, "markupBp": 0, "taxBp": 0 },
-      "line": { "trade": "drywall", "qtyMilli": 14000, "minutes": 140, "credit": false, "bundledUnitCents": 0, "materials": [] },
-      "calc": { "labourCents": 14933, "materialsCents": 0, "markupCents": 0, "lineCents": 14933 }, "needs": [] },
-    { "name": "typed material by the metre (V07)", "rates": { "tradeRates": { "electrical": 9600 }, "markupBp": 0, "taxBp": 0 },
-      "line": { "trade": "electrical", "qtyMilli": 1000, "minutes": 0, "credit": false, "bundledUnitCents": 0,
-                "materials": [ { "name": "cable", "qtyMilli": 2500, "unit": "m", "clientSupplies": false, "unitPriceCents": 240, "priceFrom": "typed" } ] },
-      "calc": { "labourCents": 0, "materialsCents": 600, "markupCents": 0, "lineCents": 600 }, "needs": [] },
-    { "name": "missing hours", "rates": { "tradeRates": { "plumbing": 10400 }, "markupBp": 2000, "taxBp": 1500 },
-      "line": { "trade": "plumbing", "qtyMilli": 1000, "credit": false, "bundledUnitCents": 0, "materials": [] },
-      "calc": { "labourCents": 0, "materialsCents": 0, "markupCents": 0, "lineCents": 0 }, "needs": ["hours"] },
-    { "name": "over 100 hours (V09)", "rates": { "tradeRates": { "carpentry": 7200 }, "markupBp": 0, "taxBp": 0 },
-      "line": { "trade": "carpentry", "qtyMilli": 1000, "minutes": 6001, "credit": false, "bundledUnitCents": 0, "materials": [] },
-      "calc": { "labourCents": 0, "materialsCents": 0, "markupCents": 0, "lineCents": 0 }, "needs": ["hours"] },
-    { "name": "trade off", "rates": { "tradeRates": { "hvac": 0 }, "markupBp": 0, "taxBp": 0 },
-      "line": { "trade": "hvac", "qtyMilli": 1000, "minutes": 60, "credit": false, "bundledUnitCents": 0, "materials": [] },
-      "calc": { "labourCents": 0, "materialsCents": 0, "markupCents": 0, "lineCents": 0 }, "needs": ["trade"] },
-    { "name": "material with no price", "rates": { "tradeRates": { "carpentry": 7200 }, "markupBp": 0, "taxBp": 0 },
-      "line": { "trade": "carpentry", "qtyMilli": 1000, "minutes": 60, "credit": false, "bundledUnitCents": 0,
-                "materials": [ { "name": "trim", "qtyMilli": 1000, "unit": "each", "clientSupplies": false, "priceFrom": "none" } ] },
-      "calc": { "labourCents": 7200, "materialsCents": 0, "markupCents": 0, "lineCents": 7200 }, "needs": ["price:0"] },
-    { "name": "credit still to check", "rates": { "tradeRates": { "carpentry": 7200 }, "markupBp": 0, "taxBp": 0 },
-      "line": { "trade": "carpentry", "qtyMilli": 1000, "minutes": 60, "credit": false, "bundledUnitCents": 0, "materials": [], "needs": ["credit"] },
-      "calc": { "labourCents": 7200, "materialsCents": 0, "markupCents": 0, "lineCents": 7200 }, "needs": ["credit"] }
+    {
+      "name": "half a cent in labour",
+      "rates": {
+        "tradeRates": {
+          "electrical": 9010
+        },
+        "markupBp": 0,
+        "taxBp": 0
+      },
+      "line": {
+        "trade": "electrical",
+        "qtyMilli": 1000,
+        "minutes": 45,
+        "credit": false,
+        "bundledUnitCents": 0,
+        "materials": []
+      },
+      "calc": {
+        "labourCents": 6758,
+        "materialsCents": 0,
+        "markupCents": 0,
+        "lineCents": 6758
+      },
+      "needs": []
+    },
+    {
+      "name": "one minute",
+      "rates": {
+        "tradeRates": {
+          "electrical": 9500
+        },
+        "markupBp": 0,
+        "taxBp": 0
+      },
+      "line": {
+        "trade": "electrical",
+        "qtyMilli": 1000,
+        "minutes": 1,
+        "credit": false,
+        "bundledUnitCents": 0,
+        "materials": []
+      },
+      "calc": {
+        "labourCents": 158,
+        "materialsCents": 0,
+        "markupCents": 0,
+        "lineCents": 158
+      },
+      "needs": []
+    },
+    {
+      "name": "take off, half a cent",
+      "rates": {
+        "tradeRates": {
+          "electrical": 9010
+        },
+        "markupBp": 0,
+        "taxBp": 0
+      },
+      "line": {
+        "trade": "electrical",
+        "qtyMilli": 1000,
+        "minutes": 45,
+        "credit": true,
+        "bundledUnitCents": 0,
+        "materials": []
+      },
+      "calc": {
+        "labourCents": -6758,
+        "materialsCents": 0,
+        "markupCents": 0,
+        "lineCents": -6758
+      },
+      "needs": []
+    },
+    {
+      "name": "quantity in thousandths",
+      "rates": {
+        "tradeRates": {
+          "drywall": 6400
+        },
+        "markupBp": 0,
+        "taxBp": 0
+      },
+      "line": {
+        "trade": "drywall",
+        "qtyMilli": 14000,
+        "minutes": 140,
+        "credit": false,
+        "bundledUnitCents": 0,
+        "materials": []
+      },
+      "calc": {
+        "labourCents": 14933,
+        "materialsCents": 0,
+        "markupCents": 0,
+        "lineCents": 14933
+      },
+      "needs": []
+    },
+    {
+      "name": "typed material by the metre (V07)",
+      "rates": {
+        "tradeRates": {
+          "electrical": 9600
+        },
+        "markupBp": 0,
+        "taxBp": 0
+      },
+      "line": {
+        "trade": "electrical",
+        "qtyMilli": 1000,
+        "minutes": 0,
+        "credit": false,
+        "bundledUnitCents": 0,
+        "materials": [
+          {
+            "name": "cable",
+            "qtyMilli": 2500,
+            "unit": "m",
+            "clientSupplies": false,
+            "unitPriceCents": 240,
+            "priceFrom": "typed"
+          }
+        ]
+      },
+      "calc": {
+        "labourCents": 0,
+        "materialsCents": 600,
+        "markupCents": 0,
+        "lineCents": 600
+      },
+      "needs": []
+    },
+    {
+      "name": "missing hours",
+      "rates": {
+        "tradeRates": {
+          "plumbing": 10400
+        },
+        "markupBp": 2000,
+        "taxBp": 1500
+      },
+      "line": {
+        "trade": "plumbing",
+        "qtyMilli": 1000,
+        "credit": false,
+        "bundledUnitCents": 0,
+        "materials": []
+      },
+      "calc": {
+        "labourCents": 0,
+        "materialsCents": 0,
+        "markupCents": 0,
+        "lineCents": 0
+      },
+      "needs": [
+        "hours"
+      ]
+    },
+    {
+      "name": "over 100 hours (V09)",
+      "rates": {
+        "tradeRates": {
+          "carpentry": 7200
+        },
+        "markupBp": 0,
+        "taxBp": 0
+      },
+      "line": {
+        "trade": "carpentry",
+        "qtyMilli": 1000,
+        "minutes": 6001,
+        "credit": false,
+        "bundledUnitCents": 0,
+        "materials": []
+      },
+      "calc": {
+        "labourCents": 0,
+        "materialsCents": 0,
+        "markupCents": 0,
+        "lineCents": 0
+      },
+      "needs": [
+        "hours"
+      ]
+    },
+    {
+      "name": "trade off",
+      "rates": {
+        "tradeRates": {
+          "hvac": 0
+        },
+        "markupBp": 0,
+        "taxBp": 0
+      },
+      "line": {
+        "trade": "hvac",
+        "qtyMilli": 1000,
+        "minutes": 60,
+        "credit": false,
+        "bundledUnitCents": 0,
+        "materials": []
+      },
+      "calc": {
+        "labourCents": 0,
+        "materialsCents": 0,
+        "markupCents": 0,
+        "lineCents": 0
+      },
+      "needs": [
+        "trade"
+      ]
+    },
+    {
+      "name": "material with no price",
+      "rates": {
+        "tradeRates": {
+          "carpentry": 7200
+        },
+        "markupBp": 0,
+        "taxBp": 0
+      },
+      "line": {
+        "trade": "carpentry",
+        "qtyMilli": 1000,
+        "minutes": 60,
+        "credit": false,
+        "bundledUnitCents": 0,
+        "materials": [
+          {
+            "name": "trim",
+            "qtyMilli": 1000,
+            "unit": "each",
+            "clientSupplies": false,
+            "priceFrom": "none"
+          }
+        ]
+      },
+      "calc": {
+        "labourCents": 7200,
+        "materialsCents": 0,
+        "markupCents": 0,
+        "lineCents": 7200
+      },
+      "needs": [
+        "price:0"
+      ]
+    },
+    {
+      "name": "credit still to check",
+      "rates": {
+        "tradeRates": {
+          "carpentry": 7200
+        },
+        "markupBp": 0,
+        "taxBp": 0
+      },
+      "line": {
+        "trade": "carpentry",
+        "qtyMilli": 1000,
+        "minutes": 60,
+        "credit": false,
+        "bundledUnitCents": 0,
+        "materials": [],
+        "needs": [
+          "credit"
+        ]
+      },
+      "calc": {
+        "labourCents": 7200,
+        "materialsCents": 0,
+        "markupCents": 0,
+        "lineCents": 7200
+      },
+      "needs": [
+        "credit"
+      ]
+    },
+    {
+      "name": "trade with no rate and no hours (spec 5.2 rule 10)",
+      "rates": {
+        "tradeRates": {
+          "hvac": 0
+        },
+        "markupBp": 0,
+        "taxBp": 0
+      },
+      "line": {
+        "trade": "hvac",
+        "qtyMilli": 1000,
+        "credit": false,
+        "bundledUnitCents": 0,
+        "materials": []
+      },
+      "calc": {
+        "labourCents": 0,
+        "materialsCents": 0,
+        "markupCents": 0,
+        "lineCents": 0
+      },
+      "needs": [
+        "hours",
+        "trade"
+      ]
+    }
   ],
   "orders": [
-    { "name": "half a cent in tax", "taxBp": 1500, "lineCents": [10], "subtotal": 10, "tax": 2, "total": 12 },
-    { "name": "net zero", "taxBp": 1500, "lineCents": [32400, -32400], "subtotal": 0, "tax": 0, "total": 0 },
-    { "name": "zero markup and tax", "taxBp": 0, "lineCents": [7200, 600], "subtotal": 7800, "tax": 0, "total": 7800 }
+    {
+      "name": "half a cent in tax",
+      "taxBp": 1500,
+      "lineCents": [
+        10
+      ],
+      "subtotal": 10,
+      "tax": 2,
+      "total": 12
+    },
+    {
+      "name": "net zero",
+      "taxBp": 1500,
+      "lineCents": [
+        32400,
+        -32400
+      ],
+      "subtotal": 0,
+      "tax": 0,
+      "total": 0
+    },
+    {
+      "name": "zero markup and tax",
+      "taxBp": 0,
+      "lineCents": [
+        7200,
+        600
+      ],
+      "subtotal": 7800,
+      "tax": 0,
+      "total": 7800
+    }
   ]
 }

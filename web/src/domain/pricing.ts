@@ -42,6 +42,7 @@ export function priceLine(line: Line, rates: Rates, unconfirmed: ReadonlySet<str
   const minutes = line.minutes;
   if (minutes === undefined || minutes < 0 || minutes > MAX_LINE_MINUTES) {
     needs.push('hours');
+    if (rate <= 0) needs.push('trade');
   } else if (minutes > 0) {
     if (rate <= 0) needs.push('trade');
     else labour = roundHalfAway(mul(minutes, rate), 60);

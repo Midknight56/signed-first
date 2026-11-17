@@ -93,3 +93,15 @@ describe('strings and events', () => {
     expect(b.items.every((i: any) => i.confirmed === false)).toBe(true);
   });
 });
+
+describe('request envelope', () => {
+  it('a built envelope passes request-envelope.schema.json and counts its bytes', async () => {
+    const { buildPrompt, buildEnvelope, envelopeBytes } = await import('../../src/domain/prompts');
+    const p = buildPrompt('scope_draft', { ask: 'add two pot lights in the hall', trades: ['electrical'] });
+    const e = buildEnvelope(p, ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'], 3);
+    const check = ajv.getSchema('request-envelope.schema.json')!;
+    expect(check(e), JSON.stringify(check.errors)).toBe(true);
+    expect(envelopeBytes(e)).toBe(new TextEncoder().encode(p.text).length);
+    expect(() => buildEnvelope(buildPrompt('client_line', { line: 'x' }), ['gemini-4-hydrogen'], 0)).toThrow();
+  });
+});

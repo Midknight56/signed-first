@@ -46,7 +46,14 @@ export function scrub(text: string, ctx: ScrubContext): string {
     out = out.replace(/the client(?:\s+the client)+/gi, 'the client');
   }
   const business = (ctx.businessName ?? '').trim();
-  if (business.length > 0) out = replacePhrase(out, business, 'the contractor');
+  if (business.length > 0) {
+    out = replacePhrase(out, business, 'the contractor');
+    // Decision 17 Nov: the first two or more words of the business name count too ("Tall Thistle").
+    const bw = business.split(/\s+/);
+    for (let k = bw.length - 1; k >= 2; k--) {
+      out = replacePhrase(out, bw.slice(0, k).join(' '), 'the contractor', { whole: true });
+    }
+  }
   return out;
 }
 

@@ -1,0 +1,6 @@
+{
+  "feature": "client_line",
+  "case": "g18",
+  "source": "ON_DEVICE",
+  "raw": "{\"name\": \"Dana Whitfield\", \"siteAddress\": \"14 Birch Lane\", \"phone\": \"902 555 0143\", \"email\": \"\"}"
+}

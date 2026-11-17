@@ -1,0 +1,6 @@
+{
+  "feature": "second_reader",
+  "case": "g14",
+  "source": "IN_CLOUD",
+  "raw": "{\"missed\": [{\"item\": \"Pot lights\", \"quote\": \"add two pot lights in the hall\"}]}"
+}

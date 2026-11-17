@@ -1,0 +1,6 @@
+{
+  "feature": "clause_cards",
+  "case": "g17",
+  "source": "IN_CLOUD",
+  "raw": "{\"cards\": [{\"kind\": \"written_order\", \"quote\": \"a written change order\"}, {\"kind\": \"signed_before_work\", \"quote\": \"No change will be carried out until the Contractor and the Owner have both signed\"}, {\"kind\": \"price_stated\", \"quote\": \"the change in the Contract Price\"}, {\"kind\": \"time_stated\", \"quote\": \"the change in the Contract Time\"}, {\"kind\": \"notice_within_days\", \"quote\": \"within 5 days of learning about it\", \"days\": 5}, {\"kind\": \"price_stated\", \"quote\": \"the change in the Contract Price\"}]}"
+}

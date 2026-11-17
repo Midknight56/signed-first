@@ -1,0 +1,6 @@
+{
+  "feature": "scope_draft",
+  "case": "e4",
+  "source": "ON_DEVICE",
+  "raw": "{\"lines\": [{\"work\": \"Replace the shutoff valve under the sink\", \"source\": \"replace the shutoff valve under the sink, about 1.5 hours\", \"trade\": \"plumbing\", \"qty\": 1, \"unit\": \"each\", \"credit\": false, \"materials\": [], \"hours\": 1.5}]}"
+}
