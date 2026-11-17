@@ -22,6 +22,15 @@ purpose) and `docs/`. `docs/` holds the lanes' briefs, which name the coding too
 private and `tools/vendor.mjs` copies only `web/src` and `tools/gates`, never `docs/`. App repos do not skip `docs/`:
 their docs go public.
 
+## public_text_gate settings
+
+- `publicText`: files and folders to read (default `README.md` and `docs`).
+- `publicTextAllow`: quoted names let through, such as another product's setting name.
+- `publicTextSkip`: folders not read (default `docs/receipts/`, machine logs).
+- `publicTextIds`: ids that are names, not dashes (the `projectId` is always one).
+
+Dates and times (`2026-11-17`) and model names (`gemini-3.8-flash`) are let through everywhere.
+
 ## layout_gate
 
 Opens every route in headless Chromium (no window, sound muted) at these sizes, in CSS pixels:
