@@ -1,0 +1,100 @@
+import Foundation
+import FoundationModels
+
+/// An error the kit itself throws, already sorted.
+public struct HybridError: Error, Sendable, Equatable {
+  public var kind: FailureKind
+  public var detail: String
+
+  public init(_ kind: FailureKind, _ detail: String = "") {
+    self.kind = kind
+    self.detail = detail
+  }
+}
+
+/// Sorts any error from the SDK, the network or Apple's model into one `FailureKind`.
+public enum FailureClassifier {
+  /// Firebase AI Logic's server errors bridge to NSError with this domain and the HTTP status as the code
+  /// (`BackendError.errorDomain` and `errorCode` in firebase-ios-sdk 12.19.3).
+  public static let backendErrorDomain = "com.google.firebase.firebaseai.BackendError"
+
+  public static func classify(_ error: any Error) -> FailureKind {
+    if let hybrid = error as? HybridError { return hybrid.kind }
+    if error is CancellationError { return .timeout }
+    if let kind = classifyDevice(error) { return kind }
+    if let url = error as? URLError { return classifyURL(url) }
+
+    let ns = error as NSError
+    if ns.domain == backendErrorDomain { return classifyHTTP(ns.code, message: "\(ns.localizedDescription) \(ns.userInfo)") }
+    if ns.domain == NSURLErrorDomain { return classifyURL(URLError(URLError.Code(rawValue: ns.code))) }
+
+    // The SDK wraps the real cause (`internalError(underlying:)`); look one level down, then in NSError's chain.
+    if let inner = underlying(of: error) { return classify(inner) }
+    if let inner = ns.userInfo[NSUnderlyingErrorKey] as? any Error { return classify(inner) }
+    if let list = ns.userInfo[NSMultipleUnderlyingErrorsKey] as? [any Error], let first = list.first {
+      return classify(first)
+    }
+    return .other
+  }
+
+  /// The same table as the web kit's `classifyError`. A 401 or 403 is App Check only when the message names it
+  /// (the proof run: 401 "Firebase App Check token is invalid.").
+  public static func classifyHTTP(_ status: Int, message: String = "") -> FailureKind {
+    let namesAppCheck = message.range(of: "app check", options: .caseInsensitive) != nil
+      || message.range(of: "appcheck", options: .caseInsensitive) != nil
+    switch status {
+    case 429: return .rateLimited
+    case 500, 503: return .serverBusy
+    case 401 where namesAppCheck, 403 where namesAppCheck: return .appCheck
+    case 401: return .unauthenticated
+    case 403: return .forbidden
+    case 413: return .tooLarge
+    case 400..<500: return .badRequest
+    default: return .other
+    }
+  }
+
+  static func classifyURL(_ error: URLError) -> FailureKind {
+    switch error.code {
+    case .timedOut: .timeout
+    case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost,
+         .dataNotAllowed, .internationalRoamingOff, .dnsLookupFailed:
+      .offline
+    default: .other
+    }
+  }
+
+  static func classifyDevice(_ error: any Error) -> FailureKind? {
+    if let generation = error as? LanguageModelSession.GenerationError {
+      switch generation {
+      case .exceededContextWindowSize: return .contextTooLong
+      case .assetsUnavailable: return .deviceMissing
+      case .guardrailViolation, .refusal: return .guardrail
+      case .rateLimited: return .deviceQuota
+      case .concurrentRequests: return .deviceBusy
+      case .decodingFailure, .unsupportedGuide: return .badOutput
+      case .unsupportedLanguageOrLocale: return .other
+      @unknown default: return .other
+      }
+    }
+    // Errors from Apple's model that Firebase passes on carry this domain (seen in the simulator:
+    // "FoundationModels.LanguageModelError Code=-1" over "ModelManagerServices.ModelManagerError Code=1026").
+    let ns = error as NSError
+    if ns.domain.hasPrefix("FoundationModels") || ns.domain.hasPrefix("ModelManagerServices") {
+      return .deviceMissing
+    }
+    if ns.domain == "com.apple.UnifiedAssetFramework" { return .deviceMissing }
+    return nil
+  }
+
+  /// Reads `underlying` or `underlyingError` from an SDK error enum without naming its type.
+  static func underlying(of error: any Error) -> (any Error)? {
+    for child in Mirror(reflecting: error).children {
+      if let inner = child.value as? any Error { return inner }
+      for grandchild in Mirror(reflecting: child.value).children {
+        if let inner = grandchild.value as? any Error { return inner }
+      }
+    }
+    return nil
+  }
+}

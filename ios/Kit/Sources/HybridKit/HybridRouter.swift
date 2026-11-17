@@ -1,0 +1,303 @@
+import Foundation
+import FoundationModels
+
+/// Picks the device or the cloud for each call, steps down the cloud model list, retries once on a failed check,
+/// and writes one ledger entry per call. The SDK's own `HybridModel` does the device to cloud fallback inside a call.
+public final class HybridRouter: Sendable {
+  public let backend: any ModelBackend
+  public let gate: ModelGate
+  public let signal: any SignalSource
+  public let cloudSwitch: any CloudSwitch
+  public let ledger: Ledger
+  public let clock: any Clock
+  public let toolCounter: ToolCallCounter?
+
+  /// The line put at the top of the prompt for the one retry after a failed check (SPEC-LOSS-LIST 5a). It goes
+  /// first so the input stays last, as in the web kit.
+  public static func retryLine(_ rule: String) -> String {
+    "Your last answer broke this rule: \(rule). Follow every rule."
+  }
+
+  /// Waits before each retry of an HTTP 503 (contest FAQ: retry 503 with exponential backoff).
+  public static let serverBusyWaits: [Duration] = [.seconds(2), .seconds(4), .seconds(8)]
+
+  public init(
+    backend: any ModelBackend,
+    gate: ModelGate? = nil,
+    signal: any SignalSource,
+    cloudSwitch: any CloudSwitch,
+    ledger: Ledger = Ledger(),
+    clock: any Clock = SystemClock(),
+    toolCounter: ToolCallCounter? = nil
+  ) {
+    self.backend = backend
+    self.gate = gate ?? ModelGate(backend: backend)
+    self.signal = signal
+    self.cloudSwitch = cloudSwitch
+    self.ledger = ledger
+    self.clock = clock
+    self.toolCounter = toolCounter
+  }
+
+  enum Pin: Equatable { case device, cloud }
+
+  static let deviceFailures: Set<FailureKind> = [.contextTooLong, .deviceMissing, .deviceBusy, .deviceQuota, .guardrail]
+
+  // MARK: Planning
+
+  /// The route the first attempt of a call would take now, or the reason no route exists.
+  public func plan(_ feature: FeatureSpec, modelIndex: Int = 0) -> Result<Route, HybridError> {
+    plan(feature, modelIndex: modelIndex, pin: nil)
+  }
+
+  /// True when the next call of this feature would send its text to the cloud first. Used to show the
+  /// "what goes up" sheet before the call. A model that is still downloading counts as cloud.
+  public func willUseCloud(_ feature: FeatureSpec) -> Bool {
+    guard case let .success(route) = plan(feature) else { return false }
+    return !route.startsOnDevice
+  }
+
+  func plan(_ feature: FeatureSpec, modelIndex: Int, pin: Pin?) -> Result<Route, HybridError> {
+    guard feature.allowedModes.contains(feature.mode) else {
+      return .failure(HybridError(.modeForbidden, "\(feature.id) may not use \(feature.mode.rawValue)"))
+    }
+    let online = signal.isOnline
+    let cloudOK = online && cloudSwitch.isCloudOn
+    let noCloud = HybridError(online ? .cloudOff : .offline)
+    let deviceReady = gate.isReady
+    let cloudName = modelIndex < feature.cloudModels.count ? feature.cloudModels[modelIndex] : nil
+    let listSpent = HybridError(.rateLimited, "every cloud model in the list is out of quota")
+    let noDevice = HybridError(.deviceMissing)
+
+    func cloudRoute() -> Result<Route, HybridError> {
+      guard cloudOK else { return .failure(noCloud) }
+      guard let name = cloudName else { return .failure(listSpent) }
+      return .success(.cloud(name))
+    }
+
+    switch pin {
+    case .device: return deviceReady ? .success(.device) : .failure(noDevice)
+    case .cloud: return cloudRoute()
+    case nil: break
+    }
+
+    switch feature.mode {
+    case .onlyOnDevice:
+      return deviceReady ? .success(.device) : .failure(noDevice)
+    case .onlyInCloud:
+      return cloudRoute()
+    case .preferOnDevice:
+      if deviceReady {
+        if cloudOK, let name = cloudName { return .success(.deviceThenCloud(name)) }
+        return .success(.device)
+      }
+      if cloudOK, let name = cloudName { return .success(.cloud(name)) }
+      return .failure(cloudOK ? listSpent : noDevice)
+    case .preferInCloud:
+      if cloudOK, let name = cloudName { return .success(.cloud(name)) }
+      if deviceReady { return .success(.device) }
+      return .failure(cloudOK ? listSpent : noCloud)
+    }
+  }
+
+  // MARK: Running
+
+  /// A text call. `check` is the plain code check; a failing answer is never returned.
+  public func run(
+    _ feature: FeatureSpec,
+    prompt: String,
+    tools: [any Tool] = [],
+    check: @escaping @Sendable (String) -> CheckResult = { _ in .pass }
+  ) async -> RunOutcome<String> {
+    await execute(feature, prompt: prompt, tools: tools, check: check) { request in
+      let raw = try await self.backend.respond(request)
+      return (raw.text, raw)
+    }
+  }
+
+  /// A guided generation call: the answer is a `@Generable` value.
+  public func run<T: Generable>(
+    _ feature: FeatureSpec,
+    prompt: String,
+    generating type: T.Type,
+    tools: [any Tool] = [],
+    check: @escaping @Sendable (T) -> CheckResult = { _ in .pass }
+  ) async -> RunOutcome<T> {
+    await execute(feature, prompt: prompt, tools: tools, check: check) { request in
+      try await self.backend.respond(request, generating: type)
+    }
+  }
+
+  private func execute<V>(
+    _ feature: FeatureSpec,
+    prompt: String,
+    tools: [any Tool],
+    check: (V) -> CheckResult,
+    call: @escaping @Sendable (ModelRequest) async throws -> (V, RawAnswer)
+  ) async -> RunOutcome<V> {
+    let started = clock.now()
+    let toolsBefore = toolCounter?.value ?? 0
+    var attemptPrompt = prompt
+    var pin: Pin?
+    var retried = false
+    var triedCloudAfterDevice = false
+    var lastRule: String?
+
+    while true {
+      let result = await attempt(feature, prompt: attemptPrompt, tools: tools, pin: pin, call: call)
+      let ms = Int(clock.now().timeIntervalSince(started) * 1000)
+      switch result {
+      case let .failure(error):
+        await ledger.record(LedgerEntry(
+          feature: feature.id, source: nil, ok: false, rejectReason: lastRule, failure: error.kind,
+          milliseconds: ms, at: clock.now()
+        ))
+        // A retry that cannot run still leaves only the answer that broke a rule, which is never shown.
+        if let rule = lastRule { return .failed(.badOutput, detail: rule) }
+        return .failed(error.kind, detail: error.detail)
+
+      case let .success((value, raw)):
+        let source = AnswerSource.from(modelVersion: raw.modelVersion)
+        switch check(value) {
+        case .pass:
+          let bytes = source == .inCloud ? attemptPrompt.utf8.count : 0
+          await ledger.record(LedgerEntry(
+            feature: feature.id, source: source, ok: true, rejectReason: lastRule,
+            modelName: source == .inCloud ? raw.modelVersion : nil,
+            milliseconds: ms, bytesUp: bytes, at: clock.now()
+          ))
+          return .answer(Answer(
+            value: value, source: source,
+            modelName: source == .inCloud ? raw.modelVersion : nil,
+            milliseconds: ms, toolCalls: (toolCounter?.value ?? 0) - toolsBefore, retried: retried
+          ))
+
+        case let .fail(rule):
+          lastRule = rule
+          if !retried {
+            // Ask the same side once more with the broken rule named.
+            retried = true
+            pin = source == .onDevice ? .device : .cloud
+            attemptPrompt = Self.retryLine(rule) + "\n\n" + prompt
+            continue
+          }
+          if feature.mode == .preferOnDevice, source == .onDevice, !triedCloudAfterDevice,
+             signal.isOnline, cloudSwitch.isCloudOn, !feature.cloudModels.isEmpty {
+            triedCloudAfterDevice = true
+            pin = .cloud
+            attemptPrompt = prompt
+            continue
+          }
+          await ledger.record(LedgerEntry(
+            feature: feature.id, source: nil, ok: false, rejectReason: rule, failure: .badOutput,
+            milliseconds: ms, at: clock.now()
+          ))
+          return .failed(.badOutput, detail: rule)
+        }
+      }
+    }
+  }
+
+  /// One attempt, with the model list step down, the 503 waits and the one credential refresh inside it.
+  private func attempt<V>(
+    _ feature: FeatureSpec,
+    prompt: String,
+    tools: [any Tool],
+    pin startPin: Pin?,
+    call: @escaping @Sendable (ModelRequest) async throws -> (V, RawAnswer)
+  ) async -> Result<(V, RawAnswer), HybridError> {
+    var index = 0
+    var pin = startPin
+    var refreshed = false
+    var busyTries = 0
+
+    while true {
+      let route: Route
+      switch plan(feature, modelIndex: index, pin: pin) {
+      case let .success(r): route = r
+      case let .failure(e): return .failure(e)
+      }
+      let request = ModelRequest(prompt: prompt, instructions: feature.instructions, tools: tools, route: route)
+      let limit = route.startsOnDevice ? feature.deviceTimeout : feature.cloudTimeout
+      do {
+        return .success(try await Self.withTimeout(limit) { try await call(request) })
+      } catch {
+        var kind = FailureClassifier.classify(error)
+        let detail = String(describing: error)
+
+        if kind == .serverBusy {
+          if busyTries < Self.serverBusyWaits.count {
+            try? await clock.sleep(for: Self.serverBusyWaits[busyTries])
+            busyTries += 1
+            continue
+          }
+          kind = .rateLimited
+        }
+
+        switch kind {
+        case .rateLimited where route.cloudModel != nil:
+          index += 1
+          busyTries = 0
+          if index < feature.cloudModels.count { continue }
+          if feature.mode == .preferInCloud, pin != .cloud, gate.isReady {
+            pin = .device
+            continue
+          }
+          return .failure(HybridError(.rateLimited, detail))
+
+        case .appCheck, .unauthenticated, .forbidden:
+          if !refreshed {
+            refreshed = true
+            await backend.refreshCredentials()
+            continue
+          }
+          return .failure(HybridError(kind, detail))
+
+        case let k where Self.deviceFailures.contains(k)
+          && route == .device && feature.mode == .preferOnDevice && pin != .device:
+          // The device could not answer and no cloud model was in the route (it was offline or off at plan
+          // time). Try the cloud if it is there now.
+          if signal.isOnline, cloudSwitch.isCloudOn, index < feature.cloudModels.count {
+            pin = .cloud
+            continue
+          }
+          return .failure(HybridError(kind, detail))
+
+        case .offline where feature.mode == .preferInCloud && pin != .cloud && route.cloudModel != nil:
+          if gate.isReady {
+            pin = .device
+            continue
+          }
+          return .failure(HybridError(kind, detail))
+
+        default:
+          return .failure(HybridError(kind, detail))
+        }
+      }
+    }
+  }
+
+  /// Runs `work` and throws a timeout if it takes longer than `limit`. Uses real time on purpose.
+  static func withTimeout<R>(
+    _ limit: Duration, _ work: @escaping @Sendable () async throws -> R
+  ) async throws -> R {
+    let box = try await withThrowingTaskGroup(of: UncheckedBox<R>?.self) { group in
+      group.addTask { UncheckedBox(value: try await work()) }
+      group.addTask {
+        try await Task.sleep(for: limit)
+        return nil
+      }
+      defer { group.cancelAll() }
+      guard let first = try await group.next(), let value = first else {
+        throw HybridError(.timeout)
+      }
+      return value
+    }
+    return box.value
+  }
+}
+
+/// Carries a value out of a child task. The value is used by one task at a time.
+struct UncheckedBox<T>: @unchecked Sendable {
+  let value: T
+}

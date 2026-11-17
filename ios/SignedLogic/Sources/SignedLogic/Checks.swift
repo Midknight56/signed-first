@@ -1,0 +1,355 @@
+import Foundation
+
+/// What the checks need from a schema checker. The app gives the kit's `SchemaGuard` behind it; the logic package
+/// stays free of the kit.
+public protocol AnswerSchema: Sendable {
+  /// True when the whole value passes the named schema file.
+  func check(_ schema: String, _ value: Any) -> Bool
+  /// The items of `object[key]` that pass the schema's item shape, and the indexes of the ones that do not. The
+  /// array's own limits do not fail the answer: one bad or extra item never sinks the others.
+  func checkEach(_ schema: String, _ object: [String: Any], key: String) -> (kept: [[String: Any]], dropped: [Int])
+}
+
+/// Plain code checks on every model answer (spec 5.1 to 5.6). The model never sets a price.
+public struct Checks: Sendable {
+  public static let maxLinesKept = 6
+  public static let maxDays = 60
+  public static let codeSummaryIntro = "These are the signed changes on this job."
+  public static let summaryMax = 900
+  static let summaryTail = "See the ledger export for every change."
+
+  let schema: any AnswerSchema
+  let matcher: Matcher
+  let hours: HourReader
+  let numberWords: [String: Int]
+  private let dayStatement: Rx
+
+  public init(schema: any AnswerSchema, rules: Rules) {
+    self.schema = schema
+    matcher = Matcher(rules: rules)
+    hours = HourReader(rules: rules)
+    numberWords = rules.hours.numberWords
+    let words = rules.hours.numberWords.keys.sorted { $0.count > $1.count }.map(Text.escapeRegExp).joined(separator: "|")
+    dayStatement = Rx("(?<![\\p{L}\\p{N}])(?:([0-9]{1,2})|(\(words)|a|an))\\s+(?:more\\s+|extra\\s+)?days?(?![\\p{L}\\p{N}])", caseBlind: true)
+  }
+
+  /// A model answer as plain JSON: the text trimmed, a code fence removed, then parsed. Nil when it is not JSON.
+  static func parse(_ raw: String) -> Any? {
+    var t = Text.trim(raw)
+    if t.hasPrefix("```") {
+      t = Text.trim(String(t.dropFirst(3)))
+      if t.lowercased().hasPrefix("json") { t = String(t.dropFirst(4)) }
+    }
+    if t.hasSuffix("```") { t = String(t.dropLast(3)) }
+    return try? JSONSerialization.jsonObject(with: Data(Text.trim(t).utf8), options: [.fragmentsAllowed])
+  }
+
+  static func quoteOk(_ hay: String, _ q: String) -> Bool { Text.count(Scrub.normQuote(q)) >= 3 && Scrub.quotePasses(hay, q) }
+
+  // MARK: A1
+
+  public struct ScopeContext: Sendable {
+    public var askScrubbed: String
+    public var tradesWithRate: [Trade]
+    public var book: [PriceItem]
+    public var currency: Currency
+
+    public init(askScrubbed: String, tradesWithRate: [Trade], book: [PriceItem], currency: Currency) {
+      self.askScrubbed = askScrubbed
+      self.tradesWithRate = tradesWithRate
+      self.book = book
+      self.currency = currency
+    }
+  }
+
+  public struct ScopeResult: Equatable, Sendable {
+    public var failed: Bool
+    public var lines: [Line]
+    public var dropped: Int
+    public var droppedLines: [String]
+    public var daysAdded: Int
+  }
+
+  /// Sum of the distinct day statements in the ask, at most 60 (spec 5.2 step 9).
+  public func daysInAsk(_ ask: String) -> Int {
+    var total = 0
+    for m in dayStatement.matches(ask) {
+      let digits = Range(m.range(at: 1), in: ask).map { String(ask[$0]) }
+      let word = Range(m.range(at: 2), in: ask).map { String(ask[$0]).lowercased() }
+      total += digits.flatMap(Int.init) ?? (word.flatMap { numberWords[$0] } ?? 1)
+    }
+    return min(Self.maxDays, total)
+  }
+
+  private func buildMaterial(_ m: [String: Any], book: [PriceItem], currency: Currency) -> Material? {
+    guard let name = m["name"] as? String, let qty = (m["qty"] as? NSNumber)?.doubleValue,
+          let unit = (m["unit"] as? String).flatMap(Unit.init), let qtyMilli = Num.parseQtyMilli(qty) else { return nil }
+    let supplies = (m["clientSupplies"] as? Bool) ?? false
+    let hit = matcher.match(name, items: book, query: MatchQuery(kind: .material, currency: currency, unit: unit)).item
+    var out = Material(name: name, qtyMilli: qtyMilli, unit: unit, clientSupplies: supplies, itemId: hit?.id, priceFrom: .none)
+    if supplies {
+      out.priceFrom = .client
+    } else if let hit {
+      out.priceFrom = .book
+      out.unitPriceCents = hit.unitPriceCents
+    }
+    return out
+  }
+
+  public func scopeDraft(_ raw: String, _ ctx: ScopeContext) -> ScopeResult {
+    let fail = ScopeResult(failed: true, lines: [], dropped: 0, droppedLines: [], daysAdded: 0)
+    guard let obj = Self.parse(raw) as? [String: Any], let rawLines = obj["lines"] as? [Any] else { return fail }
+    // The model's hours are never used as given (step 7), so a bad value there cannot cost the line.
+    let cleaned: [String: Any] = ["lines": rawLines.map { l -> Any in
+      guard var d = l as? [String: Any] else { return l }
+      d.removeValue(forKey: "hours")
+      d.removeValue(forKey: "days")
+      return d
+    }]
+    let each = schema.checkEach("scope-draft.schema.json", cleaned, key: "lines")
+    var dropped = each.dropped.count
+    var droppedLines: [String] = []
+    var seen = Set<String>()
+    var lines: [Line] = []
+
+    for item in each.kept {
+      guard let work = item["work"] as? String, let source = item["source"] as? String,
+            let trade = (item["trade"] as? String).flatMap(Trade.init), let unit = (item["unit"] as? String).flatMap(Unit.init),
+            let credit = item["credit"] as? Bool, let qty = (item["qty"] as? NSNumber)?.doubleValue else {
+        dropped += 1
+        continue
+      }
+      if !Self.quoteOk(ctx.askScrubbed, source) {
+        dropped += 1
+        droppedLines.append(work)
+        continue
+      }
+      let key = "\(Scrub.normQuote(source))|\(Scrub.normQuote(work))"
+      if !seen.insert(key).inserted { continue }
+      if lines.count >= Self.maxLinesKept {
+        dropped += 1
+        continue
+      }
+      let rawMaterials = (item["materials"] as? [[String: Any]]) ?? []
+      let materials = rawMaterials.map { buildMaterial($0, book: ctx.book, currency: ctx.currency) }
+      guard let qtyMilli = Num.parseQtyMilli(qty), !materials.contains(where: { $0 == nil }) else {
+        dropped += 1
+        droppedLines.append(work)
+        continue
+      }
+      var line = Line(id: "l\(lines.count + 1)", work: work, source: source, trade: trade, qtyMilli: qtyMilli, unit: unit,
+                      credit: credit, bundledUnitCents: 0, materials: materials.compactMap { $0 }, needs: [])
+      if credit, !hours.hasCreditPhrase(source) {
+        line.credit = false
+        line.needs.append("credit")
+      }
+      let task = matcher.match(work, items: ctx.book, query: MatchQuery(kind: .task, currency: ctx.currency, trade: trade, unit: unit)).item
+      if let task {
+        line.taskItemId = task.id
+        line.bundledUnitCents = task.unitPriceCents
+      }
+      switch hours.stated(source, qtyMilli: qtyMilli) {
+      case .stated(let minutes):
+        line.minutes = minutes
+        line.minutesFrom = .stated
+      case .none:
+        if let per = task?.minutesPerUnit, let m = try? Num.roundHalfAway(try Num.mul(per, qtyMilli), 1000) {
+          line.minutes = m
+          line.minutesFrom = .book
+        }
+      case .ambiguous: break
+      }
+      lines.append(line)
+    }
+    return ScopeResult(failed: false, lines: lines, dropped: dropped, droppedLines: droppedLines, daysAdded: daysInAsk(ctx.askScrubbed))
+  }
+
+  // MARK: A3
+
+  public struct ReaderContext: Sendable {
+    public var askScrubbed: String
+    public var lines: [(source: String, taskItemId: String?)]
+    public var book: [PriceItem]
+    public var currency: Currency
+
+    public init(askScrubbed: String, lines: [(source: String, taskItemId: String?)], book: [PriceItem], currency: Currency) {
+      self.askScrubbed = askScrubbed
+      self.lines = lines
+      self.book = book
+      self.currency = currency
+    }
+  }
+
+  public struct Missed: Equatable, Sendable {
+    public var item: String
+    public var quote: String
+  }
+
+  public struct ReaderResult: Equatable, Sendable {
+    public enum Status: String, Sendable { case missed, agrees }
+    public var failed: Bool
+    public var status: Status
+    public var missed: [Missed]
+    public var dropped: Int
+  }
+
+  private static func bare(_ s: String) -> String { Scrub.trimEdges(Scrub.normQuote(s)) }
+
+  public func secondReader(_ raw: String, _ ctx: ReaderContext) -> ReaderResult {
+    guard let obj = Self.parse(raw) as? [String: Any], obj["missed"] is [Any] else {
+      return ReaderResult(failed: true, status: .missed, missed: [], dropped: 0)
+    }
+    let each = schema.checkEach("second-reader.schema.json", obj, key: "missed")
+    var dropped = each.dropped.count
+    let sources = Set(ctx.lines.map { Self.bare($0.source) })
+    let used = Set(ctx.lines.compactMap(\.taskItemId))
+    var missed: [Missed] = []
+    for m in each.kept {
+      guard let item = m["item"] as? String, let quote = m["quote"] as? String else { continue }
+      if !Self.quoteOk(ctx.askScrubbed, quote) {
+        dropped += 1
+        continue
+      }
+      if sources.contains(Self.bare(quote)) { continue }
+      if let named = matcher.match(item, items: ctx.book, query: MatchQuery(kind: .task, currency: ctx.currency, lookup: true)).item,
+         used.contains(named.id) { continue }
+      if missed.count < 5 { missed.append(Missed(item: item, quote: quote)) }
+    }
+    return ReaderResult(failed: false, status: !missed.isEmpty || dropped > 0 ? .missed : .agrees, missed: missed, dropped: dropped)
+  }
+
+  // MARK: A4
+
+  public struct ClauseCardsResult: Equatable, Sendable {
+    public var failed: Bool
+    public var cards: [ClauseCard]
+    public var dropped: Int
+  }
+
+  private func numberInQuote(_ quote: String, _ n: Int) -> Bool {
+    if Rx("(?<![\\p{N}])\(n)(?![\\p{N}])").test(quote) { return true }
+    guard let word = numberWords.first(where: { $0.value == n })?.key else { return false }
+    return Rx("(?<![\\p{L}])\(Text.escapeRegExp(word))(?![\\p{L}])", caseBlind: true).test(quote)
+  }
+
+  public func clauseCards(_ raw: String, clause: String) -> ClauseCardsResult {
+    guard let obj = Self.parse(raw) as? [String: Any], obj["cards"] is [Any] else {
+      return ClauseCardsResult(failed: true, cards: [], dropped: 0)
+    }
+    let each = schema.checkEach("clause-cards.schema.json", obj, key: "cards")
+    var dropped = each.dropped.count
+    var kinds = Set<ClauseKind>()
+    var cards: [ClauseCard] = []
+    for c in each.kept {
+      guard let kind = (c["kind"] as? String).flatMap(ClauseKind.init), let quote = c["quote"] as? String else {
+        dropped += 1
+        continue
+      }
+      let days = (c["days"] as? NSNumber)?.intValue
+      let daysOk = kind == .notice_within_days ? (days.map { numberInQuote(quote, $0) } ?? false) : days == nil
+      let dup = kind != .other && kinds.contains(kind)
+      if !Self.quoteOk(clause, quote) || !daysOk || dup || cards.count >= 8 {
+        dropped += 1
+        continue
+      }
+      kinds.insert(kind)
+      cards.append(ClauseCard(kind: kind, quote: quote, days: days))
+    }
+    return ClauseCardsResult(failed: false, cards: cards, dropped: dropped)
+  }
+
+  // MARK: A0
+
+  public struct ClientFields: Equatable, Sendable {
+    public var name = ""
+    public var siteAddress = ""
+    public var phone = ""
+    public var email = ""
+
+    public init(name: String = "", siteAddress: String = "", phone: String = "", email: String = "") {
+      self.name = name
+      self.siteAddress = siteAddress
+      self.phone = phone
+      self.email = email
+    }
+  }
+
+  private static let phoneShape = Rx(#"^[0-9+() .-]{7,20}$"#)
+  private static let emailShape = Rx(#"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$"#)
+
+  public func clientFields(_ raw: String, line: String) -> (fields: ClientFields, dropped: Int, nothingFilled: Bool) {
+    let empty = ClientFields()
+    guard let obj = Self.parse(raw), schema.check("client-fields.schema.json", obj), let o = obj as? [String: Any] else {
+      return (empty, 0, true)
+    }
+    let hay = Scrub.normQuote(line)
+    var out = ClientFields()
+    var dropped = 0
+    for key in ["name", "siteAddress", "phone", "email"] {
+      let v = Text.trim((o[key] as? String) ?? "")
+      if v.isEmpty { continue }
+      let found = Text.containsExact(hay, Scrub.normQuote(v))
+      let shape = key == "phone" ? Self.phoneShape.test(v) : key == "email" ? Self.emailShape.test(v) : true
+      if found && shape {
+        switch key {
+        case "name": out.name = v
+        case "siteAddress": out.siteAddress = v
+        case "phone": out.phone = v
+        default: out.email = v
+        }
+      } else {
+        dropped += 1
+      }
+    }
+    return (out, dropped, out == empty)
+  }
+
+  // MARK: A2 and A5
+
+  public func intro(_ raw: String) -> (ok: Bool, text: String) {
+    let text = Text.trim(raw)
+    return (Signing.introOk(text), text)
+  }
+
+  private static let summaryBad = Rx(#"[0-9$£€<>*#_`\r\n]|\[(phone|email|address)\]"#)
+
+  public func summaryIntro(_ raw: String) -> (ok: Bool, text: String) {
+    let text = Text.trim(raw)
+    let n = Text.count(text)
+    let ok = n >= 1 && n <= 400 && Signing.introOk(String(text.unicodeScalars.prefix(240))) && !Self.summaryBad.test(text)
+    return (ok, text)
+  }
+
+  public struct SummaryOrder: Sendable {
+    public var label: String
+    public var works: String
+    public var totalCents: Int
+    public var days: Int
+
+    public init(label: String, works: String, totalCents: Int, days: Int) {
+      self.label = label
+      self.works = works
+      self.totalCents = totalCents
+      self.days = days
+    }
+  }
+
+  public static func jobSummary(intro: String, orders: [SummaryOrder], currency: Currency) -> String {
+    let total = orders.reduce(0) { $0 + $1.totalCents }
+    let days = orders.reduce(0) { $0 + $1.days }
+    let n = orders.count
+    let verb = n == 1 ? "signed change" : "signed changes"
+    let money = total < 0
+      ? "\(n == 1 ? "reduces" : "reduce") the price by \(Fmt.money(-total, currency))"
+      : "\(n == 1 ? "adds" : "add") \(Fmt.money(total, currency)) to the price"
+    var out = "\(Text.trim(intro)) \(n) \(verb) \(money) and \(Fmt.daysPhrase(days)) to the job."
+    for (i, o) in orders.enumerated() {
+      let row = " \(o.label): \(o.works), \(Fmt.delta(o.totalCents, currency))."
+      let last = i == orders.count - 1
+      let room = summaryMax - (last ? 0 : Text.count(summaryTail) + 1)
+      if Text.count(out + row) > room { return "\(out) \(summaryTail)" }
+      out += row
+    }
+    return out
+  }
+}

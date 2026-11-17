@@ -1,0 +1,390 @@
+import Foundation
+
+/// A cloud job that waits for signal or quota. The app keeps the payload itself on the device when it is big or
+/// private (`payloadRef`), so only small, scrubbed text sits in the job.
+public struct CloudJob: Codable, Sendable, Equatable, Identifiable {
+  public enum Status: String, Codable, Sendable {
+    case waiting
+    case running
+    /// Every cloud model in the list is out of quota; `nextTryAt` says when to look again.
+    case waitingQuota = "waiting_quota"
+    case done
+    case failed
+    case removed
+  }
+
+  public var id: String
+  public var kind: String
+  public var feature: String
+  /// Only one live job per target (for example one second reader per draft).
+  public var target: String?
+  public var payload: String
+  public var payloadRef: String?
+  public var bytes: Int
+  public var deviceId: String
+  public var status: Status
+  public var attempts: Int
+  public var modelIndex: Int
+  /// 429 answers in a row on the current model.
+  public var quotaHits: Int
+  public var nextTryAt: Date
+  public var claimedBy: String?
+  public var claimUntil: Date?
+  public var lastError: FailureKind?
+  public var result: String?
+  public var createdAt: Date
+  public var updatedAt: Date
+
+  public init(
+    id: String, kind: String, feature: String, target: String? = nil, payload: String, payloadRef: String? = nil,
+    deviceId: String, now: Date
+  ) {
+    self.id = id
+    self.kind = kind
+    self.feature = feature
+    self.target = target
+    self.payload = payload
+    self.payloadRef = payloadRef
+    self.bytes = payload.utf8.count
+    self.deviceId = deviceId
+    self.status = .waiting
+    self.attempts = 0
+    self.modelIndex = 0
+    self.quotaHits = 0
+    self.nextTryAt = now
+    self.createdAt = now
+    self.updatedAt = now
+  }
+
+  public var isLive: Bool { status == .waiting || status == .running || status == .waitingQuota }
+}
+
+/// Each app's own numbers for the queue (SPEC-LOSS-LIST 5a, SPEC-SIGNED-FIRST 6.11, SPEC-HEMLEDGER 5k).
+public struct QueuePolicy: Sendable {
+  public enum ListSpent: Sendable {
+    /// Wait until the top of the next hour with `waitingQuota`, then start the list again.
+    case waitUntilNextHour
+    /// Go back to the first model and keep the normal wait.
+    case wrap
+  }
+
+  /// The wait after the n-th failed try (n starts at 1).
+  public var wait: @Sendable (Int) -> Duration
+  /// Extra random wait, 0 up to this many seconds, so devices do not retry together.
+  public var jitterSeconds: Double
+  /// Move to the next model after this many 429s in a row on one model.
+  public var rateLimitsPerStep: Int
+  public var listSpent: ListSpent
+  /// After this many tries the job is `failed`. Nil means never.
+  public var maxAttempts: Int?
+  /// How long a claim holds before another device may take the job.
+  public var claimFor: Duration
+  /// The shortest gap between two cloud calls from this device.
+  public var minGap: Duration
+  /// HTTP 500 and 503 retries inside one try, with these waits, before it counts as a failure.
+  public var busyRetries: [Duration]
+
+  public init(
+    wait: @escaping @Sendable (Int) -> Duration,
+    jitterSeconds: Double = 0,
+    rateLimitsPerStep: Int = 1,
+    listSpent: ListSpent = .wrap,
+    maxAttempts: Int? = 8,
+    claimFor: Duration = .seconds(120),
+    minGap: Duration = .seconds(4),
+    busyRetries: [Duration] = [.seconds(2), .seconds(4), .seconds(8)]
+  ) {
+    self.wait = wait
+    self.jitterSeconds = jitterSeconds
+    self.rateLimitsPerStep = rateLimitsPerStep
+    self.listSpent = listSpent
+    self.maxAttempts = maxAttempts
+    self.claimFor = claimFor
+    self.minGap = minGap
+    self.busyRetries = busyRetries
+  }
+
+  /// SPEC-LOSS-LIST 5a: min(15 s x 2^n, 15 min) plus 0 to 5 s; step after 2 in a row; list spent waits for the hour.
+  public static let lossList = QueuePolicy(
+    wait: { n in .seconds(min(15 * pow(2, Double(n - 1)), 900)) },
+    jitterSeconds: 5, rateLimitsPerStep: 2, listSpent: .waitUntilNextHour, maxAttempts: nil,
+    claimFor: .seconds(600), minGap: .seconds(4)
+  )
+
+  /// SPEC-SIGNED-FIRST 6.11: min(30 min, 30 s x 2^attempts); step on each 429; failed after 8; claim 2 minutes.
+  public static let signedFirst = QueuePolicy(
+    wait: { n in .seconds(min(1800, 30 * pow(2, Double(n)))) },
+    rateLimitsPerStep: 1, listSpent: .wrap, maxAttempts: 8, claimFor: .seconds(120), minGap: .seconds(4)
+  )
+
+  /// SPEC-HEMLEDGER 5k: 1, 5, 30, then 120 minutes; step each time and wrap; failed after 8; claim 10 minutes.
+  public static let chalkTicket = QueuePolicy(
+    wait: { n in .seconds([60, 300, 1800, 7200][min(max(n, 1), 4) - 1]) },
+    rateLimitsPerStep: 1, listSpent: .wrap, maxAttempts: 8, claimFor: .seconds(600), minGap: .seconds(4)
+  )
+}
+
+/// Where jobs live. Firestore with its offline cache in the app; memory in tests.
+public protocol JobStore: Sendable {
+  func all() async throws -> [CloudJob]
+  func save(_ job: CloudJob) async throws
+  /// Marks the job `running` for this device if it is free. Must be one transaction.
+  func claim(id: String, by device: String, now: Date, until: Date) async throws -> Bool
+}
+
+public actor MemoryJobStore: JobStore {
+  private var jobs: [String: CloudJob] = [:]
+
+  public init(_ jobs: [CloudJob] = []) {
+    for job in jobs { self.jobs[job.id] = job }
+  }
+
+  public func all() -> [CloudJob] { jobs.values.sorted { $0.createdAt < $1.createdAt } }
+  public func save(_ job: CloudJob) { jobs[job.id] = job }
+
+  public func claim(id: String, by device: String, now: Date, until: Date) -> Bool {
+    guard var job = jobs[id] else { return false }
+    let free = job.status == .waiting || job.status == .waitingQuota
+      || (job.status == .running && (job.claimUntil ?? .distantPast) <= now)
+    guard free else { return false }
+    job.status = .running
+    job.claimedBy = device
+    job.claimUntil = until
+    job.updatedAt = now
+    jobs[id] = job
+    return true
+  }
+}
+
+/// Runs waiting jobs when there is signal, one cloud call at a time, with each app's back off numbers.
+public actor CloudQueue {
+  /// Does the cloud work for one kind of job and returns the result text. `model` is the cloud model to use.
+  public typealias Handler = @Sendable (CloudJob, String) async throws -> String
+
+  private let store: any JobStore
+  private let policy: QueuePolicy
+  private let clock: any Clock
+  private let signal: any SignalSource
+  private let cloudSwitch: any CloudSwitch
+  private let deviceId: String
+  private let models: @Sendable (String) -> [String]
+  private let random: @Sendable () -> Double
+  private var handlers: [String: Handler] = [:]
+  private var lastCall: Date?
+  private var newId: @Sendable () -> String
+  private let refreshAuth: @Sendable () async -> Void
+
+  public init(
+    store: any JobStore,
+    policy: QueuePolicy,
+    clock: any Clock = SystemClock(),
+    signal: any SignalSource,
+    cloudSwitch: any CloudSwitch,
+    deviceId: String,
+    models: @escaping @Sendable (String) -> [String],
+    random: @escaping @Sendable () -> Double = { Double.random(in: 0...1) },
+    newId: @escaping @Sendable () -> String = { UUID().uuidString },
+    refreshAuth: @escaping @Sendable () async -> Void = {}
+  ) {
+    self.store = store
+    self.policy = policy
+    self.clock = clock
+    self.signal = signal
+    self.cloudSwitch = cloudSwitch
+    self.deviceId = deviceId
+    self.models = models
+    self.random = random
+    self.newId = newId
+    self.refreshAuth = refreshAuth
+  }
+
+  public func register(kind: String, handler: @escaping Handler) {
+    handlers[kind] = handler
+  }
+
+  /// Adds a job, or updates the payload of the live job for the same target.
+  @discardableResult
+  public func enqueue(kind: String, feature: String, target: String? = nil, payload: String, payloadRef: String? = nil) async throws -> CloudJob {
+    let now = clock.now()
+    if let target, var live = try await store.all().first(where: { $0.target == target && $0.isLive }) {
+      if live.status != .running {
+        live.payload = payload
+        live.payloadRef = payloadRef
+        live.bytes = payload.utf8.count
+        live.updatedAt = now
+        try await store.save(live)
+      }
+      return live
+    }
+    let job = CloudJob(
+      id: newId(), kind: kind, feature: feature, target: target, payload: payload, payloadRef: payloadRef,
+      deviceId: deviceId, now: now
+    )
+    try await store.save(job)
+    return job
+  }
+
+  public func remove(id: String) async throws {
+    guard var job = try await store.all().first(where: { $0.id == id }) else { return }
+    job.status = .removed
+    job.updatedAt = clock.now()
+    try await store.save(job)
+  }
+
+  /// "Run now": clears the wait so the next pass runs it.
+  public func runNow(id: String) async throws {
+    guard var job = try await store.all().first(where: { $0.id == id }) else { return }
+    if job.status == .failed || job.status == .waitingQuota { job.status = .waiting }
+    job.nextTryAt = clock.now()
+    job.updatedAt = clock.now()
+    try await store.save(job)
+    try await runDue()
+  }
+
+  /// Live jobs per feature, for the ledger's "waiting" column.
+  public func waitingCounts() async throws -> [String: Int] {
+    var counts: [String: Int] = [:]
+    for job in try await store.all() where job.isLive { counts[job.feature, default: 0] += 1 }
+    return counts
+  }
+
+  /// True when at least one job waits only for quota: the app shows "waiting for the cloud".
+  public func isWaitingForQuota() async throws -> Bool {
+    try await store.all().contains { $0.status == .waitingQuota }
+  }
+
+  /// Runs every job that is due now. Returns the ids that finished.
+  @discardableResult
+  public func runDue() async throws -> [String] {
+    guard signal.isOnline, cloudSwitch.isCloudOn else { return [] }
+    var finished: [String] = []
+    let now = clock.now()
+    let due = try await store.all().filter { job in
+      let stale = job.status == .running && (job.claimUntil ?? .distantPast) <= now
+      return (job.status == .waiting || job.status == .waitingQuota || stale) && job.nextTryAt <= now
+    }
+    for job in due {
+      if try await runOne(job) { finished.append(job.id) }
+      guard signal.isOnline, cloudSwitch.isCloudOn else { break }
+    }
+    return finished
+  }
+
+  private func runOne(_ original: CloudJob) async throws -> Bool {
+    guard let handler = handlers[original.kind] else { return false }
+    let list = models(original.feature)
+    guard !list.isEmpty else { return false }
+    let claimUntil = clock.now().addingTimeInterval(policy.claimFor.seconds)
+    guard try await store.claim(id: original.id, by: deviceId, now: clock.now(), until: claimUntil) else { return false }
+
+    if let lastCall {
+      let since = clock.now().timeIntervalSince(lastCall)
+      if since < policy.minGap.seconds { try await clock.sleep(for: .seconds(policy.minGap.seconds - since)) }
+    }
+    lastCall = clock.now()
+
+    var job = try await store.all().first(where: { $0.id == original.id }) ?? original
+    let model = list[min(job.modelIndex, list.count - 1)]
+    do {
+      job.result = try await callWithRetries(handler, job, model)
+      job.status = .done
+      job.quotaHits = 0
+      job.lastError = nil
+      job.claimedBy = nil
+      job.claimUntil = nil
+      job.updatedAt = clock.now()
+      try await store.save(job)
+      return true
+    } catch {
+      try await fail(&job, kind: FailureClassifier.classify(error), listCount: list.count)
+      try await store.save(job)
+      return false
+    }
+  }
+
+  /// One try: 500 and 503 wait and retry inside it; a 401 or 403 refreshes the credentials once and retries once.
+  private func callWithRetries(_ handler: Handler, _ job: CloudJob, _ model: String) async throws -> String {
+    var busyTries = 0
+    var refreshed = false
+    while true {
+      do {
+        return try await handler(job, model)
+      } catch {
+        switch FailureClassifier.classify(error) {
+        case .serverBusy where busyTries < policy.busyRetries.count:
+          try await clock.sleep(for: policy.busyRetries[busyTries])
+          busyTries += 1
+        case let kind where !refreshed && [.appCheck, .unauthenticated, .forbidden].contains(kind):
+          refreshed = true
+          await refreshAuth()
+        default:
+          throw error
+        }
+      }
+    }
+  }
+
+  private func fail(_ job: inout CloudJob, kind: FailureKind, listCount: Int) async throws {
+    let now = clock.now()
+    job.claimedBy = nil
+    job.claimUntil = nil
+    job.updatedAt = now
+
+    switch kind {
+    case .offline, .cloudOff:
+      // Nothing was spent; run again when the signal is back.
+      job.status = .waiting
+      job.nextTryAt = now
+      return
+    case .appCheck, .unauthenticated, .forbidden, .tooLarge, .badRequest:
+      job.status = .failed
+      job.lastError = kind
+      return
+    default:
+      break
+    }
+
+    job.attempts += 1
+    job.lastError = kind
+    if kind == .rateLimited {
+      job.quotaHits += 1
+      if job.quotaHits >= policy.rateLimitsPerStep {
+        job.quotaHits = 0
+        job.modelIndex += 1
+      }
+    } else {
+      job.quotaHits = 0
+    }
+
+    if let max = policy.maxAttempts, job.attempts >= max {
+      job.status = .failed
+      return
+    }
+
+    if job.modelIndex >= listCount {
+      job.modelIndex = 0
+      if policy.listSpent == .waitUntilNextHour {
+        job.status = .waitingQuota
+        job.nextTryAt = Self.topOfNextHour(after: now)
+        return
+      }
+    }
+    job.status = .waiting
+    let jitter = policy.jitterSeconds * random()
+    job.nextTryAt = now.addingTimeInterval(policy.wait(job.attempts).seconds + jitter)
+  }
+
+  static func topOfNextHour(after date: Date) -> Date {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let hour = calendar.dateInterval(of: .hour, for: date)!.start
+    return hour.addingTimeInterval(3600)
+  }
+}
+
+extension Duration {
+  var seconds: Double {
+    let (s, attos) = components
+    return Double(s) + Double(attos) / 1e18
+  }
+}
