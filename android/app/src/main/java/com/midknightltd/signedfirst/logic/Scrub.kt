@@ -70,7 +70,14 @@ fun scrub(text: String, ctx: ScrubContext): String {
         out = Regex("""the client(?:\s+the client)+""", RegexOption.IGNORE_CASE).replace(out, "the client")
     }
     val business = (ctx.businessName ?: "").trim()
-    if (business.isNotEmpty()) out = replacePhrase(out, business, "the contractor")
+    if (business.isNotEmpty()) {
+        out = replacePhrase(out, business, "the contractor")
+        // Decision 17 Nov: the first two or more words of the business name count too ("Tall Thistle").
+        val bw = business.split(Regex("""\s+"""))
+        for (k in bw.size - 1 downTo 2) {
+            out = replacePhrase(out, bw.take(k).joinToString(" "), "the contractor", optsWhole = true)
+        }
+    }
     return out
 }
 

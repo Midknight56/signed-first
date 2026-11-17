@@ -66,6 +66,7 @@ fun priceLine(line: Line, rates: Rates, unconfirmed: Set<String> = emptySet()): 
     val minutes = line.minutes
     if (minutes == null || minutes < 0L || minutes > MAX_LINE_MINUTES) {
         needs.add("hours")
+        if (rate <= 0L) needs.add("trade")
     } else if (minutes > 0L) {
         if (rate <= 0L) {
             needs.add("trade")
