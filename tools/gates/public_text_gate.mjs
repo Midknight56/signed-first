@@ -9,6 +9,9 @@ import { loadConfig, walk, read, finish } from './_common.mjs';
 const { root, config, files } = loadConfig();
 const targets = files.length ? files : config.publicText ?? ['README.md', 'docs'];
 const allowQuoted = config.publicTextAllow ?? [];
+// Machine logs are proof, not prose: skipped. Ids the app owns (its project id) are names, not dashes.
+const skip = config.publicTextSkip ?? ['docs/receipts/'];
+const ownIds = [config.projectId, ...(config.publicTextIds ?? [])].flat().filter(Boolean);
 
 const BANNED = [
   'sandbox', 'fake', 'fakes', 'faked', 'sample', 'samples', 'simulated', 'simulation', 'for this demo',
@@ -33,6 +36,9 @@ function clean(text, file) {
   }
   if (/\.(vtt|srt)$/i.test(file)) t = t.split(/\r?\n/).map((l) => (l.includes('-->') ? '' : l)).join('\n');
   for (const q of allowQuoted) t = t.split(`"${q}"`).join(' ').split(`'${q}'`).join(' ').split(`“${q}”`).join(' ');
+  for (const id of ownIds) t = t.split(id).join(' ');
+  t = t.replace(/\b\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+Z?)?\b/g, ' '); // dates and times
+  t = t.replace(/\b(?:gemini|gemma|imagen|veo)-[a-z0-9][a-z0-9.-]*/gi, ' '); // model names
   t = t.replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, ' '); // web addresses
   t = t.replace(/\b(?:www\.)\S+/gi, ' ');
   t = t.replace(/(?:^|\s)[\w.@-]*[\\/][\w./\\@-]+/g, ' '); // paths
@@ -55,7 +61,7 @@ const list = targets.flatMap((t) => {
   const p = join(root, t);
   if (!existsSync(p)) return [];
   return statSync(p).isDirectory() ? walk(root, t).filter((f) => /\.(md|txt|vtt|srt|json|strings|xml)$/i.test(f)) : [t];
-});
+}).filter((f) => !skip.some((d) => f.startsWith(d)));
 
 const problems = [];
 for (const f of list) {
