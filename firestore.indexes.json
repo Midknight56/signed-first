@@ -1,0 +1,31 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "cloudJobs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "cloudJobs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "claimUntil", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    { "collectionGroup": "orders", "fieldPath": "signature", "indexes": [] },
+    { "collectionGroup": "orders", "fieldPath": "signedCoreJson", "indexes": [] },
+    { "collectionGroup": "orders", "fieldPath": "lines", "indexes": [] },
+    { "collectionGroup": "orders", "fieldPath": "ask", "indexes": [] },
+    { "collectionGroup": "orders", "fieldPath": "askScrubbed", "indexes": [] },
+    { "collectionGroup": "orders", "fieldPath": "note", "indexes": [] },
+    { "collectionGroup": "orders", "fieldPath": "clauseCheck", "indexes": [] },
+    { "collectionGroup": "cloudJobs", "fieldPath": "payload", "indexes": [] },
+    { "collectionGroup": "config", "fieldPath": "text", "indexes": [] }
+  ]
+}

@@ -1,0 +1,1280 @@
+{
+  "serve": {
+    "command": "npm --prefix web run preview -- --host 127.0.0.1 --port 4180 --strictPort",
+    "url": "http://127.0.0.1:4180"
+  },
+  "playwrightFrom": "web",
+  "waitFor": "#app > *",
+  "routes": [
+    {
+      "name": "tour",
+      "path": "/?fake=1#/tour"
+    },
+    {
+      "name": "tour last card",
+      "path": "/?fake=1#/tour",
+      "steps": [
+        {
+          "eval": "[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Next')?.click()"
+        },
+        {
+          "wait": 150
+        },
+        {
+          "eval": "[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Next')?.click()"
+        },
+        {
+          "wait": 150
+        }
+      ]
+    },
+    {
+      "name": "setup",
+      "path": "/?fake=1&seed=setup#/setup"
+    },
+    {
+      "name": "setup no signal",
+      "path": "/?fake=1&seed=setup&net=0#/setup"
+    },
+    {
+      "name": "model gate ready",
+      "path": "/?fake=1&device=available&seed=ready#/gate"
+    },
+    {
+      "name": "model gate can download",
+      "path": "/?fake=1&device=downloadable&seed=ready#/gate"
+    },
+    {
+      "name": "model gate missing",
+      "path": "/?fake=1&device=unavailable&seed=ready#/gate"
+    },
+    {
+      "name": "home",
+      "path": "/?fake=1&device=available&seed=ready#/home"
+    },
+    {
+      "name": "home no signal",
+      "path": "/?fake=1&device=available&seed=ready&net=0#/home"
+    },
+    {
+      "name": "home empty",
+      "path": "/?fake=1&seed=setup#/setup",
+      "steps": [
+        {
+          "fill": [
+            "role=textbox[name=\"Business name\"]",
+            "Birch Line Builds"
+          ]
+        },
+        {
+          "fill": [
+            "role=textbox[name=\"Carpentry\"]",
+            "72"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Save and start\"] >> nth=0"
+        },
+        {
+          "click": "role=button[name=\"Continue\"] >> nth=0"
+        },
+        {
+          "waitFor": ".empty"
+        }
+      ]
+    },
+    {
+      "name": "new job",
+      "path": "/?fake=1&device=available&seed=ready#/job/new"
+    },
+    {
+      "name": "new job error",
+      "path": "/?fake=1&device=available&seed=ready#/job/new",
+      "steps": [
+        {
+          "click": "role=button[name=\"Save\"] >> nth=0"
+        },
+        {
+          "waitFor": ".err"
+        }
+      ]
+    },
+    {
+      "name": "job",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=/Whitfield basement/] >> nth=0"
+        },
+        {
+          "wait": 300
+        }
+      ]
+    },
+    {
+      "name": "job menu",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=/Whitfield basement/] >> nth=0"
+        },
+        {
+          "wait": 300
+        },
+        {
+          "click": "role=button[name=\"Edit job\"] >> nth=0"
+        },
+        {
+          "waitFor": ".sheet"
+        }
+      ]
+    },
+    {
+      "name": "job export sheet",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=/Whitfield basement/] >> nth=0"
+        },
+        {
+          "wait": 300
+        },
+        {
+          "click": "role=button[name=\"Export\"] >> nth=0"
+        },
+        {
+          "waitFor": ".sheet"
+        }
+      ]
+    },
+    {
+      "name": "job edit",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=/Whitfield basement/] >> nth=0"
+        },
+        {
+          "wait": 300
+        },
+        {
+          "click": "role=button[name=\"Edit job\"] >> nth=0"
+        },
+        {
+          "click": ".sheet >> role=button[name=\"Edit job\"]"
+        },
+        {
+          "waitFor": "role=textbox[name=\"Job name\"]"
+        }
+      ]
+    },
+    {
+      "name": "ask",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        }
+      ]
+    },
+    {
+      "name": "ask no signal no model",
+      "path": "/?fake=1&device=unavailable&seed=ready&net=0#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".sheet"
+        }
+      ]
+    },
+    {
+      "name": "preview sheet",
+      "path": "/?fake=1&device=unavailable&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".sheet"
+        }
+      ]
+    },
+    {
+      "name": "preview sheet edit",
+      "path": "/?fake=1&device=unavailable&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".sheet"
+        },
+        {
+          "click": "role=button[name=\"Edit words\"] >> nth=0"
+        }
+      ]
+    },
+    {
+      "name": "card loading",
+      "path": "/?fake=1&device=available&seed=ready&slow=60000#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".skeleton"
+        }
+      ]
+    },
+    {
+      "name": "card E1",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        }
+      ]
+    },
+    {
+      "name": "card nothing found",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "fix it up nice"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        }
+      ]
+    },
+    {
+      "name": "card needs hours",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "install a heated towel rail in the bathroom"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        }
+      ]
+    },
+    {
+      "name": "card details sheet",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        },
+        {
+          "click": "role=button[name=\"Check the details\"] >> nth=0"
+        },
+        {
+          "waitFor": ".sheet"
+        }
+      ]
+    },
+    {
+      "name": "card menu",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        },
+        {
+          "click": "role=button[name=\"Delete draft\"] >> nth=0"
+        },
+        {
+          "waitFor": ".sheet"
+        }
+      ]
+    },
+    {
+      "name": "card source sheet",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        },
+        {
+          "click": "[data-testid=source-chip] >> nth=0"
+        },
+        {
+          "waitFor": ".sheet"
+        }
+      ]
+    },
+    {
+      "name": "card edit note",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        },
+        {
+          "click": "role=button[name=\"Change For the client\"]"
+        },
+        {
+          "waitFor": ".card textarea"
+        }
+      ]
+    },
+    {
+      "name": "card client said no",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        },
+        {
+          "click": "role=button[name=\"Client said no\"] >> nth=0"
+        },
+        {
+          "waitFor": ".sheet"
+        }
+      ]
+    },
+    {
+      "name": "line edit",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        },
+        {
+          "click": ".lineitem button >> nth=0"
+        },
+        {
+          "waitFor": "role=textbox[name=\"Work\"]"
+        }
+      ]
+    },
+    {
+      "name": "line new",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        },
+        {
+          "click": "role=button[name=\"Add a line\"] >> nth=0"
+        },
+        {
+          "waitFor": "role=textbox[name=\"Work\"]"
+        }
+      ]
+    },
+    {
+      "name": "line new with material",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        },
+        {
+          "click": "role=button[name=\"Add a line\"] >> nth=0"
+        },
+        {
+          "click": "role=button[name=\"Add material\"] >> nth=0"
+        }
+      ]
+    },
+    {
+      "name": "line errors",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        },
+        {
+          "click": "role=button[name=\"Add a line\"] >> nth=0"
+        },
+        {
+          "click": "role=button[name=\"Done\"] >> nth=0"
+        },
+        {
+          "waitFor": ".err"
+        }
+      ]
+    },
+    {
+      "name": "sign",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        },
+        {
+          "click": "role=button[name=\"Check the details\"] >> nth=0"
+        },
+        {
+          "click": "role=button[name=\"These details are right\"] >> nth=0"
+        },
+        {
+          "click": "role=button[name=\"Get it signed\"] >> nth=0"
+        },
+        {
+          "waitFor": ".sigbox"
+        }
+      ]
+    },
+    {
+      "name": "sign ready",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        },
+        {
+          "click": "role=button[name=\"Check the details\"] >> nth=0"
+        },
+        {
+          "click": "role=button[name=\"These details are right\"] >> nth=0"
+        },
+        {
+          "click": "role=button[name=\"Get it signed\"] >> nth=0"
+        },
+        {
+          "waitFor": ".sigbox"
+        },
+        {
+          "click": "role=checkbox[name=\"The work has not started.\"]"
+        },
+        {
+          "eval": "(()=>{const c=document.querySelector('.sigbox canvas');const r=c.getBoundingClientRect();const ev=(t,x,y)=>c.dispatchEvent(new PointerEvent(t,{bubbles:true,pointerId:1,clientX:r.left+x*r.width,clientY:r.top+y*r.height}));ev('pointerdown',0.1,0.6);for(let i=1;i<=12;i++)ev('pointermove',0.1+i*0.065,i%2?0.3:0.7);ev('pointerup',0.9,0.6);})()"
+        },
+        {
+          "wait": 200
+        }
+      ]
+    },
+    {
+      "name": "signed",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        },
+        {
+          "click": "role=button[name=\"Check the details\"] >> nth=0"
+        },
+        {
+          "click": "role=button[name=\"These details are right\"] >> nth=0"
+        },
+        {
+          "click": "role=button[name=\"Get it signed\"] >> nth=0"
+        },
+        {
+          "waitFor": ".sigbox"
+        },
+        {
+          "click": "role=checkbox[name=\"The work has not started.\"]"
+        },
+        {
+          "eval": "(()=>{const c=document.querySelector('.sigbox canvas');const r=c.getBoundingClientRect();const ev=(t,x,y)=>c.dispatchEvent(new PointerEvent(t,{bubbles:true,pointerId:1,clientX:r.left+x*r.width,clientY:r.top+y*r.height}));ev('pointerdown',0.1,0.6);for(let i=1;i<=12;i++)ev('pointermove',0.1+i*0.065,i%2?0.3:0.7);ev('pointerup',0.9,0.6);})()"
+        },
+        {
+          "wait": 200
+        },
+        {
+          "click": "role=button[name=\"Sign\"] >> nth=0"
+        },
+        {
+          "waitFor": ".stamp"
+        },
+        {
+          "wait": 700
+        }
+      ]
+    },
+    {
+      "name": "signed extra",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=/Whitfield basement/] >> nth=0"
+        },
+        {
+          "wait": 300
+        },
+        {
+          "click": "role=button[name=/Change order 1/] >> nth=0"
+        },
+        {
+          "waitFor": ".stamp"
+        }
+      ]
+    },
+    {
+      "name": "signed extra verified",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=/Whitfield basement/] >> nth=0"
+        },
+        {
+          "wait": 300
+        },
+        {
+          "click": "role=button[name=/Change order 1/] >> nth=0"
+        },
+        {
+          "waitFor": ".stamp"
+        },
+        {
+          "click": "role=button[name=\"Verify\"] >> nth=0"
+        },
+        {
+          "wait": 300
+        }
+      ]
+    },
+    {
+      "name": "signed extra menu",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=/Whitfield basement/] >> nth=0"
+        },
+        {
+          "wait": 300
+        },
+        {
+          "click": "role=button[name=/Change order 1/] >> nth=0"
+        },
+        {
+          "waitFor": ".stamp"
+        },
+        {
+          "click": ".page >> role=button[name=\"Change order 1\"]"
+        },
+        {
+          "waitFor": ".sheet"
+        }
+      ]
+    },
+    {
+      "name": "void sheet",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=/Whitfield basement/] >> nth=0"
+        },
+        {
+          "wait": 300
+        },
+        {
+          "click": "role=button[name=/Change order 1/] >> nth=0"
+        },
+        {
+          "waitFor": ".stamp"
+        },
+        {
+          "click": ".page >> role=button[name=\"Change order 1\"]"
+        },
+        {
+          "click": "role=button[name=\"Void this extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".sheet input"
+        }
+      ]
+    },
+    {
+      "name": "refused extra",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=/Whitfield basement/] >> nth=0"
+        },
+        {
+          "wait": 300
+        },
+        {
+          "click": "role=button[name=/Change order 2/] >> nth=0"
+        },
+        {
+          "wait": 300
+        }
+      ]
+    },
+    {
+      "name": "price book",
+      "path": "/?fake=1&device=available&seed=ready#/book"
+    },
+    {
+      "name": "price book search",
+      "path": "/?fake=1&device=available&seed=ready#/book",
+      "steps": [
+        {
+          "fill": [
+            "role=textbox[name=\"Search\"]",
+            "pot"
+          ]
+        },
+        {
+          "wait": 200
+        }
+      ]
+    },
+    {
+      "name": "price book empty",
+      "path": "/?fake=1&seed=setup#/setup",
+      "steps": [
+        {
+          "fill": [
+            "role=textbox[name=\"Business name\"]",
+            "Birch Line Builds"
+          ]
+        },
+        {
+          "fill": [
+            "role=textbox[name=\"Carpentry\"]",
+            "72"
+          ]
+        },
+        {
+          "click": "role=checkbox[name=\"Start with a starter price book\"]"
+        },
+        {
+          "click": "role=button[name=\"Save and start\"] >> nth=0"
+        },
+        {
+          "click": "role=button[name=\"Continue\"] >> nth=0"
+        },
+        {
+          "eval": "location.hash='#/book'"
+        },
+        {
+          "waitFor": ".empty"
+        }
+      ]
+    },
+    {
+      "name": "item new",
+      "path": "/?fake=1&device=available&seed=ready#/book/new"
+    },
+    {
+      "name": "item new material",
+      "path": "/?fake=1&device=available&seed=ready#/book/new",
+      "steps": [
+        {
+          "click": "role=button[name=\"Material\"] >> nth=0"
+        }
+      ]
+    },
+    {
+      "name": "item errors",
+      "path": "/?fake=1&device=available&seed=ready#/book/new",
+      "steps": [
+        {
+          "fill": [
+            "role=textbox[name=\"Materials for one\"]",
+            "abc"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Save\"] >> nth=0"
+        },
+        {
+          "waitFor": ".err"
+        }
+      ]
+    },
+    {
+      "name": "item edit",
+      "path": "/?fake=1&device=available&seed=ready#/book",
+      "steps": [
+        {
+          "click": ".rowcard, td a >> nth=0"
+        },
+        {
+          "wait": 200
+        }
+      ]
+    },
+    {
+      "name": "rates",
+      "path": "/?fake=1&device=available&seed=ready#/rates"
+    },
+    {
+      "name": "rates error",
+      "path": "/?fake=1&device=available&seed=ready#/rates",
+      "steps": [
+        {
+          "fill": [
+            "role=textbox[name=\"Tax\"s]",
+            "99"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Save\"] >> nth=0"
+        },
+        {
+          "waitFor": ".err"
+        }
+      ]
+    },
+    {
+      "name": "clause empty",
+      "path": "/?fake=1&device=available&seed=ready#/clause"
+    },
+    {
+      "name": "clause read",
+      "path": "/?fake=1&device=available&seed=ready#/clause",
+      "steps": [
+        {
+          "fill": [
+            "textarea",
+            "Changes to the work must be agreed in writing and signed before the work starts. The contractor will give notice of any extra cost within 5 days of the request."
+          ]
+        },
+        {
+          "click": "role=button[name=\"Read my clause\"] >> nth=0"
+        },
+        {
+          "wait": 800
+        }
+      ]
+    },
+    {
+      "name": "settings",
+      "path": "/?fake=1&device=available&seed=ready#/settings"
+    },
+    {
+      "name": "models",
+      "path": "/?fake=1&device=available&seed=ready#/models"
+    },
+    {
+      "name": "models age prompt",
+      "path": "/?fake=1&device=available&seed=ready#/models",
+      "steps": [
+        {
+          "click": "role=switch"
+        },
+        {
+          "wait": 100
+        },
+        {
+          "click": "role=switch"
+        },
+        {
+          "waitFor": ".sheet"
+        }
+      ]
+    },
+    {
+      "name": "account",
+      "path": "/?fake=1&device=available&seed=ready#/account"
+    },
+    {
+      "name": "account no signal",
+      "path": "/?fake=1&device=available&seed=ready&net=0#/account"
+    },
+    {
+      "name": "what goes up",
+      "path": "/?fake=1&device=available&seed=ready#/wgu"
+    },
+    {
+      "name": "what goes up sync",
+      "path": "/?fake=1&device=available&seed=ready#/wgu",
+      "steps": [
+        {
+          "click": "role=tab[name=\"Account sync\"]"
+        }
+      ]
+    },
+    {
+      "name": "what goes up waiting",
+      "path": "/?fake=1&device=available&seed=ready&net=0#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "move the outlet by the door"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        },
+        {
+          "eval": "location.hash='#/wgu'"
+        },
+        {
+          "wait": 300
+        }
+      ]
+    },
+    {
+      "name": "ledger",
+      "path": "/?fake=1&device=available&seed=ready#/ledger"
+    },
+    {
+      "name": "ledger after a draft",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        },
+        {
+          "eval": "location.hash='#/ledger'"
+        },
+        {
+          "wait": 300
+        }
+      ]
+    },
+    {
+      "name": "ledger runs sheet",
+      "path": "/?fake=1&device=available&seed=ready#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        },
+        {
+          "eval": "location.hash='#/ledger'"
+        },
+        {
+          "click": "tbody tr >> nth=1"
+        },
+        {
+          "waitFor": ".sheet"
+        }
+      ]
+    },
+    {
+      "name": "delete",
+      "path": "/?fake=1&device=available&seed=ready#/delete"
+    },
+    {
+      "name": "delete no signal",
+      "path": "/?fake=1&device=available&seed=ready&net=0#/delete"
+    },
+    {
+      "name": "delete confirm",
+      "path": "/?fake=1&device=available&seed=ready#/delete",
+      "steps": [
+        {
+          "click": "role=button[name=\"Delete everything\"] >> nth=0"
+        },
+        {
+          "waitFor": ".sheet"
+        }
+      ]
+    },
+    {
+      "name": "about",
+      "path": "/?fake=1&device=available&seed=ready#/about"
+    },
+    {
+      "name": "card E1 palette B",
+      "path": "/?fake=1&device=available&seed=ready&palette=B#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        }
+      ]
+    },
+    {
+      "name": "card E1 palette C",
+      "path": "/?fake=1&device=available&seed=ready&palette=C#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "waitFor": "textarea"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".lineitem, .banner"
+        },
+        {
+          "wait": 400
+        }
+      ]
+    }
+  ],
+  "ignore": [
+    "[inert]"
+  ]
+}

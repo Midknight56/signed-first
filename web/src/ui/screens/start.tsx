@@ -1,0 +1,164 @@
+// 3.1 Tour, 3.2 Setup, 3.3 Model gate.
+import { useState } from 'preact/hooks';
+import { app, t, go, Field, parseMoney, parsePercent, TopBar } from '../core';
+import { TRADES, CURRENCIES, type Currency, type Trade } from '../../domain/types';
+
+const TOUR_ART = [
+  <svg viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><rect x="58" y="14" width="44" height="84" rx="6" /><path d="M66 32h28M66 42h20M66 52h24" /><path d="M20 108h120" stroke-dasharray="6 6" /></svg>,
+  <svg viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><rect x="20" y="30" width="120" height="60" rx="4" /><path d="M34 74c12-22 20 8 30-10s14 16 26 2 12-6 18-4" /><path d="M34 80h92" stroke-dasharray="4 5" /></svg>,
+  <svg viewBox="0 0 160 120" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><rect x="58" y="14" width="44" height="84" rx="6" /><path d="M68 62v10M78 54v18M88 46v26M64 44l32 32" /></svg>,
+];
+
+export function Tour() {
+  const [i, setI] = useState(0);
+  const wide = matchMedia('(min-width: 900px)').matches;
+  const cards = [1, 2, 3].map((n) => ({ title: t(`tour.c${n}.title`), body: t(`tour.c${n}.body`), art: TOUR_ART[n - 1] }));
+  const done = async () => {
+    await app.w.db.setPrefs({ tourDone: true });
+    go('/setup', true);
+  };
+  let x0 = 0;
+  const shown = wide ? cards : [cards[i]!];
+  return (
+    <main class="tour" onTouchStart={(e) => (x0 = e.touches[0]!.clientX)} onTouchEnd={(e) => {
+      const dx = e.changedTouches[0]!.clientX - x0;
+      if (dx < -40 && i < 2) setI(i + 1);
+      if (dx > 40 && i > 0) setI(i - 1);
+    }}>
+      <h1 class="sr">{t('app.name')}</h1>
+      <div class="tourcards">
+        {shown.map((c) => (
+          <section class="tourcard" key={c.title}>
+            {c.art}
+            <h2>{c.title}</h2>
+            <p>{c.body}</p>
+          </section>
+        ))}
+      </div>
+      {wide ? null : (
+        <div class="dots" aria-hidden="true">{[0, 1, 2].map((n) => <span key={n} aria-current={n === i ? 'true' : undefined} />)}</div>
+      )}
+      <div class="row between">
+        {wide || i === 2 ? <span /> : <button class="text" onClick={done}>{t('tour.skip')}</button>}
+        {wide || i === 2 ? <button class="primary" onClick={done}>{t('tour.setUp')}</button> : <button class="primary" onClick={() => setI(i + 1)}>{t('tour.next')}</button>}
+      </div>
+    </main>
+  );
+}
+
+function localeCurrency(): Currency {
+  const region = (navigator.language.split('-')[1] ?? '').toUpperCase();
+  const map: Record<string, Currency> = { CA: 'CAD', US: 'USD', GB: 'GBP', AU: 'AUD', NZ: 'NZD' };
+  const euro = ['AT', 'BE', 'CY', 'DE', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PT', 'SI', 'SK'];
+  return map[region] ?? (euro.includes(region) ? 'EUR' : 'USD');
+}
+
+export function Setup() {
+  const w = app.w;
+  const [name, setName] = useState('');
+  const [currency, setCurrency] = useState<Currency>(localeCurrency());
+  const [rates, setRates] = useState<Record<string, string>>({});
+  const [markup, setMarkup] = useState('0');
+  const [taxName, setTaxName] = useState('Tax');
+  const [tax, setTax] = useState('0');
+  const [starter, setStarter] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const online = w.online.value;
+  const tradeRates: Partial<Record<Trade, number>> = {};
+  let badRate = false;
+  for (const tr of TRADES) {
+    const v = rates[tr] ?? '';
+    if (v.trim() === '') continue;
+    const c = parseMoney(v);
+    if (c === null) badRate = true;
+    else if (c > 0) tradeRates[tr] = c;
+  }
+  const mk = parsePercent(markup);
+  const tx = parsePercent(tax);
+  const canSave = name.trim().length > 0 && Object.keys(tradeRates).length > 0 && !badRate && mk !== null && tx !== null && tx <= 3000 && !busy;
+
+  const finish = async (ready: boolean) => {
+    setBusy(true);
+    setError(false);
+    try {
+      const signed = await w.auth.ready;
+      if (signed !== 'signed_in') { setBusy(false); return; }
+      if (ready) await w.db.loadReadyWorkspace();
+      else await w.db.setup({ businessName: name.trim(), currency, tradeRates, markupBp: mk!, taxLabel: taxName.trim() || 'Tax', taxBp: tx! }, starter);
+      go('/gate?first=1', true);
+    } catch {
+      setError(true);
+    }
+    setBusy(false);
+  };
+  const needsSignal = !online && w.auth.kind === 'none';
+  return (
+    <div class="main">
+      <TopBar title={t('setup.title')} noSync />
+      <main class="content">
+        {needsSignal ? <div class="banner bad"><p>{t('setup.noSignal')}</p><button onClick={() => location.reload()}>{t('common.tryAgain')}</button></div> : null}
+        {error ? <div class="banner bad"><p>{t('setup.error')}</p><button onClick={() => finish(false)}>{t('common.tryAgain')}</button></div> : null}
+        <div class="cols">
+          <section class="card">
+            <Field label={t('setup.businessName')} value={name} onInput={setName} max={80} />
+            <label class="field">{t('setup.currency')}
+              <select value={currency} onChange={(e) => setCurrency((e.target as HTMLSelectElement).value as Currency)}>
+                {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </label>
+            <Field label={t('setup.markup')} value={markup} onInput={setMarkup} inputMode="decimal" error={mk === null ? t('rates.err') : null} />
+            <Field label={t('setup.taxName')} value={taxName} onInput={setTaxName} max={12} />
+            <Field label={t('setup.tax')} value={tax} onInput={setTax} inputMode="decimal" />
+          </section>
+          <section class="card">
+            <h2>{t('setup.rates')}</h2>
+            {TRADES.map((tr) => (
+              <Field key={tr} label={t(`trade.${tr}`)} value={rates[tr] ?? ''} inputMode="decimal" placeholder="0" onInput={(v) => setRates({ ...rates, [tr]: v })} />
+            ))}
+          </section>
+        </div>
+        <section class="card">
+          <label class="check"><input type="checkbox" checked={starter} onChange={(e) => setStarter((e.target as HTMLInputElement).checked)} />{t('setup.starter')}</label>
+          <p class="hint">{t('setup.starterHint')}</p>
+          <button class="primary full" disabled={!canSave || needsSignal} onClick={() => finish(false)}>{busy ? t('setup.loading') : t('setup.save')}</button>
+          <button class="text" disabled={busy || needsSignal} onClick={() => finish(true)}>{busy ? t('setup.loading') : t('setup.ready')}</button>
+          <p class="hint">{t('setup.readyHint')}</p>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+export function ModelGate() {
+  const w = app.w;
+  const s = w.gateState.value;
+  const first = location.hash.includes('first=1');
+  const [failed, setFailed] = useState(false);
+  const [showNeed, setShowNeed] = useState(false);
+  const online = w.online.value;
+  const download = async () => {
+    setFailed(false);
+    try {
+      const r = await w.gate.get();
+      if (r.kind === 'error') setFailed(true);
+    } catch {
+      setFailed(true);
+    }
+  };
+  let body;
+  if (failed || s.kind === 'error') body = <><p>{t('gate.failed')}</p><button onClick={download} disabled={!online}>{t('common.tryAgain')}</button></>;
+  else if (s.kind === 'available') body = <p>{t('gate.ready')}</p>;
+  else if (s.kind === 'downloadable') body = <><p>{t('gate.canDownload.web')}</p><button class="primary" disabled={!online} onClick={download}>{t('gate.download')}</button>{online ? null : <p class="why">{t('gate.noSignal')}</p>}</>;
+  else if (s.kind === 'downloading') body = <><div class="progress" role="progressbar" aria-valuenow={Math.round(s.progress * 100)} aria-valuemin={0} aria-valuemax={100}><div style={`width:${Math.round(s.progress * 100)}%`} /></div><p>{Math.round(s.progress * 100)}%</p><p>{t('gate.downloading')}</p></>;
+  else body = <><p>{t('gate.missing.web')}</p><button class="text" onClick={() => setShowNeed(!showNeed)}>{t('gate.need')}</button>{showNeed ? <p class="hint">{t('gate.needBody')}</p> : null}</>;
+  return (
+    <div class="main">
+      <TopBar title={t('gate.title')} back={first ? undefined : '/models'} noSync={first} />
+      <main class="content">
+        <section class="card">{body}</section>
+        <button class="primary" onClick={() => go(first ? '/home' : '/models', true)}>{t('common.continue')}</button>
+      </main>
+    </div>
+  );
+}

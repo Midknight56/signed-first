@@ -1,0 +1,381 @@
+// The six model calls (spec 5), each with its consent rule, its code check and its plain code fallback.
+import { HybridError, classifyError } from '../../kit/errors';
+import type { Json } from '../../kit/types';
+import { buildEnvelope, buildPrompt, envelopeBytes, type RequestEnvelope } from '../domain/prompts';
+import { scrub } from '../domain/scrub';
+import { checkClauseCards, checkClientFields, checkIntro, checkScopeDraft, checkSecondReader, checkSummaryIntro, buildJobSummary, CODE_SUMMARY_INTRO, type ClientFields } from '../domain/checks';
+import { CODE_INTRO } from '../domain/signing';
+import { TRADES, type Trade } from '../domain/types';
+import type { World, FeatureId } from './world';
+import type { Job, Order, RunMeta } from './db';
+
+export type CloudFeature = 'scope_draft' | 'second_reader' | 'clause_cards' | 'job_summary';
+
+export interface PreviewAsk {
+  feature: CloudFeature;
+  envelope: RequestEnvelope;
+  bytes: number;
+  /** The user's own words, which "Edit words" may change. */
+  words: string;
+  deviceReady: boolean;
+}
+
+export interface PreviewAnswer {
+  decision: 'send' | 'device' | 'hand' | 'cancel';
+  words?: string;
+  always?: boolean;
+}
+
+export interface Ui {
+  preview(p: PreviewAsk): Promise<PreviewAnswer>;
+}
+
+export type CloudBlock = 'none' | 'noSignal' | 'offByUser' | 'region' | 'access' | 'quota' | 'notFetched';
+
+export class Ai {
+  constructor(private w: World, private ui: Ui) {
+    w.handlers.second_reader = (p) => this.runQueued('second_reader', p);
+    w.handlers.scope_draft = (p) => this.runQueued('scope_draft', p);
+    w.handlers.clause_cards = (p) => this.runQueued('clause_cards', p);
+    w.signal.subscribe((on) => { if (on) void this.retryWaitingReaders(); });
+    w.onJobDone.add((feature, result, payload) => void this.applyJob(feature, result, payload));
+  }
+
+  deviceReady(): boolean {
+    return this.w.gateState.value.kind === 'available';
+  }
+
+  cloudBlock(): CloudBlock {
+    const w = this.w;
+    if (!w.online.value) return 'noSignal';
+    if (!w.config.userCloudSwitch()) return 'offByUser';
+    if (w.configFetchedAt.value === null) return 'notFetched';
+    if (!w.config.cloudEnabled()) return 'region';
+    if (w.cloudAccess.value === 'failed') return 'access';
+    if (w.quotaOut.value) return 'quota';
+    return 'none';
+  }
+
+  consent(f: CloudFeature): boolean {
+    return this.w.db.prefs().consent?.[f] === true;
+  }
+
+  private async giveConsent(f: CloudFeature): Promise<void> {
+    await this.w.db.setPrefs({ consent: { ...this.w.db.prefs().consent, [f]: true } });
+  }
+
+  /** Chrome needs a tap before the model loads (spec 3.0): every model button calls this first. */
+  ensureDeviceModel(): void {
+    if (this.w.gateState.value.kind === 'downloadable') void this.w.gate.get().catch(() => undefined);
+  }
+
+  trades(): Trade[] {
+    const r = this.w.db.business()?.tradeRates ?? {};
+    return TRADES.filter((t) => (r[t] ?? 0) > 0);
+  }
+
+  private scrubFor(text: string, job?: Job): string {
+    return scrub(text, { clientName: job?.clientName, siteAddress: job?.siteAddress, clientContact: job?.clientContact, businessName: this.w.db.business()?.businessName });
+  }
+
+  private models(f: FeatureId): string[] {
+    return this.w.config.modelList(f === 'second_reader' ? 'second_reader_model' : 'cloud_model_list');
+  }
+
+  private meta(r: { source: 'device' | 'cloud'; modelName: string | null; ms: number }, kept: number, dropped: number): RunMeta {
+    return { source: r.source, model: r.modelName, ms: r.ms, kept, dropped };
+  }
+
+  private async appRow(feature: FeatureId): Promise<void> {
+    await this.w.ledger.record({ feature, source: 'app', ok: true, modelName: null, ms: 0, bytesUp: 0 });
+  }
+
+  private async leftOut(n: number): Promise<void> {
+    if (n <= 0) return;
+    const cur = (await this.w.kv.get<number>('left_out')) ?? 0;
+    await this.w.kv.set('left_out', cur + n);
+  }
+
+  // ---------- A1 ----------
+  /**
+   * Drafts the lines. Device first with no consent; the cloud only after the preview sheet or standing consent.
+   * Returns what the Price card should show.
+   */
+  async draft(orderKey: string, opts: { forceCloud?: boolean; quote?: string; signal?: AbortSignal; onRoute?: (r: 'device' | 'cloud') => void } = {}): Promise<'applied' | 'nothing' | 'failed' | 'quota' | 'hand' | 'queued' | 'cancelled' | 'stale' | 'noPath'> {
+    const db = this.w.db;
+    const o = db.order(orderKey);
+    const job = o && db.job(o.jobKey);
+    if (!o || !job) return 'failed';
+    let words = opts.quote ? this.scrubFor(opts.quote, job) : (o.askScrubbed ?? this.scrubFor(o.ask, job));
+    if (!opts.quote) await db.setAsk(orderKey, o.ask, words, 'HAND');
+    const rev = db.order(orderKey)!.draftRevision;
+    const build = (ask: string) => buildPrompt('scope_draft', { ask, trades: this.trades() });
+    const device = this.deviceReady();
+    const block = this.cloudBlock();
+
+    const apply = async (raw: string, r: { source: 'device' | 'cloud'; modelName: string | null; ms: number }, at: number): Promise<'applied' | 'nothing' | 'failed' | 'stale'> => {
+      const checked = checkScopeDraft(raw, { askScrubbed: opts.quote ? this.scrubFor(opts.quote, job) : words, tradesWithRate: this.trades(), book: db.items(), currency: job.currency });
+      if (checked.failed) return 'failed';
+      await this.leftOut(checked.dropped);
+      if (opts.quote) checked.daysAdded = 0;
+      const ok = await db.applyDraft(orderKey, at, checked, r.source === 'device' ? 'ON_DEVICE' : 'IN_CLOUD', r.modelName, this.meta(r, checked.lines.length, checked.dropped), !!opts.quote);
+      if (!ok) return 'stale';
+      return checked.lines.length > 0 ? 'applied' : 'nothing';
+    };
+
+    const runDevice = async (): Promise<'applied' | 'nothing' | 'failed' | 'stale'> => {
+      opts.onRoute?.('device');
+      try {
+        const r = await this.w.router.run('scope_draft', { prompt: build(words).text }, { mode: 'ONLY_ON_DEVICE', ...(opts.signal ? { signal: opts.signal } : {}) });
+        return apply(r.text, r, db.order(orderKey)!.draftRevision);
+      } catch (e) {
+        if (opts.signal?.aborted) throw e;
+        return 'failed';
+      }
+    };
+
+    if (device && !opts.forceCloud && (!this.consent('scope_draft') || block !== 'none')) {
+      const d = await runDevice();
+      if (d !== 'failed') return d;
+      if (block !== 'none') return 'failed';
+    }
+    if (block === 'quota') return 'quota';
+    if (block !== 'none') return device ? 'failed' : 'noPath';
+
+    let always = this.consent('scope_draft');
+    if (!always) {
+      const p = build(words);
+      const env = buildEnvelope(p, this.models('scope_draft'), rev);
+      const a = await this.ui.preview({ feature: 'scope_draft', envelope: env, bytes: envelopeBytes(env), words, deviceReady: device });
+      if (a.decision === 'cancel') return 'cancelled';
+      if (a.decision === 'hand') return 'hand';
+      if (a.decision === 'device') return device ? runDevice() : 'hand';
+      if (a.words !== undefined && a.words !== words) {
+        words = a.words;
+        if (!opts.quote) await db.setAsk(orderKey, o.ask, words, 'HAND');
+      }
+      if (a.always) await this.giveConsent('scope_draft');
+      always = true;
+    }
+    opts.onRoute?.('cloud');
+    try {
+      const at = db.order(orderKey)!.draftRevision;
+      const r = await this.w.router.run('scope_draft', { prompt: build(words).text }, { mode: device ? 'PREFER_ON_DEVICE' : 'ONLY_IN_CLOUD', consentGiven: true, ...(opts.signal ? { signal: opts.signal } : {}) });
+      return apply(r.text, r, at);
+    } catch (e) {
+      if (opts.signal?.aborted) throw e;
+      const err = e instanceof HybridError ? e : classifyError(e, { online: this.w.signal.online() });
+      if (err.kind === 'rate_limited') { this.w.quotaOut.value = true; return 'quota'; }
+      if (err.kind === 'app_check' || err.kind === 'unauthenticated') this.w.cloudAccess.value = 'failed';
+      return 'failed';
+    }
+  }
+
+  /** "Draft when signal is back": a cloud job that waits on this device (spec 3.7). */
+  async queueDraft(orderKey: string): Promise<void> {
+    const db = this.w.db;
+    const o = db.order(orderKey)!;
+    const words = o.askScrubbed ?? this.scrubFor(o.ask, db.job(o.jobKey));
+    await db.setAsk(orderKey, o.ask, words, 'WAITING');
+    const p = buildPrompt('scope_draft', { ask: words, trades: this.trades() });
+    const env = buildEnvelope(p, this.models('scope_draft'), db.order(orderKey)!.draftRevision);
+    await this.w.queue.enqueue('scope_draft', 'scope_draft', { orderKey, revision: env.targetRevision, prompt: p.text, words } as Json, { bytes: envelopeBytes(env) });
+  }
+
+  // ---------- A2 ----------
+  async writeIntro(orderKey: string): Promise<void> {
+    const db = this.w.db;
+    const o = db.order(orderKey);
+    if (!o || o.status !== 'draft' || o.lines.length === 0 || o.note?.introSource === 'TYPED') return;
+    if (!this.deviceReady()) {
+      if (o.note?.intro !== CODE_INTRO) await db.setIntro(orderKey, CODE_INTRO, 'APP');
+      await this.appRow('client_summary');
+      return;
+    }
+    const works = o.lines.map((l) => this.scrubFor(l.work, db.job(o.jobKey)));
+    try {
+      const r = await this.w.router.run('client_summary', { prompt: buildPrompt('client_summary', { works }).text }, { mode: 'ONLY_ON_DEVICE' });
+      const c = checkIntro(r.text);
+      if (db.order(orderKey)?.status !== 'draft') return;
+      if (c.ok) await db.setIntro(orderKey, c.text, 'ON_DEVICE', undefined, this.meta(r, 1, 0));
+      else { await db.setIntro(orderKey, CODE_INTRO, 'APP'); await this.appRow('client_summary'); await this.leftOut(1); }
+    } catch {
+      await db.setIntro(orderKey, CODE_INTRO, 'APP');
+      await this.appRow('client_summary');
+    }
+  }
+
+  // ---------- A3 ----------
+  readerPrompt(o: Order): string {
+    const job = this.w.db.job(o.jobKey);
+    return buildPrompt('second_reader', { ask: o.askScrubbed ?? this.scrubFor(o.ask, job), lineRows: o.lines.map((l) => ({ work: this.scrubFor(l.work, job), source: l.source })) }).text;
+  }
+
+  /** Queues the second reader after A1 is applied (never while it runs), for this draft revision (R G04). */
+  async queueReader(orderKey: string, fromTap = false): Promise<void> {
+    const db = this.w.db;
+    const o = db.order(orderKey);
+    if (!o || o.lines.length === 0 || !(o.askScrubbed ?? o.ask)) return;
+    const block = this.cloudBlock();
+    if (block === 'noSignal') return db.setSecondReader(orderKey, { status: 'waiting', forRevision: o.draftRevision });
+    if (block !== 'none' && block !== 'quota') return db.setSecondReader(orderKey, { status: 'off', forRevision: o.draftRevision });
+    if (!this.consent('second_reader')) {
+      if (!fromTap) return db.setSecondReader(orderKey, { status: 'off', forRevision: o.draftRevision });
+      const p = buildPrompt('second_reader', { ask: o.askScrubbed ?? o.ask, lineRows: o.lines.map((l) => ({ work: l.work, source: l.source })) });
+      const env = buildEnvelope(p, this.models('second_reader'), o.draftRevision);
+      const a = await this.ui.preview({ feature: 'second_reader', envelope: env, bytes: envelopeBytes(env), words: o.askScrubbed ?? o.ask, deviceReady: false });
+      if (a.decision !== 'send') return;
+      if (a.always) await this.giveConsent('second_reader');
+    }
+    const prompt = this.readerPrompt(db.order(orderKey)!);
+    await db.setSecondReader(orderKey, { status: 'waiting', forRevision: o.draftRevision });
+    await this.w.queue.enqueue('second_reader', 'second_reader', { orderKey, revision: o.draftRevision, prompt } as Json, { bytes: new TextEncoder().encode(prompt).length });
+    void this.w.queue.tick();
+  }
+
+  private async retryWaitingReaders(): Promise<void> {
+    for (const o of Object.values(this.w.db.state.value.orders)) {
+      if (o.status === 'draft' && o.secondReader?.status === 'waiting') await this.queueReader(o.orderKey);
+    }
+  }
+
+  private async runQueued(feature: CloudFeature, payload: Json): Promise<Json> {
+    const p = payload as { prompt: string };
+    const r = await this.w.router.run(feature, { prompt: p.prompt }, { mode: 'ONLY_IN_CLOUD', consentGiven: true });
+    return { text: r.text, model: r.modelName, ms: r.ms } as Json;
+  }
+
+  private async applyJob(feature: string, result: Json, payload: Json | null): Promise<void> {
+    const db = this.w.db;
+    const res = result as { text: string; model: string | null; ms: number };
+    const p = (payload ?? {}) as { orderKey?: string; revision?: number; words?: string };
+    if (feature === 'second_reader' && p.orderKey) {
+      const o = db.order(p.orderKey);
+      if (!o || o.draftRevision !== p.revision) return;
+      const c = checkSecondReader(res.text, { askScrubbed: o.askScrubbed ?? o.ask, lines: o.lines, book: db.items(), currency: o.rates.currency });
+      await this.leftOut(c.dropped);
+      const meta: RunMeta = { source: 'cloud', model: res.model, ms: res.ms, kept: c.missed.length, dropped: c.dropped };
+      if (c.failed) return db.setSecondReader(o.orderKey, { status: 'failed', forRevision: o.draftRevision }, meta);
+      await db.setSecondReader(o.orderKey, { status: c.missed.length ? 'missed' : c.dropped ? 'failed' : 'agrees', forRevision: o.draftRevision, missed: c.missed }, meta);
+    }
+    if (feature === 'scope_draft' && p.orderKey) {
+      const o = db.order(p.orderKey);
+      if (!o || o.status !== 'draft') return;
+      const job = db.job(o.jobKey)!;
+      const checked = checkScopeDraft(res.text, { askScrubbed: p.words ?? '', tradesWithRate: this.trades(), book: db.items(), currency: job.currency });
+      if (!checked.failed && (await db.applyDraft(o.orderKey, p.revision ?? -1, checked, 'IN_CLOUD', res.model, { source: 'cloud', model: res.model, ms: res.ms, kept: checked.lines.length, dropped: checked.dropped }))) {
+        await this.writeIntro(o.orderKey);
+        await this.queueReader(o.orderKey);
+      }
+    }
+    if (feature === 'clause_cards') {
+      const c = checkClauseCards(res.text, db.clause().text);
+      if (!c.failed) await db.setClause({ cards: c.cards, dropped: c.dropped, status: 'read', source: 'IN_CLOUD', removed: false, matchTicked: false });
+      else await db.setClause({ status: 'failed' });
+    }
+  }
+
+  // ---------- A4 ----------
+  async readClause(): Promise<'read' | 'failed' | 'queued' | 'cancelled' | 'quota'> {
+    const db = this.w.db;
+    const text = db.clause().text;
+    const prompt = buildPrompt('clause_cards', { clause: this.scrubFor(text) });
+    const block = this.cloudBlock();
+    const device = this.deviceReady();
+    const finish = async (raw: string, src: 'ON_DEVICE' | 'IN_CLOUD') => {
+      const c = checkClauseCards(raw, text);
+      if (c.failed) { await db.setClause({ status: 'failed' }); return 'failed' as const; }
+      await this.leftOut(c.dropped);
+      await db.setClause({ cards: c.cards, dropped: c.dropped, status: 'read', source: src, removed: false, matchTicked: false });
+      return 'read' as const;
+    };
+    const onDevice = async () => {
+      try {
+        const r = await this.w.router.run('clause_cards', { prompt: prompt.text }, { mode: 'ONLY_ON_DEVICE' });
+        return finish(r.text, 'ON_DEVICE');
+      } catch { await db.setClause({ status: 'failed' }); return 'failed' as const; }
+    };
+    if (block !== 'none') {
+      if (device) return onDevice();
+      if (block === 'quota') return 'quota';
+      await db.setClause({ status: 'waiting' });
+      if (block === 'noSignal') await this.w.queue.enqueue('clause_cards', 'clause_cards', { prompt: prompt.text } as Json, { bytes: new TextEncoder().encode(prompt.text).length });
+      return 'queued';
+    }
+    if (!this.consent('clause_cards')) {
+      const env = buildEnvelope(prompt, this.models('clause_cards'), 0);
+      const a = await this.ui.preview({ feature: 'clause_cards', envelope: env, bytes: envelopeBytes(env), words: prompt.input, deviceReady: device });
+      if (a.decision === 'cancel' || a.decision === 'hand') return 'cancelled';
+      if (a.decision === 'device') return device ? onDevice() : 'cancelled';
+      if (a.always) await this.giveConsent('clause_cards');
+    }
+    try {
+      const r = await this.w.router.run('clause_cards', { prompt: prompt.text }, { mode: 'PREFER_IN_CLOUD', consentGiven: true });
+      return finish(r.text, r.source === 'device' ? 'ON_DEVICE' : 'IN_CLOUD');
+    } catch (e) {
+      const err = classifyError(e, { online: this.w.signal.online() });
+      if (err.kind === 'rate_limited') { this.w.quotaOut.value = true; return 'quota'; }
+      await db.setClause({ status: 'failed' });
+      return 'failed';
+    }
+  }
+
+  // ---------- A5 ----------
+  async jobSummary(jobKey: string): Promise<'done' | 'cancelled'> {
+    const db = this.w.db;
+    const job = db.job(jobKey)!;
+    const signed = db.ordersFor(jobKey).filter((o) => o.status === 'signed').sort((a, b) => a.number - b.number);
+    const rows = signed.map((o) => ({ label: o.displayLabel, works: o.lines.map((l) => l.work).join(', '), totalCents: o.totals.totalCents, days: o.daysAdded }));
+    const prompt = buildPrompt('job_summary', { works: signed.map((o) => this.scrubFor(o.lines.map((l) => l.work).join(', '), job)) });
+    const at = new Date().toISOString();
+    const byApp = async () => {
+      await db.setSummary(jobKey, { text: buildJobSummary(CODE_SUMMARY_INTRO, rows, job.currency), source: 'APP', at });
+      await this.appRow('job_summary');
+      return 'done' as const;
+    };
+    const take = async (text: string, src: 'device' | 'cloud', model: string | null) => {
+      const c = checkSummaryIntro(text);
+      if (!c.ok) { await this.leftOut(1); return byApp(); }
+      const s = { text: buildJobSummary(c.text, rows, job.currency), source: src === 'device' ? 'ON_DEVICE' as const : 'IN_CLOUD' as const, at, ...(model ? { model } : {}) };
+      await db.setSummary(jobKey, s);
+      return 'done' as const;
+    };
+    const onDevice = async () => {
+      try {
+        const r = await this.w.router.run('job_summary', { prompt: prompt.text }, { mode: 'ONLY_ON_DEVICE' });
+        return take(r.text, 'device', null);
+      } catch { return byApp(); }
+    };
+    const block = this.cloudBlock();
+    const device = this.deviceReady();
+    if (block !== 'none') return device ? onDevice() : byApp();
+    if (!this.consent('job_summary')) {
+      const env = buildEnvelope(prompt, this.models('job_summary'), job.draftRevision);
+      const a = await this.ui.preview({ feature: 'job_summary', envelope: env, bytes: envelopeBytes(env), words: prompt.input, deviceReady: device });
+      if (a.decision === 'cancel') return 'cancelled';
+      if (a.decision === 'hand') return byApp();
+      if (a.decision === 'device') return device ? onDevice() : byApp();
+      if (a.always) await this.giveConsent('job_summary');
+    }
+    try {
+      const r = await this.w.router.run('job_summary', { prompt: prompt.text }, { mode: 'PREFER_IN_CLOUD', consentGiven: true });
+      return take(r.text, r.source, r.modelName);
+    } catch {
+      return device ? onDevice() : byApp();
+    }
+  }
+
+  // ---------- A0 ----------
+  async splitClient(line: string): Promise<{ fields: ClientFields; nothingFilled: boolean }> {
+    const empty = { name: '', siteAddress: '', phone: '', email: '' };
+    if (!this.deviceReady()) return { fields: empty, nothingFilled: true };
+    try {
+      const r = await this.w.router.run('client_line', { prompt: buildPrompt('client_line', { line }).text }, { mode: 'ONLY_ON_DEVICE' });
+      const c = checkClientFields(r.text, line);
+      await this.leftOut(c.dropped);
+      return { fields: c.fields, nothingFilled: c.nothingFilled };
+    } catch {
+      return { fields: empty, nothingFilled: true };
+    }
+  }
+}

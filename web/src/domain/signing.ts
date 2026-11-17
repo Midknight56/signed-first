@@ -90,3 +90,35 @@ export function csvCell(value: string): string {
   if (first === '=' || first === '+' || first === '-' || first === '@') v = `'${v}`;
   return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
+
+export interface GateFacts {
+  status: string;
+  lines: ReadonlyArray<{ needs: readonly string[]; minutes?: number | null }>;
+  complete: boolean;
+  recalcEqual: boolean;
+  draftRevision: number;
+  detailsApprovedRevision: number;
+  hasNote: boolean;
+}
+
+/** The first reason "Get it signed" is off, or null when it is on (spec 6.7). */
+export function signBlocker(o: GateFacts): string | null {
+  if (o.lines.length === 0) return 'Add a line.';
+  const find = (test: (l: GateFacts['lines'][number]) => boolean) => o.lines.findIndex(test) + 1;
+  const hours = find((l) => l.needs.includes('hours') && !(typeof l.minutes === 'number' && l.minutes > 6000));
+  if (hours) return `Add hours on line ${hours}.`;
+  if (find((l) => l.needs.includes('hours'))) return 'Hours must be 100 or less.';
+  const steps: Array<[(n: string) => boolean, string]> = [
+    [(n) => n === 'trade', 'Pick a trade on line {n}.'],
+    [(n) => n === 'credit', 'Check add or take off on line {n}.'],
+    [(n) => n.startsWith('price:'), 'Add a price on line {n}.'],
+    [(n) => n === 'confirm', 'Check the price on line {n}.'],
+  ];
+  for (const [test, msg] of steps) {
+    const i = find((l) => l.needs.some(test));
+    if (i) return msg.replace('{n}', String(i));
+  }
+  if (o.status !== 'draft' || !o.complete || !o.recalcEqual || o.detailsApprovedRevision !== o.draftRevision) return 'Check the details first.';
+  if (!o.hasNote) return 'The note is not ready yet.';
+  return null;
+}

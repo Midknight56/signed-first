@@ -17,3 +17,15 @@ HTTP 200, text "ready", modelVersion gemini-3.5-flash-lite
 ```
 
 So App Check is not enforced for Firebase AI Logic on this project yet. The kit lane and the lead were told. The call with a token works.
+
+## Enforcement proof, 17 Nov 2026, 4:47 PM
+
+Enforcement for the AI Logic service was set at 4:31 PM (read back as `ENFORCED`, updateTime
+`2026-11-17T21:31:15Z`). The earlier no token answer came 6 minutes in, inside the stated spread of up to 15 minutes.
+
+| Call | Result |
+| --- | --- |
+| No App Check token | HTTP 401 `Firebase App Check token is invalid.` |
+| With an App Check token | HTTP 200 `Ready` |
+
+The per user limit on this project is 10 requests a minute.
