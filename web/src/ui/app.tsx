@@ -1,0 +1,106 @@
+// The app shell: routes, the first run order (Tour, Setup, Model gate) and the preview sheet.
+import { useState } from 'preact/hooks';
+import { app, t, go, route, parts, Nav, SheetHost, openSheet, toast } from './core';
+import { Tour, Setup, ModelGate } from './screens/start';
+import { Home, JobEdit, JobView } from './screens/jobs';
+import { Ask, PriceCard, LineEdit } from './screens/draft';
+import { Sign, Signed, SignedExtra } from './screens/sign';
+import { PriceBook, ItemEdit, Rates } from './screens/book';
+import { Clause, Settings, Models, Account, WhatGoesUp, LedgerScreen, DeleteData, About } from './screens/more';
+import type { PreviewAsk, PreviewAnswer, Ui } from '../app/ai';
+
+const FEATURE_TITLE: Record<string, string> = {
+  scope_draft: 'feature.draft', second_reader: 'feature.second_reader', clause_cards: 'feature.clause', job_summary: 'feature.job_summary',
+};
+
+function PreviewBody(p: { ask: PreviewAsk; close: (v?: unknown) => void }) {
+  const [words, setWords] = useState(p.ask.words);
+  const [editing, setEditing] = useState(false);
+  const [always, setAlways] = useState(false);
+  const input = editing || words === p.ask.words ? p.ask.envelope.input : p.ask.envelope.input.replace(p.ask.words, words);
+  const bytes = new TextEncoder().encode(p.ask.envelope.instructions + input).length;
+  const answer = (decision: PreviewAnswer['decision']): PreviewAnswer => ({ decision, ...(words !== p.ask.words ? { words } : {}), ...(always ? { always: true } : {}) });
+  return (
+    <div class="stack">
+      <h2 id="sheet-title">{t('preview.title')}</h2>
+      <p class="muted">{t(FEATURE_TITLE[p.ask.feature] ?? 'feature.draft')}</p>
+      {p.ask.words ? (
+        <>
+          <h3>{t('preview.words')}</h3>
+          {editing ? (
+            <textarea maxLength={600} value={words} aria-label={t('preview.words')} onInput={(e) => setWords((e.target as HTMLTextAreaElement).value)} />
+          ) : <pre data-testid="preview-words">{words}</pre>}
+        </>
+      ) : null}
+      <details>
+        <summary class="btn text" style="justify-content:flex-start">{t('preview.instructions')}</summary>
+        <pre>{p.ask.envelope.instructions}</pre>
+        <pre>{input}</pre>
+      </details>
+      <p class="hint">{t('preview.shape')}: {p.ask.envelope.outputSchemaId}. {t('preview.bytes', { n: bytes })}</p>
+      <label class="check"><input type="checkbox" checked={always} onChange={(e) => setAlways((e.target as HTMLInputElement).checked)} />{t('preview.always')}</label>
+      <button class="primary full" disabled={words.trim().length === 0 && !!p.ask.words} onClick={() => p.close(answer('send'))}>{t('preview.send')}</button>
+      {p.ask.words ? <button class="full" onClick={() => setEditing(!editing)}>{editing ? t('common.done') : t('preview.edit')}</button> : null}
+      {p.ask.deviceReady ? <button class="full" onClick={() => p.close(answer('device'))}>{t('preview.useDevice')}</button> : null}
+      <button class="text" onClick={() => p.close(answer('hand'))}>{t('preview.byHand')}</button>
+    </div>
+  );
+}
+
+export const ui: Ui = {
+  async preview(ask: PreviewAsk): Promise<PreviewAnswer> {
+    const r = await openSheet<PreviewAnswer>((close) => <PreviewBody ask={ask} close={close} />);
+    return r ?? { decision: 'cancel' };
+  },
+};
+
+function screen(): preact.JSX.Element | null {
+  const db = app.w.db;
+  const pr = db.prefs();
+  const [a, b, c] = parts();
+  // First run: Tour, then Setup, then the Model gate (spec 3.1 to 3.3).
+  if (!pr.tourDone && a !== 'tour') { go('/tour', true); return null; }
+  if (pr.tourDone && !db.business() && a !== 'setup' && a !== 'tour') { go('/setup', true); return null; }
+  switch (a) {
+    case undefined: go('/home', true); return null;
+    case 'tour': return <Tour />;
+    case 'setup': return <Setup />;
+    case 'gate': return <ModelGate />;
+    case 'home': return <Home {...(b ? { pick: b } : {})} />;
+    case 'job': return b === 'new' ? <JobEdit key="new" /> : c === 'edit' ? <JobEdit jobKey={b!} key={`e${b}`} /> : <JobView jobKey={b!} key={b} />;
+    case 'ask': return <Ask jobKey={b!} key={b} />;
+    case 'card': return <PriceCard orderKey={b!} key={b} />;
+    case 'line': return <LineEdit orderKey={b!} lineId={c!} key={`${b}/${c}`} />;
+    case 'sign': return <Sign orderKey={b!} key={b} />;
+    case 'signed': return <Signed orderKey={b!} />;
+    case 'extra': return <SignedExtra orderKey={b!} key={b} />;
+    case 'book': return b === 'new' ? <ItemEdit key="new" /> : b ? <ItemEdit id={b} key={b} /> : <PriceBook />;
+    case 'rates': return <Rates />;
+    case 'clause': return <Clause />;
+    case 'settings': return <Settings />;
+    case 'models': return <Models />;
+    case 'account': return <Account />;
+    case 'wgu': return <WhatGoesUp />;
+    case 'ledger': return <LedgerScreen />;
+    case 'delete': return <DeleteData />;
+    case 'about': return <About />;
+    default: go('/home', true); return null;
+  }
+}
+
+const NO_NAV = new Set(['tour', 'setup', 'gate', 'sign']);
+
+export function App() {
+  void route.value;
+  const top = parts()[0];
+  const body = screen();
+  const nav = top !== undefined && !NO_NAV.has(top);
+  return (
+    <div class={nav ? 'shell withnav' : 'shell'}>
+      {nav ? <Nav /> : null}
+      {body}
+      <SheetHost />
+      {toast.value ? <div class="toast" role="status">{toast.value}</div> : null}
+    </div>
+  );
+}

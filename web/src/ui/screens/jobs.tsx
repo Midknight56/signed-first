@@ -1,0 +1,233 @@
+// 3.4 Home, 3.5 Job edit, 3.6 Job.
+import { useState } from 'preact/hooks';
+import { app, t, go, Field, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, parseMoney, moneyText, EmptyBook, showToast } from '../core';
+import { fmtDelta, fmtMoney, daysPhrase, fmtTime, fmtDate } from '../../domain/format';
+import { exportLedgerCsv, exportLedgerPdf } from '../../app/files';
+import type { Job, Order } from '../../app/db';
+
+export function orderChip(o: Order): { label: string; cls: string } {
+  if (o.status === 'draft') return { label: t('job.status.draft'), cls: 'chip warn' };
+  if (o.status === 'declined') return { label: t('job.status.declined'), cls: 'chip stamp' };
+  if (o.status === 'void') return { label: t('job.status.void'), cls: 'chip' };
+  const s = o.signature!;
+  return { label: t('job.status.signed', { time: fmtTime(s.signedAtDevice, s.signedZoneOffsetMinutes), date: fmtDate(s.signedAtDevice).replace(/ \d{4}$/, '') }), cls: 'chip ok' };
+}
+
+/** "New extra" from Home (spec 3.4). */
+export async function newExtra(): Promise<void> {
+  const open = app.w.db.openJobs();
+  if (open.length === 0) return go('/job/new?then=ask');
+  if (open.length === 1) return go(`/ask/${open[0]!.jobKey}`);
+  const pick = await openSheet<string>((close) => (
+    <div class="stack">
+      <h2 id="sheet-title">{t('home.pickJob')}</h2>
+      {open.map((j) => <button key={j.jobKey} class="full" onClick={() => close(j.jobKey)}>{j.name}</button>)}
+      <button class="text" onClick={() => close('new')}>{t('home.newJob')}</button>
+    </div>
+  ));
+  if (pick === 'new') go('/job/new?then=ask');
+  else if (pick) go(`/ask/${pick}`);
+}
+
+function JobRow(p: { job: Job; current: boolean }) {
+  const db = app.w.db;
+  const st = db.signedTotal(p.job.jobKey);
+  const drafts = db.ordersFor(p.job.jobKey).filter((o) => o.status === 'draft').length;
+  return (
+    <button class="rowcard" aria-current={p.current ? 'true' : undefined} onClick={() => go(`/job/${p.job.jobKey}`)}>
+      <span class="top"><span>{p.job.name}</span><span class="money">{fmtDelta(st.cents, p.job.currency)}</span></span>
+      {p.job.clientName ? <span class="muted small">{p.job.clientName}</span> : null}
+      <span class="chips">
+        {st.count ? <span class="chip ok">{t('home.signedCount', { n: st.count })}</span> : null}
+        {drafts ? <span class="chip warn">{t('home.draftCount', { n: drafts })}</span> : null}
+        {p.job.status === 'closed' ? <span class="chip">{t('job.closed')}</span> : null}
+      </span>
+    </button>
+  );
+}
+
+export function Home(p: { pick?: string }) {
+  const w = app.w;
+  const db = w.db;
+  const jobs = db.jobs();
+  const wide = matchMedia('(min-width: 900px)').matches;
+  const picked = p.pick ?? (wide ? jobs[0]?.jobKey : undefined);
+  const s = w.gateState.value;
+  const prefs = db.prefs();
+  const coach = (prefs.coachSeen ?? 0) < 3 && jobs.length <= 1;
+  const list = (
+    <section class="stack">
+      <p class="muted small">{db.business()?.businessName}</p>
+      <div class="row between"><h2>{t('home.jobs')}</h2><button class="text" onClick={() => go('/job/new')}>{t('home.newJob')}</button></div>
+      {!db.loaded.value ? [0, 1, 2].map((i) => <div class="skeleton" key={i} />) : null}
+      {db.loaded.value && jobs.length === 0 ? <EmptyBook text={t('home.empty')} /> : null}
+      <div class="list">{jobs.map((j) => <JobRow key={j.jobKey} job={j} current={j.jobKey === picked} />)}</div>
+    </section>
+  );
+  return (
+    <div class="main">
+      <TopBar title={t('home.title')} />
+      {s.kind === 'downloading' ? <div class="progress" title={t('home.downloading', { pct: Math.round(s.progress * 100) })}><div style={`width:${Math.round(s.progress * 100)}%`} /></div> : null}
+      {s.kind === 'downloading' ? <p class="hint" style="padding:4px 16px">{t('home.downloading', { pct: Math.round(s.progress * 100) })}</p> : null}
+      <main class="content">
+        {wide && picked ? <div class="panes">{list}<JobView jobKey={picked} embedded /></div> : list}
+        <div style="position:sticky;bottom:calc(84px + env(safe-area-inset-bottom));padding-top:8px">
+          <button class="primary full" onClick={() => { if (coach) void db.setPrefs({ coachSeen: (prefs.coachSeen ?? 0) + 1 }); void newExtra(); }}>{t('home.newExtra')}</button>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export function JobEdit(p: { jobKey?: string }) {
+  const w = app.w;
+  const db = w.db;
+  const job = p.jobKey ? db.job(p.jobKey) : undefined;
+  const then = location.hash.includes('then=ask') ? 'ask' : 'job';
+  const [name, setName] = useState(job?.name ?? '');
+  const [client, setClient] = useState(job?.clientName ?? '');
+  const [site, setSite] = useState(job?.siteAddress ?? '');
+  const [contact, setContact] = useState(job?.clientContact ?? '');
+  const [contract, setContract] = useState(moneyText(job?.contractCents));
+  const [paste, setPaste] = useState('');
+  const [splitting, setSplitting] = useState(false);
+  const [nothing, setNothing] = useState(false);
+  const [filled, setFilled] = useState<string[]>([]);
+  const [nameErr, setNameErr] = useState(false);
+  const contractCents = parseMoney(contract);
+  const helper = w.gateState.value.kind === 'available';
+  const save = async () => {
+    if (!name.trim()) return setNameErr(true);
+    const j = await db.saveJob({ ...(job ?? {}), name: name.trim().slice(0, 60), clientName: client.trim(), siteAddress: site.trim(), clientContact: contact.trim(), ...(contractCents !== null ? { contractCents } : { contractCents: undefined as unknown as number }) });
+    go(then === 'ask' && !job ? `/ask/${j.jobKey}` : `/job/${j.jobKey}`, true);
+  };
+  const split = async () => {
+    app.ai.ensureDeviceModel();
+    setSplitting(true);
+    const r = await app.ai.splitClient(paste);
+    setSplitting(false);
+    setPaste('');
+    if (r.nothingFilled) { setNothing(true); setTimeout(() => setNothing(false), 4000); return; }
+    const f: string[] = [];
+    if (r.fields.name) { setClient(r.fields.name); f.push('client'); }
+    if (r.fields.siteAddress) { setSite(r.fields.siteAddress); f.push('site'); }
+    if (r.fields.phone || r.fields.email) { setContact(r.fields.phone || r.fields.email); f.push('contact'); }
+    setFilled(f);
+  };
+  const del = async () => {
+    if (!job) return;
+    if (await confirmSheet(t('jobEdit.deleteConfirm'), t('common.delete'), t('common.keep'), true)) {
+      await db.deleteJob(job.jobKey);
+      go('/home', true);
+    }
+  };
+  const chip = (k: string) => (filled.includes(k) ? <SourceChip kind="device" /> : null);
+  return (
+    <div class="main">
+      <TopBar title={job ? t('jobEdit.title') : t('jobEdit.titleNew')} back={job ? `/job/${job.jobKey}` : '/home'} />
+      <main class="content">
+        <section class="card">
+          <Field label={t('jobEdit.name')} value={name} onInput={(v) => { setName(v); setNameErr(false); }} max={60} placeholder={t('jobEdit.namePlaceholder')} error={nameErr ? t('jobEdit.nameError') : null} />
+          {helper ? (
+            <div class="stack">
+              <Field label={t('jobEdit.paste')} value={paste} onInput={setPaste} max={200} />
+              <button disabled={!paste.trim() || splitting} onClick={split}>{splitting ? t('jobEdit.splitting') : t('jobEdit.split')}</button>
+              {nothing ? <p class="why" role="status">{t('jobEdit.nothingFilled')}</p> : null}
+            </div>
+          ) : null}
+          <div class="stack tight"><Field label={t('jobEdit.client')} value={client} onInput={setClient} max={80} />{chip('client')}</div>
+          <div class="stack tight"><Field label={t('jobEdit.site')} value={site} onInput={setSite} max={120} />{chip('site')}</div>
+          <div class="stack tight"><Field label={t('jobEdit.contact')} value={contact} onInput={setContact} max={80} />{chip('contact')}</div>
+          <Field label={t('jobEdit.contract')} value={contract} onInput={setContract} inputMode="decimal" error={contract.trim() && contractCents === null ? t('item.err.price') : null} />
+          {job && job.currency !== db.business()?.currency ? <p class="hint">{t('jobEdit.currency', { currency: job.currency })}</p> : null}
+          <button class="primary full" onClick={save}>{t('common.save')}</button>
+          {job && db.canDeleteJob(job.jobKey) ? <button class="danger" onClick={del}>{t('jobEdit.delete')}</button> : null}
+        </section>
+      </main>
+    </div>
+  );
+}
+
+export function JobView(p: { jobKey: string; embedded?: boolean }) {
+  const w = app.w;
+  const db = w.db;
+  const job = db.job(p.jobKey);
+  const [writing, setWriting] = useState(false);
+  if (!job) return <div class="main"><TopBar title={t('job.error')} back="/home" /><main class="content"><p>{t('job.error')}</p><button onClick={() => location.reload()}>{t('common.tryAgain')}</button></main></div>;
+  const orders = db.ordersFor(job.jobKey);
+  const st = db.signedTotal(job.jobKey);
+  const cur = job.currency;
+  const summary = async () => {
+    app.ai.ensureDeviceModel();
+    setWriting(true);
+    await app.ai.jobSummary(job.jobKey);
+    setWriting(false);
+  };
+  const exportSheet = () =>
+    openSheet((close) => (
+      <div class="stack">
+        <h2 id="sheet-title">{t('job.export')}</h2>
+        <button class="full" onClick={async () => { close(); await exportLedgerPdf(job.jobKey); }}>{t('job.exportPdf')}</button>
+        <button class="full" onClick={async () => { close(); await exportLedgerCsv(job.jobKey); }}>{t('job.exportCsv')}</button>
+      </div>
+    ));
+  const more = () =>
+    openSheet((close) => (
+      <div class="stack">
+        <h2 id="sheet-title">{job.name}</h2>
+        <button class="full" onClick={() => { close(); go(`/job/${job.jobKey}/edit`); }}>{t('job.editJob')}</button>
+        {job.status === 'open'
+          ? <button class="full" onClick={async () => { close(); await db.setJobStatus(job.jobKey, 'closed'); }}>{t('job.close')}</button>
+          : <button class="full" onClick={async () => { close(); await db.setJobStatus(job.jobKey, 'open'); }}>{t('job.reopen')}</button>}
+      </div>
+    ));
+  const body = (
+    <section class="stack">
+      <div class="page">
+        <div class="row between"><h2>{job.name}</h2><button aria-label={t('job.editJob')} onClick={more}>⋯</button></div>
+        {job.clientName ? <p>{job.clientName}</p> : null}
+        {job.contractCents !== undefined ? <p>{t('job.contract', { money: fmtMoney(job.contractCents, cur) })}</p> : null}
+        {job.contractCents !== undefined
+          ? <p class="big">{t('job.now', { money: fmtMoney(db.jobNowCents(job), cur) })}</p>
+          : <p class="big">{t('job.signedExtras')} {fmtDelta(st.cents, cur)}</p>}
+        {st.count ? <p>{st.count === 1 ? t('job.summaryLineOne', { delta: fmtDelta(st.cents, cur), days: `+${daysPhrase(st.days)}` }) : t('job.summaryLine', { delta: fmtDelta(st.cents, cur), days: `+${daysPhrase(st.days)}`, n: st.count })}</p> : null}
+        <div class="row">
+          <button class="primary" disabled={job.status !== 'open'} onClick={() => go(`/ask/${job.jobKey}`)}>{t('job.newExtra')}</button>
+          <button disabled={st.count === 0 || writing} onClick={summary}>{t('job.jobSummary')}</button>
+          <button onClick={exportSheet}>{t('job.export')}</button>
+        </div>
+        {st.count === 0 ? <p class="hint">{t('job.empty')}</p> : null}
+        {job.summary ? (
+          <div class="stack">
+            <p>{job.summary.text}</p>
+            <div class="row">
+              <SourceChip kind={sourceKind(job.summary.source)} />
+              <button onClick={async () => { await navigator.clipboard?.writeText(job.summary!.text).catch(() => undefined); showToast(t('common.copy')); }}>{t('common.copy')}</button>
+              <button onClick={summary} disabled={writing}>{t('job.writeAgain')}</button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+      {orders.length === 0 ? <EmptyBook text={t('job.empty')}><button class="primary" onClick={() => go(`/ask/${job.jobKey}`)}>{t('job.newExtra')}</button></EmptyBook> : null}
+      <div class="list">
+        {orders.map((o) => {
+          const c = orderChip(o);
+          return (
+            <button class="rowcard" key={o.orderKey} onClick={() => go(o.status === 'draft' ? `/card/${o.orderKey}` : `/extra/${o.orderKey}`)}>
+              <span class="top"><span>{o.displayLabel}</span><span class="money">{o.totals.complete ? fmtDelta(o.totals.totalCents, cur) : ''}</span></span>
+              <span class="chips"><span class={c.cls}>{c.label}</span></span>
+              <span class="muted small">{o.lines[0]?.work ?? o.ask}</span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+  if (p.embedded) return body;
+  return (
+    <div class="main">
+      <TopBar title={job.name} back="/home" />
+      <main class="content">{body}</main>
+    </div>
+  );
+}
