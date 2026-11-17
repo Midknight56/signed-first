@@ -1,0 +1,294 @@
+{
+  "app_open": {
+    "platform": [
+      "web",
+      "android",
+      "ios"
+    ],
+    "first_run": [
+      "true",
+      "false"
+    ]
+  },
+  "setup_start": {},
+  "setup_done": {
+    "ready_workspace": [
+      "true",
+      "false"
+    ],
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "model_gate_view": {
+    "state": [
+      "ready",
+      "can_download",
+      "downloading",
+      "missing",
+      "off",
+      "failed"
+    ]
+  },
+  "model_download_start": {},
+  "model_download_done": {
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "job_create_start": {},
+  "job_create_done": {
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "client_line_start": {},
+  "client_line_done": {
+    "kept": "int",
+    "dropped": "int",
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "extra_start": {},
+  "extra_done": {
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "draft_start": {},
+  "draft_done": {
+    "source": [
+      "ON_DEVICE",
+      "IN_CLOUD",
+      "APP",
+      "HAND",
+      "TYPED"
+    ],
+    "lines": "int",
+    "dropped": "int",
+    "tool_calls": "int",
+    "ms_bucket": [
+      "lt2s",
+      "2to10s",
+      "10to30s",
+      "gt30s"
+    ],
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ],
+    "reason": [
+      "none",
+      "empty",
+      "schema",
+      "quota",
+      "error",
+      "timeout",
+      "cancelled",
+      "stale"
+    ]
+  },
+  "line_edit_start": {},
+  "line_edit_done": {
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "details_check_start": {},
+  "details_check_done": {
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "note_start": {},
+  "note_done": {
+    "source": [
+      "ON_DEVICE",
+      "IN_CLOUD",
+      "APP",
+      "HAND",
+      "TYPED"
+    ],
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "sign_start": {},
+  "sign_done": {
+    "signal": [
+      "online",
+      "offline"
+    ],
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "decline_start": {},
+  "decline_done": {
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "pdf_start": {},
+  "pdf_done": {
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "pdf_share": {},
+  "second_reader_queued": {},
+  "second_reader_start": {},
+  "second_reader_done": {
+    "missed": "int",
+    "dropped": "int",
+    "model_index": "int",
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ],
+    "reason": [
+      "none",
+      "schema",
+      "quota",
+      "error",
+      "stale",
+      "cancelled"
+    ]
+  },
+  "clause_start": {},
+  "clause_done": {
+    "source": [
+      "ON_DEVICE",
+      "IN_CLOUD",
+      "APP",
+      "HAND",
+      "TYPED"
+    ],
+    "cards": "int",
+    "dropped": "int",
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "job_summary_start": {},
+  "job_summary_done": {
+    "source": [
+      "ON_DEVICE",
+      "IN_CLOUD",
+      "APP",
+      "HAND",
+      "TYPED"
+    ],
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "replace_start": {},
+  "replace_done": {
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "void_start": {},
+  "void_done": {
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "price_item_save_start": {},
+  "price_item_save_done": {
+    "kind": [
+      "task",
+      "material"
+    ],
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "rate_card_save_start": {},
+  "rate_card_save_done": {
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "export_start": {},
+  "export_done": {
+    "format": [
+      "pdf",
+      "csv"
+    ],
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "ledger_view": {},
+  "what_goes_up_view": {},
+  "payload_edit_start": {},
+  "payload_edit_done": {
+    "feature": [
+      "draft",
+      "second_reader",
+      "clause",
+      "job_summary"
+    ],
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "cloud_switch": {
+    "on": [
+      "true",
+      "false"
+    ]
+  },
+  "link_google_start": {},
+  "link_google_done": {
+    "outcome": [
+      "success",
+      "failed",
+      "cancelled"
+    ]
+  },
+  "delete_data_start": {}
+}

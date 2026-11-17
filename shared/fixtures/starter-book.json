@@ -1,0 +1,235 @@
+{
+  "note": "The 16 starter items. Each is written with confirmed false, so the app asks the contractor to check each price before it is used.",
+  "items": [
+    {
+      "id": "t-potlight",
+      "kind": "task",
+      "name": "Pot light, install in finished ceiling",
+      "aliases": [
+        "pot light",
+        "recessed light",
+        "can light",
+        "downlight"
+      ],
+      "trade": "electrical",
+      "unit": "each",
+      "minutesPerUnit": 90,
+      "unitPriceCents": 1500,
+      "confirmed": false
+    },
+    {
+      "id": "t-outlet-add",
+      "kind": "task",
+      "name": "Outlet, add new",
+      "aliases": [
+        "add outlet",
+        "new outlet",
+        "extra outlet",
+        "add receptacle"
+      ],
+      "trade": "electrical",
+      "unit": "each",
+      "minutesPerUnit": 75,
+      "unitPriceCents": 1800,
+      "confirmed": false
+    },
+    {
+      "id": "t-outlet-move",
+      "kind": "task",
+      "name": "Outlet, move",
+      "aliases": [
+        "move outlet",
+        "relocate outlet",
+        "move the outlet"
+      ],
+      "trade": "electrical",
+      "unit": "each",
+      "minutesPerUnit": 60,
+      "unitPriceCents": 1200,
+      "confirmed": false
+    },
+    {
+      "id": "t-dimmer",
+      "kind": "task",
+      "name": "Dimmer switch, install",
+      "aliases": [
+        "install dimmer",
+        "dimmer install",
+        "add dimmer"
+      ],
+      "trade": "electrical",
+      "unit": "each",
+      "minutesPerUnit": 30,
+      "unitPriceCents": 400,
+      "confirmed": false
+    },
+    {
+      "id": "t-door-interior",
+      "kind": "task",
+      "name": "Interior door, hang",
+      "aliases": [
+        "hang door",
+        "interior door",
+        "new door"
+      ],
+      "trade": "carpentry",
+      "unit": "each",
+      "minutesPerUnit": 150,
+      "unitPriceCents": 2200,
+      "confirmed": false
+    },
+    {
+      "id": "t-drywall-patch",
+      "kind": "task",
+      "name": "Drywall patch, up to 60 cm",
+      "aliases": [
+        "drywall patch",
+        "patch drywall",
+        "patch the wall"
+      ],
+      "trade": "drywall",
+      "unit": "each",
+      "minutesPerUnit": 80,
+      "unitPriceCents": 1400,
+      "confirmed": false
+    },
+    {
+      "id": "t-shutoff",
+      "kind": "task",
+      "name": "Shutoff valve, replace",
+      "aliases": [
+        "shutoff valve",
+        "shut off valve",
+        "replace valve"
+      ],
+      "trade": "plumbing",
+      "unit": "each",
+      "minutesPerUnit": 45,
+      "unitPriceCents": 900,
+      "confirmed": false
+    },
+    {
+      "id": "t-shelf",
+      "kind": "task",
+      "name": "Closet shelf, install",
+      "aliases": [
+        "closet shelf",
+        "shelf",
+        "shelves"
+      ],
+      "trade": "carpentry",
+      "unit": "each",
+      "minutesPerUnit": 40,
+      "unitPriceCents": 600,
+      "confirmed": false
+    },
+    {
+      "id": "t-baseboard",
+      "kind": "task",
+      "name": "Baseboard, install",
+      "aliases": [
+        "baseboard",
+        "baseboards"
+      ],
+      "trade": "carpentry",
+      "unit": "m",
+      "minutesPerUnit": 12,
+      "unitPriceCents": 150,
+      "confirmed": false
+    },
+    {
+      "id": "t-paint-wall",
+      "kind": "task",
+      "name": "Paint wall, two coats",
+      "aliases": [
+        "paint wall",
+        "paint the wall",
+        "paint walls"
+      ],
+      "trade": "drywall",
+      "unit": "m2",
+      "minutesPerUnit": 10,
+      "unitPriceCents": 220,
+      "confirmed": false
+    },
+    {
+      "id": "m-potlight-fixture",
+      "kind": "material",
+      "name": "Pot light fixture, LED 4 inch",
+      "aliases": [
+        "pot light fixture",
+        "fixture",
+        "recessed fixture"
+      ],
+      "unit": "each",
+      "unitPriceCents": 3400,
+      "clientCanSupply": true,
+      "confirmed": false
+    },
+    {
+      "id": "m-dimmer",
+      "kind": "material",
+      "name": "Dimmer switch, LED rated",
+      "aliases": [
+        "dimmer switch",
+        "dimmer"
+      ],
+      "unit": "each",
+      "unitPriceCents": 2900,
+      "clientCanSupply": true,
+      "confirmed": false
+    },
+    {
+      "id": "m-door-slab",
+      "kind": "material",
+      "name": "Interior door slab, primed",
+      "aliases": [
+        "door slab",
+        "door"
+      ],
+      "unit": "each",
+      "unitPriceCents": 11800,
+      "clientCanSupply": true,
+      "confirmed": false
+    },
+    {
+      "id": "m-cable-142",
+      "kind": "material",
+      "name": "Cable 14/2",
+      "aliases": [
+        "14/2 cable",
+        "cable",
+        "wire"
+      ],
+      "unit": "m",
+      "unitPriceCents": 240,
+      "confirmed": false
+    },
+    {
+      "id": "m-drywall-sheet",
+      "kind": "material",
+      "name": "Drywall sheet, 1.2 by 2.4 m",
+      "aliases": [
+        "drywall sheet",
+        "sheet of drywall"
+      ],
+      "unit": "each",
+      "unitPriceCents": 2100,
+      "confirmed": false
+    },
+    {
+      "id": "m-paint",
+      "kind": "material",
+      "name": "Wall paint, 3.78 L",
+      "aliases": [
+        "paint",
+        "can of paint",
+        "wall paint"
+      ],
+      "unit": "each",
+      "unitPriceCents": 5800,
+      "clientCanSupply": true,
+      "confirmed": false
+    }
+  ]
+}

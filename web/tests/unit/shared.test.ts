@@ -66,3 +66,30 @@ describe('signed core fixture', () => {
     expect(check(X.e1.core), JSON.stringify(check.errors)).toBe(true);
   });
 });
+
+describe('strings and events', () => {
+  const S = loadShared<Record<string, string>>('strings/en.json');
+  const E = loadShared<Record<string, Record<string, unknown>>>('tables/events.json');
+  it('has no dash between words and no banned words', () => {
+    for (const [k, v] of Object.entries(S)) {
+      expect(v, k).not.toMatch(/[\u2013\u2014]|\p{L}-\p{L}/u);
+      expect(v, k).not.toMatch(/\b(sandbox|fake|sample|simulated|for this demo|on-device)\b/i);
+      expect(v, k).not.toMatch(/\d+ of \d+/);
+    }
+  });
+  it('keeps the honest notes and the blocker messages exact', () => {
+    const G = loadShared('fixtures/gate.cases.json');
+    const blocks = Object.entries(S).filter(([k]) => k.startsWith('block.')).map(([, v]) => v).sort();
+    expect(blocks).toEqual([...G.blockerMessages].sort());
+    expect(S['cloud.quota']).toBe("Waiting for the cloud. Today's free limit is used up.");
+  });
+  it('lists every event of section 4.9 with a start for each done', () => {
+    for (const name of Object.keys(E)) if (name.endsWith('_done')) expect(E, name).toHaveProperty(name.replace(/_done$/, '_start'));
+    expect(Object.keys(E).length).toBe(52);
+  });
+  it('starter book has 16 items, none checked', () => {
+    const b = loadShared('fixtures/starter-book.json');
+    expect(b.items.length).toBe(16);
+    expect(b.items.every((i: any) => i.confirmed === false)).toBe(true);
+  });
+});
