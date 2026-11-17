@@ -63,9 +63,12 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.systemProperty("kit.fixtures", "${rootDir}/../shared/fixtures")
             it.systemProperty("shared.dir", "${rootDir}/../shared")
+            it.systemProperty("captures.dir", "${rootDir}/build/captures")
+            it.maxHeapSize = "2g"
         }
     }
 
@@ -115,6 +118,10 @@ dependencies {
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit:2.4.21")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.18")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.test.ext:junit:1.3.0")
 
     androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
