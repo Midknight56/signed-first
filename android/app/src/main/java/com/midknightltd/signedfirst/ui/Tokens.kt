@@ -1,0 +1,34 @@
+package com.midknightltd.signedfirst.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+/**
+ * Palette A, "Duplicate book" (spec 11): cream paper, navy ink, a yellow copy and a red stamp.
+ * No grey anywhere: quiet text is a lighter navy, rules are form blue.
+ */
+object Tokens {
+    val paper = Color(0xFFFBF7EE)
+    val sheet = Color(0xFFFFFFFF)
+    val ink = Color(0xFF16324F)
+    /** Secondary text: solid navy, not an opacity. 6.9 to 1 contrast on paper. */
+    val inkSoft = Color(0xFF3E5873)
+    val inkFaint = Color(0xFF16324F).copy(alpha = 0.28f)
+    val copy = Color(0xFFF6D55C)
+    val copyWash = Color(0xFFFCF1BF)
+    val stamp = Color(0xC8372D.toInt() or (0xFF shl 24))
+    val stampWash = Color(0xFFFBEBEA)
+    val pencil = Color(0x2E7D5B or (0xFF shl 24))
+    val pencilWash = Color(0xDDF0E6 or (0xFF shl 24))
+    val rule = Color(0x9DB7D5 or (0xFF shl 24))
+    val ruleWash = Color(0xE4EDF7 or (0xFF shl 24))
+    val refused = Color(0xF4B6C2 or (0xFF shl 24))
+
+    // Spacing rules: 16 from screen edges, 12 between controls, 8 inside padding, 48 minimum touch target
+    val edge = 16.dp
+    val gap = 12.dp
+    val pad = 8.dp
+    val touch = 48.dp
+    val corner = 4.dp
+    val outline = 1.5.dp
+}

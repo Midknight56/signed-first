@@ -1,0 +1,457 @@
+package com.midknightltd.signedfirst.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.midknightltd.signedfirst.data.Core
+import com.midknightltd.signedfirst.data.JobRecord
+import com.midknightltd.signedfirst.data.OrderRecord
+import com.midknightltd.signedfirst.data.canDelete
+import com.midknightltd.signedfirst.data.deleteJob
+import com.midknightltd.signedfirst.data.makeDraft
+import com.midknightltd.signedfirst.data.makeJob
+import com.midknightltd.signedfirst.data.openJobs
+import com.midknightltd.signedfirst.data.runJobSummary
+import com.midknightltd.signedfirst.data.saveJob
+import com.midknightltd.signedfirst.data.waitingCount
+
+// 3.4 Home
+@Composable
+fun HomeScreen(
+    core: Core,
+    onNavigate: (ScreenDest) -> Unit,
+    onTab: (Tab) -> Unit,
+) {
+    val workspace by core.workspace.collectAsState()
+    val jobs = workspace.jobs.values.filter { it.status != "deleted" }.sortedByDescending { it.createdAt }
+    val b = workspace.business
+
+    ScreenScaffold(
+        title = S("home.title"),
+        currentTab = Tab.HOME,
+        onTab = onTab,
+        syncWords = core.syncWords(),
+        online = core.online,
+        waitingCount = core.waitingCount,
+        actions = {
+            PaperButton(
+                text = S("home.newJob"),
+                onClick = { onNavigate(ScreenDest.JobEdit(jobId = null, thenAsk = false)) },
+                kind = PaperButtonKind.Text,
+                tag = "home-newJob",
+            )
+        },
+        bottomBarAction = {
+            PaperButton(
+                text = S("home.newExtra"),
+                onClick = {
+                    val open = core.openJobs()
+                    when {
+                        open.isEmpty() -> onNavigate(ScreenDest.JobEdit(jobId = null, thenAsk = true))
+                        open.size == 1 -> onNavigate(ScreenDest.Ask(jobId = open.first().id))
+                        else -> onNavigate(ScreenDest.Ask(jobId = open.first().id))
+                    }
+                },
+                fullWidth = true,
+                tag = "home-newExtra",
+            )
+        },
+    ) {
+        if (b != null) {
+            Text(b.businessName, style = Type.small)
+        }
+
+        if (jobs.isEmpty()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 40.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Tokens.gap),
+            ) {
+                BookDrawing()
+                Text(S("home.empty"), style = Type.heading)
+            }
+        } else {
+            jobs.forEach { job ->
+                val rollup = job.rollup
+                val rollupText = if (rollup != null && rollup.signedCount > 0) {
+                    "${rollup.signedCount} signed • ${Fmt.money(rollup.signedTotalCents, job.currency)} • +${rollup.signedDays}d"
+                } else {
+                    S("home.noExtras")
+                }
+
+                PaperCard(onClick = { onNavigate(ScreenDest.JobLedger(job.id)) }) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(job.name, style = Type.heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (rollup != null && rollup.draftCount > 0) {
+                            Chip(
+                                text = "${rollup.draftCount} draft",
+                                style = ChipStyle.Copy,
+                            )
+                        }
+                    }
+                    if (!job.clientName.isNullOrEmpty()) {
+                        Text(job.clientName, style = Type.small)
+                    }
+                    if (!job.siteAddress.isNullOrEmpty()) {
+                        Text(job.siteAddress, style = Type.small)
+                    }
+                    Text(rollupText, style = Type.label.copy(color = Tokens.inkSoft))
+                }
+            }
+        }
+    }
+}
+
+// 3.5 Job Edit
+@Composable
+fun JobEditScreen(
+    core: Core,
+    jobId: String?,
+    thenAsk: Boolean,
+    onDone: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val workspace by core.workspace.collectAsState()
+    val existing = jobId?.let { workspace.jobs[it] }
+
+    var name by remember { mutableStateOf(existing?.name ?: "") }
+    var clientName by remember { mutableStateOf(existing?.clientName ?: "") }
+    var siteAddress by remember { mutableStateOf(existing?.siteAddress ?: "") }
+    var clientContact by remember { mutableStateOf(existing?.clientContact ?: "") }
+    var contractCents by remember { mutableStateOf(existing?.contractCents) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    ScreenScaffold(
+        title = if (existing == null) S("job.newTitle") else S("job.editTitle"),
+        onBack = onBack,
+        syncWords = core.syncWords(),
+        online = core.online,
+        waitingCount = core.waitingCount,
+    ) {
+        SFField(
+            label = S("job.name"),
+            value = name,
+            onValueChange = { name = it },
+            limit = 80,
+            tag = "jobName",
+        )
+        SFField(
+            label = S("job.clientName"),
+            value = clientName,
+            onValueChange = { clientName = it },
+            limit = 80,
+            tag = "clientName",
+        )
+        SFField(
+            label = S("job.siteAddress"),
+            value = siteAddress,
+            onValueChange = { siteAddress = it },
+            limit = 120,
+            tag = "siteAddress",
+        )
+        SFField(
+            label = S("job.clientContact"),
+            value = clientContact,
+            onValueChange = { clientContact = it },
+            limit = 80,
+            tag = "clientContact",
+        )
+        SFMoneyField(
+            label = S("job.contractCents"),
+            cents = contractCents,
+            onCentsChange = { contractCents = it },
+            currency = existing?.currency ?: core.business?.currency ?: "CAD",
+            tag = "contractCents",
+        )
+
+        if (error != null) {
+            ErrorLine(error!!)
+        }
+
+        PaperButton(
+            text = S("common.save"),
+            onClick = {
+                if (name.trim().isEmpty()) {
+                    error = S("job.err.name")
+                    return@PaperButton
+                }
+                val cur = existing?.currency ?: core.business?.currency ?: "CAD"
+                val job = if (existing == null) {
+                    core.makeJob(
+                        name = name.trim(),
+                        clientName = clientName.trim(),
+                        siteAddress = siteAddress.trim(),
+                        clientContact = clientContact.trim(),
+                        contractCents = contractCents,
+                    )
+                } else {
+                    val updated = existing.copy(
+                        name = name.trim(),
+                        clientName = clientName.trim().ifEmpty { null },
+                        siteAddress = siteAddress.trim().ifEmpty { null },
+                        clientContact = clientContact.trim().ifEmpty { null },
+                        contractCents = contractCents,
+                    )
+                    core.saveJob(updated)
+                    updated
+                }
+                if (job != null) {
+                    onDone(job.id)
+                }
+            },
+            fullWidth = true,
+            tag = "job-save",
+        )
+
+        if (existing != null && core.canDelete(existing)) {
+            PaperButton(
+                text = S("job.delete"),
+                onClick = {
+                    core.deleteJob(existing)
+                    onBack()
+                },
+                kind = PaperButtonKind.Danger,
+                fullWidth = true,
+                tag = "job-delete",
+            )
+        }
+    }
+}
+
+// 3.6 Job Ledger
+@Composable
+fun JobLedgerScreen(
+    core: Core,
+    jobId: String,
+    onNavigate: (ScreenDest) -> Unit,
+    onBack: () -> Unit,
+) {
+    val workspace by core.workspace.collectAsState()
+    val job = workspace.jobs[jobId]
+    val orders = workspace.ordersOf(jobId).sortedByDescending { it.number }
+
+    ScreenScaffold(
+        title = job?.name ?: S("ledger.title"),
+        onBack = onBack,
+        syncWords = core.syncWords(),
+        online = core.online,
+        waitingCount = core.waitingCount,
+        actions = {
+            PaperButton(
+                text = S("job.edit"),
+                onClick = { onNavigate(ScreenDest.JobEdit(jobId = jobId)) },
+                kind = PaperButtonKind.Text,
+                tag = "job-edit",
+            )
+        },
+        bottomBarAction = {
+            PaperButton(
+                text = S("home.newExtra"),
+                onClick = { onNavigate(ScreenDest.Ask(jobId = jobId)) },
+                fullWidth = true,
+                tag = "job-newExtra",
+            )
+        },
+    ) {
+        if (job == null) {
+            ErrorLine(S("job.error"))
+            return@ScreenScaffold
+        }
+
+        // Summary Card
+        if (job.summary != null) {
+            PaperCard(wash = true) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(S("job.summaryTitle"), style = Type.label)
+                    SourceChip(source = job.summary.source)
+                }
+                Text(job.summary.text, style = Type.body)
+            }
+        }
+
+        // Job details
+        PaperCard {
+            if (!job.clientName.isNullOrEmpty()) {
+                Text(job.clientName, style = Type.bodyStrong)
+            }
+            if (!job.siteAddress.isNullOrEmpty()) {
+                Text(job.siteAddress, style = Type.small)
+            }
+            val contract = job.contractCents?.let { Fmt.money(it, job.currency) } ?: S("job.contractNone")
+            Text("${S("job.contractLabel")}: $contract", style = Type.small)
+        }
+
+        SectionTitle(S("job.changesTitle"))
+        if (orders.isEmpty()) {
+            Text(S("job.noChanges"), style = Type.small)
+        } else {
+            orders.forEach { o ->
+                val isDraft = o.status == "draft"
+                PaperCard(onClick = {
+                    if (isDraft) onNavigate(ScreenDest.PriceCard(o.id))
+                    else onNavigate(ScreenDest.SignedExtra(o.id))
+                }) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(o.displayLabel, style = Type.heading)
+                        val chipStyle = when (o.status) {
+                            "signed" -> ChipStyle.Pencil
+                            "declined" -> ChipStyle.Stamp
+                            "void" -> ChipStyle.Wash
+                            else -> ChipStyle.Copy
+                        }
+                        Chip(text = o.status.replaceFirstChar { it.uppercase() }, style = chipStyle)
+                    }
+
+                    if (o.lines.isNotEmpty()) {
+                        Text(
+                            text = o.lines.joinToString(", ") { it.work },
+                            style = Type.body,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = Fmt.delta(o.totals.totalCents, o.rates.currency),
+                            style = Type.label,
+                        )
+                        val dateLabel = if (o.status == "signed" && o.signature != null) {
+                            Fmt.dayText(o.signature.signedAtDevice)
+                        } else {
+                            Fmt.dayText(o.askedOn)
+                        }
+                        Text(dateLabel, style = Type.small)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 3.7 Ask
+@Composable
+fun AskScreen(
+    core: Core,
+    jobId: String,
+    onDraftDone: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val workspace by core.workspace.collectAsState()
+    val job = workspace.jobs[jobId]
+    var askText by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    ScreenScaffold(
+        title = S("ask.title"),
+        onBack = onBack,
+        syncWords = core.syncWords(),
+        online = core.online,
+        waitingCount = core.waitingCount,
+    ) {
+        if (job == null) {
+            ErrorLine(S("job.error"))
+            return@ScreenScaffold
+        }
+
+        Hint(S("ask.hint"))
+
+        SFField(
+            label = S("ask.placeholder"),
+            value = askText,
+            onValueChange = { askText = it },
+            limit = 600,
+            singleLine = false,
+            tag = "askInput",
+        )
+
+        SectionTitle(S("ask.examples"))
+        PaperCard(onClick = { askText = S("ask.example1") }) {
+            Text(S("ask.example1"), style = Type.small)
+        }
+        PaperCard(onClick = { askText = S("ask.example2") }) {
+            Text(S("ask.example2"), style = Type.small)
+        }
+
+        if (error != null) {
+            ErrorLine(error!!)
+        }
+
+        PaperButton(
+            text = S("ask.draft"),
+            onClick = {
+                if (askText.trim().isEmpty()) {
+                    error = S("ask.err.empty")
+                    return@PaperButton
+                }
+                busy = true
+                val draft = core.makeDraft(job, askText.trim())
+                if (draft != null) {
+                    onDraftDone(draft.id)
+                } else {
+                    error = S("ask.err.draft")
+                }
+                busy = false
+            },
+            enabled = !busy,
+            fullWidth = true,
+            tag = "ask-draft",
+        )
+
+        PaperButton(
+            text = S("ask.byHand"),
+            onClick = {
+                val draft = core.makeDraft(job, askText.trim().ifEmpty { "Manual Extra" })
+                if (draft != null) {
+                    onDraftDone(draft.id)
+                }
+            },
+            kind = PaperButtonKind.Secondary,
+            fullWidth = true,
+            tag = "ask-byHand",
+        )
+    }
+}

@@ -221,6 +221,10 @@ fun Core.completeTour() {
     save({ it.copy(tourDone = true, preferences = (it.preferences ?: Preferences(deviceId = env.deviceId)).copy(tourDone = true)) })
 }
 
+fun Core.savePrefs(p: Preferences): Boolean {
+    return save({ it.copy(preferences = p, tourDone = p.tourDone) })
+}
+
 fun Core.starterItems(currency: Currency): List<PriceBookRecord> {
     val file = runCatching { Shared.json("fixtures/starter-book.json") }.getOrNull() ?: return emptyList()
     val rows = file["items"]?.jsonArray ?: return emptyList()
@@ -1220,3 +1224,13 @@ fun Core.pdfSource(o: OrderRecord): PdfSource? {
         else -> PdfSource(kind = PdfKind.Draft, core = like, strokes = emptyList(), signedAtText = "", recordHash = "")
     }
 }
+
+val Core.waitingCount: Int get() = queue.counts.value.pending + workspace.value.unsynced.size
+
+fun Core.openJobs(): List<JobRecord> = workspace.value.openJobs()
+
+fun Core.exportLedgerCsv(): String {
+    val allOrders = workspace.value.jobs.values.flatMap { exportOrders(it) }
+    return LedgerCsv.build(allOrders)
+}
+
