@@ -1,0 +1,139 @@
+import Foundation
+import FoundationModels
+import HybridKit
+import HybridKitTesting
+import SignedLogic
+import Testing
+@testable import Signed_First
+
+/// The six calls on the kit's `FakeBackend`.
+@MainActor
+struct AITests {
+  func wait(_ app: AppModel, until done: () -> Bool) async {
+    for _ in 0..<100 where !done() { try? await Task.sleep(for: .milliseconds(50)) }
+  }
+
+  func newDraft(_ app: AppModel, ask: String) -> OrderRecord { app.makeDraft(job: app.jobs[0], ask: ask)! }
+
+  @Test func theDeviceDraftOfE1PricesToTheFixtureTotal() async {
+    let app = readyModel()
+    let o = newDraft(app, ask: "add two pot lights in the hall, client supplies fixtures, adds one day")
+    app.ai.draft(orderId: o.id)
+    await wait(app) { app.order(o.id)?.lines.isEmpty == false && app.draftRuns[o.id] == nil }
+    let got = app.order(o.id)!
+    #expect(got.totals.totalCents == 37260 && got.daysAdded == 1 && got.draftSource == .ON_DEVICE)
+    #expect(got.note?.text.hasSuffix("This change adds $372.60 to the price. Days added: 1 day.") == true)
+    // The cloud is never touched without consent: every request was an on device one.
+    #expect(app.fake!.requests.allSatisfy { $0.route == .device })
+  }
+
+  @Test func withNoDeviceModelAndNoConsentTheCloudPreviewShowsFirst() async {
+    let app = makeModel(availability: .deviceNotEligible)
+    app.loadReadyWorkspace()
+    app.remote.set("cloud_enabled", "true")
+    app.config.markFetched()
+    app.config.setUserCloudSwitch(true)
+    let o = newDraft(app, ask: "add two pot lights in the hall, client supplies fixtures, adds one day")
+    app.ai.draft(orderId: o.id)
+    #expect(app.draftRuns[o.id]?.phase == .needsPreview || app.draftRuns[o.id]?.phase == .noSignalNoModel)
+    #expect(app.fake!.requests.isEmpty)
+  }
+
+  @Test func noSignalAndNoModelOffersByHandOrLater() {
+    let app = makeModel(availability: .deviceNotEligible)
+    app.loadReadyWorkspace()
+    app.setOffline(true)
+    let o = newDraft(app, ask: "add two pot lights in the hall")
+    app.ai.draft(orderId: o.id)
+    #expect(app.draftRuns[o.id]?.phase == .noSignalNoModel)
+    #expect(app.fake!.requests.isEmpty)
+  }
+
+  @Test func aLateAnswerAfterAHandEditIsDropped() async {
+    let app = readyModel()
+    let o = newDraft(app, ask: "add two pot lights in the hall, client supplies fixtures, adds one day")
+    app.ai.draft(orderId: o.id)
+    var edited = app.order(o.id)!
+    edited.daysAdded = 5
+    app.saveOrder(edited)
+    await wait(app) { app.draftRuns[o.id] == nil }
+    try? await Task.sleep(for: .milliseconds(300))
+    #expect(app.order(o.id)?.lines.isEmpty == true)
+    #expect(app.order(o.id)?.daysAdded == 5)
+  }
+
+  @Test func theSecondReaderFindsTheMissedOutletAndAddItAppendsIt() async {
+    let app = readyModel()
+    app.remote.set("cloud_enabled", "true")
+    app.config.markFetched()
+    let ask = "add two pot lights in the hall, client supplies fixtures. also move the outlet by the door"
+    var o = newDraft(app, ask: ask)
+    // The draft knows only the pot light line, so the second reader has something to add.
+    let lines = try! JSONDecoder().decode([Line].self, from: JSONSerialization.data(withJSONObject: (fixtureJSON("asks.json")["asks"] as! [[String: Any]])[0]["lines"]!))
+    o.lines = lines.map { var l = $0; l.calc = nil; l.source = "add two pot lights in the hall"; return l }
+    app.saveOrder(o)
+    app.ai.queueSecondReader(app.order(o.id)!)
+    await wait(app) { app.order(o.id)?.secondReader?.status == .missed }
+    #expect(app.order(o.id)?.secondReader?.status == .missed)
+    #expect(app.order(o.id)?.secondReader?.missed?.first?.quote == "also move the outlet by the door")
+    #expect(app.ai.spec(.secondReader).mode == .onlyInCloud)
+  }
+
+  @Test func theSecondReaderWaitsForSignalWhenTheCloudIsOff() {
+    let app = readyModel()
+    let o = newDraft(app, ask: "add two pot lights in the hall")
+    var d = o
+    d.lines = [Line(id: "l1", work: "Pot lights", source: "add two pot lights in the hall", trade: .electrical, qtyMilli: 2000, unit: .each, credit: false, minutes: 60)]
+    app.saveOrder(d)
+    app.ai.queueSecondReader(app.order(o.id)!)
+    #expect(app.order(o.id)?.secondReader?.status == .waiting)
+  }
+
+  @Test func theFeatureModesMatchTheSpecTable() {
+    let ai = readyModel().ai!
+    #expect(ai.spec(.clientLine).mode == .onlyOnDevice)
+    #expect(ai.spec(.scopeDraft).mode == .preferOnDevice)
+    #expect(ai.spec(.clientSummary).mode == .onlyOnDevice)
+    #expect(ai.spec(.secondReader).mode == .onlyInCloud)
+    #expect(ai.spec(.clauseCards).mode == .preferInCloud)
+    #expect(ai.spec(.jobSummary).mode == .preferInCloud)
+    #expect(ai.spec(.clientLine).allowedModes == [.onlyOnDevice])
+  }
+
+  @Test func theClientDetailsAreSplitOnTheDeviceAndNeverSentUp() async {
+    let app = readyModel()
+    let r = await app.ai.splitClientLine("Dana Whitfield, 14 Birch Lane, 902 555 0143, dana@example.com")
+    #expect(r?.fields.name == "Dana Whitfield" && r?.fields.phone == "902 555 0143")
+    #expect(app.fake!.requests.allSatisfy { $0.route == .device })
+    let off = makeModel(availability: .deviceNotEligible)
+    #expect(await off.ai.splitClientLine("Dana, 902 555 0143") == nil)
+  }
+
+  @Test func thePriceLineToolKeepsOnlyQuotedUniqueLinesAndAnswersWithNoMoney() async throws {
+    let rec = ToolRecorder(askScrubbed: "add two pot lights in the hall. also move the outlet by the door")
+    let tool = PriceLineTool(recorder: rec, counter: nil)
+    func call(_ source: String, _ work: String) async throws -> String {
+      try await tool.call(arguments: .init(GeneratedContent(json: "{\"work\":\"\(work)\",\"source\":\"\(source)\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[]}")))
+    }
+    #expect(try await call("add two pot lights in the hall", "Pot lights") == "Line 1 saved. The app will price it.")
+    #expect(try await call("add two pot lights in the hall", "Pot lights") == "Already saved.")
+    #expect(try await call("paint the moon", "Paint") == "Not saved. The source was not found in the note.")
+    #expect(rec.accepted.count == 1)
+    let answers = ["Line 1 saved. The app will price it.", "Already saved.", "Not saved. The source was not found in the note."]
+    #expect(answers.allSatisfy { $0.rangeOfCharacter(from: .decimalDigits.subtracting(CharacterSet(charactersIn: "1"))) == nil && !$0.contains("$") })
+    rec.cancel()
+    #expect(try await call("also move the outlet by the door", "Outlet") == "Not saved.")
+  }
+
+  @Test func theDeviceDraftThroughTheToolPathUsesTheFakesToolCall() async {
+    let app = readyModel()
+    app.ai.useTools = true
+    let o = newDraft(app, ask: "move the outlet by the door")
+    app.fake!.push(.callTools("{\"work\":\"Move the outlet\",\"source\":\"move the outlet by the door\",\"trade\":\"electrical\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]}", then: "Finished.", source: .onDevice))
+    app.ai.draft(orderId: o.id)
+    await wait(app) { app.order(o.id)?.lines.isEmpty == false }
+    let got = app.order(o.id)!
+    #expect(got.lines.count == 1 && got.lines[0].taskItemId == "t-outlet-move" && got.lines[0].minutes == 60)
+    #expect(app.ai.toolCounter.value == 1)
+  }
+}

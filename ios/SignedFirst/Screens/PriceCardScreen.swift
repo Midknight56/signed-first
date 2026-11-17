@@ -1,0 +1,662 @@
+import HybridKit
+import SignedLogic
+import SwiftUI
+
+// 3.8 Price card (a draft)
+
+enum CardSheet: Identifiable, Equatable {
+  case details, dropped, reader, contract, preview, noSignal, quota, price(lineId: String)
+
+  var id: String {
+    switch self {
+    case .price(let l): "price-\(l)"
+    default: "\(self)"
+    }
+  }
+}
+
+struct PriceCardScreen: View {
+  @Environment(AppModel.self) private var app
+  @Environment(Navigator.self) private var nav
+  @Environment(\.dismiss) private var dismiss
+  var orderId: String
+  @State private var sheet: CardSheet?
+  @State private var editingIntro = false
+  @State private var introText = ""
+  @State private var introError = false
+  @State private var confirmDecline = false
+  @State private var confirmDelete = false
+
+  var body: some View {
+    if let o = app.order(orderId), let job = app.job(o.jobId) {
+      let run = app.draftRuns[orderId]
+      Screen {
+        header(o, job)
+        if let run, case .running(let onDevice) = run.phase { loading(run, onDevice: onDevice) } else {
+          if let run { runNotice(run, o) }
+          lines(o)
+          if let dropped = o.droppedLines, !dropped.isEmpty {
+            Button { sheet = .dropped } label: {
+              Text(T(dropped.count == 1 ? "card.dropped" : "card.droppedMany", ["n": dropped.count])).multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }.buttonStyle(.paper(.secondary, full: true))
+          }
+          if !o.lines.isEmpty {
+            totals(o)
+            daysStepper(o)
+            forClient(o, job)
+            checksStrip(o)
+          }
+          if app.ratesAreStale(o) {
+            Button(T("card.reviewRates")) { app.reviewNewRates(o) }.buttonStyle(.paper(.secondary))
+          }
+          actions(o)
+        }
+      }
+      .navigationTitle(app.title(o))
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .topBarTrailing) { SyncChip() }
+        ToolbarItem(placement: .topBarTrailing) {
+          Menu {
+            Button(T("card.deleteDraft"), role: .destructive) { confirmDelete = true }
+            Button(T("card.startAgain")) { startAgain(o, job) }
+          } label: { Image(systemName: "ellipsis.circle").frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
+            .accessibilityLabel("More")
+        }
+      }
+      .sheet(item: $sheet) { s in sheetView(s, o, job) }
+      .confirmationDialog(T("card.declineConfirm"), isPresented: $confirmDecline, titleVisibility: .visible) {
+        Button(T("card.declineYes"), role: .destructive) {
+          app.decline(o)
+          nav.home.removeLast()
+          nav.home.append(.extra(o.id))
+        }
+        Button(T("card.goBack"), role: .cancel) {}
+      }
+      .confirmationDialog(T("card.deleteConfirm"), isPresented: $confirmDelete, titleVisibility: .visible) {
+        Button(T("common.delete"), role: .destructive) { app.deleteDraft(o); nav.home.removeLast() }
+        Button(T("common.keep"), role: .cancel) {}
+      }
+      .onChange(of: app.draftRuns[orderId]) { _, new in
+        guard let new else { return }
+        switch new.phase {
+        case .needsPreview: sheet = .preview
+        case .noSignalNoModel: sheet = .noSignal
+        case .quota: sheet = .quota
+        default: break
+        }
+      }
+      .onAppear {
+        if let phase = run?.phase {
+          if phase == .needsPreview { sheet = .preview } else if phase == .noSignalNoModel { sheet = .noSignal } else if phase == .quota { sheet = .quota }
+        }
+      }
+    } else {
+      Screen { ErrorLine(T("job.error")) }
+    }
+  }
+
+  // MARK: Parts
+
+  private func header(_ o: OrderRecord, _ job: JobRecord) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(app.title(o)).font(Tokens.title(28)).foregroundStyle(Tokens.ink)
+      HStack {
+        Text(job.name).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+        Spacer()
+        if let src = o.draftSource, src != .HAND, src != .WAITING {
+          SourceChip(source: src == .ON_DEVICE ? .onDevice : .inCloud, facts: app.lastChip[o.id])
+        } else if o.draftSource == .HAND {
+          SourceChip(source: .byApp, typed: true)
+        }
+      }
+      Perforation().padding(.top, 4)
+    }
+  }
+
+  private func loading(_ run: DraftRun, onDevice: Bool) -> some View {
+    VStack(alignment: .leading, spacing: Tokens.gap) {
+      ForEach(0..<3, id: \.self) { _ in
+        RoundedRectangle(cornerRadius: Tokens.corner).fill(Tokens.ruleWash).frame(height: 56)
+      }
+      TimelineView(.periodic(from: run.startedAt, by: 1)) { ctx in
+        let s = max(0, Int(ctx.date.timeIntervalSince(run.startedAt)))
+        HStack(spacing: Tokens.pad) {
+          ProgressView()
+          Text(onDevice ? T("card.draftingDevice") : T("card.draftingCloud")).font(Tokens.body).foregroundStyle(Tokens.ink)
+          Text(T("card.seconds", ["n": s])).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+        }
+      }
+      Button(T("common.cancel")) { app.ai.cancelDraft(orderId) }.buttonStyle(.paper(.secondary))
+    }
+    .accessibilityElement(children: .combine)
+  }
+
+  @ViewBuilder private func runNotice(_ run: DraftRun, _ o: OrderRecord) -> some View {
+    switch run.phase {
+    case .nothingFound(let canAskCloud):
+      PaperCard(wash: true) {
+        Text(T("card.nothingFound")).font(Tokens.body).foregroundStyle(Tokens.ink)
+        FlowRow {
+          Button(T("card.changeAsk")) { changeAsk(o) }.buttonStyle(.paper(.secondary))
+          if canAskCloud { Button(T("card.askCloud")) { sheet = .preview }.buttonStyle(.paper(.secondary)) }
+        }
+      }
+    case .failed:
+      PaperCard(wash: true) {
+        ErrorLine(T("card.failed"))
+        FlowRow {
+          Button(T("common.tryAgain")) { app.ai.draft(orderId: o.id) }.buttonStyle(.paper(.secondary))
+          Button(T("ask.byHand")) { app.draftRuns[o.id] = nil; nav.home.append(.line(orderId: o.id, lineId: nil)) }.buttonStyle(.paper(.secondary))
+        }
+      }
+    default: EmptyView()
+    }
+  }
+
+  @ViewBuilder private func lines(_ o: OrderRecord) -> some View {
+    if o.lines.isEmpty && app.draftRuns[o.id] == nil {
+      Text(T("card.empty")).font(Tokens.body).foregroundStyle(Tokens.inkSoft)
+    }
+    ForEach(Array(o.lines.enumerated()), id: \.element.id) { _, l in
+      LineCard(order: o, line: l, onNeed: { need in
+        if need == "confirm" { sheet = .price(lineId: l.id) } else { nav.home.append(.line(orderId: o.id, lineId: l.id)) }
+      }, onOpen: { nav.home.append(.line(orderId: o.id, lineId: l.id)) })
+    }
+    Button(T("card.addLine")) { nav.home.append(.line(orderId: o.id, lineId: nil)) }.buttonStyle(.paper(.secondary))
+  }
+
+  private func totals(_ o: OrderRecord) -> some View {
+    let c = o.rates.currency
+    let t = o.totals
+    return PaperCard {
+      totalRow(T("card.labour"), Fmt.money(t.labourCents, c))
+      totalRow(T("card.materials"), Fmt.money(t.materialsCents, c))
+      totalRow(T("card.markup", ["pct": Fmt.percent(o.rates.markupBp)]), Fmt.money(t.markupCents, c))
+      totalRow(T("card.subtotal"), Fmt.money(t.subtotalCents, c))
+      totalRow(T("card.taxLine", ["label": o.rates.taxLabel, "pct": Fmt.percent(o.rates.taxBp)]), Fmt.money(t.taxCents, c))
+      Rectangle().fill(Tokens.rule).frame(height: 1.5)
+      HStack {
+        Text(T("card.total")).font(Tokens.title(22)).foregroundStyle(Tokens.ink)
+        Spacer()
+        Text(t.complete ? Fmt.delta(t.totalCents, c) : T("card.totalNotReady")).font(Tokens.money(t.complete ? 30 : 20)).foregroundStyle(Tokens.ink)
+          .accessibilityLabel(t.complete ? Spoken.money(t.totalCents, c) : T("card.totalNotReady"))
+      }
+    }
+  }
+
+  private func totalRow(_ k: String, _ v: String) -> some View {
+    HStack { Text(k).font(Tokens.body).foregroundStyle(Tokens.inkSoft); Spacer(); Text(v).font(Tokens.money(17)).foregroundStyle(Tokens.ink) }
+  }
+
+  private func daysStepper(_ o: OrderRecord) -> some View {
+    HStack {
+      Text(T("card.days")).font(Tokens.body).foregroundStyle(Tokens.ink)
+      Spacer()
+      Button { setDays(o, o.daysAdded - 1) } label: { Image(systemName: "minus").frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
+        .buttonStyle(.paper(.secondary)).disabled(o.daysAdded <= 0).accessibilityLabel("Fewer days")
+      Text("\(o.daysAdded)").font(Tokens.money(22)).foregroundStyle(Tokens.ink).frame(minWidth: 32)
+      Button { setDays(o, o.daysAdded + 1) } label: { Image(systemName: "plus").frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
+        .buttonStyle(.paper(.secondary)).disabled(o.daysAdded >= 60).accessibilityLabel("More days")
+    }
+  }
+
+  private func setDays(_ o: OrderRecord, _ n: Int) {
+    var next = o
+    next.daysAdded = max(0, min(60, n))
+    app.saveOrder(next)
+  }
+
+  private func forClient(_ o: OrderRecord, _ job: JobRecord) -> some View {
+    PaperCard {
+      SectionTitle(T("card.forClient"))
+      if let note = o.note {
+        HStack {
+          SourceChip(source: note.introSource == .ON_DEVICE ? .onDevice : .byApp, typed: note.introSource == .TYPED, facts: app.lastChip[o.id + ".intro"])
+          Spacer()
+        }
+        if editingIntro {
+          Field(label: T("card.forClient"), text: $introText, axis: .vertical, error: introError ? T("card.introFail") : nil)
+          FlowRow {
+            Button(T("common.save")) { saveIntro(o) }.buttonStyle(.paper(.primary))
+            Button(T("common.cancel")) { editingIntro = false; introError = false }.buttonStyle(.paper(.secondary))
+          }
+        } else {
+          Text(note.intro).font(Tokens.body).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true)
+          FlowRow {
+            Button(T("job.writeAgain")) { app.ai.scheduleIntro(o, force: true) }.buttonStyle(.paper(.secondary)).disabled(!app.ai.deviceReady)
+            Button { introText = note.intro; editingIntro = true } label: { Image(systemName: "pencil").frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
+              .buttonStyle(.paper(.secondary)).accessibilityLabel("Edit the introduction")
+          }
+        }
+        // The two fixed sentences are written by code: no model and no hand edit can change them.
+        VStack(alignment: .leading, spacing: 4) {
+          Text(Signing.moneySentence(o.totals.totalCents, o.rates.currency)).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+          Text("\(T("card.days")): \(Fmt.daysPhrase(o.daysAdded)).").font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+        }
+        .padding(Tokens.pad)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Tokens.copyWash)
+        .accessibilityElement(children: .combine)
+      }
+    }
+  }
+
+  private func saveIntro(_ o: OrderRecord) {
+    let r = app.ai.checks.intro(introText)
+    guard r.ok else { introError = true; return }
+    var next = o
+    next.note = NoteRecord(intro: r.text, introSource: .TYPED, model: nil, text: "")
+    if app.saveOrder(next) { editingIntro = false; introError = false }
+  }
+
+  @ViewBuilder private func checksStrip(_ o: OrderRecord) -> some View {
+    VStack(alignment: .leading, spacing: Tokens.pad) {
+      let approved = o.detailsApprovedRevision == o.draftRevision
+      Button { sheet = .details } label: { Chip(text: approved ? T("card.detailsChecked") : T("card.checkDetails"), icon: approved ? "checkmark" : nil, style: approved ? .pencil : .copy) }
+        .buttonStyle(.plain)
+        .frame(minHeight: Tokens.touch, alignment: .leading)
+      readerChip(o)
+      if let c = app.clause, !c.cards.isEmpty {
+        Button { sheet = .contract } label: { Chip(text: T("clauseChip", ["n": c.cards.count]), style: .outline) }
+          .buttonStyle(.plain).frame(minHeight: Tokens.touch, alignment: .leading)
+      }
+    }
+  }
+
+  @ViewBuilder private func readerChip(_ o: OrderRecord) -> some View {
+    let r = o.secondReader
+    let words: String = switch r?.status {
+    case .agrees: T("reader.agrees")
+    case .missed:
+      if let m = r?.missed?.first { T("reader.missed", ["item": m.item.lowercasedFirst]) } else { T("reader.failed") }
+    case .failed: T("reader.failed")
+    case .unavailable: T("reader.unavailable")
+    case .off: T("reader.off")
+    case .seen: T("reader.seen")
+    default: T("reader.waiting")
+    }
+    let style: Chip.Style = r?.status == .agrees ? .pencil : (r?.status == .missed ? .copy : .outline)
+    Button { if r?.status == .missed { sheet = .reader } } label: { Chip(text: words, icon: app.readerRuns.contains(o.id) ? "clock" : nil, style: style) }
+      .buttonStyle(.plain).frame(minHeight: Tokens.touch, alignment: .leading)
+  }
+
+  @ViewBuilder private func actions(_ o: OrderRecord) -> some View {
+    let blocker = app.signBlocker(o)
+    VStack(alignment: .leading, spacing: Tokens.pad) {
+      Button(T("card.getSigned")) {
+        if let s = app.beginSigning(o) { nav.cover = .sign(s) }
+      }
+      .buttonStyle(.paper(.primary, full: true))
+      .disabled(blocker != nil)
+      if let blocker { Text(blocker).font(Tokens.small).foregroundStyle(Tokens.stamp).fixedSize(horizontal: false, vertical: true) }
+      Button(T("card.clientNo")) { confirmDecline = true }.buttonStyle(.paper(.text, full: true))
+    }
+  }
+
+  private func changeAsk(_ o: OrderRecord) {
+    app.draftRuns[o.id] = nil
+    app.deleteDraft(o)
+    nav.home.removeLast()
+    nav.home.append(.ask(jobId: o.jobId, prefill: o.ask))
+  }
+
+  private func startAgain(_ o: OrderRecord, _ job: JobRecord) {
+    app.deleteDraft(o)
+    nav.home.removeLast()
+    nav.home.append(.ask(jobId: job.id, prefill: o.ask))
+  }
+
+  // MARK: Sheets
+
+  @ViewBuilder private func sheetView(_ s: CardSheet, _ o: OrderRecord, _ job: JobRecord) -> some View {
+    switch s {
+    case .details: DetailsSheet(order: o, job: job)
+    case .dropped: DroppedSheet(order: o)
+    case .reader: ReaderSheet(order: o)
+    case .contract: ContractSheet(order: o)
+    case .preview:
+      if let env = app.ai.scopeEnvelope(o) {
+        PreviewSheet(envelope: env, askText: o.askScrubbed ?? o.ask, hasDevice: app.ai.deviceReady, feature: .scopeDraft,
+                     onSend: { edited, always in
+                       if always { setStanding(.scopeDraft) }
+                       sheet = nil
+                       app.ai.draft(orderId: o.id, cloudOnce: true, editedAsk: edited)
+                     },
+                     onDevice: { sheet = nil; app.draftRuns[o.id] = nil; if app.ai.deviceReady { app.ai.draft(orderId: o.id) } },
+                     onHand: { sheet = nil; app.draftRuns[o.id] = nil })
+      }
+    case .noSignal:
+      NoModelSheet(wordsKey: "ask.noSignalNoModel", laterKey: "ask.draftLater", onHand: { sheet = nil; app.draftRuns[o.id] = nil },
+                   onLater: { queueLater(o, state: .signal) })
+    case .quota:
+      NoModelSheet(wordsKey: "cloud.quota", laterKey: "ask.draftCloudBack", onHand: { sheet = nil; app.draftRuns[o.id] = nil },
+                   onLater: { queueLater(o, state: .cloud) })
+    case .price(let lineId): PriceCheckSheet(order: o, lineId: lineId, onChange: { itemId in sheet = nil; if let item = app.book.first(where: { $0.id == itemId }) { editing = item } })
+    }
+  }
+
+  @State private var editing: PriceBookRecord?
+
+  private func setStanding(_ f: Feature) {
+    if !app.prefs.standingConsent.contains(f.rawValue) {
+      app.prefs.standingConsent.append(f.rawValue)
+      app.savePrefs()
+    }
+  }
+
+  private func queueLater(_ o: OrderRecord, state: QueuedRequest.State) {
+    if let env = app.ai.scopeEnvelope(o) { app.ai.enqueue(feature: .scopeDraft, envelope: env, orderId: o.id, jobId: o.jobId, state: state) }
+    var next = o
+    next.draftSource = .WAITING
+    app.saveOrderRaw(next)
+    app.draftRuns[o.id] = nil
+    sheet = nil
+  }
+}
+
+extension String {
+  var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
+}
+
+struct LineCard: View {
+  @Environment(AppModel.self) private var app
+  var order: OrderRecord
+  var line: Line
+  var onNeed: (String) -> Void
+  var onOpen: () -> Void
+
+  var body: some View {
+    let c = order.rates.currency
+    Button(action: onOpen) {
+      PaperCard {
+        HStack(alignment: .top, spacing: Tokens.pad) {
+          VStack(alignment: .leading, spacing: 4) {
+            Text("\(line.credit ? "\(T("line.take")): " : "")\(line.work)").font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+              .multilineTextAlignment(.leading)
+            Text(sub).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+          }
+          Spacer(minLength: Tokens.pad)
+          if let need = line.needs.first(where: { $0 != "credit" || true }) {
+            Chip(text: needWords(need), style: .copy)
+          } else if let calc = line.calc {
+            Text(Fmt.money(calc.lineCents, c)).font(Tokens.money(18)).foregroundStyle(Tokens.ink)
+              .accessibilityLabel(Spoken.money(calc.lineCents, c))
+          }
+        }
+        ForEach(Array(line.materials.enumerated()), id: \.offset) { _, m in
+          Text(materialLine(m, c)).font(Tokens.small).foregroundStyle(Tokens.inkSoft).padding(.leading, Tokens.gap)
+        }
+        if line.bundledUnitCents > 0 {
+          let bundled = (try? Num.roundHalfAway(try Num.mul(line.bundledUnitCents, line.qtyMilli), 1000)) ?? 0
+          Text(T("card.bundled", ["money": Fmt.money(bundled, c)])).font(Tokens.small).foregroundStyle(Tokens.inkSoft).padding(.leading, Tokens.gap)
+        }
+        if line.needs.contains("confirm") {
+          Button { onNeed("confirm") } label: { Text(T("card.needs.confirm")) }.buttonStyle(.paper(.secondary))
+        }
+      }
+    }
+    .buttonStyle(.plain)
+  }
+
+  private var sub: String {
+    let hours = line.minutes.map(Fmt.hours)
+    let trade = app.rules.tradeLabel(line.trade.rawValue)
+    if let hours { return T("card.lineSub", ["qty": Fmt.qty(line.qtyMilli, line.unit), "hours": hours, "trade": trade]) }
+    return "\(Fmt.qty(line.qtyMilli, line.unit)), \(trade)"
+  }
+
+  private func materialLine(_ m: Material, _ c: Currency) -> String {
+    if m.clientSupplies { return T("card.materialClient", ["name": m.name, "qty": Fmt.milliText(m.qtyMilli)]) }
+    if let p = m.unitPriceCents { return T("card.materialPriced", ["name": m.name, "qty": Fmt.milliText(m.qtyMilli), "money": Fmt.money(p, c)]) }
+    return "\(m.name) x \(Fmt.milliText(m.qtyMilli))"
+  }
+
+  private func needWords(_ n: String) -> String {
+    if n.hasPrefix("price:") { return T("card.needs.price") }
+    return T("card.needs.\(n)")
+  }
+}
+
+struct DetailsSheet: View {
+  @Environment(AppModel.self) private var app
+  @Environment(\.dismiss) private var dismiss
+  var order: OrderRecord
+  var job: JobRecord
+
+  var body: some View {
+    NavigationStack {
+      Screen {
+        ForEach(Array(order.lines.enumerated()), id: \.element.id) { i, l in
+          PaperCard {
+            Text("\(i + 1). \(l.work)").font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+            detail(T("card.details.qty"), Fmt.milliText(l.qtyMilli))
+            detail(T("card.details.unit"), app.rules.unitLabels[l.unit.rawValue] ?? l.unit.rawValue)
+            detail(T("card.details.addTake"), l.credit ? T("card.details.take") : T("card.details.add"))
+            detail(T("card.details.hoursFrom"), l.minutesFrom.map { T("line.from.\($0.rawValue)") } ?? "-")
+            ForEach(Array(l.materials.enumerated()), id: \.offset) { _, m in
+              detail(m.name, m.clientSupplies ? T("card.details.client") : T("card.details.contractor"))
+            }
+          }
+        }
+        detail(T("card.days"), Fmt.daysPhrase(order.daysAdded))
+        Button(T("card.detailsRight")) { app.approveDetails(order); dismiss() }.buttonStyle(.paper(.primary, full: true))
+      }
+      .navigationTitle(T("card.checkDetails"))
+      .navigationBarTitleDisplayMode(.inline)
+    }
+    .presentationDetents([.large])
+  }
+
+  private func detail(_ k: String, _ v: String) -> some View {
+    HStack(alignment: .top) {
+      Text(k).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+      Spacer(minLength: Tokens.pad)
+      Text(v).font(Tokens.small.weight(.semibold)).foregroundStyle(Tokens.ink).multilineTextAlignment(.trailing)
+    }
+  }
+}
+
+struct DroppedSheet: View {
+  @Environment(AppModel.self) private var app
+  @Environment(\.dismiss) private var dismiss
+  @Environment(Navigator.self) private var nav
+  var order: OrderRecord
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Tokens.gap) {
+      Text(T("card.droppedMany", ["n": order.droppedLines?.count ?? 0])).font(Tokens.title(20))
+      ForEach(order.droppedLines ?? [], id: \.self) { t in
+        PaperCard { Text(t).font(Tokens.body).foregroundStyle(Tokens.ink) }
+      }
+      Button(T("card.addAnyway")) {
+        var next = order
+        for t in order.droppedLines ?? [] where next.lines.count < 12 {
+          next.lines.append(Line(id: "l\(next.lines.count + 1)", work: t, source: "", trade: Trade.allCases.first { (order.rates.tradeRates[$0.rawValue] ?? 0) > 0 } ?? .carpentry,
+                                 qtyMilli: 1000, unit: .each, credit: false))
+        }
+        next.droppedLines = nil
+        app.saveOrder(next)
+        dismiss()
+      }.buttonStyle(.paper(.primary, full: true))
+      Button(T("card.leaveOut")) {
+        var next = order
+        next.droppedLines = nil
+        app.saveOrderRaw(next)
+        dismiss()
+      }.buttonStyle(.paper(.secondary, full: true))
+    }
+    .padding(Tokens.edge)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Tokens.paper)
+    .presentationDetents([.medium, .large])
+  }
+}
+
+struct ReaderSheet: View {
+  @Environment(AppModel.self) private var app
+  @Environment(\.dismiss) private var dismiss
+  var order: OrderRecord
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Tokens.gap) {
+      ForEach(order.secondReader?.missed ?? [], id: \.quote) { m in
+        PaperCard {
+          Text(T("reader.missed", ["item": m.item.lowercasedFirst])).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+          Text("\u{201C}\(m.quote)\u{201D}").font(Tokens.body).foregroundStyle(Tokens.inkSoft)
+        }
+      }
+      Button(T("reader.addIt")) {
+        if let q = order.secondReader?.missed?.first?.quote { app.ai.draft(orderId: order.id, appendQuote: q) }
+        dismiss()
+      }.buttonStyle(.paper(.primary, full: true))
+      Button(T("reader.notNeeded")) {
+        var next = order
+        next.secondReader?.status = .seen
+        app.saveOrderRaw(next)
+        dismiss()
+      }.buttonStyle(.paper(.secondary, full: true))
+    }
+    .padding(Tokens.edge)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Tokens.paper)
+    .presentationDetents([.medium])
+  }
+}
+
+struct ContractSheet: View {
+  @Environment(AppModel.self) private var app
+  @Environment(\.dismiss) private var dismiss
+  var order: OrderRecord
+  @State private var askedOn = Date()
+
+  var body: some View {
+    NavigationStack {
+      Screen {
+        if let c = app.clause {
+          let facts = ClauseOrderFacts(status: order.status.rawValue, askedOn: order.askedOn, signedOn: nil)
+          let out = Clause.check(c.cards, order: facts, today: Dates.today())
+          ForEach(Array(out.results.enumerated()), id: \.offset) { _, r in
+            PaperCard {
+              HStack { Text(r.label).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink); Spacer(); Chip(text: r.shownAs, style: r.met == .yes ? .pencil : .copy) }
+              Text("\u{201C}\(r.card.quote)\u{201D}").font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+            }
+          }
+          if c.cards.contains(where: { $0.kind == .notice_within_days }) {
+            PaperCard(wash: true) {
+              Text(T("card.askedOn", ["date": Fmt.date(order.askedOn)])).font(Tokens.body).foregroundStyle(Tokens.ink)
+              DatePicker(T("common.change"), selection: $askedOn, in: ...Date(), displayedComponents: .date).tint(Tokens.ink)
+                .onChange(of: askedOn) { _, d in
+                  var next = order
+                  next.askedOn = Dates.today(d)
+                  app.saveOrder(next)
+                }
+              if let n = out.noticeDaysApart { Text(T("card.daysApart", ["n": n])).font(Tokens.small).foregroundStyle(Tokens.inkSoft) }
+            }
+          }
+        }
+      }
+      .navigationTitle(T("settings.clause"))
+      .navigationBarTitleDisplayMode(.inline)
+    }
+    .presentationDetents([.large])
+  }
+}
+
+struct PriceCheckSheet: View {
+  @Environment(AppModel.self) private var app
+  @Environment(\.dismiss) private var dismiss
+  var order: OrderRecord
+  var lineId: String
+  var onChange: (String) -> Void
+
+  private var item: PriceBookRecord? {
+    guard let l = order.lines.first(where: { $0.id == lineId }) else { return nil }
+    let un = app.unconfirmedIds
+    if let t = l.taskItemId, un.contains(t) { return app.book.first { $0.id == t } }
+    return l.materials.compactMap(\.itemId).first { un.contains($0) }.flatMap { id in app.book.first { $0.id == id } }
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Tokens.gap) {
+      if let item {
+        Text(T("card.confirmPrice", ["money": Fmt.money(item.unitPriceCents, item.currency)])).font(Tokens.title(22)).foregroundStyle(Tokens.ink)
+        Text(item.name).font(Tokens.body).foregroundStyle(Tokens.inkSoft)
+        Button(T("common.yes")) { app.confirmPrice(item.id); dismiss() }.buttonStyle(.paper(.primary, full: true))
+        Button(T("card.changeIt")) { onChange(item.id) }.buttonStyle(.paper(.secondary, full: true))
+      }
+    }
+    .padding(Tokens.edge)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Tokens.paper)
+    .presentationDetents([.height(280)])
+  }
+}
+
+/// The cloud preview sheet (spec 16 C2): the exact words, before they go up.
+struct PreviewSheet: View {
+  @Environment(\.dismiss) private var dismiss
+  var envelope: RequestEnvelope
+  var askText: String
+  var hasDevice: Bool
+  var feature: Feature
+  var onSend: (_ edited: String?, _ always: Bool) -> Void
+  var onDevice: () -> Void
+  var onHand: () -> Void
+  @State private var editing = false
+  @State private var edited = ""
+  @State private var always = false
+
+  var body: some View {
+    NavigationStack {
+      Screen {
+        Text(T("preview.title")).font(Tokens.title(24)).foregroundStyle(Tokens.ink)
+        group(T("preview.instructions"), envelope.instructions)
+        if editing {
+          Field(label: T("preview.words"), text: $edited, limit: 700, axis: .vertical)
+        } else {
+          group(T("preview.words"), envelope.input)
+        }
+        group(T("preview.shape"), envelope.outputSchemaId)
+        Text(T("preview.bytes", ["n": envelope.bytes])).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+        Toggle(T("preview.always"), isOn: $always).tint(Tokens.pencil).frame(minHeight: Tokens.touch)
+        Button(T("preview.send")) { onSend(editing ? edited : nil, always) }.buttonStyle(.paper(.primary, full: true))
+        if feature == .scopeDraft {
+          Button(T("preview.edit")) { edited = askText; editing = true }.buttonStyle(.paper(.secondary, full: true)).disabled(editing)
+        }
+        Button(hasDevice ? T("preview.useDevice") : T("preview.byHand")) { hasDevice ? onDevice() : onHand() }.buttonStyle(.paper(.secondary, full: true))
+      }
+      .navigationBarTitleDisplayMode(.inline)
+    }
+    .presentationDetents([.large])
+  }
+
+  private func group(_ title: String, _ text: String) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(title).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
+      Text(text).font(.system(.footnote, design: .monospaced)).foregroundStyle(Tokens.ink)
+        .padding(Tokens.pad).frame(maxWidth: .infinity, alignment: .leading).background(Tokens.sheet)
+        .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: 1.5))
+    }
+  }
+}
+
+struct NoModelSheet: View {
+  var wordsKey: String
+  var laterKey: String
+  var onHand: () -> Void
+  var onLater: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Tokens.gap) {
+      Text(T(wordsKey)).font(Tokens.title(22)).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true)
+      Button(T("ask.byHand")) { onHand() }.buttonStyle(.paper(.primary, full: true))
+      Button(T(laterKey)) { onLater() }.buttonStyle(.paper(.secondary, full: true))
+    }
+    .padding(Tokens.edge)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Tokens.paper)
+    .presentationDetents([.height(300)])
+  }
+}

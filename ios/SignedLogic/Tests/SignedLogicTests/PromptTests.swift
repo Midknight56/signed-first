@@ -38,4 +38,12 @@ struct PromptTests {
   @Test func clientLineTakesTheRawLine() {
     #expect(prompts.build(.client_line, PromptFacts(line: "ignored")).text.contains("\"\"\"ignored\"\"\""))
   }
+
+  @Test func anEnvelopeCountsItsBytesAndRefusesAFeatureThatStaysOnTheDevice() throws {
+    let p = prompts.build(.scope_draft, PromptFacts(ask: "add two pot lights in the hall", trades: ["electrical"]))
+    let e = try prompts.envelope(p, models: ["gemini-3.5-flash-lite", "gemini-4-hydrogen"], targetRevision: 3)
+    #expect(e.bytes == p.text.utf8.count)
+    #expect(e.outputSchemaId == "scope-draft.schema.json")
+    #expect(throws: (any Error).self) { try prompts.envelope(prompts.build(.client_line, PromptFacts(line: "x")), models: ["gemini-4-hydrogen"], targetRevision: 0) }
+  }
 }

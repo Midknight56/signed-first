@@ -213,3 +213,110 @@ struct SigningTests {
     for c in g["csvCells"] as! [Row] { #expect(Signing.csvCell(c["in"] as! String) == c["out"] as! String, "\(c)") }
   }
 }
+
+struct SignedCoreTests {
+  let e1 = fixture("hash.cases.json")["e1"] as! Row
+
+  func core() -> SignedCore { decode(e1["core"]!) }
+
+  @Test func e1GivesTheStoredTextAndHash() throws {
+    #expect(try core().canonical() == e1["canonical"] as! String)
+    #expect(try core().hash() == e1["recordHash"] as! String)
+    let strokes: [Stroke] = decode(e1["strokes"]!)
+    #expect(try SignedCore.strokesDigest(strokes) == e1["strokesDigest"] as! String)
+  }
+
+  func claim(_ c: SignedCore, hashOf text: String? = nil) throws -> SignedCore.Claim {
+    let text = try text ?? c.canonical()
+    return SignedCore.Claim(signedCoreJson: text, recordHash: Canonical.sha256Hex(text), strokes: decode(e1["strokes"]!),
+                            displayLabel: c.displayLabel, signerName: c.signerName, lines: c.lines, totals: c.totals)
+  }
+
+  @Test func verifyAcceptsTheRecordAndRefusesAChangeOfOneCent() throws {
+    #expect(SignedCore.verify(try claim(core())))
+    var tampered = core()
+    tampered.totals.totalCents += 1
+    let text = try tampered.canonical()
+    // The attacker also fixes the hash: the saved totals still disagree with the core.
+    var c = try claim(core())
+    c.signedCoreJson = text
+    c.recordHash = Canonical.sha256Hex(text)
+    #expect(!SignedCore.verify(c))
+    // The text changed but the hash did not.
+    var d = try claim(core())
+    d.signedCoreJson = text
+    #expect(!SignedCore.verify(d))
+  }
+
+  @Test func ratesInTheCoreHoldOnlyTheTradesTheLinesUse() {
+    let c = core()
+    var rates = c.rates
+    rates.tradeRates = ["electrical": 9600, "carpentry": 7200]
+    #expect(SignedCore.ratesUsed(rates, by: c.lines).tradeRates == ["electrical": 9600])
+  }
+}
+
+struct ExportTests {
+  func exportOrder(_ o: Row, rates: Rates) throws -> ExportOrder {
+    let lines: [Line] = decode(o["lines"]!)
+    let priced = try Pricing.priceOrder(lines, rates: rates, unconfirmed: [])
+    let status = o["status"] as! String
+    return ExportOrder(number: o["number"] as! Int, displayLabel: "Change order \(o["number"]!)", orderKey: o["orderKey"] as! String,
+                       status: status, currency: .CAD, askedOn: o["askedOn"] as! String,
+                       signedAt: status == "signed" ? String((o["signedAtDevice"] as! String).prefix(10)) : "",
+                       work: lines.map(\.work).joined(separator: "; "), totals: priced.totals, days: 0, recordCode: "")
+  }
+
+  @Test func theLedgerCsvForW1PlusE1() throws {
+    let w1 = fixture("workspace.w1.json")
+    let rates = Pricing.ratesFromBusiness(decode(w1["business"]!, as: BusinessRates.self))
+    var orders = try (w1["orders"] as! [Row]).map { try exportOrder($0, rates: rates) }
+    let e1 = fixture("hash.cases.json")["e1"] as! Row
+    let core: SignedCore = decode(e1["core"]!)
+    orders.append(ExportOrder(number: 3, displayLabel: core.displayLabel, orderKey: core.orderKey, status: "signed", currency: .CAD,
+                              askedOn: core.askedOn, signedAt: "2026-11-17", work: core.lines.map(\.work).joined(separator: "; "),
+                              totals: core.totals, days: core.daysAdded, recordCode: "3FA9 C21B"))
+    let rows = LedgerCsv.build(orders).components(separatedBy: "\r\n").filter { !$0.isEmpty }
+    #expect(rows.count == 1 + 3 + 1)
+    #expect(rows[1].contains(",126.96,"))
+    #expect(rows[2].contains(",63.48,") && rows[2].contains("declined"))
+    #expect(rows[3].contains(",372.60,"))
+    // The declined row stays in the file and out of the signed total.
+    #expect(rows[4].contains(",499.56,"))
+  }
+
+  @Test func aFormulaCellGetsAnApostrophe() {
+    let o = ExportOrder(number: 1, displayLabel: "=1+1", orderKey: "K", status: "signed", currency: .CAD, askedOn: "2026-11-17",
+                        signedAt: "", work: "a, b", totals: Totals(complete: true, labourCents: 0, materialsCents: 0, markupCents: 0, subtotalCents: 0, taxCents: 0, totalCents: 5),
+                        days: 0, recordCode: "")
+    let csv = LedgerCsv.build([o])
+    #expect(csv.contains("'=1+1"))
+    #expect(csv.contains("\"a, b\""))
+  }
+
+  @Test func thePdfModelReadsOnlyTheSignedCore() throws {
+    let e1 = fixture("hash.cases.json")["e1"] as! Row
+    let core: SignedCore = decode(e1["core"]!)
+    let src = PdfSource(kind: .signed, core: SignedCoreLike(core), strokes: decode(e1["strokes"]!),
+                        signedAtText: "Signed 2:14 PM, 17 Nov 2026 (UTC -05:00)", recordHash: e1["recordHash"] as! String)
+    let model = PdfModel.build(src)
+    #expect(model.pageSize.width == 612)
+    let t = model.texts
+    for want in ["Tall Thistle Renovations", "Change order 3", "Asked 17 Nov 2026", "Other materials supplied by contractor", "Total", "+$372.60",
+                 "Days added: 1", "I approve the work, supplies, price change and days shown here.", "Declared: the work has not started.",
+                 "Signed by Dana Whitfield", "Signed 2:14 PM, 17 Nov 2026 (UTC -05:00)"] {
+      #expect(t.contains(want), "\(want)")
+    }
+    #expect(t.contains { $0.hasPrefix("Pot light fixture x 2, client supplies") })
+    #expect(PdfModel.build(PdfSource(kind: .void(reason: "Replaced by Change order 4"), core: SignedCoreLike(core), strokes: [], signedAtText: "", recordHash: "00")).texts.first == "VOID: Replaced by Change order 4")
+    #expect(PdfModel.fileName(number: 3, orderKey: "33333333333333333333") == "change-order-3-33333333333333333333.pdf")
+  }
+
+  @Test func aREfusedPdfHasNoSignatureBlock() throws {
+    let e1 = fixture("hash.cases.json")["e1"] as! Row
+    let core: SignedCore = decode(e1["core"]!)
+    let m = PdfModel.build(PdfSource(kind: .refused(at: "2:20 PM, 17 Nov 2026"), core: SignedCoreLike(core), strokes: [], signedAtText: "", recordHash: "00"))
+    #expect(m.texts.contains("Refused by the client, 2:20 PM, 17 Nov 2026"))
+    #expect(!m.blocks.contains(.signature))
+  }
+}

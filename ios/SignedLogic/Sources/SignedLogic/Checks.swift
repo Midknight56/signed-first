@@ -34,7 +34,7 @@ public struct Checks: Sendable {
   }
 
   /// A model answer as plain JSON: the text trimmed, a code fence removed, then parsed. Nil when it is not JSON.
-  static func parse(_ raw: String) -> Any? {
+  public static func parse(_ raw: String) -> Any? {
     var t = Text.trim(raw)
     if t.hasPrefix("```") {
       t = Text.trim(String(t.dropFirst(3)))

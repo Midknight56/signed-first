@@ -1,0 +1,168 @@
+import SignedLogic
+import SwiftUI
+
+// 3.12 Signed extra (read only; also refused and void)
+
+struct SignedExtraScreen: View {
+  @Environment(AppModel.self) private var app
+  @Environment(Navigator.self) private var nav
+  var orderId: String
+  @State private var verified: Bool?
+  @State private var voiding = false
+  @State private var voidReason = ""
+  @State private var pdfBusy = false
+  @State private var pdfError = false
+  @State private var shareURL: [URL] = []
+  @State private var sharing = false
+
+  var body: some View {
+    if let o = app.order(orderId), let job = app.job(o.jobId) {
+      Screen {
+        HStack(alignment: .center) {
+          Text(app.title(o)).font(Tokens.title(28)).foregroundStyle(Tokens.ink)
+          Spacer()
+          StatusChip(order: o)
+        }
+        Perforation()
+        switch o.status {
+        case .signed: signedBlock(o)
+        case .declined:
+          if let at = o.declinedAtDevice {
+            let zone = TimeZone.current.secondsFromGMT() / 60
+            PaperCard {
+              Text(T("extra.refusedAt", ["time": Fmt.time(at, offsetMinutes: zone), "date": Fmt.date(at)])).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.stamp)
+            }.background(Tokens.refused.opacity(0.5))
+          }
+        case .void:
+          PaperCard {
+            Text(T("extra.voidReason", ["reason": o.voidReason ?? ""])).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.stamp)
+            if let by = o.replacedBy { Text(T("extra.replacedBy", ["label": by])).font(Tokens.body).foregroundStyle(Tokens.ink) }
+          }
+        case .draft: EmptyView()
+        }
+        linesAndTotals(o)
+        if let note = o.note { PaperCard { Text(note.text).font(Tokens.body).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true) } }
+        if o.status == .signed || o.status == .void, let sig = o.signature {
+          PaperCard { SignaturePad(model: PadModel(), live: false, strokes: sig.strokes) }
+        }
+        checks(o)
+        Button { share(o) } label: { if pdfBusy { HStack { ProgressView(); Text(T("signed.makingPdf")) } } else { Text(T("signed.share")) } }
+          .buttonStyle(.paper(.primary, full: true)).disabled(pdfBusy)
+        if pdfError { ErrorLine(T("signed.pdfFailed")) }
+        if o.status == .declined {
+          Button(T("extra.newDraft")) { if let d = app.replaceDraft(from: o) { nav.home.removeLast(); nav.home.append(.card(d.id)) } }.buttonStyle(.paper(.secondary, full: true))
+        }
+        if let r = o.secondReader, r.status == .missed, let m = r.missed?.first, o.status == .signed {
+          PaperCard(wash: true) {
+            Chip(text: T("reader.missed", ["item": m.item.lowercasedFirst]), style: .copy)
+            Button(T("reader.startNew")) { nav.home.append(.ask(jobId: job.id, prefill: m.quote)) }.buttonStyle(.paper(.secondary))
+            Button(T("reader.notNeeded")) { var n = o; n.secondReader?.status = .seen; app.saveOrderRaw(n) }.buttonStyle(.paper(.text))
+          }
+        }
+      }
+      .navigationTitle(app.title(o))
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .topBarTrailing) { SyncChip() }
+        if o.status == .signed {
+          ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+              Button(T("extra.replace")) { if let d = app.replaceDraft(from: o) { nav.home.append(.card(d.id)) } }
+              Button(T("extra.void"), role: .destructive) { voiding = true }
+            } label: { Image(systemName: "ellipsis.circle").frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
+              .accessibilityLabel("More")
+          }
+        }
+      }
+      .sheet(isPresented: $voiding) {
+        VStack(alignment: .leading, spacing: Tokens.gap) {
+          Text(T("extra.void")).font(Tokens.title(22))
+          Field(label: T("extra.why"), text: $voidReason, limit: 120)
+          Button(T("extra.voidIt")) { if app.voidOrder(o, reason: voidReason) { voiding = false } }
+            .buttonStyle(.paper(.danger, full: true)).disabled(clean(voidReason).isEmpty)
+          Button(T("extra.keepIt")) { voiding = false }.buttonStyle(.paper(.secondary, full: true))
+        }
+        .padding(Tokens.edge).frame(maxWidth: .infinity, alignment: .leading).background(Tokens.paper).presentationDetents([.medium])
+      }
+      .sheet(isPresented: $sharing) { ShareSheet(items: shareURL) }
+    } else {
+      Screen { ErrorLine(T("extra.error")) }
+    }
+  }
+
+  @ViewBuilder private func signedBlock(_ o: OrderRecord) -> some View {
+    if let sig = o.signature {
+      PaperCard {
+        Stamp(time: Fmt.time(sig.signedAtDevice, offsetMinutes: sig.signedZoneOffsetMinutes), date: Fmt.date(sig.signedAtDevice)).rotationEffect(.degrees(-4))
+        Text(T("signed.by", ["name": sig.signerName])).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+        HStack {
+          Text(T("signed.recordCode", ["code": Fmt.recordCode(sig.recordHash)])).font(.system(.body, design: .monospaced)).foregroundStyle(Tokens.ink)
+          Spacer()
+          Button(T("extra.verify")) { verified = app.verify(o) }.buttonStyle(.paper(.secondary))
+        }
+        if let verified {
+          Label(verified ? T("extra.matches") : T("extra.noMatch"), systemImage: verified ? "checkmark.circle" : "xmark.octagon")
+            .font(Tokens.body.weight(.semibold)).foregroundStyle(verified ? Tokens.pencil : Tokens.stamp)
+          Hint(T("extra.verifyNote"))
+        }
+      }
+    }
+  }
+
+  private func linesAndTotals(_ o: OrderRecord) -> some View {
+    let c = o.rates.currency
+    return PaperCard {
+      ForEach(Array(o.lines.enumerated()), id: \.element.id) { _, l in
+        HStack(alignment: .top) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text("\(l.credit ? "\(T("line.take")): " : "")\(l.work)").font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+            ForEach(Array(l.materials.enumerated()), id: \.offset) { _, m in
+              Text(m.clientSupplies ? T("card.materialClient", ["name": m.name, "qty": Fmt.milliText(m.qtyMilli)]) : "\(m.name) x \(Fmt.milliText(m.qtyMilli))")
+                .font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+            }
+          }
+          Spacer(minLength: Tokens.pad)
+          if let calc = l.calc { Text(Fmt.money(calc.lineCents, c)).font(Tokens.money(17)).foregroundStyle(Tokens.ink) }
+        }
+      }
+      Rectangle().fill(Tokens.rule).frame(height: 1.5)
+      HStack {
+        Text(T("card.total")).font(Tokens.title(20)).foregroundStyle(Tokens.ink)
+        Spacer()
+        Text(Fmt.delta(o.totals.totalCents, c)).font(Tokens.money(26)).foregroundStyle(Tokens.ink).accessibilityLabel(Spoken.money(o.totals.totalCents, c))
+      }
+      Text("\(T("card.days")): \(Fmt.daysPhrase(o.daysAdded))").font(Tokens.body).foregroundStyle(Tokens.inkSoft)
+    }
+  }
+
+  @ViewBuilder private func checks(_ o: OrderRecord) -> some View {
+    VStack(alignment: .leading, spacing: Tokens.pad) {
+      if let r = o.secondReader {
+        let words: String = switch r.status {
+        case .agrees: T("reader.agrees")
+        case .missed: r.missed?.first.map { T("reader.missed", ["item": $0.item.lowercasedFirst]) } ?? T("reader.failed")
+        case .failed: T("reader.failed")
+        case .unavailable: T("reader.unavailable")
+        case .off: T("reader.off")
+        case .seen: T("reader.seen")
+        default: T("reader.waiting")
+        }
+        Chip(text: words, style: r.status == .agrees ? .pencil : .outline)
+      }
+      if let c = app.clause, !c.cards.isEmpty { Chip(text: T("clauseChip", ["n": c.cards.count]), style: .outline) }
+    }
+  }
+
+  private func share(_ o: OrderRecord) {
+    pdfBusy = true
+    pdfError = false
+    guard let src = app.pdfSource(o) else { pdfError = true; pdfBusy = false; return }
+    do {
+      let url = FileManager.default.temporaryDirectory.appending(path: PdfModel.fileName(number: o.number, orderKey: o.orderKey))
+      try PdfRenderer.render(PdfModel.build(src), strokes: src.strokes).write(to: url)
+      shareURL = [url]
+      sharing = true
+    } catch { pdfError = true }
+    pdfBusy = false
+  }
+}

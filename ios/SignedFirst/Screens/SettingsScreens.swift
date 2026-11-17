@@ -1,0 +1,427 @@
+import HybridKit
+import HybridKitTesting
+import SignedLogic
+import SwiftUI
+
+// 3.17 Settings, 3.18 Models, 3.19 Account, 3.20 What goes up, 3.21 Ledger, 3.22 Delete my data, 3.23 About
+
+struct SettingsScreen: View {
+  var body: some View {
+    Screen {
+      link(.rates, "settings.rates", "slider.horizontal.3")
+      link(.book, "settings.book", "list.bullet.rectangle")
+      link(.clause, "settings.clause", "doc.text")
+      link(.models, "settings.models", "cpu")
+      link(.account, "settings.account", "person.crop.circle")
+      link(.wgu, "settings.whatGoesUp", "arrow.up.circle")
+      link(.ledger, "settings.ledger", "chart.bar.doc.horizontal")
+      link(.delete, "settings.delete", "trash")
+      link(.about, "settings.about", "info.circle")
+    }
+    .navigationTitle(T("settings.title"))
+    .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+  }
+
+  private func link(_ r: SettingsRoute, _ key: String, _ icon: String) -> some View {
+    NavigationLink(value: r) {
+      HStack(spacing: Tokens.gap) {
+        Image(systemName: icon).frame(width: 28).foregroundStyle(Tokens.ink)
+        Text(T(key)).font(Tokens.body).foregroundStyle(Tokens.ink)
+        Spacer()
+        Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Tokens.inkSoft)
+      }
+      .padding(Tokens.gap)
+      .frame(minHeight: Tokens.touch)
+      .background(Tokens.sheet)
+      .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: 1.5))
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+struct ModelsScreen: View {
+  @Environment(AppModel.self) private var app
+  @State private var asking = false
+  @State private var notice: String?
+
+  var body: some View {
+    let state = app.gateState
+    let list = app.config.modelList("cloud_model_list")
+    let region = (Locale.current.region?.identifier ?? "").lowercased()
+    let regionOn = app.rules.cloudRegions.contains(region)
+    Screen {
+      PaperCard {
+        HStack {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(T("models.device")).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+            Text(stateWords(state)).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+          }
+          Spacer()
+          NavigationLink(T("models.open"), value: SettingsRoute.gate).buttonStyle(.paper(.secondary))
+        }
+        Text(T("models.cloud", ["model": app.config.string("cloud_model_primary") ?? list.first ?? ""])).font(Tokens.body).foregroundStyle(Tokens.ink)
+        Text(T("models.reader", ["model": app.config.string("second_reader_model") ?? ""])).font(Tokens.body).foregroundStyle(Tokens.ink)
+        Text(T("models.busy", ["models": list.dropFirst().joined(separator: ", ")])).font(Tokens.body).foregroundStyle(Tokens.ink)
+        Text(T("models.region", ["state": regionOn ? T("models.on") : T("models.off")])).font(Tokens.body).foregroundStyle(Tokens.ink)
+        if app.cloudQuotaSpent { Chip(text: T("models.today"), style: .copy) }
+      }
+      cloudStatus
+      Toggle(T("models.switch"), isOn: Binding(get: { app.prefs.useCloud }, set: { setCloud($0) })).tint(Tokens.pencil).frame(minHeight: Tokens.touch)
+      if !app.cloudFetched { Hint(T("models.builtIn")) }
+      if let at = app.prefs.lastRemoteConfigFetch { Hint(T("models.fetched", ["time": Fmt.time(at, offsetMinutes: TimeZone.current.secondsFromGMT() / 60)])) }
+      Button(T("models.checkNow")) { notice = app.online ? T("models.builtIn") : T("models.checkNoSignal") }.buttonStyle(.paper(.secondary, full: true))
+      if let notice { Hint(notice) }
+    }
+    .navigationTitle(T("settings.models"))
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    .alert(T("models.age"), isPresented: $asking) {
+      Button(T("common.yes")) { app.prefs.adultConfirmed = true; app.prefs.useCloud = true; app.config.setUserCloudSwitch(true); app.savePrefs() }
+      Button(T("common.no"), role: .cancel) {}
+    }
+  }
+
+  @ViewBuilder private var cloudStatus: some View {
+    let region = (Locale.current.region?.identifier ?? "").lowercased()
+    if !app.prefs.useCloud { Chip(text: T("cloud.offByUser"), style: .outline) }
+    else if !app.rules.cloudRegions.contains(region) && app.cloudFetched { Chip(text: T("cloud.region"), style: .outline) }
+    else if app.cloudQuotaSpent { Chip(text: T("cloud.quota"), style: .copy) }
+  }
+
+  private func stateWords(_ s: ModelGate.State) -> String {
+    switch s {
+    case .ready: T("models.state.ready")
+    case .missing(.modelDownloading): T("models.state.downloading")
+    default: T("models.state.missing")
+    }
+  }
+
+  private func setCloud(_ on: Bool) {
+    if on && app.prefs.adultConfirmed != true { asking = true; return }
+    app.prefs.useCloud = on
+    app.config.setUserCloudSwitch(on)
+    app.savePrefs()
+  }
+}
+
+struct AccountScreen: View {
+  @Environment(AppModel.self) private var app
+  @State private var error = false
+  @State private var linking = false
+  @State private var blocked = false
+  @State private var confirmRemove = false
+  @State private var sharing = false
+  @State private var exportURL: [URL] = []
+
+  private var unsynced: Int { app.journal.filter { $0.state == .local || $0.state == .pending || $0.state == .failed }.count }
+
+  var body: some View {
+    Screen {
+      if let email = app.linkedEmail {
+        PaperCard {
+          Text(T("account.linkedTo")).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+          Text(email).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+        }
+        Button(T("account.signOut")) { signOut() }.buttonStyle(.paper(.secondary, full: true))
+      } else {
+        PaperCard { Text(T("account.anon")).font(Tokens.body).foregroundStyle(Tokens.ink) }
+        Button { link() } label: {
+          if linking { HStack { ProgressView().tint(Tokens.paper); Text(T("account.linking")) } } else { Text(app.online ? T("account.link") : T("account.noSignal")) }
+        }.buttonStyle(.paper(.primary, full: true)).disabled(!app.online || linking)
+        if error { ErrorLine(T("account.error")) }
+      }
+    }
+    .navigationTitle(T("settings.account"))
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    .sheet(isPresented: $blocked) {
+      VStack(alignment: .leading, spacing: Tokens.gap) {
+        Text(T("account.unsyncedSigned", ["n": unsynced])).font(Tokens.title(22)).foregroundStyle(Tokens.ink)
+        Button(T("account.exportSaved")) { export() }.buttonStyle(.paper(.primary, full: true))
+        Button(T("common.stay")) { blocked = false }.buttonStyle(.paper(.secondary, full: true))
+        Button(T("account.removeLocal")) { confirmRemove = true }.buttonStyle(.paper(.danger, full: true))
+      }
+      .padding(Tokens.edge).frame(maxWidth: .infinity, alignment: .leading).background(Tokens.paper).presentationDetents([.medium])
+    }
+    .confirmationDialog(T("account.removeConfirm"), isPresented: $confirmRemove, titleVisibility: .visible) {
+      Button(T("account.removeLocal"), role: .destructive) { app.eraseLocal(); blocked = false }
+      Button(T("common.stay"), role: .cancel) {}
+    }
+    .sheet(isPresented: $sharing) { ShareSheet(items: exportURL) }
+  }
+
+  /// Signing in with Google needs the Firebase config the lead wires; until then the flow answers with its error line.
+  private func link() {
+    linking = true
+    error = false
+    Task {
+      try? await Task.sleep(for: .milliseconds(500))
+      linking = false
+      error = true
+    }
+  }
+
+  private func signOut() {
+    if unsynced > 0 { blocked = true } else { app.linkedEmail = nil }
+  }
+
+  private func export() {
+    let dir = FileManager.default.temporaryDirectory.appending(path: "saved-records.json")
+    let docs = app.journal.map(\.documentJson).joined(separator: "\n")
+    try? Data(docs.utf8).write(to: dir)
+    exportURL = [dir]
+    sharing = true
+  }
+}
+
+struct WhatGoesUpScreen: View {
+  @Environment(AppModel.self) private var app
+  @State private var tab = 0
+  @State private var open: SentRequest?
+  @State private var editing: QueuedRequest?
+
+  var body: some View {
+    Screen {
+      Hint(T("wgu.header"))
+      Picker("", selection: $tab) {
+        Text(T("wgu.tab.requests")).tag(0)
+        Text(T("wgu.tab.sync")).tag(1)
+      }.pickerStyle(.segmented)
+      if tab == 0 { requests } else { sync }
+    }
+    .navigationTitle(T("wgu.title"))
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    .sheet(item: $open) { s in
+      ScrollView {
+        VStack(alignment: .leading, spacing: Tokens.gap) {
+          Text(featureName(s.feature)).font(Tokens.title(22))
+          Text(s.text).font(.system(.footnote, design: .monospaced)).foregroundStyle(Tokens.ink)
+        }.padding(Tokens.edge).frame(maxWidth: .infinity, alignment: .leading)
+      }.background(Tokens.paper)
+    }
+  }
+
+  private func featureName(_ id: String) -> String {
+    switch id {
+    case "scope_draft": T("feature.draft")
+    case "client_line": T("feature.client_line")
+    case "client_summary": T("feature.client_note")
+    case "second_reader": T("feature.second_reader")
+    case "clause_cards": T("feature.clause")
+    default: T("feature.job_summary")
+    }
+  }
+
+  @ViewBuilder private var requests: some View {
+    let waiting = app.queued.filter { $0.state != .done }
+    if waiting.isEmpty && app.sent.isEmpty { Text(T("wgu.empty")).font(Tokens.body).foregroundStyle(Tokens.inkSoft) }
+    if !waiting.isEmpty {
+      SectionTitle(T("wgu.waiting"))
+      ForEach(waiting) { q in
+        PaperCard {
+          HStack { Text(featureName(q.feature)).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink); Spacer(); Chip(text: stateWords(q.state), style: .copy) }
+          Text(q.envelope.instructions + q.envelope.input).font(.system(.caption, design: .monospaced)).foregroundStyle(Tokens.inkSoft).lineLimit(6)
+          Text(T("preview.bytes", ["n": q.envelope.bytes])).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+          FlowRow {
+            Button(T("preview.edit")) {}.buttonStyle(.paper(.secondary))
+            Button(T("common.remove")) { if let i = app.queued.firstIndex(where: { $0.id == q.id }) { app.queued[i].state = .removed } }.buttonStyle(.paper(.secondary))
+          }
+          Hint(T("wgu.openApp"))
+        }
+      }
+    }
+    if !app.sent.isEmpty {
+      SectionTitle(T("wgu.sent"))
+      ForEach(app.sent.reversed()) { s in
+        Button { open = s } label: {
+          PaperCard {
+            HStack { Text(featureName(s.feature)).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink); Spacer(); Text(s.result).font(Tokens.small).foregroundStyle(Tokens.inkSoft) }
+            Text("\(s.at.formatted(date: .omitted, time: .shortened)), \(T("preview.bytes", ["n": s.bytes]))\(s.model.map { ", \($0)" } ?? "")")
+              .font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+          }
+        }.buttonStyle(.plain)
+      }
+    }
+  }
+
+  private func stateWords(_ s: QueuedRequest.State) -> String {
+    switch s {
+    case .review: T("wgu.state.review")
+    case .signal: T("wgu.state.signal")
+    case .running: T("wgu.state.running")
+    case .cloud: T("wgu.state.cloud")
+    case .retry: T("wgu.state.retry", ["time": ""])
+    case .done: T("wgu.state.done")
+    case .removed: T("wgu.state.removed")
+    case .blocked: T("wgu.state.blocked")
+    case .failed: T("wgu.state.failed")
+    }
+  }
+
+  @ViewBuilder private var sync: some View {
+    PaperCard {
+      ForEach(["wgu.sync.jobs", "wgu.sync.client", "wgu.sync.signed", "wgu.sync.book"], id: \.self) { k in
+        Label(T(k), systemImage: "arrow.triangle.2.circlepath").font(Tokens.body).foregroundStyle(Tokens.ink)
+      }
+    }
+    PaperCard(wash: true) {
+      Label(T("wgu.sync.local"), systemImage: "iphone").font(Tokens.body).foregroundStyle(Tokens.ink)
+      let n = app.journal.filter { $0.state == .local || $0.state == .pending }.count
+      Label("\(T("wgu.sync.pending")): \(n)", systemImage: "clock").font(Tokens.body).foregroundStyle(Tokens.ink)
+    }
+  }
+}
+
+struct LedgerScreen: View {
+  @Environment(AppModel.self) private var app
+  @State private var counts: [String: LedgerCounts] = [:]
+  @State private var entries: [LedgerEntry] = []
+  @State private var counting = true
+  @State private var showRuns: String?
+
+  private let rows: [(feature: String, name: String, mode: String)] = [
+    ("client_line", "feature.client_line", "ledger.mode.client_line"),
+    ("scope_draft", "feature.draft", "ledger.mode.draft"),
+    ("client_summary", "feature.client_note", "ledger.mode.client_note"),
+    ("second_reader", "feature.second_reader", "ledger.mode.second_reader"),
+    ("clause_cards", "feature.clause", "ledger.mode.clause"),
+    ("job_summary", "feature.job_summary", "ledger.mode.job_summary"),
+  ]
+
+  var body: some View {
+    let any = !entries.isEmpty
+    Screen {
+      if counting { Hint(T("ledger.counting")) }
+      if !any && !counting { Text(T("ledger.empty")).font(Tokens.body).foregroundStyle(Tokens.inkSoft) }
+      PaperCard {
+        HStack(spacing: 4) {
+          Text("").frame(maxWidth: .infinity, alignment: .leading)
+          ForEach(["ledger.col.device", "ledger.col.cloud", "ledger.col.app", "ledger.col.waiting"], id: \.self) { k in
+            Text(T(k)).font(.system(size: 10, weight: .semibold).width(.condensed)).foregroundStyle(Tokens.inkSoft).frame(width: 52).multilineTextAlignment(.center)
+          }
+        }
+        ForEach(rows, id: \.feature) { r in
+          let c = counts[r.feature] ?? LedgerCounts()
+          Button { showRuns = r.feature } label: {
+            VStack(alignment: .leading, spacing: 2) {
+              HStack(spacing: 4) {
+                Text(T(r.name)).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink).frame(maxWidth: .infinity, alignment: .leading)
+                ForEach([c.device, c.cloud, c.app, c.waiting], id: \.self) { _ in EmptyView() }
+                num(c.device); num(c.cloud); num(c.app); num(c.waiting)
+              }
+              Text(T(r.mode)).font(Tokens.small).foregroundStyle(Tokens.inkSoft).multilineTextAlignment(.leading)
+            }
+          }.buttonStyle(.plain).frame(minHeight: Tokens.touch)
+          Rectangle().fill(Tokens.ruleWash).frame(height: 1)
+        }
+      }
+      let failed = counts.values.reduce(0) { $0 + $1.rejected }
+      Text(T("ledger.leftOut", ["n": leftOut])).font(Tokens.body).foregroundStyle(Tokens.ink)
+      Text(T("ledger.failed", ["n": failed])).font(Tokens.body).foregroundStyle(Tokens.ink)
+    }
+    .navigationTitle(T("ledger.title"))
+    .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    .task { await load() }
+    .sheet(item: Binding(get: { showRuns.map { RunsKey(id: $0) } }, set: { showRuns = $0?.id })) { k in
+      let list = Array(entries.filter { $0.feature == k.id }.suffix(20).reversed())
+      ScrollView {
+        VStack(alignment: .leading, spacing: Tokens.pad) {
+          ForEach(Array(list.enumerated()), id: \.offset) { _, e in
+            PaperCard {
+              Text("\(e.at.formatted(date: .omitted, time: .standard)), \(sourceWords(e.source)), \(e.modelName ?? "-")").font(Tokens.small).foregroundStyle(Tokens.ink)
+              Text("\(e.milliseconds) ms, \(e.ok ? T("common.yes") : T("common.no"))").font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+            }
+          }
+        }.padding(Tokens.edge)
+      }.background(Tokens.paper)
+    }
+  }
+
+  struct RunsKey: Identifiable { var id: String }
+
+  private var leftOut: Int {
+    app.orders.reduce(0) { $0 + ($1.droppedLines?.count ?? 0) + ($1.secondReader?.dropped ?? 0) }
+  }
+
+  private func sourceWords(_ s: AnswerSource?) -> String {
+    switch s {
+    case .onDevice: T("chip.onDevice")
+    case .inCloud: T("chip.inCloud")
+    case .byApp: T("chip.byApp")
+    case nil: T("common.no")
+    }
+  }
+
+  private func num(_ n: Int) -> some View {
+    Text("\(n)").font(Tokens.money(17)).foregroundStyle(Tokens.ink).frame(width: 52)
+  }
+
+  private func load() async {
+    let waiting = Dictionary(grouping: app.queued.filter { $0.state != .done && $0.state != .removed }, by: \.feature).mapValues(\.count)
+    counts = await app.ai.ledger.counts(waiting: waiting)
+    entries = await app.ledgerStore.entries()
+    counting = false
+  }
+}
+
+struct DeleteScreen: View {
+  @Environment(AppModel.self) private var app
+  @Environment(Navigator.self) private var nav
+  @State private var second = false
+  @State private var deleting = false
+
+  var body: some View {
+    Screen {
+      PaperCard(wash: true) { Text(T("delete.body")).font(Tokens.body).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true) }
+      if !app.online { ErrorLine(T("delete.noSignal")) }
+      if deleting { HStack { ProgressView(); Text(T("delete.deleting", ["n": app.jobs.count + app.orders.count + app.book.count])).font(Tokens.body) } }
+      Button(T("delete.go")) { second = true }.buttonStyle(.paper(.danger, full: true)).disabled(!app.online || deleting)
+      Button(T("delete.keep")) { nav.settings = [] }.buttonStyle(.paper(.secondary, full: true))
+    }
+    .navigationTitle(T("delete.title"))
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    .confirmationDialog(T("delete.confirm"), isPresented: $second, titleVisibility: .visible) {
+      Button(T("delete.go"), role: .destructive) {
+        deleting = true
+        app.eraseLocal()
+        nav.settings = []
+        nav.home = []
+        nav.tab = .home
+        deleting = false
+      }
+      Button(T("delete.keep"), role: .cancel) {}
+    }
+  }
+}
+
+struct AboutScreen: View {
+  @Environment(AppModel.self) private var app
+
+  private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1" }
+
+  private var events: [String] {
+    guard let data = try? Data(contentsOf: app.sharedURL.appending(path: "tables/events.json")),
+          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
+    return obj.keys.sorted()
+  }
+
+  var body: some View {
+    Screen {
+      Text(T("about.version", ["v": version])).font(Tokens.title(22)).foregroundStyle(Tokens.ink)
+      SectionTitle(T("about.notes"))
+      ForEach(1...9, id: \.self) { n in
+        PaperCard { Text(T("about.note\(n)")).font(Tokens.body).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true) }
+      }
+      SectionTitle(T("about.counts"))
+      Hint(T("about.eventCount", ["n": events.count]))
+      Text(events.joined(separator: ", ")).font(.system(.caption, design: .monospaced)).foregroundStyle(Tokens.inkSoft).fixedSize(horizontal: false, vertical: true)
+      SectionTitle(T("about.licences"))
+      Text(T("about.licence.app")).font(Tokens.body).foregroundStyle(Tokens.ink)
+      Text(T("about.licence.font")).font(Tokens.body).foregroundStyle(Tokens.ink)
+    }
+    .navigationTitle(T("about.title"))
+    .navigationBarTitleDisplayMode(.inline)
+  }
+}

@@ -91,3 +91,34 @@ public struct Prompts: Sendable {
   /// The app's planning estimate of tokens (spec 5.0); not a bound.
   public static func estimateTokens(_ text: String) -> Int { Int((Double(text.utf16.count) / 3).rounded(.up)) }
 }
+
+public enum EnvelopeFeature: String, Codable, Sendable { case scope_draft, second_reader, clause_cards, job_summary }
+
+/// The exact request a person agrees to before any call that may reach the cloud (spec 16 C2).
+public struct RequestEnvelope: Codable, Equatable, Sendable {
+  public var version = 1
+  public var feature: EnvelopeFeature
+  public var instructions: String
+  public var input: String
+  public var outputSchemaId: String
+  public var models: [String]
+  public var targetRevision: Int
+  public var consentVersion = 1
+
+  /// UTF-8 bytes of the words that go up.
+  public var bytes: Int { (instructions + input).utf8.count }
+}
+
+public extension Prompts {
+  enum EnvelopeError: Error { case neverGoesToTheCloud }
+
+  func envelope(_ p: BuiltPrompt, models: [String], targetRevision: Int) throws -> RequestEnvelope {
+    guard let feature = EnvelopeFeature(rawValue: p.feature.rawValue) else { throw EnvelopeError.neverGoesToTheCloud }
+    let schema: [EnvelopeFeature: String] = [
+      .scope_draft: "scope-draft.schema.json", .second_reader: "second-reader.schema.json",
+      .clause_cards: "clause-cards.schema.json", .job_summary: "plain-text",
+    ]
+    return RequestEnvelope(feature: feature, instructions: p.instructions, input: p.input, outputSchemaId: schema[feature]!,
+                           models: models, targetRevision: targetRevision)
+  }
+}

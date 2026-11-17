@@ -1,0 +1,206 @@
+import SwiftUI
+
+enum HomeRoute: Hashable {
+  case job(String)
+  case jobEdit(id: String?, thenAsk: Bool)
+  case ask(jobId: String, prefill: String)
+  case card(String)
+  case line(orderId: String, lineId: String?)
+  case extra(String)
+}
+
+enum SettingsRoute: Hashable {
+  case rates, book, clause, models, gate, account, wgu, ledger, delete, about
+}
+
+enum Cover: Identifiable, Equatable {
+  case sign(SigningSession)
+  case signed(String)
+
+  var id: String {
+    switch self {
+    case .sign(let s): "sign-\(s.orderId)"
+    case .signed(let id): "signed-\(id)"
+    }
+  }
+}
+
+enum AppTab: Hashable { case home, book, ledger, settings }
+
+/// Where the person is: the tab, each tab's stack, the full screen cover for Sign, and the sheets that open from anywhere.
+@MainActor @Observable
+final class Navigator {
+  var tab: AppTab = .home
+  var home: [HomeRoute] = []
+  var settings: [SettingsRoute] = []
+  var cover: Cover?
+  var showGate = false
+  var pickJob = false
+  var pickJobThen: (String) -> Void = { _ in }
+}
+
+@main
+struct SignedFirstApp: App {
+  @State private var app = AppModel()
+  @State private var nav = Navigator()
+
+  init() {
+    // Navy ink in the bars, never the system black or grey.
+    let ink = UIColor(Tokens.ink)
+    let nav = UINavigationBarAppearance()
+    nav.configureWithTransparentBackground()
+    nav.titleTextAttributes = [.foregroundColor: ink]
+    nav.largeTitleTextAttributes = [.foregroundColor: ink]
+    UINavigationBar.appearance().standardAppearance = nav
+    UINavigationBar.appearance().scrollEdgeAppearance = nav
+    let tab = UITabBarAppearance()
+    tab.configureWithDefaultBackground()
+    for item in [tab.stackedLayoutAppearance, tab.inlineLayoutAppearance, tab.compactInlineLayoutAppearance] {
+      item.normal.iconColor = ink
+      item.normal.titleTextAttributes = [.foregroundColor: ink]
+      item.selected.iconColor = ink
+      item.selected.titleTextAttributes = [.foregroundColor: ink]
+    }
+    UITabBar.appearance().standardAppearance = tab
+    UITabBar.appearance().scrollEdgeAppearance = tab
+  }
+
+  var body: some Scene {
+    WindowGroup {
+      RootView()
+        .environment(app)
+        .environment(nav)
+        .tint(Tokens.ink)
+        .preferredColorScheme(.light)
+    }
+  }
+}
+
+/// The tour once, then Setup once, then the four tabs. Sign has no bar: it is a full screen cover.
+struct RootView: View {
+  @Environment(AppModel.self) private var app
+  @Environment(Navigator.self) private var nav
+  @State private var tourShown = false
+
+  var body: some View {
+    @Bindable var nav = nav
+    Group {
+      if !app.prefs.tourDone && Launch.screen != "setup" {
+        TourScreen()
+      } else if app.business == nil {
+        SetupScreen(onDone: { nav.showGate = true })
+      } else {
+        TabView(selection: $nav.tab) {
+          NavigationStack(path: $nav.home) {
+            HomeScreen().navigationDestination(for: HomeRoute.self) { RouteView(route: $0) }
+          }
+          .tabItem { Label(T("nav.home"), systemImage: "house") }.tag(AppTab.home)
+          NavigationStack { PriceBookScreen() }
+            .tabItem { Label(T("nav.priceBook"), systemImage: "list.bullet.rectangle") }.tag(AppTab.book)
+          NavigationStack { LedgerScreen() }
+            .tabItem { Label(T("nav.ledger"), systemImage: "chart.bar.doc.horizontal") }.tag(AppTab.ledger)
+          NavigationStack(path: $nav.settings) {
+            SettingsScreen().navigationDestination(for: SettingsRoute.self) { SettingsRouteView(route: $0) }
+          }
+          .tabItem { Label(T("nav.settings"), systemImage: "gearshape") }.tag(AppTab.settings)
+        }
+      }
+    }
+    .background(Tokens.paper)
+    .sheet(isPresented: $nav.showGate) { ModelGateScreen(inSheet: true) }
+    .sheet(isPresented: $nav.pickJob) { JobPickerSheet() }
+    .fullScreenCover(item: $nav.cover) { cover in
+      switch cover {
+      case .sign(let s): SignFlow(session: s)
+      case .signed(let id): SignedScreen(orderId: id)
+      }
+    }
+    .onAppear(perform: applyLaunchArguments)
+    .task { await app.ai.runQueue() }
+  }
+
+  /// Screen runs open a screen directly: `-screen card` and so on (debug builds read the flag).
+  private func applyLaunchArguments() {
+    #if DEBUG
+    guard let id = Launch.screen, app.business != nil || id == "setup" || id == "tour" else { return }
+    let job = app.jobs.first
+    let drafts = job.map { app.orders(of: $0).filter { $0.status == .draft } } ?? []
+    let signed = job.flatMap { app.orders(of: $0).first { $0.status == .signed } }
+    let declined = job.flatMap { app.orders(of: $0).first { $0.status == .declined } }
+    switch id {
+    case "gate": nav.showGate = true
+    case "home": break
+    case "jobedit": nav.home = [.jobEdit(id: nil, thenAsk: false)]
+    case "jobedit-edit": if let job { nav.home = [.jobEdit(id: job.id, thenAsk: false)] }
+    case "job": if let job { nav.home = [.job(job.id)] }
+    case "ask": if let job { nav.home = [.job(job.id), .ask(jobId: job.id, prefill: "")] }
+    case "card": if let job, let d = drafts.first { nav.home = [.job(job.id), .card(d.id)] }
+    case "line": if let job, let d = drafts.first, let l = d.lines.first { nav.home = [.job(job.id), .card(d.id), .line(orderId: d.id, lineId: l.id)] }
+    case "sign":
+      if let d = drafts.first, let o = app.order(d.id) {
+        app.approveDetails(o)
+        if let s = app.order(d.id).flatMap(app.beginSigning) { nav.cover = .sign(s) }
+      }
+    case "signed": if let s = signed { nav.cover = .signed(s.id) }
+    case "extra": if let job, let s = signed { nav.home = [.job(job.id), .extra(s.id)] }
+    case "extra-refused": if let job, let s = declined { nav.home = [.job(job.id), .extra(s.id)] }
+    case "book": nav.tab = .book
+    case "ledger": nav.tab = .ledger
+    case "settings": nav.tab = .settings
+    case "rates", "clause", "models", "account", "wgu", "delete", "about":
+      nav.tab = .settings
+      nav.settings = [SettingsRoute(rawName: id)]
+    case "item": nav.tab = .book
+    default: break
+    }
+    #endif
+  }
+}
+
+extension SettingsRoute {
+  init(rawName: String) {
+    switch rawName {
+    case "rates": self = .rates
+    case "clause": self = .clause
+    case "models": self = .models
+    case "account": self = .account
+    case "wgu": self = .wgu
+    case "delete": self = .delete
+    default: self = .about
+    }
+  }
+}
+
+struct RouteView: View {
+  var route: HomeRoute
+
+  var body: some View {
+    switch route {
+    case .job(let id): JobScreen(jobId: id)
+    case .jobEdit(let id, let thenAsk): JobEditScreen(jobId: id, thenAsk: thenAsk)
+    case .ask(let jobId, let prefill): AskScreen(jobId: jobId, prefill: prefill)
+    case .card(let id): PriceCardScreen(orderId: id)
+    case .line(let orderId, let lineId): LineEditScreen(orderId: orderId, lineId: lineId)
+    case .extra(let id): SignedExtraScreen(orderId: id)
+    }
+  }
+}
+
+struct SettingsRouteView: View {
+  var route: SettingsRoute
+
+  var body: some View {
+    switch route {
+    case .rates: RatesScreen()
+    case .book: PriceBookScreen()
+    case .clause: ClauseScreen()
+    case .models: ModelsScreen()
+    case .gate: ModelGateScreen(inSheet: false)
+    case .account: AccountScreen()
+    case .wgu: WhatGoesUpScreen()
+    case .ledger: LedgerScreen()
+    case .delete: DeleteScreen()
+    case .about: AboutScreen()
+    }
+  }
+}

@@ -1,0 +1,359 @@
+import Foundation
+import FoundationModels
+import HybridKit
+import HybridKitTesting
+import Observation
+import SignedLogic
+
+/// Signal from the system's network path, with an override so a screen test can show "No signal".
+final class SignalHub: SignalSource, @unchecked Sendable {
+  let path = PathSignal()
+  private let lock = NSLock()
+  private var forced = false
+
+  var forcedOffline: Bool {
+    get { lock.withLock { forced } }
+    set { lock.withLock { forced = newValue } }
+  }
+
+  var isOnline: Bool { !forcedOffline && path.isOnline }
+}
+
+/// Values the cloud settings service gave (Remote Config in the app). Empty until a fetch worked; a debug run can set them.
+final class RemoteValues: ConfigSource, @unchecked Sendable {
+  private let lock = NSLock()
+  private var values: [String: String] = [:]
+
+  func string(_ key: String) -> String? { lock.withLock { values[key] } }
+  func set(_ key: String, _ value: String) { lock.withLock { values[key] = value } }
+}
+
+/// The app's state and its acts. Until Firebase config files arrive, every record lives in the local store; the
+/// Firestore stores take over at the first sign in (the lead wires that).
+@MainActor @Observable
+final class AppModel {
+  let rules: Rules
+  let matcher: Matcher
+  let prompts: Prompts
+  let guards: [String: SchemaGuard]
+  let store: LocalStore
+  let signal = SignalHub()
+  let config: KitConfig
+  let gate: ModelGate
+  let backend: any ModelBackend
+  let fake: FakeBackend?
+  let remote = RemoteValues()
+  let ledgerStore = MemoryLedgerStore()
+  let defaults: UserDefaults
+  let sharedURL: URL
+  var ai: AIService!
+  var clock: @Sendable () -> Date = { Date() }
+
+  var business: BusinessRecord?
+  var book: [PriceBookRecord] = []
+  var jobs: [JobRecord] = []
+  var orders: [OrderRecord] = []
+  var clause: ClauseRecord?
+  var prefs: Preferences
+  var journal: [JournalEntry] = []
+  var gateState: ModelGate.State
+  var online = true
+  var cloudFetched = false
+  var lastError: String?
+  var draftRuns: [String: DraftRun] = [:]
+  var readerRuns: Set<String> = []
+  var queued: [QueuedRequest] = []
+  var sent: [SentRequest] = []
+  var linkedEmail: String?
+  var cloudQuotaSpent = false
+  var lastChip: [String: ChipFacts] = [:]
+
+  init(shared: URL? = nil, folder: URL? = nil, defaults: UserDefaults = .standard, availability: DeviceAvailability? = nil,
+       backend: (any ModelBackend)? = nil) {
+    let url = shared ?? Bundle.main.url(forResource: "shared", withExtension: nil)!
+    sharedURL = url
+    rules = try! Rules(shared: url)
+    matcher = Matcher(rules: rules)
+    prompts = try! Prompts(shared: url)
+    guards = (try? SchemaGuard.folder(url.appending(path: "schemas"))) ?? [:]
+    store = LocalStore(file: "workspace.json", folder: folder, guards: guards)
+    self.defaults = defaults
+    let fakeBackend = FakeBackend([], availability: availability ?? .available)
+    fake = backend == nil ? fakeBackend : nil
+    self.backend = backend ?? fakeBackend
+    let model = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url.appending(path: "rules/model-defaults.json")))) as? [String: Any] ?? [:]
+    config = KitConfig(
+      defaults: [
+        "cloud_model_primary": model["cloud_model_primary"] as? String ?? "",
+        "second_reader_model": model["second_reader_model"] as? String ?? "",
+        "cloud_model_list": (model["cloud_model_list"] as? [String] ?? []).joined(separator: ","),
+        "cloud_enabled": "false",
+      ],
+      allowList: Set(rules.allowList), source: remote, store: UserDefaultsStore(defaults, prefix: "signedfirst."))
+    let be = self.backend
+    gate = ModelGate(read: { be.deviceAvailability() })
+    gateState = gate.state
+    prefs = Preferences(deviceId: Ids.make())
+    reload()
+    if let saved: Preferences = store.get("preferences", "preferences", as: Preferences.self) { prefs = saved } else { savePrefs() }
+    signal.path.onChange = { [weak self] on in Task { @MainActor in self?.signalChanged(on) } }
+    ai = AIService(app: self)
+    #if DEBUG
+    applyLaunchFlags()
+    #endif
+  }
+
+  // MARK: Loading
+
+  func reload() {
+    business = store.get("business", "business", as: BusinessRecord.self)
+    book = store.all("price-item", as: PriceBookRecord.self).sorted { ($0.order, $0.id) < ($1.order, $1.id) }
+    jobs = store.all("job", as: JobRecord.self).filter { $0.status != .deleted }.sorted { $0.updatedAt > $1.updatedAt }
+    orders = store.all("order", as: OrderRecord.self).map { o in
+      var o = o
+      let parts = o.id.split(separator: "/", maxSplits: 1).map(String.init)
+      o.jobId = parts.first ?? ""
+      o.id = parts.count > 1 ? parts[1] : o.id
+      return o
+    }
+    clause = store.get("clause", "clause", as: ClauseRecord.self)
+    journal = store.all("local-journal", as: JournalEntry.self).sorted { $0.createdAt < $1.createdAt }
+    gateState = gate.state
+  }
+
+  func savePrefs() { _ = put([("preferences", "preferences", prefs)]) }
+
+  /// Writes records (each checked against its schema) in one file write, then reloads.
+  @discardableResult
+  func put(_ items: [(kind: String, id: String, value: any Encodable)]) -> Bool {
+    do {
+      try store.put(items)
+      reload()
+      return true
+    } catch {
+      lastError = "Not saved. \(error)"
+      return false
+    }
+  }
+
+  func refreshGate() { gateState = gate.state }
+
+  var firstRunDone: Bool { business != nil }
+
+  var cloudOn: Bool { config.isCloudOn && online }
+
+  func signalChanged(_ on: Bool) {
+    online = signal.isOnline
+    Task { await ai.runQueue() }
+  }
+
+  /// Screen tests and the sync chip read the same flag.
+  func setOffline(_ off: Bool) {
+    signal.forcedOffline = off
+    online = signal.isOnline
+  }
+
+  // MARK: Top bar words
+
+  var waitingCount: Int {
+    queued.filter { $0.state != .removed && $0.state != .done }.count + journal.filter { $0.state == .local || $0.state == .pending }.count
+  }
+
+  var syncWords: String {
+    if !online { return T("sync.noSignal") }
+    if waitingCount > 0 { return T("sync.waiting", ["n": waitingCount]) }
+    return T("sync.saved")
+  }
+
+  // MARK: Setup
+
+  struct SetupForm {
+    var businessName = ""
+    var currency: Currency = Currency.forRegion(Locale.current.region?.identifier)
+    var tradeRatesCents: [String: Int] = [:]
+    var markupBp = 0
+    var taxLabel = "Tax"
+    var taxBp = 0
+    var starter = true
+  }
+
+  func setupError(_ f: SetupForm) -> String? {
+    if clean(f.businessName).isEmpty { return T("setup.error") }
+    if !f.tradeRatesCents.values.contains(where: { $0 > 0 }) { return T("rates.err") }
+    return nil
+  }
+
+  @discardableResult
+  func saveSetup(_ f: SetupForm) -> Bool {
+    guard setupError(f) == nil else { return false }
+    let now = Dates.stamp()
+    let rates = f.tradeRatesCents.filter { $0.value > 0 }
+    let b = BusinessRecord(businessName: clean(f.businessName), currency: f.currency, taxLabel: f.taxLabel, taxBp: f.taxBp,
+                           markupBp: f.markupBp, tradeRates: rates, usedReadyWorkspace: false, createdAt: now, updatedAt: now)
+    var items: [(kind: String, id: String, value: any Encodable)] = [("business", "business", b)]
+    if f.starter { items += starterItems(currency: f.currency).map { ("price-item", $0.id, $0.record) } }
+    return put(items)
+  }
+
+  func saveBusiness(_ b: BusinessRecord) -> Bool {
+    var next = b
+    next.updatedAt = Dates.stamp()
+    return put([("business", "business", next)])
+  }
+
+  func completeTour() {
+    prefs.tourDone = true
+    savePrefs()
+  }
+
+  // MARK: Price book
+
+  func starterItems(currency: Currency) -> [(id: String, record: PriceBookRecord)] {
+    let file = (try? JSONSerialization.jsonObject(with: Data(contentsOf: sharedURL.appending(path: "fixtures/starter-book.json")))) as? [String: Any]
+    let rows = file?["items"] as? [[String: Any]] ?? []
+    let now = Dates.stamp()
+    return rows.enumerated().compactMap { i, row in
+      guard let data = try? JSONSerialization.data(withJSONObject: row),
+            let item = try? JSONDecoder().decode(PriceItem.self, from: data) else { return nil }
+      let r = PriceBookRecord(kind: item.kind, currency: currency, name: item.name, aliases: item.aliases, trade: item.trade,
+                              unit: item.unit, minutesPerUnit: item.minutesPerUnit, unitPriceCents: item.unitPriceCents,
+                              clientCanSupply: item.clientCanSupply, confirmed: false, order: book.count + i, createdAt: now, updatedAt: now)
+      return (item.id, r)
+    }
+  }
+
+  func loadStarterBook() {
+    guard let b = business else { return }
+    let have = Set(book.map(\.id))
+    _ = put(starterItems(currency: b.currency).filter { !have.contains($0.id) }.map { ("price-item", $0.id, $0.record) })
+  }
+
+  /// A new id is made on the device, so an item can be made with no signal.
+  func savePriceItem(_ item: PriceBookRecord) -> Bool {
+    var next = item
+    if next.id.isEmpty {
+      next.id = Ids.make()
+      next.order = (book.map(\.order).max() ?? -1) + 1
+    }
+    next.updatedAt = Dates.stamp()
+    return put([("price-item", next.id, next)])
+  }
+
+  func deletePriceItem(_ id: String) {
+    do {
+      try store.remove([("price-item", id)])
+      reload()
+    } catch { lastError = "Not deleted. \(error)" }
+  }
+
+  var unconfirmedIds: Set<String> { Set(book.filter { !$0.confirmed }.map(\.id)) }
+  var bookItems: [PriceItem] { book.map(\.item) }
+
+  func confirmPrice(_ id: String) {
+    guard var item = book.first(where: { $0.id == id }) else { return }
+    item.confirmed = true
+    _ = savePriceItem(item)
+    for o in orders where o.status == .draft && o.lines.contains(where: { $0.taskItemId == id || $0.materials.contains { $0.itemId == id } }) {
+      _ = saveOrder(o)
+    }
+  }
+
+  // MARK: Jobs
+
+  func makeJob(name: String, client: String, site: String, contact: String, contractCents: Int?) -> JobRecord? {
+    guard let b = business else { return nil }
+    let now = Dates.stamp()
+    let job = JobRecord(id: Ids.make(), jobKey: Ids.make(), currency: b.currency, name: String(clean(name).prefix(60)),
+                        clientName: clean(client).isEmpty ? nil : clean(client), siteAddress: clean(site).isEmpty ? nil : clean(site),
+                        clientContact: clean(contact).isEmpty ? nil : clean(contact), contractCents: contractCents,
+                        rollup: Rollup(signedCount: 0, signedTotalCents: 0, signedDays: 0, draftCount: 0), createdAt: now, updatedAt: now)
+    return put([("job", job.id, job)]) ? job : nil
+  }
+
+  @discardableResult
+  func saveJob(_ job: JobRecord) -> Bool {
+    var next = job
+    next.updatedAt = Dates.stamp()
+    return put([("job", next.id, next)])
+  }
+
+  func job(_ id: String) -> JobRecord? { jobs.first { $0.id == id } }
+
+  func orders(of job: JobRecord) -> [OrderRecord] { orders.filter { $0.jobId == job.id }.sorted { $0.number > $1.number } }
+
+  func order(_ id: String) -> OrderRecord? { orders.first { $0.id == id } }
+
+  /// A job can be deleted when every extra on it is a draft, or it has none (spec 3.5).
+  func canDelete(_ job: JobRecord) -> Bool { orders(of: job).allSatisfy { $0.status == .draft } }
+
+  /// Deletes the drafts and sets the job's status to deleted; the record stays until Delete my data (spec 3.5).
+  func deleteJob(_ job: JobRecord) {
+    guard canDelete(job) else { return }
+    var next = job
+    next.status = .deleted
+    next.updatedAt = Dates.stamp()
+    do {
+      try store.remove(orders(of: job).map { ("order", "\(job.id)/\($0.id)") })
+      try store.put([("job", job.id, next)])
+      reload()
+    } catch { lastError = "Not deleted. \(error)" }
+  }
+
+  /// The running total of a job (spec 6.2): signed orders in the job's currency only.
+  func rollup(for job: JobRecord) -> Rollup {
+    let mine = orders(of: job)
+    let signed = mine.filter { $0.status == .signed && $0.rates.currency == job.currency }
+    return Rollup(signedCount: signed.count, signedTotalCents: signed.reduce(0) { $0 + $1.totals.totalCents },
+                  signedDays: signed.reduce(0) { $0 + $1.daysAdded }, draftCount: mine.filter { $0.status == .draft }.count)
+  }
+
+  func jobNowCents(_ job: JobRecord) -> Int { (job.contractCents ?? 0) + rollup(for: job).signedTotalCents }
+
+  func openJobs() -> [JobRecord] { jobs.filter { $0.status == .open } }
+
+  // MARK: Clause
+
+  func saveClause(_ c: ClauseRecord) {
+    var next = c
+    next.updatedAt = Dates.stamp()
+    _ = put([("clause", "clause", next)])
+    for o in orders where o.status == .draft { _ = saveOrder(o, bumpRevision: false) }
+  }
+
+  // MARK: Erase
+
+  /// Delete my data, local part (spec 4.8): every record, the preferences and the flags.
+  func eraseLocal() {
+    try? store.clear()
+    for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("signedfirst.") { defaults.removeObject(forKey: key) }
+    business = nil
+    book = []
+    jobs = []
+    orders = []
+    clause = nil
+    journal = []
+    queued = []
+    sent = []
+    draftRuns = [:]
+    prefs = Preferences(deviceId: Ids.make())
+    savePrefs()
+  }
+}
+
+extension Currency {
+  /// The default from the device's region (spec 3.2): CA to CAD, US to USD, GB to GBP, AU to AUD, NZ to NZD, euro countries
+  /// to EUR, anything else USD.
+  static func forRegion(_ region: String?) -> Currency {
+    switch region {
+    case "CA": .CAD
+    case "GB": .GBP
+    case "AU": .AUD
+    case "NZ": .NZD
+    case "AT", "BE", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PT", "SI", "SK": .EUR
+    default: .USD
+    }
+  }
+}
+
+/// Text trimmed the way JavaScript trims it.
+func clean(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }

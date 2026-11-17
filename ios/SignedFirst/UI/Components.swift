@@ -1,0 +1,338 @@
+import HybridKit
+import SignedLogic
+import SwiftUI
+
+// The pieces every screen uses (spec 3.0): buttons that fit their margin, chips, cards, fields.
+
+struct PaperButtonStyle: ButtonStyle {
+  enum Kind { case primary, secondary, text, danger }
+  var kind: Kind = .primary
+  var full = false
+  @Environment(\.isEnabled) private var enabled
+
+  func makeBody(configuration: Configuration) -> some View {
+    let pressed = configuration.isPressed
+    configuration.label
+      .font(Tokens.title(17))
+      .multilineTextAlignment(.center)
+      .foregroundStyle(foreground)
+      .padding(.horizontal, Tokens.gap)
+      .padding(.vertical, Tokens.pad)
+      .frame(maxWidth: full ? .infinity : nil, minHeight: Tokens.touch)
+      .background(background(pressed))
+      .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(border, lineWidth: kind == .text ? 0 : 2))
+      .overlay(alignment: .bottom) {
+        if kind == .primary && enabled { Rectangle().fill(Tokens.copy).frame(height: 3).padding(.horizontal, 2).offset(y: -1) }
+      }
+      .clipShape(RoundedRectangle(cornerRadius: Tokens.corner))
+      .opacity(enabled || kind == .primary ? 1 : 0.5)
+      .contentShape(Rectangle())
+  }
+
+  private var foreground: Color {
+    switch kind {
+    case .primary: enabled ? Tokens.paper : Tokens.inkSoft
+    case .danger: Tokens.stamp
+    default: Tokens.ink
+    }
+  }
+
+  private func background(_ pressed: Bool) -> Color {
+    switch kind {
+    case .primary: !enabled ? Tokens.ruleWash : (pressed ? Tokens.inkSoft : Tokens.ink)
+    case .secondary, .danger: pressed ? Tokens.ruleWash : Tokens.sheet
+    case .text: pressed ? Tokens.ruleWash : .clear
+    }
+  }
+
+  private var border: Color { kind == .danger ? Tokens.stamp : (kind == .primary && !enabled ? Tokens.rule : Tokens.ink) }
+}
+
+extension ButtonStyle where Self == PaperButtonStyle {
+  static var paper: PaperButtonStyle { PaperButtonStyle() }
+  static func paper(_ kind: PaperButtonStyle.Kind, full: Bool = false) -> PaperButtonStyle { PaperButtonStyle(kind: kind, full: full) }
+}
+
+struct Chip: View {
+  enum Style { case solid, outline, copy, pencil, stamp, wash }
+  var text: String
+  var icon: String?
+  var style: Style = .outline
+
+  var body: some View {
+    HStack(spacing: 4) {
+      if let icon { Image(systemName: icon).font(.caption2.weight(.bold)) }
+      Text(text).font(Tokens.title(13)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+    }
+    .foregroundStyle(foreground)
+    .padding(.horizontal, Tokens.pad)
+    .padding(.vertical, 4)
+    .background(background)
+    .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(border, lineWidth: 1.5))
+    .clipShape(RoundedRectangle(cornerRadius: Tokens.corner))
+  }
+
+  private var foreground: Color {
+    switch style {
+    case .solid: Tokens.paper
+    case .stamp: Tokens.stamp
+    case .pencil: Tokens.pencil
+    default: Tokens.ink
+    }
+  }
+
+  private var background: Color {
+    switch style {
+    case .solid: Tokens.ink
+    case .copy: Tokens.copyWash
+    case .pencil: Tokens.pencilWash
+    case .wash: Tokens.ruleWash
+    default: Tokens.sheet
+    }
+  }
+
+  private var border: Color {
+    switch style {
+    case .stamp: Tokens.stamp
+    case .pencil: Tokens.pencil
+    case .copy: Tokens.copy
+    case .wash: Tokens.rule
+    default: Tokens.ink
+    }
+  }
+}
+
+/// "On this device" (solid navy), "In the cloud" (yellow outline, cloud mark), "By the app" (plain outline).
+struct SourceChip: View {
+  var source: AnswerSource
+  var typed = false
+  var facts: ChipFacts?
+  @State private var open = false
+
+  var body: some View {
+    Button { open = true } label: { chip }
+      .buttonStyle(.plain)
+      .accessibilityHint("Shows the model, time and checks")
+      .sheet(isPresented: $open) { ChipSheet(source: source, facts: facts) }
+  }
+
+  @ViewBuilder private var chip: some View {
+    if typed {
+      Chip(text: T("chip.typed"), style: .outline)
+    } else {
+      switch source {
+      case .onDevice: Chip(text: T("chip.onDevice"), style: .solid)
+      case .inCloud: Chip(text: T("chip.inCloud"), icon: "cloud", style: .copy)
+      case .byApp: Chip(text: T("chip.byApp"), style: .outline)
+      }
+    }
+  }
+}
+
+struct ChipSheet: View {
+  var source: AnswerSource
+  var facts: ChipFacts?
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Tokens.gap) {
+      Text(source == .onDevice ? T("chip.onDevice") : source == .inCloud ? T("chip.inCloud") : T("chip.byApp")).font(Tokens.title(22))
+      row(T("chipSheet.model"), facts?.model ?? (source == .onDevice ? "Apple Intelligence" : source == .byApp ? "Code" : "Cloud"))
+      row(T("chipSheet.time"), facts.map { "\($0.milliseconds) ms" } ?? "-")
+      row(T("chipSheet.checks"), facts.map { $0.checksPassed ? T("common.yes") : T("common.no") } ?? "-")
+      row(T("chipSheet.dropped"), facts.map { String($0.dropped) } ?? "0")
+      Button(T("common.done")) { dismiss() }.buttonStyle(.paper(.primary, full: true))
+    }
+    .padding(Tokens.edge)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Tokens.paper)
+    .presentationDetents([.medium])
+  }
+
+  private func row(_ k: String, _ v: String) -> some View {
+    HStack { Text(k).foregroundStyle(Tokens.inkSoft); Spacer(); Text(v).foregroundStyle(Tokens.ink).fontWeight(.medium) }
+      .font(Tokens.body)
+  }
+}
+
+struct SyncChip: View {
+  @Environment(AppModel.self) private var app
+
+  var body: some View {
+    let words = app.syncWords
+    let icon = !app.online ? "wifi.slash" : (app.waitingCount > 0 ? "clock" : "checkmark")
+    Chip(text: words, icon: icon, style: !app.online ? .stamp : (app.waitingCount > 0 ? .copy : .pencil))
+      .accessibilityLabel(words)
+  }
+}
+
+/// A white sheet of the duplicate book: a form blue edge.
+struct PaperCard<Content: View>: View {
+  var wash = false
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Tokens.pad) { content }
+      .padding(Tokens.gap)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(wash ? Tokens.ruleWash : Tokens.sheet)
+      .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: 1.5))
+  }
+}
+
+/// A row of perforation dots, the tear line of the duplicate book.
+struct Perforation: View {
+  var body: some View {
+    GeometryReader { g in
+      Path { p in
+        p.move(to: CGPoint(x: 0, y: 1))
+        p.addLine(to: CGPoint(x: g.size.width, y: 1))
+      }
+      .stroke(Tokens.rule, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [0.1, 8]))
+    }
+    .frame(height: 3)
+    .accessibilityHidden(true)
+  }
+}
+
+struct SectionTitle: View {
+  var text: String
+  init(_ text: String) { self.text = text }
+
+  var body: some View {
+    Text(text).font(Tokens.title(18)).foregroundStyle(Tokens.ink).accessibilityAddTraits(.isHeader)
+  }
+}
+
+struct Hint: View {
+  var text: String
+  init(_ text: String) { self.text = text }
+
+  var body: some View {
+    Text(text).font(Tokens.small).foregroundStyle(Tokens.inkSoft).fixedSize(horizontal: false, vertical: true)
+  }
+}
+
+struct ErrorLine: View {
+  var text: String
+  init(_ text: String) { self.text = text }
+
+  var body: some View {
+    Label(text, systemImage: "exclamationmark.circle").font(Tokens.small).foregroundStyle(Tokens.stamp)
+      .fixedSize(horizontal: false, vertical: true)
+  }
+}
+
+/// A labelled text field with a form blue box and 8 points of padding inside.
+struct Field: View {
+  var label: String
+  @Binding var text: String
+  var placeholder = ""
+  var keyboard: UIKeyboardType = .default
+  var limit: Int?
+  var axis: Axis = .horizontal
+  var error: String?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(label).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
+      TextField(placeholder, text: $text, axis: axis)
+        .keyboardType(keyboard)
+        .font(Tokens.body)
+        .foregroundStyle(Tokens.ink)
+        .tint(Tokens.ink)
+        .padding(Tokens.pad)
+        .frame(minHeight: Tokens.touch, alignment: .topLeading)
+        .background(Tokens.sheet)
+        .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(error == nil ? Tokens.rule : Tokens.stamp, lineWidth: 1.5))
+        .onChange(of: text) { _, new in if let limit, new.count > limit { text = String(new.prefix(limit)) } }
+      if let error { ErrorLine(error) }
+    }
+  }
+}
+
+/// Money as text with two decimals; the cents are read back with `Cents.parse`.
+struct MoneyField: View {
+  var label: String
+  @Binding var cents: Int?
+  var symbol = "$"
+  var error: String?
+  @State private var text = ""
+  @State private var started = false
+
+  var body: some View {
+    Field(label: label, text: $text, placeholder: "\(symbol)0.00", keyboard: .decimalPad, limit: 12, error: error)
+      .onAppear {
+        if !started { text = cents.map(Cents.text) ?? ""; started = true }
+      }
+      .onChange(of: text) { _, new in cents = Cents.parse(new) }
+  }
+}
+
+enum Cents {
+  /// "12.5" is 1250. Nil for nothing or for more than two decimals.
+  static func parse(_ s: String) -> Int? {
+    let t = s.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+    guard let m = try? NSRegularExpression(pattern: "^([0-9]{1,8})(?:\\.([0-9]{0,2}))?$").firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) else { return nil }
+    let whole = Int(t[Range(m.range(at: 1), in: t)!])!
+    let frac = Range(m.range(at: 2), in: t).map { String(t[$0]) } ?? ""
+    return whole * 100 + Int((frac + "00").prefix(2))!
+  }
+
+  static func text(_ cents: Int) -> String { LedgerCsv.decimal(cents) }
+}
+
+enum Spoken {
+  /// "adds 372 dollars 60", "reduces 63 dollars 48" (spec 3.0, accessibility).
+  static func money(_ cents: Int, _ c: Currency) -> String {
+    let unit: String
+    switch c {
+    case .GBP: unit = "pounds"
+    case .EUR: unit = "euros"
+    default: unit = "dollars"
+    }
+    let a = abs(cents)
+    let verb = cents > 0 ? "adds" : cents < 0 ? "reduces" : "no change,"
+    return cents == 0 ? "no change to the price" : "\(verb) \(a / 100) \(unit) \(a % 100)"
+  }
+}
+
+/// Wraps its children when they do not fit one line, so nothing leaves its margin at 320 points.
+struct FlowRow<Content: View>: View {
+  var spacing: CGFloat = Tokens.pad
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: spacing) { content }
+      VStack(alignment: .leading, spacing: spacing) { content }
+    }
+  }
+}
+
+struct Screen<Content: View>: View {
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: Tokens.gap) { content }
+        .padding(Tokens.edge)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .scrollDismissesKeyboard(.interactively)
+    .background(Tokens.paper)
+  }
+}
+
+/// A line drawing of a duplicate book, for the empty Home.
+struct BookDrawing: View {
+  var body: some View {
+    ZStack {
+      RoundedRectangle(cornerRadius: 4).stroke(Tokens.ink, lineWidth: 2).frame(width: 96, height: 72)
+      RoundedRectangle(cornerRadius: 4).stroke(Tokens.copy, lineWidth: 3).frame(width: 96, height: 72).offset(x: 6, y: 6)
+      VStack(spacing: 8) { ForEach(0..<3, id: \.self) { _ in Rectangle().fill(Tokens.rule).frame(width: 60, height: 2) } }
+    }
+    .frame(width: 110, height: 86)
+    .accessibilityHidden(true)
+  }
+}

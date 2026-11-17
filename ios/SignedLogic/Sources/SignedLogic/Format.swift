@@ -4,7 +4,7 @@ import Foundation
 public enum Fmt {
   static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
-  static func symbol(_ c: Currency) -> String {
+  public static func symbol(_ c: Currency) -> String {
     switch c {
     case .GBP: "£"
     case .EUR: "€"

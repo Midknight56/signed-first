@@ -16,3 +16,41 @@ Lane ios-signed-first. Branch `ios-app`. Kit vendored from hybrid-kit commit e40
   `\ud800`, so the text is not canonical).
 - The model answer checks (`Checks.swift`, A0 to A5) are in the package behind a small `AnswerSchema` protocol. Their
   fixture tests run in the app target, with the kit `SchemaGuard` behind the protocol.
+
+## M2: the app, every screen, the tests (17 Nov 2026)
+
+`ios/project.yml` (xcodegen), app `ios/SignedFirst`, tests `ios/SignedFirstTests`. Palette A (spec 11), no grey: quiet text
+is a lighter navy, a disabled primary button is form blue wash.
+
+- Screens of spec section 3 (23): Tour, Setup, Model gate, Home, Job edit, Job, Ask, Price card (with its sheets: details,
+  dropped lines, second reader, contract, price check, cloud preview, no signal, quota), Line edit, Sign, Signed, Signed extra
+  (signed, refused, void), Price book, Item edit, Rate card, Contract clause, Settings, Models, Account, What goes up, Ledger,
+  Delete my data, About. One picture each (and extra states) in `docs/ios-screens/`, taken by `ios/tools/screens.sh` in the
+  lane's own simulator (`-seed`, `-screen <id>`, `-offline`, `-cloud`, `-gate <state>`, `-empty`, `-reset`).
+- Logic package: 50 tests (added the signed core and its hash against the web's E1 text and hash, Verify, the ledger CSV,
+  the PDF text model, the request envelope). App tests: 36 (model answer checks against the shared fixtures with the kit
+  `SchemaGuard`, the store, setup, the ready workspace total $48,626.96, every can sign message, signing with the journal
+  first, edit while Sign is open, replace and void, delete my data, restart, CSV and PDF, the six AI calls on `FakeBackend`,
+  the `price_line` tool, the stroke pad).
+- Planted faults, each turned a test red, then reverted (all green again after):
+  1. labour rounded down instead of half away: 2 logic tests red (the 45 minute at $90.10 case and the W1 order totals);
+  2. canonical JSON keys sorted by length first: 5 logic tests red (hash vectors, E1 text and hash);
+  3. Sign accepts a draft that was edited while Sign was open: `aDraftEditedWhileSignIsOpenIsRefused` red (2 expectations).
+- AI calls: all six go through the kit `HybridRouter` with the kit `FakeBackend`. Debug builds script it with the shared
+  `model/` fixtures (`DemoModel.swift`, `#if DEBUG`). Modes follow spec 5 (A0 and A2 only on device, A1 prefer device with
+  device only until consent, A3 only cloud, A4 and A5 prefer cloud). A1 can take the `price_line` tool path (`useTools`);
+  the tool test runs one call on the fake. Release builds have no scripted model: no model answers until the lead wires
+  `FirebaseBackend`.
+
+Notes for the lead (not done by me, by rule):
+- Firebase is not wired: no `GoogleService-Info.plist`, no sign in, no Remote Config fetch, no App Check. The cloud stays off
+  (`KitConfig.isCloudOn` is false until a fetch) and "Link Google" answers with its error line.
+- The cloud queue is a local list in `AIService` (What goes up shows it). The kit `CloudQueue` with its Firestore store is
+  the lead's step.
+- `HybridKitTesting` is linked into the app target so debug screen runs can use `FakeBackend`. For a release bundle the
+  lead drops that product for the Release configuration (the `release_no_fake_gate` check).
+- Kit gap: `SchemaGuard` does not know `if`, `then`, `else` and `not`, so `price-item` and `order` rules of that kind are
+  not checked by the guard. The app keeps those rules in code (the sign gate, the void and decline fields).
+- Fonts: system condensed type stands in for Barlow until the font files are bundled.
+- Home shows "Getting the on device model" with no percent: Apple gives no download percent.
+- No `swift test` for the checks in the package: they need the kit guard, so their tests run in the app target.
