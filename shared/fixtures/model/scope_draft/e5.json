@@ -1,0 +1,6 @@
+{
+  "feature": "scope_draft",
+  "case": "e5",
+  "source": "ON_DEVICE",
+  "raw": "{\"lines\": [{\"work\": \"Install a heated towel rail in the bathroom\", \"source\": \"install a heated towel rail in the bathroom\", \"trade\": \"plumbing\", \"qty\": 1, \"unit\": \"each\", \"credit\": false, \"materials\": []}]}"
+}

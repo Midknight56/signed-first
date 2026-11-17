@@ -1,0 +1,6 @@
+{
+  "feature": "scope_draft",
+  "case": "v08",
+  "source": "ON_DEVICE",
+  "raw": "{\"lines\": [{\"work\": \"Run cable\", \"source\": \"add 1.2345 m of cable\", \"trade\": \"electrical\", \"qty\": 1.2345, \"unit\": \"m\", \"credit\": false, \"materials\": []}]}"
+}

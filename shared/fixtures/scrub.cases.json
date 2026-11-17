@@ -170,6 +170,30 @@
       },
       "text": "add a shelf",
       "out": "add a shelf"
+    },
+    {
+      "id": "S18",
+      "ctx": {
+        "clientName": "Dana Whitfield",
+        "siteAddress": "14 Birch Lane",
+        "clientContact": "902 555 0143",
+        "businessName": "Tall Thistle Renovations"
+      },
+      "text": "Tall Thistle will add a shelf",
+      "out": "the contractor will add a shelf",
+      "why": "the first two or more words of the business name also count (decision 17 Nov)"
+    },
+    {
+      "id": "S19",
+      "ctx": {
+        "clientName": "Dana Whitfield",
+        "siteAddress": "14 Birch Lane",
+        "clientContact": "902 555 0143",
+        "businessName": "Tall Thistle Renovations"
+      },
+      "text": "a tall shelf",
+      "out": "a tall shelf",
+      "why": "one word of the business name alone is not replaced"
     }
   ],
   "idempotent": "S13: scrub(scrub(x)) equals scrub(x) for every case above",

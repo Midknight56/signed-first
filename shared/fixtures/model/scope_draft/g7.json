@@ -1,0 +1,6 @@
+{
+  "feature": "scope_draft",
+  "case": "g7",
+  "source": "ON_DEVICE",
+  "raw": "{\"lines\": [{\"work\": \"Install pot lights in the hall\", \"source\": \"add two pot lights in the hall\", \"trade\": \"electrical\", \"qty\": 2, \"unit\": \"each\", \"credit\": false, \"materials\": [{\"name\": \"Pot light fixture\", \"qty\": 2, \"unit\": \"each\", \"clientSupplies\": true}], \"days\": 1}, {\"work\": \"Install pot lights in the hall\", \"source\": \"add two pot lights in the hall\", \"trade\": \"electrical\", \"qty\": 2, \"unit\": \"each\", \"credit\": false, \"materials\": [{\"name\": \"Pot light fixture\", \"qty\": 2, \"unit\": \"each\", \"clientSupplies\": true}], \"days\": 1}]}"
+}

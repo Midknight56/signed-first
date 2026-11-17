@@ -1,0 +1,6 @@
+{
+  "feature": "scope_draft",
+  "case": "g5b",
+  "source": "ON_DEVICE",
+  "raw": "{\"lines\": [{\"work\": \"Shelf one\", \"source\": \"shelf one\", \"trade\": \"carpentry\", \"qty\": 1, \"unit\": \"each\", \"credit\": false, \"materials\": []}, {\"work\": \"Shelf two\", \"source\": \"shelf two\", \"trade\": \"carpentry\", \"qty\": 1, \"unit\": \"each\", \"credit\": false, \"materials\": []}, {\"work\": \"Shelf three\", \"source\": \"shelf three\", \"trade\": \"carpentry\", \"qty\": 1, \"unit\": \"each\", \"credit\": false, \"materials\": []}, {\"work\": \"Shelf four\", \"source\": \"shelf four\", \"trade\": \"carpentry\", \"qty\": 1, \"unit\": \"each\", \"credit\": false, \"materials\": []}, {\"work\": \"Shelf five\", \"source\": \"shelf five\", \"trade\": \"carpentry\", \"qty\": 1, \"unit\": \"each\", \"credit\": false, \"materials\": []}, {\"work\": \"Shelf six\", \"source\": \"shelf six\", \"trade\": \"carpentry\", \"qty\": 1, \"unit\": \"each\", \"credit\": false, \"materials\": []}, {\"work\": \"Shelf seven\", \"source\": \"shelf seven\", \"trade\": \"carpentry\", \"qty\": 1, \"unit\": \"each\", \"credit\": false, \"materials\": []}, {\"work\": \"Shelf eight\", \"source\": \"shelf eight\", \"trade\": \"carpentry\", \"qty\": 1, \"unit\": \"each\", \"credit\": false, \"materials\": []}]}"
+}

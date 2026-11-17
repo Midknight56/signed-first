@@ -1,0 +1,6 @@
+{
+  "feature": "clause_cards",
+  "case": "g17b",
+  "source": "IN_CLOUD",
+  "raw": "{\"cards\": [{\"kind\": \"written_order\", \"quote\": \"a written change order\", \"days\": 5}]}"
+}

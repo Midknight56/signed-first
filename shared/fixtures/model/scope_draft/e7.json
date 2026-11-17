@@ -1,0 +1,6 @@
+{
+  "feature": "scope_draft",
+  "case": "e7",
+  "source": "ON_DEVICE",
+  "raw": "{\"lines\": [{\"work\": \"Paint the hall wall\", \"source\": \"paint the hall wall, 14 square metres\", \"trade\": \"drywall\", \"qty\": 14, \"unit\": \"m2\", \"credit\": false, \"materials\": [{\"name\": \"Paint\", \"qty\": 1, \"unit\": \"each\", \"clientSupplies\": true}]}]}"
+}

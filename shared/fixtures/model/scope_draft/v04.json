@@ -1,0 +1,6 @@
+{
+  "feature": "scope_draft",
+  "case": "v04",
+  "source": "ON_DEVICE",
+  "raw": "{\"lines\": [{\"work\": \"Add a shelf\", \"source\": \"add a shelf\", \"trade\": \"carpentry\", \"qty\": 1, \"unit\": \"each\", \"credit\": false, \"materials\": [], \"days\": 1}, {\"work\": \"Hang a door\", \"source\": \"hang a door\", \"trade\": \"carpentry\", \"qty\": 1, \"unit\": \"each\", \"credit\": false, \"materials\": [], \"days\": 1}]}"
+}

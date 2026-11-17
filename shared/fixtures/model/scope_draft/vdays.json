@@ -1,0 +1,6 @@
+{
+  "feature": "scope_draft",
+  "case": "vdays",
+  "source": "ON_DEVICE",
+  "raw": "{\"lines\": [{\"work\": \"Add a shelf\", \"source\": \"add a shelf\", \"trade\": \"carpentry\", \"qty\": 1, \"unit\": \"each\", \"credit\": false, \"materials\": [], \"days\": 3}]}"
+}

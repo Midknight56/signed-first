@@ -1,0 +1,6 @@
+{
+  "feature": "second_reader",
+  "case": "g12",
+  "source": "IN_CLOUD",
+  "raw": "{\"missed\": [{\"item\": \"Move the outlet\", \"quote\": \"also move the outlet by the doors\"}]}"
+}

@@ -1,0 +1,6 @@
+{
+  "feature": "scope_draft",
+  "case": "g4",
+  "source": "ON_DEVICE",
+  "raw": "{\"lines\": [{\"work\": \"Move the outlet by the door\", \"source\": \"also move the outlet by the door\", \"trade\": \"electrical\", \"qty\": 1, \"unit\": \"each\", \"credit\": false, \"materials\": [], \"hours\": 120}]}"
+}

@@ -1,0 +1,612 @@
+{
+  "note": "Asks are scrubbed first (no names in them). Lines are compared after the matcher; pricing is checked in pricing tests.",
+  "trades": [
+    "carpentry",
+    "electrical",
+    "plumbing",
+    "drywall",
+    "flooring",
+    "demolition"
+  ],
+  "drafts": [
+    {
+      "id": "E1",
+      "ask": "add two pot lights in the hall, client supplies fixtures, adds one day",
+      "reply": "model/scope_draft/e1.json",
+      "lines": [
+        {
+          "id": "l1",
+          "work": "Install pot lights in the hall",
+          "source": "add two pot lights in the hall",
+          "trade": "electrical",
+          "qtyMilli": 2000,
+          "unit": "each",
+          "credit": false,
+          "taskItemId": "t-potlight",
+          "minutes": 180,
+          "minutesFrom": "book",
+          "bundledUnitCents": 1500,
+          "materials": [
+            {
+              "name": "Pot light fixture",
+              "qtyMilli": 2000,
+              "unit": "each",
+              "clientSupplies": true,
+              "itemId": "m-potlight-fixture",
+              "priceFrom": "client"
+            }
+          ],
+          "needs": []
+        }
+      ],
+      "daysAdded": 1,
+      "dropped": 0,
+      "droppedLines": []
+    },
+    {
+      "id": "E2",
+      "ask": "add two pot lights in the hall, client supplies fixtures. also move the outlet by the door",
+      "reply": "model/scope_draft/e2.json",
+      "lines": [
+        {
+          "id": "l1",
+          "work": "Install pot lights in the hall",
+          "source": "add two pot lights in the hall",
+          "trade": "electrical",
+          "qtyMilli": 2000,
+          "unit": "each",
+          "credit": false,
+          "taskItemId": "t-potlight",
+          "minutes": 180,
+          "minutesFrom": "book",
+          "bundledUnitCents": 1500,
+          "materials": [
+            {
+              "name": "Pot light fixture",
+              "qtyMilli": 2000,
+              "unit": "each",
+              "clientSupplies": true,
+              "itemId": "m-potlight-fixture",
+              "priceFrom": "client"
+            }
+          ],
+          "needs": []
+        },
+        {
+          "id": "l2",
+          "work": "Move the outlet by the door",
+          "source": "also move the outlet by the door",
+          "trade": "electrical",
+          "qtyMilli": 1000,
+          "unit": "each",
+          "credit": false,
+          "taskItemId": "t-outlet-move",
+          "minutes": 60,
+          "minutesFrom": "book",
+          "bundledUnitCents": 1200,
+          "materials": [],
+          "needs": []
+        }
+      ],
+      "daysAdded": 0,
+      "dropped": 0,
+      "droppedLines": []
+    },
+    {
+      "id": "E4",
+      "ask": "replace the shutoff valve under the sink, about 1.5 hours",
+      "reply": "model/scope_draft/e4.json",
+      "lines": [
+        {
+          "id": "l1",
+          "work": "Replace the shutoff valve under the sink",
+          "source": "replace the shutoff valve under the sink, about 1.5 hours",
+          "trade": "plumbing",
+          "qtyMilli": 1000,
+          "unit": "each",
+          "credit": false,
+          "taskItemId": "t-shutoff",
+          "minutes": 90,
+          "minutesFrom": "stated",
+          "bundledUnitCents": 900,
+          "materials": [],
+          "needs": []
+        }
+      ],
+      "daysAdded": 0,
+      "dropped": 0,
+      "droppedLines": []
+    },
+    {
+      "id": "E5",
+      "ask": "install a heated towel rail in the bathroom",
+      "reply": "model/scope_draft/e5.json",
+      "lines": [
+        {
+          "id": "l1",
+          "work": "Install a heated towel rail in the bathroom",
+          "source": "install a heated towel rail in the bathroom",
+          "trade": "plumbing",
+          "qtyMilli": 1000,
+          "unit": "each",
+          "credit": false,
+          "bundledUnitCents": 0,
+          "materials": [],
+          "needs": []
+        }
+      ],
+      "daysAdded": 0,
+      "dropped": 0,
+      "droppedLines": []
+    },
+    {
+      "id": "E6",
+      "ask": "client no longer wants the closet shelf",
+      "reply": "model/scope_draft/e6.json",
+      "lines": [
+        {
+          "id": "l1",
+          "work": "Closet shelf",
+          "source": "client no longer wants the closet shelf",
+          "trade": "carpentry",
+          "qtyMilli": 1000,
+          "unit": "each",
+          "credit": true,
+          "taskItemId": "t-shelf",
+          "minutes": 40,
+          "minutesFrom": "book",
+          "bundledUnitCents": 600,
+          "materials": [],
+          "needs": []
+        }
+      ],
+      "daysAdded": 0,
+      "dropped": 0,
+      "droppedLines": []
+    },
+    {
+      "id": "E7",
+      "ask": "paint the hall wall, 14 square metres, client supplies paint",
+      "reply": "model/scope_draft/e7.json",
+      "lines": [
+        {
+          "id": "l1",
+          "work": "Paint the hall wall",
+          "source": "paint the hall wall, 14 square metres",
+          "trade": "drywall",
+          "qtyMilli": 14000,
+          "unit": "m2",
+          "credit": false,
+          "taskItemId": "t-paint-wall",
+          "minutes": 140,
+          "minutesFrom": "book",
+          "bundledUnitCents": 220,
+          "materials": [
+            {
+              "name": "Paint",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": true,
+              "itemId": "m-paint",
+              "priceFrom": "client"
+            }
+          ],
+          "needs": []
+        }
+      ],
+      "daysAdded": 0,
+      "dropped": 0,
+      "droppedLines": []
+    },
+    {
+      "id": "E8",
+      "ask": "add two pot lights in the hall, client supplies fixtures, adds one day. client no longer wants the closet shelf",
+      "reply": "model/scope_draft/e8.json",
+      "lines": [
+        {
+          "id": "l1",
+          "work": "Install pot lights in the hall",
+          "source": "add two pot lights in the hall",
+          "trade": "electrical",
+          "qtyMilli": 2000,
+          "unit": "each",
+          "credit": false,
+          "taskItemId": "t-potlight",
+          "minutes": 180,
+          "minutesFrom": "book",
+          "bundledUnitCents": 1500,
+          "materials": [
+            {
+              "name": "Pot light fixture",
+              "qtyMilli": 2000,
+              "unit": "each",
+              "clientSupplies": true,
+              "itemId": "m-potlight-fixture",
+              "priceFrom": "client"
+            }
+          ],
+          "needs": []
+        },
+        {
+          "id": "l2",
+          "work": "Closet shelf",
+          "source": "client no longer wants the closet shelf",
+          "trade": "carpentry",
+          "qtyMilli": 1000,
+          "unit": "each",
+          "credit": true,
+          "taskItemId": "t-shelf",
+          "minutes": 40,
+          "minutesFrom": "book",
+          "bundledUnitCents": 600,
+          "materials": [],
+          "needs": []
+        }
+      ],
+      "daysAdded": 1,
+      "dropped": 0,
+      "droppedLines": []
+    },
+    {
+      "id": "E3",
+      "ask": "fix it up nice",
+      "reply": "model/scope_draft/e3.json",
+      "lines": [],
+      "daysAdded": 0,
+      "dropped": 0,
+      "droppedLines": [],
+      "empty": true
+    }
+  ],
+  "guard": [
+    {
+      "id": "G1",
+      "ask": "add two pot lights in the hall, client supplies fixtures, adds one day",
+      "reply": "model/scope_draft/g1.json",
+      "keptWorks": [
+        "Install pot lights in the hall"
+      ],
+      "dropped": 1,
+      "droppedLines": [
+        "Add a ceiling fan"
+      ]
+    },
+    {
+      "id": "G2",
+      "ask": "add two pot lights in the hall, client supplies fixtures. also move the outlet by the door",
+      "reply": "model/scope_draft/g2.json",
+      "keptWorks": [
+        "Install pot lights in the hall"
+      ],
+      "dropped": 1
+    },
+    {
+      "id": "G3",
+      "ask": "add two pot lights in the hall, client supplies fixtures. also move the outlet by the door",
+      "reply": "model/scope_draft/g3.json",
+      "keptWorks": [],
+      "dropped": 2
+    },
+    {
+      "id": "G4",
+      "ask": "add two pot lights in the hall, client supplies fixtures. also move the outlet by the door",
+      "reply": "model/scope_draft/g4.json",
+      "keptWorks": [
+        "Move the outlet by the door"
+      ],
+      "dropped": 0,
+      "minutes": [
+        60
+      ],
+      "minutesFrom": [
+        "book"
+      ]
+    },
+    {
+      "id": "G5b",
+      "ask": "shelf one, shelf two, shelf three, shelf four, shelf five, shelf six, shelf seven, shelf eight",
+      "reply": "model/scope_draft/g5b.json",
+      "keptWorks": [
+        "Shelf one",
+        "Shelf two",
+        "Shelf three",
+        "Shelf four",
+        "Shelf five",
+        "Shelf six"
+      ],
+      "dropped": 2
+    },
+    {
+      "id": "G6",
+      "ask": "add two pot lights in the hall, client supplies fixtures, adds one day",
+      "reply": "model/scope_draft/g6.json",
+      "failed": true
+    },
+    {
+      "id": "G7",
+      "ask": "add two pot lights in the hall, client supplies fixtures, adds one day",
+      "reply": "model/scope_draft/g7.json",
+      "keptWorks": [
+        "Install pot lights in the hall"
+      ],
+      "dropped": 0
+    },
+    {
+      "id": "V05",
+      "ask": "move the outlet by the door",
+      "reply": "model/scope_draft/v05.json",
+      "keptWorks": [
+        "Move the outlet by the door"
+      ],
+      "dropped": 0,
+      "credit": [
+        false
+      ],
+      "needs": [
+        [
+          "credit"
+        ]
+      ]
+    },
+    {
+      "id": "V08",
+      "ask": "add 1.2345 m of cable",
+      "reply": "model/scope_draft/v08.json",
+      "keptWorks": [],
+      "dropped": 1,
+      "droppedLines": [
+        "Run cable"
+      ]
+    },
+    {
+      "id": "V10",
+      "ask": "install a new duct, adds two days",
+      "trades": [
+        "carpentry",
+        "electrical",
+        "plumbing",
+        "drywall",
+        "flooring",
+        "demolition"
+      ],
+      "reply": "model/scope_draft/v10.json",
+      "keptWorks": [
+        "Install a new duct"
+      ],
+      "dropped": 0,
+      "needs": [
+        []
+      ],
+      "daysAdded": 2,
+      "pricedNeeds": [
+        [
+          "hours",
+          "trade"
+        ]
+      ]
+    },
+    {
+      "id": "V04",
+      "ask": "add a shelf, adds one day. hang a door, adds one day",
+      "reply": "model/scope_draft/v04.json",
+      "keptWorks": [
+        "Add a shelf",
+        "Hang a door"
+      ],
+      "dropped": 0,
+      "daysAdded": 2
+    },
+    {
+      "id": "Vdays",
+      "ask": "add a shelf",
+      "reply": "model/scope_draft/vdays.json",
+      "keptWorks": [
+        "Add a shelf"
+      ],
+      "dropped": 0,
+      "daysAdded": 0,
+      "why": "the model's days are ignored when the ask states none"
+    }
+  ],
+  "reader": [
+    {
+      "id": "G12",
+      "ask": "add two pot lights in the hall, client supplies fixtures. also move the outlet by the door",
+      "lineSources": [
+        "add two pot lights in the hall"
+      ],
+      "lineItems": [
+        "t-potlight"
+      ],
+      "reply": "model/second_reader/g12.json",
+      "status": "missed",
+      "missed": [],
+      "dropped": 1,
+      "shown": "Some checks could not be verified."
+    },
+    {
+      "id": "G13",
+      "ask": "add two pot lights in the hall, client supplies fixtures. also move the outlet by the door",
+      "lineSources": [
+        "add two pot lights in the hall"
+      ],
+      "lineItems": [
+        "t-potlight"
+      ],
+      "reply": "model/second_reader/g13.json",
+      "status": "missed",
+      "missed": [
+        {
+          "item": "Move the outlet",
+          "quote": "also move the outlet by the door"
+        }
+      ],
+      "dropped": 0,
+      "shown": "Also asked: Move the outlet"
+    },
+    {
+      "id": "G14",
+      "ask": "add two pot lights in the hall, client supplies fixtures. also move the outlet by the door",
+      "lineSources": [
+        "add two pot lights in the hall",
+        "also move the outlet by the door"
+      ],
+      "lineItems": [
+        "t-potlight",
+        "t-outlet-move"
+      ],
+      "reply": "model/second_reader/g14.json",
+      "status": "agrees",
+      "missed": [],
+      "dropped": 0,
+      "shown": "No missing work found"
+    },
+    {
+      "id": "G14b",
+      "ask": "add two pot lights in the hall, client supplies fixtures. also move the outlet by the door",
+      "lineSources": [
+        "add two pot lights in the hall",
+        "also move the outlet by the door"
+      ],
+      "lineItems": [
+        "t-potlight",
+        "t-outlet-move"
+      ],
+      "reply": "model/second_reader/g14b.json",
+      "status": "agrees",
+      "missed": [],
+      "dropped": 0,
+      "why": "covered by the matcher: the item's words name a usual job a line already uses"
+    },
+    {
+      "id": "Gr6",
+      "ask": "add two pot lights in the hall, client supplies fixtures. also move the outlet by the door",
+      "lineSources": [
+        "add two pot lights in the hall"
+      ],
+      "lineItems": [
+        "t-potlight"
+      ],
+      "reply": "model/second_reader/notjson.json",
+      "failed": true
+    }
+  ],
+  "clause": [
+    {
+      "id": "C1ok",
+      "reply": "model/clause_cards/c1.json",
+      "kept": 5,
+      "dropped": 0
+    },
+    {
+      "id": "G15",
+      "reply": "model/clause_cards/g15.json",
+      "kept": 4,
+      "dropped": 1
+    },
+    {
+      "id": "G16",
+      "reply": "model/clause_cards/g16.json",
+      "kept": 4,
+      "dropped": 3
+    },
+    {
+      "id": "G17",
+      "reply": "model/clause_cards/g17.json",
+      "kept": 5,
+      "dropped": 1
+    },
+    {
+      "id": "G17b",
+      "reply": "model/clause_cards/g17b.json",
+      "kept": 0,
+      "dropped": 1,
+      "why": "days on a kind that has none"
+    }
+  ],
+  "client": [
+    {
+      "id": "A0ok",
+      "line": "Dana Whitfield, 14 Birch Lane, 902 555 0143, dana@example.com",
+      "reply": "model/client_line/ok.json",
+      "out": {
+        "name": "Dana Whitfield",
+        "siteAddress": "14 Birch Lane",
+        "phone": "902 555 0143",
+        "email": "dana@example.com"
+      },
+      "dropped": 0
+    },
+    {
+      "id": "G18",
+      "line": "14 Birch Lane, 902 555 0143",
+      "reply": "model/client_line/g18.json",
+      "out": {
+        "name": "",
+        "siteAddress": "14 Birch Lane",
+        "phone": "902 555 0143",
+        "email": ""
+      },
+      "dropped": 1
+    },
+    {
+      "id": "G19",
+      "line": "Dana, call me",
+      "reply": "model/client_line/g19.json",
+      "out": {
+        "name": "Dana",
+        "siteAddress": "",
+        "phone": "",
+        "email": ""
+      },
+      "dropped": 1
+    },
+    {
+      "id": "A0none",
+      "line": "hello there",
+      "reply": "model/client_line/none.json",
+      "out": {
+        "name": "",
+        "siteAddress": "",
+        "phone": "",
+        "email": ""
+      },
+      "dropped": 1,
+      "nothingFilled": true
+    }
+  ],
+  "notes": [
+    {
+      "id": "A2ok",
+      "reply": "model/client_summary/ok.json",
+      "ok": true
+    },
+    {
+      "id": "G8",
+      "reply": "model/client_summary/g8.json",
+      "ok": false
+    },
+    {
+      "id": "G9",
+      "reply": "model/client_summary/g9.json",
+      "ok": false
+    },
+    {
+      "id": "G10",
+      "reply": "model/client_summary/g10.json",
+      "ok": false
+    }
+  ],
+  "summaries": [
+    {
+      "id": "A5ok",
+      "reply": "model/job_summary/ok.json",
+      "ok": true
+    },
+    {
+      "id": "G20",
+      "reply": "model/job_summary/g20.json",
+      "ok": false
+    }
+  ]
+}

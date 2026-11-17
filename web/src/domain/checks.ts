@@ -1,0 +1,312 @@
+// Plain code checks on every model answer (spec 5.1 to 5.6). The model never sets a price.
+import { schemaGuard } from './schemas';
+import { matchItem } from './matcher';
+import { normQuote, quotePasses } from './scrub';
+import { hasCreditPhrase, statedMinutes } from './hours';
+import { parseQtyMilli, roundHalfAway, mul, sum } from './numbers';
+import { daysPhrase, fmtDelta, fmtMoney } from './format';
+import { introOk } from './signing';
+import words from '../../../shared/rules/hours-words.json';
+import type { Currency, Line, Material, PriceItem, Trade, Unit } from './types';
+
+export const MAX_LINES_KEPT = 6;
+export const MAX_DAYS = 60;
+
+function parse(raw: string): unknown {
+  try {
+    return JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''));
+  } catch {
+    return undefined;
+  }
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const quoteOk = (hay: string, q: string) => normQuote(q).length >= 3 && quotePasses(hay, q);
+
+// ---------- A1 ----------
+
+export interface ScopeContext {
+  askScrubbed: string;
+  tradesWithRate: readonly Trade[];
+  book: readonly PriceItem[];
+  currency: Currency;
+}
+
+export interface ScopeResult {
+  failed: boolean;
+  lines: Line[];
+  dropped: number;
+  droppedLines: string[];
+  daysAdded: number;
+}
+
+interface RawLine {
+  work: string;
+  source: string;
+  trade: Trade;
+  qty: number;
+  unit: Unit;
+  credit: boolean;
+  materials: Array<{ name: string; qty: number; unit: Unit; clientSupplies: boolean }>;
+}
+
+const NUMBER_WORDS = words.numberWords as Record<string, number>;
+const DAY_STATEMENT = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:(\\d{1,2})|(${Object.keys(NUMBER_WORDS).join('|')}|a|an))\\s+(?:more\\s+|extra\\s+)?days?(?![\\p{L}\\p{N}])`,
+  'giu',
+);
+
+/** Sum of the distinct day statements in the ask, at most 60 (spec 5.2 step 9). */
+export function daysInAsk(ask: string): number {
+  const seen = new Set<number>();
+  let total = 0;
+  for (const m of ask.matchAll(DAY_STATEMENT)) {
+    if (seen.has(m.index!)) continue;
+    seen.add(m.index!);
+    const n = m[1] !== undefined ? Number(m[1]) : (NUMBER_WORDS[m[2]!.toLowerCase()] ?? 1);
+    total += n;
+  }
+  return Math.min(MAX_DAYS, total);
+}
+
+function buildMaterial(m: RawLine['materials'][number], book: readonly PriceItem[], currency: Currency): Material | null {
+  const qtyMilli = parseQtyMilli(m.qty);
+  if (qtyMilli === null) return null;
+  const hit = matchItem(m.name, book, { kind: 'material', unit: m.unit, currency }).item;
+  const out: Material = { name: m.name, qtyMilli, unit: m.unit, clientSupplies: m.clientSupplies, priceFrom: 'none' };
+  if (hit) out.itemId = hit.id;
+  if (m.clientSupplies) out.priceFrom = 'client';
+  else if (hit) {
+    out.priceFrom = 'book';
+    out.unitPriceCents = hit.unitPriceCents;
+  }
+  return out;
+}
+
+export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
+  const fail: ScopeResult = { failed: true, lines: [], dropped: 0, droppedLines: [], daysAdded: 0 };
+  const obj = parse(raw);
+  if (!isObj(obj) || !Array.isArray(obj.lines)) return fail;
+  // The model's hours are never used as given (step 7), so a bad value there cannot cost the line.
+  const cleaned = { lines: obj.lines.map((l) => (isObj(l) ? Object.fromEntries(Object.entries(l).filter(([k]) => k !== 'hours' && k !== 'days')) : l)) };
+  const each = schemaGuard().checkEach('scope-draft.schema.json', cleaned, 'lines');
+  let dropped = each.dropped.length;
+  const droppedLines: string[] = [];
+  const seen = new Set<string>();
+  const lines: Line[] = [];
+
+  for (const item of each.kept as RawLine[]) {
+    if (!quoteOk(ctx.askScrubbed, item.source)) {
+      dropped++;
+      droppedLines.push(item.work);
+      continue;
+    }
+    const key = `${normQuote(item.source)}|${normQuote(item.work)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (lines.length >= MAX_LINES_KEPT) {
+      dropped++;
+      continue;
+    }
+    const qtyMilli = parseQtyMilli(item.qty);
+    const materials = item.materials.map((m) => buildMaterial(m, ctx.book, ctx.currency));
+    if (qtyMilli === null || materials.some((m) => m === null)) {
+      dropped++;
+      droppedLines.push(item.work);
+      continue;
+    }
+    const line: Line = {
+      id: `l${lines.length + 1}`,
+      work: item.work,
+      source: item.source,
+      trade: item.trade,
+      qtyMilli,
+      unit: item.unit,
+      credit: item.credit,
+      bundledUnitCents: 0,
+      materials: materials as Material[],
+      needs: [],
+    };
+    if (item.credit && !hasCreditPhrase(item.source)) {
+      line.credit = false;
+      line.needs.push('credit');
+    }
+    const task = matchItem(item.work, ctx.book, { kind: 'task', trade: item.trade, unit: item.unit, currency: ctx.currency }).item;
+    if (task) {
+      line.taskItemId = task.id;
+      line.bundledUnitCents = task.unitPriceCents;
+    }
+    const stated = statedMinutes(item.source, qtyMilli);
+    if (stated.kind === 'stated') {
+      line.minutes = stated.minutes;
+      line.minutesFrom = 'stated';
+    } else if (stated.kind === 'none' && task?.minutesPerUnit !== undefined) {
+      line.minutes = roundHalfAway(mul(task.minutesPerUnit, qtyMilli), 1000);
+      line.minutesFrom = 'book';
+    }
+    lines.push(line);
+  }
+  return { failed: false, lines, dropped, droppedLines, daysAdded: daysInAsk(ctx.askScrubbed) };
+}
+
+// ---------- A3 ----------
+
+export interface ReaderContext {
+  askScrubbed: string;
+  lines: ReadonlyArray<{ source: string; taskItemId?: string }>;
+  book: readonly PriceItem[];
+  currency: Currency;
+}
+
+export interface ReaderResult {
+  failed: boolean;
+  status: 'missed' | 'agrees';
+  missed: Array<{ item: string; quote: string }>;
+  dropped: number;
+}
+
+const bare = (s: string) => normQuote(s).replace(/^[.,;:!?"'\s]+|[.,;:!?"'\s]+$/g, '');
+
+export function checkSecondReader(raw: string, ctx: ReaderContext): ReaderResult {
+  const obj = parse(raw);
+  if (!isObj(obj) || !Array.isArray(obj.missed)) return { failed: true, status: 'missed', missed: [], dropped: 0 };
+  const each = schemaGuard().checkEach('second-reader.schema.json', obj, 'missed');
+  let dropped = each.dropped.length;
+  const sources = new Set(ctx.lines.map((l) => bare(l.source)));
+  const used = new Set(ctx.lines.map((l) => l.taskItemId).filter(Boolean));
+  const missed: ReaderResult['missed'] = [];
+  for (const m of each.kept as ReaderResult['missed']) {
+    if (!quoteOk(ctx.askScrubbed, m.quote)) {
+      dropped++;
+      continue;
+    }
+    if (sources.has(bare(m.quote))) continue;
+    const named = matchItem(m.item, ctx.book, { kind: 'task', currency: ctx.currency, lookup: true }).item;
+    if (named && used.has(named.id)) continue;
+    if (missed.length < 5) missed.push({ item: m.item, quote: m.quote });
+  }
+  const status = missed.length > 0 || dropped > 0 ? 'missed' : 'agrees';
+  return { failed: false, status, missed, dropped };
+}
+
+// ---------- A4 ----------
+
+export interface ClauseCardOut {
+  kind: 'written_order' | 'signed_before_work' | 'price_stated' | 'time_stated' | 'notice_within_days' | 'other';
+  quote: string;
+  days?: number;
+}
+
+function numberInQuote(quote: string, n: number): boolean {
+  const re = new RegExp(`(?<![\\p{N}])${n}(?![\\p{N}])`, 'u');
+  if (re.test(quote)) return true;
+  const word = Object.entries(NUMBER_WORDS).find(([, v]) => v === n)?.[0];
+  return word !== undefined && new RegExp(`(?<![\\p{L}])${word}(?![\\p{L}])`, 'iu').test(quote);
+}
+
+export function checkClauseCards(raw: string, clause: string): { failed: boolean; cards: ClauseCardOut[]; dropped: number } {
+  const obj = parse(raw);
+  if (!isObj(obj) || !Array.isArray(obj.cards)) return { failed: true, cards: [], dropped: 0 };
+  const each = schemaGuard().checkEach('clause-cards.schema.json', obj, 'cards');
+  let dropped = each.dropped.length;
+  const kinds = new Set<string>();
+  const cards: ClauseCardOut[] = [];
+  for (const c of each.kept as ClauseCardOut[]) {
+    const daysOk =
+      c.kind === 'notice_within_days' ? c.days !== undefined && numberInQuote(c.quote, c.days) : c.days === undefined;
+    const dup = c.kind !== 'other' && kinds.has(c.kind);
+    if (!quoteOk(clause, c.quote) || !daysOk || dup || cards.length >= 8) {
+      dropped++;
+      continue;
+    }
+    kinds.add(c.kind);
+    cards.push(c);
+  }
+  return { failed: false, cards, dropped };
+}
+
+// ---------- A0 ----------
+
+export interface ClientFields {
+  name: string;
+  siteAddress: string;
+  phone: string;
+  email: string;
+}
+
+const PHONE = /^[0-9+() .-]{7,20}$/;
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
+
+export function checkClientFields(raw: string, line: string): { fields: ClientFields; dropped: number; nothingFilled: boolean } {
+  const empty: ClientFields = { name: '', siteAddress: '', phone: '', email: '' };
+  const obj = parse(raw);
+  if (!schemaGuard().check('client-fields.schema.json', obj).ok) return { fields: empty, dropped: 0, nothingFilled: true };
+  const f = { ...(obj as ClientFields) };
+  const hay = normQuote(line);
+  let dropped = 0;
+  for (const k of ['name', 'siteAddress', 'phone', 'email'] as const) {
+    const v = f[k].trim();
+    if (!v) {
+      f[k] = '';
+      continue;
+    }
+    const found = hay.includes(normQuote(v));
+    const shape = k === 'phone' ? PHONE.test(v) : k === 'email' ? EMAIL.test(v) : true;
+    if (found && shape) f[k] = v;
+    else {
+      f[k] = '';
+      dropped++;
+    }
+  }
+  const nothingFilled = !f.name && !f.siteAddress && !f.phone && !f.email;
+  return { fields: f, dropped, nothingFilled };
+}
+
+// ---------- A2 and A5 ----------
+
+export function checkIntro(raw: string): { ok: boolean; text: string } {
+  const text = raw.trim();
+  return { ok: introOk(text), text };
+}
+
+export function checkSummaryIntro(raw: string): { ok: boolean; text: string } {
+  const text = raw.trim();
+  const n = [...text].length;
+  const ok = n >= 1 && n <= 400 && introOk(text.slice(0, 240)) && !/[0-9$£€<>*#_`\r\n]|\[(phone|email|address)\]/.test(text);
+  return { ok, text };
+}
+
+export const CODE_SUMMARY_INTRO = 'These are the signed changes on this job.';
+export const SUMMARY_MAX = 900;
+const SUMMARY_TAIL = 'See the ledger export for every change.';
+
+export interface SummaryOrder {
+  label: string;
+  works: string;
+  totalCents: number;
+  days: number;
+}
+
+export function buildJobSummary(intro: string, orders: readonly SummaryOrder[], currency: Currency): string {
+  const total = sum(orders.map((o) => o.totalCents));
+  const days = sum(orders.map((o) => o.days));
+  const n = orders.length;
+  const verb = n === 1 ? 'signed change' : 'signed changes';
+  const money =
+    total < 0
+      ? `${n === 1 ? 'reduces' : 'reduce'} the price by ${fmtMoney(-total, currency)}`
+      : `${n === 1 ? 'adds' : 'add'} ${fmtMoney(total, currency)} to the price`;
+  let out = `${intro.trim()} ${n} ${verb} ${money} and ${daysPhrase(days)} to the job.`;
+  const len = (s: string) => [...s].length;
+  for (let i = 0; i < orders.length; i++) {
+    const o = orders[i]!;
+    const row = ` ${o.label}: ${o.works}, ${fmtDelta(o.totalCents, currency)}.`;
+    const last = i === orders.length - 1;
+    const room = SUMMARY_MAX - (last ? 0 : SUMMARY_TAIL.length + 1);
+    if (len(out + row) > room) {
+      return `${out} ${SUMMARY_TAIL}`;
+    }
+    out += row;
+  }
+  return out;
+}

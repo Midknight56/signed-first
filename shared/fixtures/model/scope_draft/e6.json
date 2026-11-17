@@ -1,0 +1,6 @@
+{
+  "feature": "scope_draft",
+  "case": "e6",
+  "source": "ON_DEVICE",
+  "raw": "{\"lines\": [{\"work\": \"Closet shelf\", \"source\": \"client no longer wants the closet shelf\", \"trade\": \"carpentry\", \"qty\": 1, \"unit\": \"each\", \"credit\": true, \"materials\": []}]}"
+}

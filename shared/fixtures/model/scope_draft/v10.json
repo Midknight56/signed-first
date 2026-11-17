@@ -1,0 +1,6 @@
+{
+  "feature": "scope_draft",
+  "case": "v10",
+  "source": "ON_DEVICE",
+  "raw": "{\"lines\": [{\"work\": \"Install a new duct\", \"source\": \"install a new duct\", \"trade\": \"hvac\", \"qty\": 1, \"unit\": \"each\", \"credit\": false, \"materials\": [], \"days\": 2}]}"
+}
