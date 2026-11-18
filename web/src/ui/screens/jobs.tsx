@@ -61,7 +61,7 @@ export function Home(p: { pick?: string }) {
     <section class="stack">
       <p class="muted small">{db.business()?.businessName}</p>
       <div class="row between"><h2>{t('home.jobs')}</h2><button class="text" onClick={() => go('/job/new')}>{t('home.newJob')}</button></div>
-      {db.loadError.value ? <div class="banner bad" role="alert"><p>{t('home.error')}</p><button onClick={() => void db.load()}>{t('common.tryAgain')}</button></div> : null}
+      {db.loadError.value ? <div class="banner bad" role="alert"><p>{t('err.load')}</p><button onClick={() => void db.load()}>{t('common.tryAgain')}</button></div> : null}
       {!db.loaded.value && !db.loadError.value ? [0, 1, 2].map((i) => <div class="skeleton" key={i} />) : null}
       {db.loaded.value && jobs.length === 0 ? <EmptyBook text={t('home.empty')} /> : null}
       <div class="list">{jobs.map((j) => <JobRow key={j.jobKey} job={j} current={j.jobKey === picked} />)}</div>

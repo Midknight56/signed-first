@@ -85,6 +85,8 @@ export async function makeWorld(): Promise<World> {
   const q = new URLSearchParams(location.search);
   // The test model exists only in a dev server or a test build (vite build --mode test); a release build has none.
   const fake = (import.meta.env.DEV || import.meta.env.MODE === 'test') && q.get('fake') === '1';
+  // After Delete my data the start deletes every database of this site before any is opened (spec 4.8).
+  if (!fake) await (await import('./purge')).purgeIfAsked(import.meta.env.VITE_FIREBASE_PROJECT_ID ?? '');
   const store = fake ? createMemoryStore() : createIdbStore('signed-first', 'kv');
   // Test mode only: `fail=load` makes the first read of the cache throw, so Home and Price book show their error
   // (spec 3.4, 3.13) and "Try again" reads it for real.

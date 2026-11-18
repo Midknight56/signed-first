@@ -58,6 +58,8 @@ class Env(
     val deviceId: String,
     val scope: CoroutineScope,
     val today: () -> String = { Dates.today() },
+    /** Delete my data, last step: removes what the platform keeps for the app (settings file, exported files). */
+    val wipeDevice: () -> Unit = {},
 )
 
 /**
@@ -298,6 +300,11 @@ class Core(val env: Env) {
         if (!config.freshThisSession && env.refreshConfig()) config.markFresh()
         if (env.account.ensure(true) is SignInState.SignedIn) syncNow()
         queue.runDue(true)
+    }
+
+    /** After Delete my data: the empty workspace in memory only; the device keeps no file until the next save. */
+    fun forget(empty: Workspace) {
+        ws.value = empty
     }
 
     fun save(change: (Workspace) -> Workspace, vararg dirty: String): Boolean {
