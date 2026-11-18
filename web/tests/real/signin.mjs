@@ -2,6 +2,9 @@
 // Start the dev server first: npx vite --host 127.0.0.1 --port 4182 --strictPort (needs .env.local at the repo root).
 // Run from web/: node tests/real/signin.mjs
 import { chromium } from '@playwright/test';
+import { holdIfGameUp } from '../../../tools/gates/_common.mjs';
+
+holdIfGameUp('signin'); // opens a browser: not while a game is up (exit 3)
 
 const base = process.argv[2] ?? 'http://127.0.0.1:4182/';
 const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });

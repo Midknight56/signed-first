@@ -12,7 +12,26 @@ in hybrid-kit, each with a planted fault that must fail.
 | `public_text_gate.mjs` | No dash between words and no banned word in public text. |
 | `internal_names_gate.mjs` | No internal planning names (plan file names, old working names, planning repo and lane names) in any tracked file, code included. The private kit skips `docs/` and its INTERFACE.md hand off notes with `internalNamesIgnore`. |
 | `release_gate.mjs` | The built release holds no test model and no debug token. |
-| `layout_gate.mjs` | Every control fits its screen at five phone sizes and one desktop size (needs `layout.routes.json`). |
+| `layout_gate.mjs` | Every control fits its screen at five phone sizes and one desktop size (needs `layout.routes.json`). Not run while a game is up. |
+
+## No whole gate and no browser while a game is up
+
+`game_up.ps1` lists any game or full screen window open now (a game build name such as `-Win64-Shipping`, even with
+no window; a Steam, Epic, Xbox or Riot game folder; a window that covers a whole screen). `holdIfGameUp(name)` in
+`_common.mjs` runs it and stops with exit 3 and `<name>: NOT RUN: game up`, the same code as the memory floor. A check
+that cannot run also stops with 3. On a Mac or Linux it does nothing.
+
+Call it first in every whole gate (a script that runs all suites) and every script that opens a browser:
+
+```js
+import { holdIfGameUp } from '../tools/gates/_common.mjs'; // path from your script
+holdIfGameUp('my_gate');
+```
+
+In an npm script, put `node ../tools/gates/game_guard.mjs e2e &&` in front of `playwright test` (it runs once,
+before Playwright starts its web server). `layout_gate.mjs` calls it before the memory floor. In a shell: `powershell -NoProfile -ExecutionPolicy Bypass -File
+tools/gates/game_up.ps1` exits 1 while a game is up. Test: `node --test tools/gates/test/game_up.test.mjs` (a copy of
+node.exe named `KitFake-Win64-Shipping.exe` stands in for the game).
 
 ## Paths a gate skips
 
