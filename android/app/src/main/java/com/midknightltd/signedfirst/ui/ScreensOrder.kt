@@ -545,7 +545,7 @@ private data class MatDraft(
     val save: Boolean = false,
 )
 
-private val LINE_UNITS = listOf("each", "m", "m2", "hour", "lot")
+internal val LINE_UNITS = listOf("each", "m", "m2", "hour", "lot")
 
 private fun qtyText(milli: Long): String {
     val whole = milli / 1000L
@@ -760,7 +760,7 @@ fun LineEditScreen(
 /** One choice from a short list, as chips that wrap (units, usual jobs). */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun <T> ChoicePicker(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit, tagPrefix: String) {
+internal fun <T> ChoicePicker(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit, tagPrefix: String) {
     androidx.compose.foundation.layout.FlowRow(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Tokens.gap),

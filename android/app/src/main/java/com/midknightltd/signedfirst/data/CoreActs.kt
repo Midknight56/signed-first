@@ -1424,6 +1424,7 @@ internal suspend fun Core.sendReader(orderId: String, words: String, revision: I
 
 suspend fun Core.readClause(clauseText: String): Boolean {
     val text = clauseText
+    clauseOutcome = "declined"
     var sent = scrub(clauseText, ScrubContext())
     var force: Side? = null
     val f = Features.CLAUSE_CARDS
@@ -1437,6 +1438,7 @@ suspend fun Core.readClause(clauseText: String): Boolean {
         val prior = workspace.value.clause
         saveClause(prior?.copy(text = text, status = "waiting", updatedAt = now()) ?: ClauseRecord(text = text, cards = emptyList(), status = "waiting", updatedAt = now()))
         queue.enqueue("clause_cards", payload = queued(0, sent))
+        clauseOutcome = "queued"
         return true
     }
     if (goesToCloud(f, null) && !consent(f)) {
@@ -1452,8 +1454,14 @@ suspend fun Core.readClause(clauseText: String): Boolean {
     if (goesToCloud(f, force)) recordCloud(f, built.text)
     val res = router.text(Features.CLAUSE_CARDS, KitPrompt(built.text), force = force)
     if (res !is RunResult.Ok) span.end("failed")
+    if (res is RunResult.Failed) {
+        val quota = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED
+        if (quota) setQuotaSpent(true)
+        clauseOutcome = if (quota) "quota" else "failed"
+    }
     return if (res is RunResult.Ok) {
         applyClauseAnswer(text, res.reply, span)
+        clauseOutcome = if (workspace.value.clause?.status == "failed") "failed" else "read"
         true
     } else {
         false

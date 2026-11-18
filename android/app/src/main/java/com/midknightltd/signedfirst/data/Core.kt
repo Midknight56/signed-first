@@ -311,6 +311,9 @@ class Core(val env: Env) {
         else -> "none"
     }
 
+    /** How the last "Read my clause" ended: "declined", "queued", "read", "failed" or "quota" (spec 3.16 states). */
+    @Volatile var clauseOutcome: String = "none"
+
     private val runMetaFlow = MutableStateFlow<Map<String, RunMeta>>(emptyMap())
     /** The facts behind a source chip ("draft/<order id>"), kept on this device only (web: Order._runs). */
     val runMeta: StateFlow<Map<String, RunMeta>> = runMetaFlow.asStateFlow()
