@@ -11,6 +11,8 @@ import com.midknightltd.signedfirst.data.MissedRecord
 import com.midknightltd.signedfirst.data.SecondReaderRecord
 import com.midknightltd.signedfirst.data.decline
 import com.midknightltd.signedfirst.data.saveOrder
+import com.midknightltd.signedfirst.logic.Stroke
+import com.midknightltd.signedfirst.data.verify
 import com.midknightltd.signedfirst.debug.DebugWorld
 import com.midknightltd.signedfirst.logic.TestShared
 import com.midknightltd.signedfirst.logic.daysPhrase
@@ -25,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -70,6 +73,30 @@ class SignedExtraTest {
         rule.waitForIdle()
         assertEquals("void", w.core.workspace.value.orders[o.id]!!.status)
         assertTrue(count("Void: Client changed their mind") > 0)
+    }
+
+    // H3 and V32 (spec 9.2, 9.8): the saved record with totalCents changed by 1 says "Record does not match.",
+    // and so does a changed signer name, total or stroke on the order.
+    @Test fun aRecordChangedByOneCentDoesNotMatch() {
+        val w = world()
+        val o = Seed.signed(w.core)
+        assertTrue(w.core.verify(o), "the record as signed matches")
+        val cents = o.totals.totalCents
+        val text = o.signedCoreJson!!
+        assertTrue(text.contains("\"totalCents\":$cents"), "the saved text holds the total")
+        val changed = text.replace("\"totalCents\":$cents", "\"totalCents\":${cents + 1}")
+        assertFalse(w.core.verify(o.copy(signedCoreJson = changed)), "the saved text with totalCents + 1")
+        assertFalse(w.core.verify(o.copy(totals = o.totals.copy(totalCents = cents + 1))), "the order total + 1")
+        val sig = o.signature!!
+        assertFalse(w.core.verify(o.copy(signature = sig.copy(signerName = "Someone Else"))), "another signer")
+        assertFalse(w.core.verify(o.copy(signature = sig.copy(strokes = listOf(Stroke(listOf(1, 2, 3)))))), "other strokes")
+
+        assertTrue(w.core.saveOrder(o.copy(signedCoreJson = changed), bumpRevision = false))
+        rule.setContent { SignedApp(w.core, ScreenDest.SignedExtra(o.id)) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("btn:extra-verify").performScrollTo().performClick()
+        assertTrue(count("Record does not match.") > 0)
+        assertEquals(0, count("Record matches."))
     }
 
     @Test fun aRefusedExtraShowsWhenAndOffersANewDraft() {
