@@ -68,6 +68,9 @@ class DesignBatchTest {
         val o = Seed.signed(w.core)
         rule.setContent { SignedApp(w.core, ScreenDest.SignedExtra(o.id)) }
         assertTrue(has("pill:signed"), "a signed pill on the extra")
+        // The same price rows as the draft: labour, materials, markup, subtotal, tax, then the ruled bold total.
+        for (t in listOf("Labour", "Materials", "Subtotal")) assertTrue(rule.onAllNodes(hasText(t)).fetchSemanticsNodes().isNotEmpty(), "$t row on the signed extra")
+        rule.onNodeWithTag("total-row").performScrollTo()
     }
 
     @Test fun clearSitsAboveThePadAndSignIsFullWidthUnderIt() {

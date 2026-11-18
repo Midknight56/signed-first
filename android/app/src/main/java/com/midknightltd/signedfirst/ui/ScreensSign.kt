@@ -315,7 +315,7 @@ fun SignedExtraScreen(
         }
 
         ReadOnlyLines(order.lines, cur)
-        Text("${S("card.total")} ${Fmt.delta(order.totals.totalCents, cur)}", style = Type.heading)
+        PriceRows(order)
         Text(S("pdf.daysAdded", "n" to com.midknightltd.signedfirst.logic.daysPhrase(order.daysAdded)), style = Type.body)
 
         order.note?.let { note ->
