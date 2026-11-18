@@ -906,7 +906,7 @@ fun Core.sign(
     val dirty = mutableListOf("order/${job.id}/${signed.id}", "job/${job.id}")
     if (voided != null) dirty += "order/${job.id}/${voided.id}"
 
-    save({ w ->
+    val saved = save({ w ->
         val ords = w.orders + (signed.id to signed) + (voided?.let { mapOf(it.id to it) } ?: emptyMap())
         w.copy(
             jobs = w.jobs + (job.id to updatedJob),
@@ -914,6 +914,8 @@ fun Core.sign(
             journal = w.journal + (jEntry.id to jEntry),
         )
     }, *dirty.toTypedArray())
+    // The local save failed: nothing was signed (the Sign screen says "This could not be saved. Try again.").
+    check(saved) { "the signed record could not be saved" }
 
     return signed
 }

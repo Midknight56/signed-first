@@ -557,7 +557,10 @@ fun SignaturePad(
     modifier: Modifier = Modifier,
     live: Boolean = true,
 ) {
-    val liveStrokes = remember { mutableStateListOf<Stroke>().also { it.addAll(strokes) } }
+    // The strokes come from the caller only, so "Clear" empties the box (a copy here kept them and they came back).
+    val latest by androidx.compose.runtime.rememberUpdatedState(strokes)
+    val report by androidx.compose.runtime.rememberUpdatedState(onStrokesChanged)
+    val boxLabel = S("sign.boxLabel")
     var currentPoints = remember { mutableListOf<Long>() }
     var startTime by remember { mutableStateOf(0L) }
 
@@ -567,6 +570,7 @@ fun SignaturePad(
             .aspectRatio(3f)
             .background(Tokens.sheet)
             .border(Tokens.outline, Tokens.ink)
+            .semantics { contentDescription = boxLabel }
             .then(
                 if (live && onStrokesChanged != null) {
                     Modifier.pointerInput(Unit) {
@@ -590,8 +594,7 @@ fun SignaturePad(
                             onDragEnd = {
                                 if (currentPoints.size >= 3) {
                                     val next = Stroke(currentPoints.toList())
-                                    liveStrokes.add(next)
-                                    onStrokesChanged(liveStrokes.toList())
+                                    if (latest.size < 100) report?.invoke(latest + next)
                                 }
                                 currentPoints = mutableListOf()
                             },
@@ -617,7 +620,7 @@ fun SignaturePad(
             )
 
             // Render all strokes
-            val allStrokes = if (live && onStrokesChanged != null) liveStrokes else strokes
+            val allStrokes = strokes
             for (st in allStrokes) {
                 val pts = st.p
                 if (pts.size < 3) continue
@@ -643,7 +646,7 @@ fun SignaturePad(
                 )
             }
         }
-        if (live && liveStrokes.isEmpty()) {
+        if (live && strokes.isEmpty()) {
             Text(S("sign.here"), style = Type.title.copy(color = Tokens.rule))
         }
     }

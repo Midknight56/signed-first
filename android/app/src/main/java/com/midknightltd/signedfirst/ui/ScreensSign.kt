@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.midknightltd.signedfirst.data.begin
@@ -44,7 +46,7 @@ import com.midknightltd.signedfirst.logic.signOn
 import com.midknightltd.signedfirst.logic.strokesPass
 import com.midknightltd.signedfirst.logic.strokesValid
 
-// 3.10 Sign (the client's screen)
+// 3.10 Sign (the client's screen; web: sign.tsx Sign)
 @Composable
 fun SignScreen(
     core: Core,
@@ -55,105 +57,113 @@ fun SignScreen(
     val signSpan = rememberSpan(core, "sign")
     val workspace by core.workspace.collectAsState()
     val order = workspace.orders[session.orderId]
+    val snap = session.core
+    val cur = snap.currency
 
     var strokes by remember { mutableStateOf<List<Stroke>>(emptyList()) }
-    var signerName by remember { mutableStateOf("") }
+    var signerName by remember { mutableStateOf(snap.clientName) }
     var declared by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var once by remember { mutableStateOf(false) }
 
-    val strokesOk = remember(strokes) { strokesValid(strokes) && strokesPass(strokes) }
-    val canSign = remember(signerName, declared, strokesOk) {
-        signOn(name = signerName.trim(), declared = declared, strokesOk = strokesOk)
+    // Portrait only on this screen (spec 3.10).
+    val ctx = LocalContext.current
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val act = ctx as? android.app.Activity
+        val before = act?.requestedOrientation
+        act?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        onDispose { if (act != null && before != null) act.requestedOrientation = before }
     }
 
-    ScreenScaffold(
-        title = session.core.displayLabel,
-        onBack = onBack,
-        syncWords = core.syncWords(),
-        online = core.online,
-        waitingCount = core.waitingCount,
-    ) {
+    val strokesOk = remember(strokes) { strokesValid(strokes) && strokesPass(strokes) }
+    val canSign = signOn(name = signerName.trim(), declared = declared, strokesOk = strokesOk) && !once
+
+    ScreenScaffold(title = snap.displayLabel, onBack = onBack) {
         if (order == null) {
             ErrorLine(S("job.error"))
             return@ScreenScaffold
         }
-
-        // Business & Job header
-        PaperCard {
-            Text(session.core.businessName, style = Type.bodyStrong)
-            Text(session.core.jobName, style = Type.heading)
-            Text(session.core.approvalText, style = Type.body)
+        if (order.status == "draft" && order.draftRevision != session.draftRevision) {
+            ErrorLine(S("sign.edited"))
+            PaperButton(text = S("common.back"), onClick = onBack, fullWidth = true, tag = "sign-edited-back")
+            return@ScreenScaffold
         }
+        if (order.status != "draft") return@ScreenScaffold
 
-        // Lines and total summary
+        Text(snap.businessName, style = Type.label)
+        session.replacesLabel?.let { Text(S("sign.replaces", "label" to it), style = Type.bodyStrong) }
+        Text(snap.noteText, style = Type.title)
+        Text(
+            Fmt.delta(snap.totals.totalCents, cur),
+            style = Type.moneyLarge,
+            modifier = Modifier.semantics { contentDescription = com.midknightltd.signedfirst.logic.moneySentence(snap.totals.totalCents, cur) },
+        )
+        Text(com.midknightltd.signedfirst.logic.fmtDaysDelta(snap.daysAdded), style = Type.heading)
+
         PaperCard(wash = true) {
-            order.lines.forEach { line ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(line.work, style = Type.small, modifier = Modifier.weight(1f))
-                    Text(Fmt.money(line.calc?.lineCents ?: 0L, order.rates.currency), style = Type.small)
+            snap.lines.forEach { l ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(l.work, style = Type.bodyStrong)
+                        Text(
+                            S(
+                                "card.lineSub",
+                                "qty" to com.midknightltd.signedfirst.logic.fmtQty(l.qtyMilli, l.unit),
+                                "hours" to (l.minutes?.let { com.midknightltd.signedfirst.logic.fmtHours(it) } ?: ""),
+                                "trade" to S("trade.${l.trade}"),
+                            ),
+                            style = Type.small,
+                        )
+                        l.materials.forEach { m ->
+                            val q = com.midknightltd.signedfirst.logic.fmtQty(m.qtyMilli, m.unit)
+                            Text(
+                                if (m.clientSupplies) S("card.materialClient", "name" to m.name, "qty" to q)
+                                else S("card.materialPriced", "name" to m.name, "qty" to q, "money" to (m.unitPriceCents?.let { Fmt.money(it, cur) } ?: "")),
+                                style = Type.small,
+                            )
+                        }
+                    }
+                    val c = l.calc?.lineCents
+                    if (c != null) Text(if (l.credit) Fmt.delta(-kotlin.math.abs(c), cur) else Fmt.money(c, cur), style = Type.body)
                 }
             }
-            Perforation()
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(S("card.total"), style = Type.heading)
-                Text(Fmt.delta(order.totals.totalCents, order.rates.currency), style = Type.heading)
-            }
-            if (order.daysAdded > 0L) {
-                Text(S("pdf.daysAdded", "n" to order.daysAdded), style = Type.small)
-            }
         }
 
-        // Work not started declaration
-        SFCheckbox(
-            checked = declared,
-            onCheckedChange = { declared = it },
-            label = S("sign.notStarted"),
-            tag = "check:declared",
-        )
+        Text(snap.approvalText, style = Type.bodyStrong)
+        SFCheckbox(checked = declared, onCheckedChange = { declared = it }, label = S("sign.notStarted"), tag = "check:declared")
+        SFField(label = S("sign.name"), value = signerName, onValueChange = { signerName = it.take(80) }, limit = 80, tag = "signerName")
 
-        // Signature box
-        SectionTitle(S("sign.boxLabel"))
         SignaturePad(
             strokes = strokes,
-            onStrokesChanged = { strokes = it },
+            onStrokesChanged = { strokes = it; failed = false },
             live = true,
             modifier = Modifier.testTag("signature-pad"),
         )
-
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+            PaperButton(text = S("sign.clear"), onClick = { strokes = emptyList() }, kind = PaperButtonKind.Secondary, tag = "sign-clear")
+            Spacer(Modifier.weight(1f))
             PaperButton(
-                text = S("sign.clear"),
-                onClick = { strokes = emptyList() },
-                kind = PaperButtonKind.Text,
-                tag = "sign-clear",
+                text = S("sign.sign"),
+                onClick = {
+                    if (!canSign) return@PaperButton
+                    once = true
+                    failed = false
+                    val signed = runCatching { core.sign(session, signerName.trim(), strokes) }.getOrNull()
+                    if (signed == null) {
+                        failed = true
+                        once = false
+                        return@PaperButton
+                    }
+                    signSpan?.end("success", mapOf("signal" to if (core.online) "online" else "offline"))
+                    if (signed.revisionOf != null) core.telemetry.log("replace_done", mapOf("outcome" to "success"))
+                    onSigned(signed.id)
+                },
+                enabled = canSign,
+                tag = "sign-accept",
             )
         }
-
-        SFField(
-            label = S("sign.name"),
-            value = signerName,
-            onValueChange = { signerName = it },
-            limit = 80,
-            tag = "signerName",
-        )
-
-        if (error != null) {
-            ErrorLine(error!!)
-        }
-
-        PaperButton(
-            text = S("sign.sign"),
-            onClick = {
-                if (!canSign) return@PaperButton
-                val signed = core.sign(session, signerName.trim(), strokes)
-                signSpan?.end("success", mapOf("signal" to if (core.online) "online" else "offline"))
-                if (signed.revisionOf != null) core.telemetry.log("replace_done", mapOf("outcome" to "success"))
-                onSigned(signed.id)
-            },
-            enabled = canSign,
-            fullWidth = true,
-            tag = "sign-accept",
-        )
+        if (!core.online) Text(S("sign.noSignal"), style = Type.small)
+        if (failed) ErrorLine(S("sign.saveFailed"))
     }
 }
 
