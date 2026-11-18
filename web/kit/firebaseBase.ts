@@ -56,17 +56,25 @@ export function initKit(o: {
     const un = onAuthStateChanged(auth, (u) => { un(); resolve(u); });
   });
 
+  // One anonymous sign in at a time: a second caller waits for the first one's answer instead of making a second user.
+  let signingIn: Promise<'signed_in' | 'needs_signal'> | null = null;
+  const signInOnce = async (): Promise<'signed_in' | 'needs_signal'> => {
+    if (auth.currentUser) return 'signed_in';
+    try {
+      await signInAnonymously(auth);
+      return 'signed_in';
+    } catch {
+      return 'needs_signal';
+    }
+  };
+
   return {
     app, auth, db, ai, appCheck, remoteConfig,
     async signInQuietly() {
       const u = await authReady;
       if (u ?? auth.currentUser) return 'signed_in';
-      try {
-        await signInAnonymously(auth);
-        return 'signed_in';
-      } catch {
-        return 'needs_signal';
-      }
+      signingIn ??= signInOnce().finally(() => { signingIn = null; });
+      return signingIn;
     },
     async linkGoogle() {
       const user = auth.currentUser;

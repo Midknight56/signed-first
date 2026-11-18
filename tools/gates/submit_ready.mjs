@@ -1,0 +1,279 @@
+// submit_ready: read only. For each app, is it ready to submit? Seven checks, each PASS or FAIL with its receipt.
+// Usage: node tools/gates/submit_ready.mjs [--apps <file>] [--only <app>]
+// The app list (paths on this PC) is configs/submit_ready.apps.json unless --apps names another file.
+// It changes nothing: it reads the live sites, the Firebase APIs, the git history, the APK and the public text.
+import { readFileSync, existsSync, writeFileSync, mkdirSync, mkdtempSync, readdirSync, lstatSync, unlinkSync, rmdirSync, rmSync } from 'node:fs';
+import { join, relative, dirname, resolve, basename } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+// ---------- the checks: pure, so a fake input can show each one going red ----------
+const verdict = (pass, receipt) => ({ pass: Boolean(pass), receipt });
+
+/** Live site: / and /privacy both answer 200. */
+export function checkSite({ url, home, privacy }) {
+  return verdict(home === 200 && privacy === 200, `${url}/ ${home}, ${url}/privacy ${privacy}`);
+}
+
+/** The judges preview serves the build of origin/main: its entry script is the one a build of main makes. */
+export function checkPreview({ channelUrl, previewEntry, mainEntry, mainNote }) {
+  if (!channelUrl) return verdict(false, 'no "judges" preview channel');
+  if (!previewEntry) return verdict(false, `${channelUrl}: no entry script found in its index.html`);
+  if (!mainEntry) return verdict(false, `${channelUrl} serves ${previewEntry}; main build not comparable: ${mainNote}`);
+  return verdict(previewEntry === mainEntry, `${channelUrl} serves ${previewEntry}; main (${mainNote}) builds ${mainEntry}`);
+}
+
+/** No registered App Check debug token in the served bundle. */
+export function checkTokens({ files, tokensKnown, hits }) {
+  if (!tokensKnown) return verdict(false, 'no registered debug tokens to look for (tokens file missing or empty)');
+  if (!files) return verdict(false, 'no served files read');
+  return verdict(hits.length === 0, `${hits.length} of ${tokensKnown} known debug tokens in ${files} served files${hits.length ? ': ' + hits.join(', ') : ''}`);
+}
+
+/** The release APK exists and its signing SHA-1 is registered on the Firebase Android app. */
+export function checkApk({ apk, exists, sha1, registered, error }) {
+  if (!exists) return verdict(false, `${apk}: not built`);
+  if (!sha1) return verdict(false, `apksigner gave no SHA-1${error ? ': ' + error : ''}`);
+  if (!registered) return verdict(false, `APK SHA-1 ${sha1}; Firebase SHA-1 list not read${error ? ': ' + error : ''}`);
+  const ok = registered.includes(sha1);
+  return verdict(ok, `APK SHA-1 ${sha1} ${ok ? 'is' : 'is NOT'} among ${registered.length} registered (${registered.join(', ') || 'none'})`);
+}
+
+const SECRET = /(^|\/)\.env(\.(?!example$|sample$)[^/]*)?$|\.(jks|keystore|p8|p12)$/i;
+/** No keystore, .env, .p8 or .p12 tracked now or ever added in the history. */
+export function checkSecretsInGit({ tracked, history }) {
+  const now = tracked.filter((f) => SECRET.test(f));
+  const ever = [...new Set(history.filter((f) => SECRET.test(f)))];
+  return verdict(now.length === 0 && ever.length === 0, `tracked ${now.length}${now.length ? ' (' + now.join(', ') + ')' : ''}, in history ${ever.length}${ever.length ? ' (' + ever.join(', ') + ')' : ''}`);
+}
+
+const TRAILER = Buffer.from('Q2xhdWRlLVNlc3Npb246', 'base64').toString('utf8');
+/** The git log holds no session trailer line (kept encoded, as secrets_gate keeps its words). */
+export function checkSessions({ count }) {
+  return verdict(count === 0, `session trailer lines in git log --all: ${count}`);
+}
+
+/** The public text gate passes on README and JUDGES.md; it and the internal names gate pass on the Devpost field text. */
+export function checkPublicText({ missing, exit, output }) {
+  if (missing.length) return verdict(false, `missing: ${missing.join(', ')}`);
+  const lines = output.trim().split('\n').map((l) => l.trim()).filter(Boolean);
+  const hits = lines.filter((l) => /:\d+: /.test(l));
+  if (exit === 0) return verdict(true, 'README, JUDGES.md and the Devpost field text pass the public text and internal names gates');
+  return verdict(false, `gates exit ${exit}: ${hits.join(' / ') || lines.slice(-2).join(' / ')}`);
+}
+
+// ---------- gathering the facts (read only) ----------
+const git = (cwd, args) => execFileSync('git', ['-c', 'safe.directory=*', ...args], { cwd, encoding: 'utf8', maxBuffer: 1 << 28 });
+
+async function status(url) {
+  try { return (await fetch(url, { redirect: 'manual' })).status; } catch (e) { return `error ${e.code ?? e.message}`; }
+}
+async function text(url) {
+  try { const r = await fetch(url); return r.ok ? await r.text() : null; } catch { return null; }
+}
+
+/** The entry script of a built index.html (Vite: /assets/index-<hash>.js). */
+export function entryOf(html) {
+  return html?.match(/<script[^>]+src="[^"]*?(assets\/index-[\w-]+\.js)"/)?.[1] ?? null;
+}
+
+function firebaseToken() {
+  // A light call refreshes the saved login token first; the token itself is never printed.
+  spawnSync('firebase projects:list --json', { shell: true, encoding: 'utf8', timeout: 60000 });
+  const file = join(homedir(), '.config', 'configstore', 'firebase-tools.json');
+  if (!existsSync(file)) return null;
+  return JSON.parse(readFileSync(file, 'utf8')).tokens?.access_token ?? null;
+}
+async function api(token, url) {
+  const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (!r.ok) throw new Error(`HTTP ${r.status} on ${url.replace(/^https:\/\/[^/]+/, '')}`);
+  return r.json();
+}
+
+async function previewFacts(app, token) {
+  const out = { channelUrl: null, previewEntry: null, mainEntry: null, mainNote: '' };
+  try {
+    const d = await api(token, `https://firebasehosting.googleapis.com/v1beta1/sites/${app.site}/channels`);
+    out.channelUrl = (d.channels ?? []).find((c) => c.name.endsWith('/channels/judges'))?.url ?? null;
+  } catch (e) { out.mainNote = e.message; return out; }
+  if (out.channelUrl) out.previewEntry = entryOf(await text(`${out.channelUrl}/`));
+  // A fresh build of origin/main in a temp worktree (npm ci, then the web build), so no local folder state counts.
+  const built = buildMain(app);
+  out.mainEntry = built.entry;
+  out.mainNote = built.note;
+  return out;
+}
+
+/**
+ * Builds origin/main's web app in a temp git worktree and returns its entry script. The worktree is removed after:
+ * its links are listed and unlinked one by one first, then git removes it, then the folder if anything is left.
+ */
+export function buildMain(app, run = spawnSync) {
+  git(app.repo, ['fetch', '-q', 'origin', 'main']);
+  const main = git(app.repo, ['rev-parse', 'origin/main']).trim();
+  const tmp = mkdtempSync(join(tmpdir(), 'submit-ready-'));
+  rmdirSync(tmp); // git worktree add makes the folder itself
+  const note = (s) => `${s} (origin/main ${main.slice(0, 7)})`;
+  try {
+    git(app.repo, ['worktree', 'add', '-q', '--detach', tmp, main]);
+    const web = join(tmp, 'web');
+    for (const [cmd, label] of [['npm ci --no-audit --no-fund', 'npm ci'], ['npm run build', 'web build']]) {
+      const r = run(cmd, { cwd: web, shell: true, encoding: 'utf8', timeout: 900000 });
+      if (r.status !== 0) return { entry: null, note: note(`${label} failed, exit ${r.status}: ${String(r.stderr || r.stdout).trim().split('\n').slice(-1)[0]}`) };
+    }
+    const index = join(web, 'dist', 'index.html');
+    if (!existsSync(index)) return { entry: null, note: note('the build made no web/dist/index.html') };
+    return { entry: entryOf(readFileSync(index, 'utf8')), note: note('fresh build') };
+  } finally {
+    removeWorktree(app.repo, tmp);
+  }
+}
+
+/** Every link under a folder (symbolic links and junctions), found without following them. */
+export function linksUnder(dir) {
+  const out = [];
+  const visit = (p) => {
+    for (const e of readdirSync(p, { withFileTypes: true })) {
+      const q = join(p, e.name);
+      if (lstatSync(q).isSymbolicLink()) out.push(q);
+      else if (e.isDirectory()) visit(q);
+    }
+  };
+  if (existsSync(dir)) visit(dir);
+  return out;
+}
+
+function removeWorktree(repo, tmp) {
+  // Links first, one at a time, so no delete goes through a link into another folder.
+  for (const link of linksUnder(tmp)) { try { unlinkSync(link); } catch { rmdirSync(link); } }
+  try { git(repo, ['worktree', 'remove', '--force', tmp]); } catch { /* the folder check below covers it */ }
+  if (existsSync(tmp) && linksUnder(tmp).length === 0) rmSync(tmp, { recursive: true, force: true });
+  try { git(repo, ['worktree', 'prune']); } catch { /* nothing to prune */ }
+}
+
+async function tokenFacts(url, tokensFile) {
+  const tokens = existsSync(tokensFile)
+    ? [...readFileSync(tokensFile, 'utf8').matchAll(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi)].map((m) => m[0].toLowerCase())
+    : [];
+  if (!url) return { files: 0, tokensKnown: tokens.length, hits: [] };
+  // index.html, then every assets/ file it or any script names (lazy chunks too), at most 300 files.
+  const seen = new Set(['']);
+  const queue = [''];
+  const hits = [];
+  let files = 0;
+  while (queue.length && files < 300) {
+    const path = queue.shift();
+    const body = await text(`${url}/${path}`);
+    if (body == null) continue;
+    files++;
+    const lower = body.toLowerCase();
+    for (const t of tokens) if (lower.includes(t)) hits.push(`${t.slice(0, 8)}… in /${path}`);
+    for (const m of body.matchAll(/assets\/[\w.-]+\.(?:js|css|json)/g)) if (!seen.has(m[0])) { seen.add(m[0]); queue.push(m[0]); }
+  }
+  return { files, tokensKnown: tokens.length, hits };
+}
+
+async function apkFacts(app, token, apksigner) {
+  const apk = join(app.repo, 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
+  const out = { apk: relative(app.repo, apk).split('\\').join('/'), exists: existsSync(apk), sha1: null, registered: null, error: '' };
+  if (!out.exists) return out;
+  // apksigner is a .bat on Windows, so it runs through the shell with both paths quoted.
+  const r = spawnSync(`"${apksigner}" verify --print-certs "${apk}"`, { shell: true, encoding: 'utf8', timeout: 120000 });
+  out.sha1 = (r.stdout ?? '').match(/certificate SHA-1 digest:\s*([0-9a-f]{40})/i)?.[1]?.toLowerCase() ?? null;
+  if (!out.sha1) out.error = (r.stderr || r.stdout || '').trim().split('\n')[0];
+  try {
+    const apps = await api(token, `https://firebase.googleapis.com/v1beta1/projects/${app.project}/androidApps`);
+    const a = (apps.apps ?? []).find((x) => x.packageName === app.package);
+    if (!a) throw new Error(`no Firebase Android app for ${app.package}`);
+    const sha = await api(token, `https://firebase.googleapis.com/v1beta1/${a.name}/sha`);
+    out.registered = (sha.certificates ?? []).filter((c) => c.certType === 'SHA_1').map((c) => c.shaHash.toLowerCase());
+  } catch (e) { out.error = e.message; }
+  return out;
+}
+
+export function gitFacts(app) {
+  const tracked = git(app.repo, ['ls-files']).split('\n').filter(Boolean);
+  const history = git(app.repo, ['log', '--all', '--diff-filter=A', '--name-only', '--format=']).split('\n').filter(Boolean);
+  const count = git(app.repo, ['log', '--all', '--format=%B']).split('\n').filter((l) => l.startsWith(TRAILER)).length;
+  return { tracked, history, count };
+}
+
+/**
+ * The text of a Devpost draft that goes into the form: everything under the field headings. Blank in its place (so
+ * line numbers stay the draft's): the notes above the first "## " heading, the field label headings ("## 3.1 ..."),
+ * and lines that start with **OWED** (who owes a field). Headings inside a field's text (the story's own) stay.
+ */
+export function fieldText(md) {
+  const lines = md.split(/\r?\n/);
+  const first = lines.findIndex((l) => l.startsWith('## '));
+  return lines.map((l, i) => (first < 0 || i < first || /^## \d+(\.\d+)*\s/.test(l) || l.startsWith('**OWED**') ? '' : l)).join('\n');
+}
+
+/**
+ * public_text_gate on README and docs/JUDGES.md in the repo; public_text_gate and internal_names_gate on the Devpost
+ * field text, written to a temp folder with the app's gate config (the draft itself is never changed).
+ */
+export function publicTextFacts(app) {
+  const files = [join(app.repo, 'README.md'), join(app.repo, 'docs', 'JUDGES.md'), app.devpost];
+  const missing = files.filter((f) => !existsSync(f));
+  if (missing.length) return { missing, exit: null, output: '' };
+  const gates = app.gates ?? join(app.repo, 'tools', 'gates');
+  const node = (gate, args, cwd) => spawnSync(process.execPath, [join(gates, gate), ...args], { encoding: 'utf8', cwd });
+  const outputs = [];
+  let exit = 0;
+  const note = (r, label) => { exit = Math.max(exit, r.status ?? 1); outputs.push(`${label}: ${`${r.stdout}\n${r.stderr}`.trim()}`); };
+  note(node('public_text_gate.mjs', ['--root', app.repo, 'README.md', 'docs/JUDGES.md'], app.repo), 'repo');
+  const tmp = mkdtempSync(join(tmpdir(), 'submit-ready-text-'));
+  try {
+    const cfgFile = join(app.repo, 'kit.gates.json');
+    const cfg = existsSync(cfgFile) ? JSON.parse(readFileSync(cfgFile, 'utf8')) : {};
+    // The quote source the gate reads (the rules' own words) comes along at its own path.
+    if (cfg.publicTextQuoteSource && existsSync(join(app.repo, cfg.publicTextQuoteSource))) {
+      mkdirSync(dirname(join(tmp, cfg.publicTextQuoteSource)), { recursive: true });
+      writeFileSync(join(tmp, cfg.publicTextQuoteSource), readFileSync(join(app.repo, cfg.publicTextQuoteSource)));
+    }
+    writeFileSync(join(tmp, 'kit.gates.json'), JSON.stringify({ ...cfg, internalNamesIgnore: ['kit.gates.json', 'tools/'] }));
+    const name = basename(app.devpost);
+    writeFileSync(join(tmp, name), fieldText(readFileSync(app.devpost, 'utf8')));
+    note(node('public_text_gate.mjs', ['--root', tmp, name], tmp), `Devpost fields (${name})`);
+    note(node('internal_names_gate.mjs', ['--root', tmp], tmp), `Devpost fields (${name})`);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true }); // a folder this run made with mkdtemp, holding only plain files
+  }
+  return { missing, exit, output: outputs.join('\n') };
+}
+
+// ---------- the run ----------
+async function main() {
+  const argv = process.argv.slice(2);
+  const flag = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : undefined; };
+  const here = dirname(fileURLToPath(import.meta.url));
+  const cfgFile = resolve(flag('apps') ?? join(here, '..', '..', 'configs', 'submit_ready.apps.json'));
+  const cfg = JSON.parse(readFileSync(cfgFile, 'utf8'));
+  const apps = cfg.apps.filter((a) => !flag('only') || a.name === flag('only'));
+  const token = firebaseToken();
+  const tokensFile = cfg.tokensFile ?? join(homedir(), '.cloudflare', 'buildhybridai-appcheck-debug.local.txt');
+  const rows = [];
+  for (const app of apps) {
+    const pv = token ? await previewFacts(app, token) : { channelUrl: null, mainNote: 'no Firebase login token' };
+    const gf = gitFacts(app);
+    const checks = {
+      'live site': checkSite({ url: app.url, home: await status(`${app.url}/`), privacy: await status(`${app.url}/privacy`) }),
+      'preview is main': checkPreview(pv),
+      'debug tokens': checkTokens(await tokenFacts(pv.channelUrl, tokensFile)),
+      'release APK': token ? checkApk(await apkFacts(app, token, cfg.apksigner)) : verdict(false, 'no Firebase login token'),
+      'secrets in git': checkSecretsInGit(gf),
+      'session trailer': checkSessions(gf),
+      'public text': checkPublicText(publicTextFacts(app)),
+    };
+    for (const [name, v] of Object.entries(checks)) rows.push([app.name, name, v.pass ? 'PASS' : 'FAIL', v.receipt]);
+  }
+  console.log('| App | Check | Result | Receipt |\n| --- | --- | --- | --- |');
+  for (const r of rows) console.log(`| ${r.map((c) => String(c).replace(/\|/g, '/')).join(' | ')} |`);
+  const failed = rows.filter((r) => r[2] === 'FAIL').length;
+  console.log(`\nsubmit_ready: ${failed ? 'FAIL' : 'PASS'} (${rows.length - failed} of ${rows.length} checks pass)`);
+  process.exitCode = failed ? 1 : 0;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
