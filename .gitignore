@@ -33,3 +33,5 @@ DerivedData/
 web/.playwright-profile/
 docs/receipts/private/
 test-results/
+# Device proof receipts: raw model answers from local test runs, never committed.
+web/tests/real/.receipts/
