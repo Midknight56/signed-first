@@ -479,6 +479,8 @@ class Core(val env: Env) {
         val order = listOf("business", "price-item", "job", "order", "clause", "erase")
 
         for (key in w.unsynced.sortedBy { order.indexOf(it.substringBefore('/')) }) {
+            // A copy in conflict stays on this device only (spec 6.8 step 9, web sync.ts flushJournal).
+            if (key.startsWith("order/") && w.inConflict(key.substringAfterLast('/'))) { done += key; continue }
             when (val r = cloudRecord(signed.uid, key, w)) {
                 null -> done += key
                 is CloudRecord.Bad -> problems[key] = r.problems

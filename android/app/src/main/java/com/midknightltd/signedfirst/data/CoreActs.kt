@@ -559,7 +559,8 @@ fun Core.reopenJob(job: JobRecord) {
 
 fun Core.rollup(job: JobRecord, replacing: OrderRecord? = null): Rollup {
     val mine = workspace.value.ordersOf(job.id).filter { it.id != replacing?.id } + listOfNotNull(replacing)
-    val signed = mine.filter { it.status == "signed" && it.rates.currency == job.currency }
+    // A signed copy in conflict is kept on the device but never counted (V59).
+    val signed = mine.filter { it.status == "signed" && it.rates.currency == job.currency && !workspace.value.inConflict(it.id) }
     return Rollup(
         signedCount = signed.size,
         signedTotalCents = signed.sumOf { it.totals.totalCents },
@@ -872,6 +873,9 @@ fun Core.sign(
         updatedAt = now(),
     )
 
+    // A second replacement of an order that is already void can never sync: it is kept as a conflict at once,
+    // never counted and never sent (spec 6.8 step 9, V59; web db.ts sign).
+    val replacedGone = current.revisionOf != null && workspace.value.orders[current.revisionOf]?.status == "void"
     var voided: OrderRecord? = null
     if (current.revisionOf != null) {
         val old = workspace.value.orders[current.revisionOf]
@@ -888,7 +892,10 @@ fun Core.sign(
 
     val job = workspace.value.jobs[session.jobId] ?: error("job not found")
     val all = workspace.value.orders.values.filter { it.id != signed.id && it.id != voided?.id } + listOfNotNull(signed, voided)
-    val live = all.filter { it.jobId == job.id && it.status == "signed" && it.rates.currency == job.currency }
+    val live = all.filter {
+        it.jobId == job.id && it.status == "signed" && it.rates.currency == job.currency &&
+            !workspace.value.inConflict(it.id) && !(replacedGone && it.id == signed.id)
+    }
     val updatedJob = job.copy(
         rollup = Rollup(
             signedCount = live.size,
@@ -908,7 +915,7 @@ fun Core.sign(
         target = "users/local/jobs/${job.id}/orders/${signed.id}",
         documentJson = docJson,
         digest = com.midknightltd.signedfirst.logic.sha256Hex(docJson),
-        state = "local",
+        state = if (replacedGone) "conflict" else "local",
         createdAt = signed.updatedAt,
     )
 

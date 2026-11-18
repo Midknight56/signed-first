@@ -20,6 +20,9 @@ data class Workspace(
 ) {
     fun job(id: String): JobRecord? = jobs[id]
     fun openJobs(): List<JobRecord> = jobs.values.filter { it.status == "open" }.sortedByDescending { it.updatedAt }
+    /** A signed copy the cloud will not take (a second replacement, V59): kept here, never counted or sent. */
+    fun inConflict(orderId: String): Boolean = journal.values.any { it.target.endsWith("/$orderId") && it.state == "conflict" }
+
     fun ordersOf(jobId: String): List<OrderRecord> = orders.values.filter { it.jobId == jobId }.sortedByDescending { it.number }
     fun order(id: String): OrderRecord? = orders[id]
     fun bookItems(): List<PriceBookRecord> = book.values.sortedWith(compareBy({ it.order }, { it.id }))
