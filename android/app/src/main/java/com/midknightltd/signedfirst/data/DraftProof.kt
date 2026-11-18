@@ -1,8 +1,5 @@
 package com.midknightltd.signedfirst.data
 
-import com.midknightltd.hybridkit.ai.KitPrompt
-import com.midknightltd.hybridkit.ai.RunResult
-import com.midknightltd.hybridkit.core.Side
 import com.midknightltd.signedfirst.logic.PriceItem
 import com.midknightltd.signedfirst.logic.PromptFacts
 import com.midknightltd.signedfirst.logic.ScopeContext
@@ -24,7 +21,7 @@ import kotlinx.serialization.json.long
  * Spec 9.7 Android step 4: each ask of shared/fixtures/asks.json drafted the way the app drafts it (draftExtra):
  * the app's own scope_draft prompt from buildPrompt, the app's own checkScopeDraft on the answer, and the one retry
  * with the rule it broke when the check fails. One CSV row per run: did the answer pass the check, and the time.
- * Only the batch test calls this; the release build shrinks it away.
+ * It makes no model call itself: the batch test passes the call in (the app's router on a phone, a fake on an emulator).
  */
 object DraftProof {
     const val HEADER = "row_id,requested_mode,actual_source,model_name,ms,ok,check_pass,retried,retry_check_pass," +
@@ -122,18 +119,6 @@ object DraftProof {
         }
         onRow(r)
         r
-    }
-
-    /** A call through the app's router, as draftExtra makes it ([side] pins the retry to the first answer's side). */
-    fun routerCall(router: com.midknightltd.hybridkit.ai.HybridRouter, force: Side?): suspend (String, String?) -> Answer = { prompt, side ->
-        val pin = side?.let { s -> Side.entries.firstOrNull { it.name == s } } ?: force
-        when (val res = router.text(Features.SCOPE_DRAFT, KitPrompt(prompt), force = pin)) {
-            is RunResult.Ok -> {
-                val reply = res.reply
-                Answer(true, reply.side.name, (if (reply.side == Side.DEVICE) reply.deviceModelName else reply.cloudModel).orEmpty(), reply.ms, reply.text, "")
-            }
-            is RunResult.Failed -> Answer(false, "NONE", res.triedModels.joinToString("|"), 0, "", "${res.failure.kind.name}: ${res.failure.message}")
-        }
     }
 
     fun csv(results: List<Result>): String = buildString {
