@@ -20,12 +20,5 @@
   "secretsIgnore": [
     "tools/gates/"
   ],
-  "wiringAllow": [
-    {
-      "rule": "fixed-date",
-      "file": "android/app/src/main/java/com/midknightltd/signedfirst/data/CoreActs.kt",
-      "text": "2026-11-12",
-      "why": "date not given words used when imported order has no date"
-    }
-  ]
+  "wiringAllow": []
 }
