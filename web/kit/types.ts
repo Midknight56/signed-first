@@ -193,7 +193,9 @@ export interface LedgerCounts {
 }
 
 /** Status of a cloud job. */
-export type JobStatus = 'waiting' | 'running' | 'waiting_quota' | 'done' | 'failed' | 'removed';
+// blocked: sign in or App Check still refused after the one refresh (V48). It does not run by itself and steps no
+// model; the app shows it and Try now runs it again once access is back.
+export type JobStatus = 'waiting' | 'running' | 'waiting_quota' | 'done' | 'failed' | 'removed' | 'blocked';
 
 /** One cloud job. Stored in Firestore by the app's JobStore; a private payload stays on the device. */
 export interface Job {

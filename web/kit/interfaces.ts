@@ -214,6 +214,8 @@ export interface QueueStatus {
   running: number;
   waitingQuota: number;
   failed: number;
+  /** Jobs stopped by sign in or App Check after the one refresh: the app asks the person to sign in again. */
+  blocked: number;
   /** Jobs whose private payload is on another device. */
   elsewhere: number;
   nextTryAt: number | null;

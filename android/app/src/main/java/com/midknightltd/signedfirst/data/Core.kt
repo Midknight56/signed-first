@@ -62,6 +62,8 @@ class Env(
     val wipeDevice: () -> Unit = {},
     /** Firestore's offline cache on this device (KitFirebase); Delete my data clears it through the kit. */
     val localCache: com.midknightltd.hybridkit.core.LocalCache? = null,
+    /** After an App Check or sign in refusal: refresh the App Check token and the sign in once (kit CloudQueue, V48). */
+    val refreshAuth: (suspend () -> Unit)? = null,
 )
 
 /**
@@ -275,6 +277,7 @@ class Core(val env: Env) {
         // A job sends with its own Send (approved at enqueue) or the standing yes ticked on the sheet, read at each
         // run (spec 16 C2: standingConsent per feature; any of the four may have one).
         hasStandingYes = { consent(it) },
+        refreshAuth = env.refreshAuth,
     )
 
     init {

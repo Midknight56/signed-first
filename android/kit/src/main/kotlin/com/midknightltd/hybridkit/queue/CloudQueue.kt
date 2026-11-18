@@ -1,6 +1,7 @@
 package com.midknightltd.hybridkit.queue
 
 import com.midknightltd.hybridkit.core.Clock
+import com.midknightltd.hybridkit.core.FailureKind
 import com.midknightltd.hybridkit.core.Failures
 import com.midknightltd.hybridkit.core.Ids
 import com.midknightltd.hybridkit.core.KitFailure
@@ -20,7 +21,12 @@ enum class JobStatus(val word: String) {
     /** Every cloud model is out of its free daily quota. The app shows "Waiting for the cloud". */
     WAITING_QUOTA("waiting_quota"),
     DONE("done"),
-    FAILED("failed");
+    FAILED("failed"),
+    /**
+     * Sign in or App Check still refused after the one refresh (V48). It does not run by itself and steps no model;
+     * the app shows it and "Try now" runs it again once access is back.
+     */
+    BLOCKED("blocked");
 
     companion object {
         fun fromWord(word: String?): JobStatus = entries.firstOrNull { it.word == word } ?: WAITING
@@ -95,6 +101,8 @@ data class QueueCounts(
     val waitingQuota: Int = 0,
     val failed: Int = 0,
     val done: Int = 0,
+    /** Jobs stopped by sign in or App Check after the one refresh: the app asks the person to sign in again. */
+    val blocked: Int = 0,
     val byKind: Map<String, Int> = emptyMap(),
 ) {
     /** True when jobs wait only because the free cloud quota is used up. */
@@ -124,6 +132,8 @@ class CloudQueue(
      * withdrawn or deleted after the job was queued stops it; the job waits, untouched, until a yes comes back.
      */
     private val hasStandingYes: (kind: String) -> Boolean,
+    /** Refresh App Check and sign in after an App Check or sign in failure; the job is tried once more. */
+    private val refreshAuth: (suspend () -> Unit)? = null,
 ) {
     private val handlers = ConcurrentHashMap<String, JobHandler>()
     private val runLock = Mutex()
@@ -162,6 +172,8 @@ class CloudQueue(
             lastError = null,
             updatedAt = now,
             approved = approved,
+            // A call already running is for the old words: its claim ends here, so its answer is dropped (V46).
+            leaseUntil = 0,
         ) ?: CloudJob(
             id = id ?: Ids.ulid(clock),
             kind = kind,
@@ -200,7 +212,7 @@ class CloudQueue(
                 }
                 val model = list[job.modelIndex.mod(list.size)]
                 lastCallAt = clock.nowMs()
-                val result = try {
+                suspend fun attempt(): HandlerResult = try {
                     handler.run(job, model)
                 } catch (e: CancellationException) {
                     store.put(job.copy(status = JobStatus.WAITING, leaseUntil = 0))
@@ -208,13 +220,27 @@ class CloudQueue(
                 } catch (e: Throwable) {
                     HandlerResult.Retry(Failures.classify(e))
                 }
+                var result = attempt()
+                if (result.isNoAccess() && refreshAuth != null) {
+                    refreshAuth.invoke()
+                    result = attempt()
+                }
                 val at = clock.nowMs()
+                // The answer counts only while this run still holds the job: still RUNNING with this claim's lease. A
+                // lapsed lease another claim took (V45), a Remove or a new send on the same target (V46) drop it.
+                val current = store.all().firstOrNull { it.id == job.id }
+                if (current == null || current.status != JobStatus.RUNNING || current.leaseUntil != job.leaseUntil) continue
                 when (result) {
                     is HandlerResult.Done ->
                         if (removeWhenDone) store.remove(job.id)
                         else store.put(job.copy(status = JobStatus.DONE, result = result.result, lastError = null, leaseUntil = 0, updatedAt = at))
                     is HandlerResult.Retry ->
-                        store.put(policy.afterFailure(job.copy(leaseUntil = 0), result.failure, list.size, at))
+                        if (result.isNoAccess()) {
+                            // Still refused after the one refresh: no access, not a bad job. No try counted, no model step.
+                            store.put(job.copy(status = JobStatus.BLOCKED, lastError = result.failure.kind.word, nextTryAt = 0, leaseUntil = 0, updatedAt = at))
+                        } else {
+                            store.put(policy.afterFailure(job.copy(leaseUntil = 0), result.failure, list.size, at))
+                        }
                     is HandlerResult.Fail ->
                         store.put(job.copy(status = JobStatus.FAILED, lastError = result.reason, leaseUntil = 0, updatedAt = at))
                 }
@@ -225,13 +251,16 @@ class CloudQueue(
         }
     }
 
+    private fun HandlerResult.isNoAccess() =
+        this is HandlerResult.Retry && (failure.kind == FailureKind.APP_CHECK || failure.kind == FailureKind.UNAUTHENTICATED)
+
     private fun isDue(job: CloudJob, now: Long): Boolean {
         if (job.payloadRef != null && job.deviceId != null && job.deviceId != deviceId) return false
         if (!job.approved && !hasStandingYes(job.kind)) return false
         return when (job.status) {
             JobStatus.WAITING, JobStatus.WAITING_QUOTA -> job.nextTryAt <= now
             JobStatus.RUNNING -> job.leaseUntil <= now
-            JobStatus.DONE, JobStatus.FAILED -> false
+            JobStatus.DONE, JobStatus.FAILED, JobStatus.BLOCKED -> false
         }
     }
 
@@ -264,6 +293,7 @@ class CloudQueue(
             running = n(JobStatus.RUNNING),
             waitingQuota = n(JobStatus.WAITING_QUOTA),
             failed = n(JobStatus.FAILED),
+            blocked = n(JobStatus.BLOCKED),
             done = n(JobStatus.DONE),
             byKind = all.filter { it.status in pendingStatuses }.groupingBy { it.kind }.eachCount(),
         )

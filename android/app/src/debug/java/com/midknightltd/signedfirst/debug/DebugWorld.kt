@@ -56,6 +56,7 @@ class DebugWorld(
     /** The 18 or older answer already given; null asks it as a new install does. */
     adult: Boolean? = true,
     val store: MemoryStore = MemoryStore(),
+    refreshAuth: (suspend () -> Unit)? = null,
 ) {
     val engine = FakeEngine(world, answers)
     val signal = FixedSignal(online)
@@ -79,6 +80,7 @@ class DebugWorld(
         scope = scope,
         localCache = com.midknightltd.hybridkit.core.LocalCache { cacheCleared++ },
         today = { today },
+        refreshAuth = refreshAuth,
     )
     val core = Core(env).also { c ->
         if (adult != null) c.save({ w -> w.copy(preferences = w.preferences?.copy(adultConfirmed = adult)) })

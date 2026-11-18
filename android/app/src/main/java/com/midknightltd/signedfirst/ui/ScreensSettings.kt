@@ -326,7 +326,8 @@ private val MODE_LINE = mapOf(
 
 /** A queued job's state in words (spec 3.20; web more.tsx jobState). */
 private fun jobState(j: com.midknightltd.hybridkit.queue.CloudJob, online: Boolean, now: Long): String = when (j.status) {
-    com.midknightltd.hybridkit.queue.JobStatus.FAILED -> if (j.lastError == "app_check" || j.lastError == "unauthenticated") S("wgu.state.blocked") else S("wgu.state.failed")
+    com.midknightltd.hybridkit.queue.JobStatus.FAILED -> S("wgu.state.failed")
+    com.midknightltd.hybridkit.queue.JobStatus.BLOCKED -> S("wgu.state.blocked")
     com.midknightltd.hybridkit.queue.JobStatus.RUNNING -> S("wgu.state.running")
     com.midknightltd.hybridkit.queue.JobStatus.WAITING_QUOTA -> S("wgu.state.cloud")
     com.midknightltd.hybridkit.queue.JobStatus.DONE -> S("wgu.state.done")
