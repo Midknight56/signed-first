@@ -1072,13 +1072,17 @@ internal fun Core.recordCloud(feature: String, text: String) {
 private fun Core.goesToCloud(feature: String, force: Side?): Boolean =
     force == Side.CLOUD || (force == null && router.willUseCloud(feature))
 
-fun Core.draftExtra(orderId: String, forceCloud: Boolean = false) {
+/**
+ * Drafts an extra. With [quote] ("Also asked", "Add it"), the draft runs on the quote alone and its lines are appended
+ * to the lines already there; the ask and the days stay as they are (web: runDraft with quote, applyDraft append).
+ */
+fun Core.draftExtra(orderId: String, forceCloud: Boolean = false, quote: String? = null) {
     env.scope.launch {
         var order = workspace.value.orders[orderId] ?: return@launch
         val job = workspace.value.jobs[order.jobId] ?: return@launch
         val b = business ?: return@launch
         val tradesWithRate = b.rates.tradeRates.filter { it.value > 0 }.keys.toList()
-        var words = order.askScrubbed ?: order.ask
+        var words = if (quote != null) scrubbed(quote, job) else order.askScrubbed ?: order.ask
         fun build(w: String) = buildPrompt("scope_draft", PromptFacts(ask = w, trades = tradesWithRate))
         val span = telemetry.begin("draft")
         val f = Features.SCOPE_DRAFT
@@ -1100,7 +1104,7 @@ fun Core.draftExtra(orderId: String, forceCloud: Boolean = false) {
                     "send" -> {
                         if (a.words != null && a.words != words) {
                             words = scrubbed(a.words, job)
-                            saveOrder(order.copy(askScrubbed = words), bumpRevision = false)
+                            if (quote == null) saveOrder(order.copy(askScrubbed = words), bumpRevision = false)
                             order = workspace.value.orders[orderId] ?: order
                         }
                         force = Side.CLOUD
@@ -1124,7 +1128,7 @@ fun Core.draftExtra(orderId: String, forceCloud: Boolean = false) {
             res = router.text(Features.SCOPE_DRAFT, KitPrompt(text), force = force)
         }
         when (res) {
-            is RunResult.Ok -> applyDraftAnswer(orderId, order, res.reply, words, tradesWithRate, span)
+            is RunResult.Ok -> applyDraftAnswer(orderId, workspace.value.orders[orderId] ?: order, res.reply, words, tradesWithRate, span, append = quote != null)
             null -> Unit
             is RunResult.Failed -> {
                 val quota = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED
@@ -1145,7 +1149,7 @@ fun Core.draftExtra(orderId: String, forceCloud: Boolean = false) {
 
 
 /** Checks a draft answer and saves its lines (the live draft and the queued draft share it). */
-private fun Core.applyDraftAnswer(orderId: String, order: OrderRecord, reply: ModelReply<String>, words: String, tradesWithRate: List<String>, span: Span) {
+private fun Core.applyDraftAnswer(orderId: String, order: OrderRecord, reply: ModelReply<String>, words: String, tradesWithRate: List<String>, span: Span, append: Boolean = false) {
         val context = ScopeContext(
             askScrubbed = words,
             tradesWithRate = tradesWithRate,
@@ -1165,9 +1169,18 @@ private fun Core.applyDraftAnswer(orderId: String, order: OrderRecord, reply: Mo
         } else if (checked.lines.isEmpty()) {
             setDraftRun(orderId, DraftRun(DraftRun.Phase.NothingFound(canAskCloud = reply.side == Side.DEVICE && cloudState() == CloudState.ON && online), order.draftRevision))
         } else {
+            val base = if (append) order.lines else emptyList()
+            val taken = base.map { it.id }.toMutableSet()
+            val fresh = checked.lines.map { l ->
+                var n = taken.size + 1
+                while ("l$n" in taken) n++
+                val id = if (append) "l$n" else l.id
+                taken += id
+                l.copy(id = id)
+            }
             var updated = order.copy(
-                lines = checked.lines,
-                daysAdded = checked.daysAdded,
+                lines = (base + fresh).take(12),
+                daysAdded = if (append) minOf(60L, order.daysAdded) else checked.daysAdded,
                 droppedLines = checked.droppedLines.takeIf { it.isNotEmpty() },
                 leftOut = checked.leftOut.take(6).takeIf { it.isNotEmpty() },
                 draftSource = if (reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD",
@@ -1589,3 +1602,9 @@ fun Core.exportLedgerCsv(): String {
     return LedgerCsv.build(allOrders)
 }
 
+/** Spec 3.8 contract sheet "Change": sets the day the client asked (no future dates) and checks the clause again. */
+fun Core.setAskedOn(orderId: String, date: String) {
+    val o = workspace.value.orders[orderId] ?: return
+    if (o.status != "draft" || date > env.today() || date == o.askedOn) return
+    saveOrder(o.copy(askedOn = date), bumpRevision = false)
+}

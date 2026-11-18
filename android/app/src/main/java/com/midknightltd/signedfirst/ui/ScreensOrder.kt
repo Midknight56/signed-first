@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
@@ -48,6 +49,7 @@ import com.midknightltd.signedfirst.data.runSecondReader
 import com.midknightltd.signedfirst.data.saveOrder
 import com.midknightltd.signedfirst.data.confirmPrice
 import com.midknightltd.signedfirst.data.recalc
+import com.midknightltd.signedfirst.data.setAskedOn
 import com.midknightltd.signedfirst.data.signBlocker
 import com.midknightltd.signedfirst.data.waitingCount
 import com.midknightltd.signedfirst.data.title
@@ -75,6 +77,9 @@ fun PriceCardScreen(
     var askDelete by remember { mutableStateOf(false) }
     var askPrice by remember { mutableStateOf<com.midknightltd.signedfirst.data.PriceBookRecord?>(null) }
     var askDropped by remember { mutableStateOf(false) }
+    var askDetails by remember { mutableStateOf<com.midknightltd.signedfirst.data.Span?>(null) }
+    var askMissed by remember { mutableStateOf<com.midknightltd.signedfirst.data.MissedRecord?>(null) }
+    var showClause by remember { mutableStateOf(false) }
 
     ScreenScaffold(
         title = order?.let { core.title(it) } ?: S("feature.draft"),
@@ -292,48 +297,19 @@ fun PriceCardScreen(
                 }
             }
 
-            // Checks strip
-            if (order.secondReader != null || order.clauseCheck != null) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Tokens.pad),
-                ) {
-                    order.secondReader?.let { sr ->
-                        val (lbl, st) = when (sr.status) {
-                            "agrees" -> S("reader.agrees") to ChipStyle.Pencil
-                            "missed" -> S("reader.missed") to ChipStyle.Stamp
-                            "waiting" -> (if (readerQuota) S("cloud.quota") else S("reader.waiting")) to ChipStyle.Copy
-                            "seen" -> S("reader.seen") to ChipStyle.Wash
-                            "failed" -> S("reader.failed") to ChipStyle.Wash
-                            "unavailable" -> S("reader.unavailable") to ChipStyle.Wash
-                            else -> S("reader.off") to ChipStyle.Wash
-                        }
-                        val canRun = order.status == "draft" && order.lines.isNotEmpty() && (sr.status == "off" || sr.status == "failed")
-                        Chip(text = lbl, style = st, onClick = if (canRun) ({ core.runSecondReader(order.id, fromTap = true) }) else null, tag = "reader-chip")
-                    }
-                    order.clauseCheck?.let { cc ->
-                        val ok = cc.all { it.met == "yes" }
-                        val lbl = if (ok) S("clause.match") else S("clause.read")
-                        Chip(text = lbl, style = if (ok) ChipStyle.Pencil else ChipStyle.Copy)
-                    }
-                }
-            }
+            // Checks strip (spec 3.8 item 8): details, second reader, contract.
+            ChecksStrip(
+                core = core,
+                order = order,
+                readerQuota = readerQuota,
+                onDetails = { askDetails = core.telemetry.begin("details_check") },
+                onMissed = { askMissed = it },
+                onClause = { showClause = true },
+            )
         }
 
         // Blocker / Approval / Signing action
         val blocker = core.signBlocker(order)
-        if (blocker == "block.details") {
-            PaperButton(
-                text = S("card.detailsRight"),
-                onClick = {
-                    val span = core.telemetry.begin("details_check")
-                    core.approveDetails(order)
-                    span.end("success")
-                },
-                fullWidth = true,
-                tag = "card-approveDetails",
-            )
-        }
         if (blocker != null) {
             // Get it signed stays on screen, greyed. The reason names the place, and a tap on the button or on the
             // reason opens that place (a line, a new line). Details are approved on the button above.
@@ -341,7 +317,8 @@ fun PriceCardScreen(
             val go: (() -> Unit)? = when (fix) {
                 SignFix.AddLine -> ({ onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = null)) })
                 is SignFix.OnLine -> ({ onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = fix.id)) })
-                SignFix.Details, null -> null
+                SignFix.Details -> ({ askDetails = core.telemetry.begin("details_check") })
+                null -> null
             }
             PaperButton(
                 text = S("card.getSigned"),
@@ -423,6 +400,30 @@ fun PriceCardScreen(
                 onDismiss = { askPrice = null },
             )
         }
+        askDetails?.let { span ->
+            DetailsSheet(
+                order = order,
+                onRight = { askDetails = null; core.approveDetails(order); span.end("success") },
+                onBack = { askDetails = null; span.end("cancelled") },
+            )
+        }
+        askMissed?.let { m ->
+            ConfirmDialog(
+                text = S("reader.missed", "item" to m.item), detail = "\"${m.quote}\"",
+                yes = if (order.status == "draft") S("reader.addIt") else S("reader.startNew"), no = S("reader.notNeeded"),
+                onYes = {
+                    askMissed = null
+                    if (order.status == "draft") core.draftExtra(order.id, quote = m.quote)
+                    else onNavigate(ScreenDest.Ask(jobId = order.jobId, prefill = m.quote))
+                },
+                onNo = {
+                    askMissed = null
+                    order.secondReader?.let { sr -> core.saveOrder(order.copy(secondReader = sr.copy(status = "seen")), bumpRevision = false) }
+                },
+                onDismiss = { askMissed = null },
+            )
+        }
+        if (showClause) ClauseSheet(core = core, order = order, onClose = { showClause = false })
         if (askDropped) {
             ConfirmDialog(
                 text = if (dropped.size == 1) S("card.dropped", "n" to 1) else S("card.droppedMany", "n" to dropped.size),
@@ -674,4 +675,169 @@ fun ConfirmDialog(
         containerColor = Tokens.paper,
         shape = RoundedCornerShape(Tokens.corner),
     )
+}
+
+/** Spec 3.8 item 8: "Check the details" or "Details checked", the second reader chip, and "Requirements found: n". */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun ChecksStrip(
+    core: Core,
+    order: OrderRecord,
+    readerQuota: Boolean,
+    onDetails: () -> Unit,
+    onMissed: (com.midknightltd.signedfirst.data.MissedRecord) -> Unit,
+    onClause: () -> Unit,
+) {
+    val workspace by core.workspace.collectAsState()
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Tokens.pad),
+        verticalArrangement = Arrangement.spacedBy(Tokens.pad),
+    ) {
+        if (order.status == "draft") {
+            if (order.detailsApprovedRevision == order.draftRevision) {
+                Chip(text = S("card.detailsChecked"), style = ChipStyle.Pencil, tag = "details-chip")
+            } else {
+                Chip(text = S("card.checkDetails"), onClick = if (order.lines.isNotEmpty()) onDetails else null, tag = "details-chip")
+            }
+        }
+        val sr = order.secondReader ?: com.midknightltd.signedfirst.data.SecondReaderRecord(status = "off")
+        val stale = sr.forRevision != null && sr.forRevision != order.draftRevision && sr.status != "waiting"
+        val missed = sr.missed.orEmpty()
+        if (sr.status == "missed" && !stale && missed.isNotEmpty()) {
+            for (m in missed) {
+                Chip(text = S("reader.missed", "item" to m.item), style = ChipStyle.Stamp, onClick = { onMissed(m) }, tag = "reader-missed")
+            }
+        } else {
+            val (lbl, st) = when {
+                sr.status == "waiting" -> (if (readerQuota) S("cloud.quota") else S("reader.waiting")) to ChipStyle.Copy
+                sr.status == "agrees" && !stale -> S("reader.agrees") to ChipStyle.Pencil
+                sr.status == "seen" -> S("reader.seen") to ChipStyle.Wash
+                sr.status == "failed" -> S("reader.failed") to ChipStyle.Wash
+                sr.status == "unavailable" -> S("reader.unavailable") to ChipStyle.Wash
+                else -> S("reader.off") to ChipStyle.Wash
+            }
+            val canRun = order.status == "draft" && order.lines.isNotEmpty() && (sr.status == "off" || stale || sr.status == "failed")
+            Chip(text = lbl, style = st, onClick = if (canRun) ({ core.runSecondReader(order.id, fromTap = true) }) else null, tag = "reader-chip")
+        }
+        val cl = workspace.clause
+        if (cl != null && cl.status == "read" && cl.cards.isNotEmpty()) {
+            Chip(text = S("clauseChip", "n" to cl.cards.size), onClick = onClause, tag = "clause-chip")
+        }
+    }
+}
+
+/** Spec 3.8: each line's how many, add or take off, hours and where they came from, who supplies each material, and the days. */
+@Composable
+fun DetailsSheet(order: OrderRecord, onRight: () -> Unit, onBack: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onBack,
+        title = { Text(S("card.checkDetails"), style = Type.title) },
+        text = {
+            Column(
+                Modifier.androidx_verticalScroll(),
+                verticalArrangement = Arrangement.spacedBy(Tokens.pad),
+            ) {
+                order.lines.forEachIndexed { i, l ->
+                    Column {
+                        Text("${i + 1}. ${l.work}", style = Type.bodyStrong)
+                        DetailRow(S("card.details.qty"), com.midknightltd.signedfirst.logic.fmtQty(l.qtyMilli, l.unit))
+                        DetailRow(S("card.details.addTake"), if (l.credit) S("card.details.take") else S("card.details.add"))
+                        DetailRow(
+                            S("card.details.hoursFrom"),
+                            l.minutes?.let { "${com.midknightltd.signedfirst.logic.fmtHours(it)}, ${S("line.from." + (l.minutesFrom ?: "typed"))}" } ?: S("card.needs.hours"),
+                        )
+                        for (m in l.materials) {
+                            DetailRow(m.name, "${S("card.details.supplies")}: ${if (m.clientSupplies) S("card.details.client") else S("card.details.contractor")}")
+                        }
+                    }
+                }
+                Text("${S("card.days")}: ${com.midknightltd.signedfirst.logic.daysPhrase(order.daysAdded)}", style = Type.body)
+            }
+        },
+        confirmButton = { PaperButton(text = S("card.detailsRight"), onClick = onRight, tag = "card-approveDetails") },
+        dismissButton = { PaperButton(text = S("common.back"), onClick = onBack, kind = PaperButtonKind.Secondary, tag = "details-back") },
+        containerColor = Tokens.paper,
+        shape = RoundedCornerShape(Tokens.corner),
+    )
+}
+
+@Composable
+private fun DetailRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.pad)) {
+        Text(label, style = Type.small, modifier = Modifier.weight(1f))
+        Text(value, style = Type.small, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun Modifier.androidx_verticalScroll(): Modifier =
+    this.verticalScroll(androidx.compose.foundation.rememberScrollState())
+
+/**
+ * Spec 3.8 contract chip: each card with its quote and how it is shown (section 6.5). With a notice card, "Asked on"
+ * with "Change" (a date picker, no future dates, sets askedOn) and "Dates entered: n days apart".
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun ClauseSheet(core: Core, order: OrderRecord, onClose: () -> Unit) {
+    val workspace by core.workspace.collectAsState()
+    val cl = workspace.clause ?: return
+    val today = core.env.today()
+    val facts = com.midknightltd.signedfirst.logic.ClauseOrderFacts(
+        status = order.status,
+        askedOn = order.askedOn,
+        signedOn = order.signature?.signedAtDevice?.take(10),
+    )
+    val r = com.midknightltd.signedfirst.logic.checkClause(cl.cards, facts, today)
+    var picking by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(S("clauseChip", "n" to cl.cards.size), style = Type.title) },
+        text = {
+            Column(Modifier.androidx_verticalScroll(), verticalArrangement = Arrangement.spacedBy(Tokens.pad)) {
+                for (c in r.results) {
+                    PaperCard {
+                        Text(c.label, style = Type.bodyStrong)
+                        Text("\"${c.quote}\"", style = Type.small)
+                        Chip(text = c.shownAs)
+                    }
+                }
+                r.noticeDaysApart?.let { n ->
+                    Text(S("card.askedOn", "date" to com.midknightltd.signedfirst.logic.fmtDate(order.askedOn)), style = Type.body)
+                    if (order.status == "draft") {
+                        PaperButton(text = S("common.change"), onClick = { picking = true }, kind = PaperButtonKind.Secondary, tag = "clause-askedOn")
+                    }
+                    Text(S("card.daysApart", "n" to n), style = Type.small)
+                }
+            }
+        },
+        confirmButton = { PaperButton(text = S("common.ok"), onClick = onClose, tag = "clause-ok") },
+        containerColor = Tokens.paper,
+        shape = RoundedCornerShape(Tokens.corner),
+    )
+    if (picking) {
+        val zone = java.time.ZoneOffset.UTC
+        val todayMs = java.time.LocalDate.parse(today).atStartOfDay(zone).toInstant().toEpochMilli()
+        val startMs = runCatching { java.time.LocalDate.parse(order.askedOn).atStartOfDay(zone).toInstant().toEpochMilli() }.getOrDefault(todayMs)
+        val state = androidx.compose.material3.rememberDatePickerState(
+            initialSelectedDateMillis = startMs,
+            selectableDates = object : androidx.compose.material3.SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= todayMs
+            },
+        )
+        androidx.compose.material3.DatePickerDialog(
+            onDismissRequest = { picking = false },
+            confirmButton = {
+                PaperButton(text = S("common.ok"), onClick = {
+                    picking = false
+                    state.selectedDateMillis?.let { ms ->
+                        val d = java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toString()
+                        if (d <= today) core.setAskedOn(order.id, d)
+                    }
+                }, tag = "askedOn-ok")
+            },
+            dismissButton = { PaperButton(text = S("common.back"), onClick = { picking = false }, kind = PaperButtonKind.Secondary, tag = "askedOn-back") },
+        ) { androidx.compose.material3.DatePicker(state = state) }
+    }
 }
