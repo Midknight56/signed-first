@@ -51,7 +51,7 @@ function SignatureBox(p: { strokes: Stroke[]; onChange: (s: Stroke[]) => void; r
     const clamp = (v: number) => Math.max(0, Math.min(1000, Math.round(v)));
     return [clamp(((e.clientX - r.left) / r.width) * 1000), clamp(((e.clientY - r.top) / r.height) * 1000), Math.min(STROKE_CAPS.maxT, Math.max(0, Math.round(e.timeStamp - t0.current)))];
   };
-  if (p.readOnly) return <div class="sigbox" aria-label={t('sign.boxLabel')}><canvas class="ink" ref={ref} /></div>;
+  if (p.readOnly) return <div class="sigbox" role="img" aria-label={t('sign.boxLabel')}><canvas class="ink" ref={ref} /></div>;
   return (
     <div class="sigbox">
       <canvas class="ink"
@@ -216,7 +216,7 @@ export function Signed(p: { orderKey: string }) {
       <TopBar title={o.displayLabel} back={`/job/${o.jobKey}`} />
       <main class="content signedcol">
         <section class="page centered">
-          <div class="stamp" aria-label={`${t('signed.stamp')} ${fmtTime(s.signedAtDevice, s.signedZoneOffsetMinutes)}, ${fmtDate(s.signedAtDevice)}`}>
+          <div class="stamp" role="img" aria-label={`${t('signed.stamp')} ${fmtTime(s.signedAtDevice, s.signedZoneOffsetMinutes)}, ${fmtDate(s.signedAtDevice)}`}>
             <span aria-hidden="true">{t('signed.stamp')}</span>
             <small aria-hidden="true">{fmtTime(s.signedAtDevice, s.signedZoneOffsetMinutes)}, {fmtDate(s.signedAtDevice)}</small>
           </div>

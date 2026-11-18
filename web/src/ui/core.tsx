@@ -40,7 +40,14 @@ export function parts(): string[] {
 // ---------- sheets ----------
 type SheetRender = (close: (v?: unknown) => void) => JSX.Element;
 export const sheet = signal<{ render: SheetRender; resolve: (v: unknown) => void } | null>(null);
+// The control that opened the first sheet. It is kept here, before the page behind goes inert (inert takes focus
+// off it), and focus goes back to it when the last sheet closes.
+let opener: Element | null = null;
 export function openSheet<T = unknown>(render: SheetRender): Promise<T | undefined> {
+  // A sheet that opens from a button in another sheet (a menu, then Void) keeps the first opener.
+  const at = document.activeElement;
+  // The page body is no opener (a press that turned its own button off): then focus goes to the screen heading.
+  if (!sheet.value && !at?.closest('.sheet')) opener = at === document.body ? null : at;
   return new Promise((resolve) => {
     sheet.value = { render, resolve: resolve as (v: unknown) => void };
   });
@@ -65,14 +72,21 @@ export function confirmSheet(text: string, yes: string, no: string, danger = fal
 export function SheetHost() {
   const s = sheet.value;
   const ref = useRef<HTMLDivElement>(null);
-  const back = useRef<Element | null>(null);
+  const wasOpen = useRef(false);
   useEffect(() => {
+    const closing = wasOpen.current && !s;
+    wasOpen.current = !!s;
     if (s) {
-      back.current = document.activeElement;
       const first = ref.current?.querySelector<HTMLElement>('button, input, textarea, select, [tabindex]');
       (first ?? ref.current)?.focus();
-    } else if (back.current instanceof HTMLElement) {
-      back.current.focus();
+    } else if (!closing) {
+      // No sheet was open: nothing to give focus back.
+    } else if (opener instanceof HTMLElement && opener.isConnected) {
+      opener.focus();
+    } else {
+      // The opener is gone (the press moved to a new screen): focus goes to that screen's heading, not the page.
+      const h = document.querySelector<HTMLElement>('.shellbody h1, .shellbody h2');
+      if (h) { h.tabIndex = -1; h.focus(); }
     }
   }, [s]);
   if (!s) return null;
