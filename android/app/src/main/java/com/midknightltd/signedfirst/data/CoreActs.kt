@@ -1076,7 +1076,7 @@ internal fun Core.recordCloud(feature: String, text: String) {
 
 /** The call goes to the cloud: forced there, or the router would pick the cloud. */
 private fun Core.goesToCloud(feature: String, force: Side?): Boolean =
-    force == Side.CLOUD || (force == null && router.willUseCloud(feature))
+    force == Side.CLOUD || (force == null && specWillUseCloud(feature))
 
 fun Core.draftExtra(orderId: String, forceCloud: Boolean = false) {
     env.scope.launch {

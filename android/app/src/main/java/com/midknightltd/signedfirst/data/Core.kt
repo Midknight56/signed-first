@@ -129,6 +129,7 @@ class Core(val env: Env) {
         val read = runCatching { env.store.loadWorkspace() }.getOrNull() ?: return false
         ws.value = read
         loadFailed.value = false
+        registerUntilYes()
         return true
     }
 
@@ -248,12 +249,10 @@ class Core(val env: Env) {
 
     init {
         router.register(Feature(Features.CLIENT_LINE, Mode.ONLY_ON_DEVICE, { emptyList() }))
-        router.register(Feature(Features.SCOPE_DRAFT, Mode.PREFER_ON_DEVICE, { stepDown() }))
+        registerUntilYes()
         router.register(Feature(Features.CLIENT_SUMMARY, Mode.ONLY_ON_DEVICE, { emptyList() }))
         // The reader uses only its own model list, never the draft list: it must never be the model that drafted (V16).
         router.register(Feature(Features.SECOND_READER, Mode.ONLY_IN_CLOUD, { readerModels() }))
-        router.register(Feature(Features.CLAUSE_CARDS, Mode.PREFER_IN_CLOUD, { stepDown() }))
-        router.register(Feature(Features.JOB_SUMMARY, Mode.PREFER_IN_CLOUD, { stepDown() }))
 
         queue.register("scope_draft") { job, _ ->
             runQueuedDraft(job.target ?: return@register HandlerResult.Fail("no target"), job.payload.orEmpty())
@@ -305,6 +304,30 @@ class Core(val env: Env) {
     /** After Delete my data: the empty workspace in memory only; the device keeps no file until the next save. */
     fun forget(empty: Workspace) {
         ws.value = empty
+        registerUntilYes()
+    }
+
+    /**
+     * Spec B 5.0 (lines 1685 to 1686), A1 line 1764, A4 line 2019, A5 line 2059: until the person's standing yes, the
+     * draft, the clause read and the job summary are ONLY_ON_DEVICE, so the SDK can never fall back to the cloud with no
+     * ask. A one time yes on the preview sheet pins the cloud side on the call itself. Run again on every workspace
+     * change, since the yes lives in the preferences.
+     */
+    /**
+     * Would this feature reach the cloud in its spec mode? The router holds ONLY_ON_DEVICE until the yes, so its own
+     * willUseCloud says no; the app still needs the spec answer to know when to show the preview sheet.
+     */
+    fun specWillUseCloud(feature: String): Boolean {
+        val mode = SPEC_MODE[feature] ?: return router.willUseCloud(feature)
+        val cloudOk = cloudState() == CloudState.ON && online
+        return when (mode) {
+            Mode.PREFER_ON_DEVICE -> cloudOk && !gate.isReady
+            else -> cloudOk
+        }
+    }
+
+    private fun registerUntilYes() {
+        for ((f, mode) in SPEC_MODE) router.register(Feature(f, if (consent(f)) mode else Mode.ONLY_ON_DEVICE, { stepDown() }))
     }
 
     fun save(change: (Workspace) -> Workspace, vararg dirty: String): Boolean {
@@ -317,6 +340,7 @@ class Core(val env: Env) {
         return try {
             env.store.saveWorkspace(next)
             ws.value = next
+            registerUntilYes()
             writeError.value = null
             if (dirty.isNotEmpty() && online) {
                 env.scope.launch { syncNow() }
@@ -467,3 +491,10 @@ class Core(val env: Env) {
 
     private suspend fun runQueuedClause(payload: String): HandlerResult = noAdult() ?: sendQueuedClause(payload)
 }
+
+/** Spec 5: the modes of the three features that wait for the person's yes before they may reach the cloud. */
+private val SPEC_MODE = mapOf(
+    Features.SCOPE_DRAFT to Mode.PREFER_ON_DEVICE,
+    Features.CLAUSE_CARDS to Mode.PREFER_IN_CLOUD,
+    Features.JOB_SUMMARY to Mode.PREFER_IN_CLOUD,
+)

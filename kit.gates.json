@@ -21,5 +21,10 @@
   "secretsIgnore": [
     "tools/gates/"
   ],
-  "wiringAllow": []
+  "wiringAllow": [],
+  "deviceUntilYes": [
+    { "feature": "scope_draft", "why": "spec 5 A1, line 1764: PREFER_ON_DEVICE with standing consent; ONLY_ON_DEVICE without it" },
+    { "feature": "clause_cards", "why": "spec 5.0, lines 1685 to 1686: without consent, the router builds the call as ONLY_ON_DEVICE or shows the hand path; spec 5 A4, line 2019: PREFER_IN_CLOUD with consent" },
+    { "feature": "job_summary", "why": "spec 5 A5, line 2059: PREFER_IN_CLOUD with consent; ONLY_ON_DEVICE without" }
+  ]
 }

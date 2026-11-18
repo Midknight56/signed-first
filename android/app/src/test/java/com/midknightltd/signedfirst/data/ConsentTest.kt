@@ -40,7 +40,8 @@ class ConsentTest {
 
     private fun TestScope.world(device: DeviceStatus = DeviceStatus.UNAVAILABLE, answers: List<FakeAnswer> = cloudAnswers): Pair<CoroutineScope, DebugWorld> {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
-        return scope to DebugWorld(scope, device = FakeDeviceControl(status = device), answers = answers)
+        return scope to DebugWorld(scope, device = FakeDeviceControl(status = device), answers = answers,
+            world = com.midknightltd.hybridkit.fake.FakeWorld(deviceAvailable = device == DeviceStatus.AVAILABLE, online = true))
     }
 
     private fun DebugWorld.cloudCalls(feature: String) = engine.calls.count { it.spec.feature == feature }
