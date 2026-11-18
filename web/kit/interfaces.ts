@@ -95,7 +95,14 @@ export interface GuardResult {
 
 export interface SchemaGuard {
   check(id: string, value: unknown): GuardResult;
+  /** Splits an array into rows that pass and rows that do not. Never use it on a model's answer: an answer that breaks
+   *  the full schema is refused as a whole, never trimmed and never with rows dropped (use check). */
   checkEach(id: string, value: unknown, arrayKey: string): { kept: unknown[]; dropped: Array<{ index: number; errors: GuardError[] }> };
+  /** The schema the model is given. It carries no length, number or item bounds (the cloud model answered a bounded
+   *  schema with HTTP 400 "too many states for serving"); each bound is written into the field's description instead.
+   *  The answer is then checked against the FULL schema with check(), bounds included. An answer that breaks it is
+   *  refused as a whole: never trimmed, never with rows dropped. The caller does one retry with retryLine(rule), then
+   *  shows the plain failed state. runChecked does exactly this. */
   modelSchema(id: string): JsonSchema;
   openApiSchema(id: string): JsonSchema;
   retryLine(rule: string): string;

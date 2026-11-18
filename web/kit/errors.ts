@@ -50,6 +50,11 @@ function quotaInfo(details: unknown[] | undefined, message: string): { window: Q
       if (m) retryAfterMs = Math.round(parseFloat(m[1]!) * 1000);
     }
   }
+  if (retryAfterMs === null) {
+    // "Please retry in 11h24m11.89s." when the error carries no RetryInfo.
+    const m = /retry in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?/i.exec(message);
+    if (m && (m[1] || m[2] || m[3])) retryAfterMs = Math.round(((Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)) * 60 + parseFloat(m[3] ?? '0')) * 1000);
+  }
   if (window === 'unknown') {
     if (/per ?day/i.test(message)) window = 'day';
     else if (/per ?minute/i.test(message)) window = 'minute';

@@ -1,4 +1,5 @@
 import Foundation
+import SignedLogic
 
 /// The words of `shared/strings/en.json`, the same file the web and Android read. A missing key shows the key, so a
 /// typo is plain to see and the key check catches it.
@@ -11,9 +12,7 @@ enum Words {
   }()
 }
 
-/// `T("home.title")` or `T("card.dropped", ["n": 2])`. Each `{name}` is replaced.
+/// `T("home.title")` or `T("card.dropped", ["n": 2])`. Count forms like `{n|line|lines}` first, then each `{name}`.
 func T(_ key: String, _ args: [String: Any] = [:]) -> String {
-  var out = Words.table[key] ?? key
-  for (name, value) in args { out = out.replacingOccurrences(of: "{\(name)}", with: "\(value)") }
-  return out
+  fillWords(Words.table[key] ?? key, args.mapValues { "\($0)" })
 }

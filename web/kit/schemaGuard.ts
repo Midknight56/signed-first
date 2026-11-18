@@ -25,6 +25,27 @@ const FORMATS: Record<string, RegExp> = {
 /** Keywords removed from the copy the models get (the guard still checks them after the answer). */
 const MODEL_DROP = new Set(['$schema', '$id', '$comment', '$defs', 'examples', 'default', 'title', 'format', 'pattern', 'uniqueItems', 'if', 'then', 'else', 'not']);
 
+// Length, number and item bounds stay out of the schema the model sees, written into the description instead. The
+// cloud model refused a bounded schema with HTTP 400 "The specified schema produces a constraint that has too many
+// states for serving" (17 Nov 2026, test/fixtures/schemas/recorded/README.md). check() still applies every bound.
+const MODEL_BOUNDS = new Set(['minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'minItems', 'maxItems']);
+
+function boundWords(s: Record<string, unknown>): string[] {
+  const n = (k: string) => (typeof s[k] === 'number' ? (s[k] as number) : undefined);
+  const out: string[] = [];
+  const minL = n('minLength'), maxL = n('maxLength'), minI = n('minItems'), maxI = n('maxItems');
+  if (minL === 1) out.push('not empty');
+  else if (minL !== undefined && minL > 1) out.push(`at least ${minL} characters`);
+  if (maxL !== undefined) out.push(`at most ${maxL} characters`);
+  if (n('exclusiveMinimum') !== undefined) out.push(`more than ${n('exclusiveMinimum')}`);
+  if (n('minimum') !== undefined) out.push(`at least ${n('minimum')}`);
+  if (n('maximum') !== undefined) out.push(`at most ${n('maximum')}`);
+  if (n('exclusiveMaximum') !== undefined) out.push(`less than ${n('exclusiveMaximum')}`);
+  if (minI !== undefined && minI > 0) out.push(minI === 1 ? 'at least 1 item' : `at least ${minI} items`);
+  if (maxI !== undefined) out.push(maxI === 1 ? 'at most 1 item' : `at most ${maxI} items`);
+  return out;
+}
+
 type Schema = JsonSchema | boolean;
 interface Loc { file: string; schema: Schema }
 
@@ -201,7 +222,7 @@ export function createSchemaGuard(files: Record<string, JsonSchema>): SchemaGuar
       if (typeof inner === 'object') out = { ...inner };
     }
     for (const [k, val] of Object.entries(s)) {
-      if (k === '$ref' || MODEL_DROP.has(k)) continue;
+      if (k === '$ref' || MODEL_DROP.has(k) || MODEL_BOUNDS.has(k)) continue;
       if (k === 'const') { out.enum = [val]; continue; }
       if (k === 'properties' && isObj(val)) {
         out.properties = Object.fromEntries(Object.entries(val).map(([n, sub]) => [n, inline(file, sub as Schema, seen)]));
@@ -213,6 +234,8 @@ export function createSchemaGuard(files: Record<string, JsonSchema>): SchemaGuar
         out[k] = val;
       }
     }
+    const words = boundWords(s as Record<string, unknown>);
+    if (words.length) out.description = [typeof out.description === 'string' ? out.description : '', words.join(', ')].filter(Boolean).join('; ');
     return out;
   }
 

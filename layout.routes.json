@@ -295,6 +295,30 @@
       ]
     },
     {
+      "name": "card quota out",
+      "path": "/?fake=1&device=unavailable&seed=ready&quota=1#/home",
+      "steps": [
+        {
+          "click": "role=button[name=\"New extra\"] >> nth=0"
+        },
+        {
+          "fill": [
+            "textarea",
+            "add two pot lights in the hall, client supplies fixtures, adds one day"
+          ]
+        },
+        {
+          "click": "role=button[name=\"Draft the extra\"] >> nth=0"
+        },
+        {
+          "waitFor": ".banner, .sheet"
+        },
+        {
+          "wait": 400
+        }
+      ]
+    },
+    {
       "name": "card nothing found",
       "path": "/?fake=1&device=available&seed=ready#/home",
       "steps": [
@@ -1049,6 +1073,10 @@
     {
       "name": "models",
       "path": "/?fake=1&device=available&seed=ready#/models"
+    },
+    {
+      "name": "models quota out",
+      "path": "/?fake=1&device=available&seed=ready&quota=1#/models"
     },
     {
       "name": "models age prompt",
