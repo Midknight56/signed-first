@@ -8,7 +8,7 @@ own price book and rates. The client signs on the glass before the work starts, 
 ## Open it
 
 - Web: `https://signed-first-mk.web.app` in Chrome on a computer. **OWED: the site is not live yet.**
-- Android: `signed-first.apk` on an Android phone (Android 8 or newer), from this repo's latest GitHub release and the Devpost upload. Link added at submit. The release notes give the file's SHA-256. See **Install on Android** below.
+- Android: `signed-first.apk` on an Android phone (Android 8 or newer), from this repo's latest GitHub release and the Devpost upload. Link added at submit. The release notes give the file's SHA256 checksum. See **Install on Android** below.
 - iPhone: **OWED: the TestFlight link.** A TestFlight install may ask for an Apple account. That is TestFlight, not
   this app.
 
