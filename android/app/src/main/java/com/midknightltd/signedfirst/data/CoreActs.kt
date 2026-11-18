@@ -31,6 +31,8 @@ import com.midknightltd.signedfirst.logic.Totals
 import com.midknightltd.signedfirst.logic.buildJobSummary
 import com.midknightltd.signedfirst.logic.buildNote
 import com.midknightltd.signedfirst.logic.buildPrompt
+import com.midknightltd.signedfirst.logic.jobSummaryWorks
+import com.midknightltd.signedfirst.logic.SummaryWork
 import com.midknightltd.signedfirst.logic.BuiltPrompt
 import com.midknightltd.signedfirst.logic.buildEnvelope
 import com.midknightltd.hybridkit.base.CloudState
@@ -1514,7 +1516,10 @@ suspend fun Core.runJobSummary(jobId: String): Boolean {
         )
     }
     // Only the words sent are scrubbed; the summary kept on the phone keeps the real words.
-    val built = buildPrompt("job_summary", PromptFacts(works = summaryOrders.map { "${it.label}: ${scrubbed(it.works, job)}" }))
+    // Only the works go up, newest 20 first, with no label or number (spec 5.6 Input, web jobSummaryWorks).
+    val built = buildPrompt("job_summary", PromptFacts(works = jobSummaryWorks(signedOrders.map {
+        SummaryWork(number = it.number, status = it.status, works = scrubbed(it.lines.joinToString(", ") { l -> l.work }, job))
+    })))
     val f = Features.JOB_SUMMARY
     var force: Side? = null
     var byApp = false

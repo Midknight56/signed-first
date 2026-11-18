@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performTextInput
 import com.midknightltd.hybridkit.fake.FakeAnswer
 import com.midknightltd.hybridkit.gate.DeviceStatus
 import com.midknightltd.signedfirst.data.Features
+import com.midknightltd.signedfirst.data.saveOrder
 import com.midknightltd.signedfirst.debug.DebugWorld
 import com.midknightltd.signedfirst.debug.FakeDeviceControl
 import com.midknightltd.signedfirst.logic.Shared
@@ -123,6 +124,33 @@ class AiWiringTest {
         rule.waitForIdle()
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         assertTrue(w.engine.calls.any { it.spec.feature == Features.JOB_SUMMARY }, "job_summary should be called")
+    }
+
+    // V52 (spec 5.6 Input): the job summary prompt holds the works of the newest 20 signed orders, as "- {works}",
+    // with no label and no number from the order.
+    @Test fun theJobSummaryPromptHoldsOnlyTheNewest20Works() {
+        val w = world()
+        val job = Seed.job(w.core)
+        val first = Seed.signed(w.core, job)
+        for (n in 2..25) {
+            val code = "W" + n.toString().padStart(3, '0')
+            w.core.saveOrder(
+                first.copy(id = "order$n", orderKey = "K".repeat(17) + n.toString().padStart(3, '0'), number = n.toLong(),
+                    displayLabel = "Change order $n", lines = first.lines.map { it.copy(work = "Work $code") }),
+                bumpRevision = false,
+            )
+        }
+        assertTrue(w.core.workspace.value.ordersOf(job.id).count { it.status == "signed" } == 25)
+        rule.setContent { SignedApp(w.core, ScreenDest.JobLedger(job.id)) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("btn:job-summary").performClick()
+        rule.waitForIdle()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val prompt = w.engine.calls.last { it.spec.feature == Features.JOB_SUMMARY }.prompt
+        for (n in 6..25) assertTrue(prompt.contains("- Work W" + n.toString().padStart(3, '0')), "newest work $n is sent")
+        for (n in 2..5) assertFalse(prompt.contains("Work W" + n.toString().padStart(3, '0')), "older work $n is not sent")
+        assertFalse(prompt.contains(first.lines.first().work), "the oldest order is not sent")
+        assertFalse(prompt.contains("Change order"), "no label goes up")
     }
 
     @Test fun uiScanNoModelNamesOrTypedAnswers() {
