@@ -325,11 +325,15 @@ export function PriceCard(p: { orderKey: string }) {
   ) : null;
   const lines = (
     <section class="page">
+      <span class="pill draft">{t('job.status.draft')}</span>
       <div class="row between">
         <h2>{o.displayLabel}</h2>
         <div class="row">{draftChip ? <SourceChip kind={draftChip} meta={o._runs?.draft} /> : <span class="chip">{t('card.waitingSignal')}</span>}<button aria-label={t('card.deleteDraft')} onClick={more}>⋯</button></div>
       </div>
-      <p class="muted small">{job.name}</p>
+      <div class="facts small">
+        <span class="muted">{job.name}</span>
+        <span class="muted">{t('card.askedOn', { date: fmtDate(o.askedOn) })}</span>
+      </div>
       {ratesChanged ? <button class="chip warn" onClick={() => db.applyNewRates(o.orderKey)}>{t('card.reviewRates')}</button> : null}
       {loading}
       {!running && result === 'failed' ? <div class="banner bad"><p>{t('card.failed')}</p><div class="row"><button onClick={() => runDraft(o.orderKey)}>{t('common.tryAgain')}</button><button onClick={() => setDraft(o.orderKey, null)}>{t('ask.byHand')}</button></div></div> : null}
@@ -366,7 +370,7 @@ export function PriceCard(p: { orderKey: string }) {
   const totals = (
     <section class="stack">
       <div class="page">
-        <div class="totals">
+        <div class="pricerows">
           <span>{t('card.labour')}</span><span class="money">{fmtMoney(o.totals.labourCents, cur)}</span>
           <span>{t('card.materials')}</span><span class="money">{fmtMoney(o.totals.materialsCents, cur)}</span>
           <span>{t('card.markup', { pct: fmtPercent(o.rates.markupBp) })}</span><span class="money">{fmtMoney(o.totals.markupCents, cur)}</span>
@@ -374,8 +378,8 @@ export function PriceCard(p: { orderKey: string }) {
           <span>{t('card.taxLine', { label: o.rates.taxLabel, pct: fmtPercent(o.rates.taxBp) })}</span><span class="money">{fmtMoney(o.totals.taxCents, cur)}</span>
         </div>
         <div class="perf" aria-hidden="true" />
-        <p class="grand totals" data-testid="total" aria-label={o.totals.complete ? `${t('card.total')} ${moneySentence(o.totals.totalCents, cur)}` : t('card.totalNotReady')}>
-          {o.totals.complete ? `${t('card.total')} ${fmtDelta(o.totals.totalCents, cur)}` : t('card.totalNotReady')}
+        <p class="grand totalrow" data-testid="total" aria-label={o.totals.complete ? `${t('card.total')} ${moneySentence(o.totals.totalCents, cur)}` : t('card.totalNotReady')}>
+          {o.totals.complete ? <><span>{t('card.total')}</span><span>{fmtDelta(o.totals.totalCents, cur)}</span></> : <span>{t('card.totalNotReady')}</span>}
         </p>
         <Stepper label={t('card.days')} value={o.daysAdded} min={0} max={60} onChange={(n) => db.setDays(o.orderKey, n)} />
       </div>
@@ -519,7 +523,7 @@ export function LineEdit(p: { orderKey: string; lineId: string }) {
               {tasks.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
           </label>
-          <div class="cols">
+          <div class="pair">
             <Field label={t('line.qty')} value={qty} onInput={setQty} inputMode="decimal" error={errs.qty ?? null} />
             <label class="field">{t('line.unit')}
               <select value={unit} onChange={(e) => setUnit((e.target as HTMLSelectElement).value as Unit)}>
@@ -535,12 +539,12 @@ export function LineEdit(p: { orderKey: string; lineId: string }) {
         <section class="card">
           <h3>{t('line.materials')}</h3>
           {mats.map((x, i) => (
-            <div class="stack divided" key={i}>
+            <div class="subcard" key={i}>
               <Field label={t('line.materialName')} value={x.name} max={80} onInput={(v) => {
                 const hit = matchItem(v, db.items(), { kind: 'material', currency: o.rates.currency }).item;
                 setMat(i, hit && hit.name.toLowerCase() === v.toLowerCase() ? { name: v, itemId: hit.id, unitPriceCents: hit.unitPriceCents, priceFrom: 'book', unit: hit.unit } : { name: v, priceFrom: x.priceFrom === 'book' ? 'none' : x.priceFrom });
               }} />
-              <div class="cols">
+              <div class="pair">
                 <Field label={t('line.qty')} value={String(x.qtyMilli / 1000)} inputMode="decimal" onInput={(v) => { const q = parseQtyMilli(v); if (q !== null) setMat(i, { qtyMilli: q }); }} />
                 <label class="field">{t('line.unit')}
                   <select value={x.unit} onChange={(e) => setMat(i, { unit: (e.target as HTMLSelectElement).value as Unit })}>

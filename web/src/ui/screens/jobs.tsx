@@ -8,11 +8,11 @@ import type { Job, Order } from '../../app/db';
 import { WIDE } from '../../theme/theme';
 
 export function orderChip(o: Order): { label: string; cls: string } {
-  if (o.status === 'draft') return { label: t('job.status.draft'), cls: 'chip warn' };
-  if (o.status === 'declined') return { label: t('job.status.declined'), cls: 'chip no' };
-  if (o.status === 'void') return { label: t('job.status.void'), cls: 'chip' };
+  if (o.status === 'draft') return { label: t('job.status.draft'), cls: 'pill draft' };
+  if (o.status === 'declined') return { label: t('job.status.declined'), cls: 'pill declined' };
+  if (o.status === 'void') return { label: t('job.status.void'), cls: 'pill void' };
   const s = o.signature!;
-  return { label: t('job.status.signed', { time: fmtTime(s.signedAtDevice, s.signedZoneOffsetMinutes), date: fmtDate(s.signedAtDevice).replace(/ \d{4}$/, '') }), cls: 'chip ok' };
+  return { label: t('job.status.signed', { time: fmtTime(s.signedAtDevice, s.signedZoneOffsetMinutes), date: fmtDate(s.signedAtDevice).replace(/ \d{4}$/, '') }), cls: 'pill signed' };
 }
 
 /** "New extra" from Home (spec 3.4). */

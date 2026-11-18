@@ -5,6 +5,7 @@
   },
   "playwrightFrom": "web",
   "waitFor": "#app > *",
+  "a11yReportOnly": [],
   "routes": [
     {
       "name": "tour",

@@ -68,7 +68,7 @@ try {
   await send.click();
   const t0 = Date.now();
   receipt.result = await Promise.race([
-    page.getByTestId('total').filter({ hasText: /Total \+\$/ }).waitFor({ timeout: 60000 }).then(() => 'card has a total'),
+    page.getByTestId('total').filter({ hasText: /\+\$/ }).waitFor({ timeout: 60000 }).then(() => 'card has a total'),
     page.getByText(/could not|did not answer|try again/i).first().waitFor({ timeout: 60000 }).then(async () => `error shown: ${(await page.getByText(/could not|did not answer|try again/i).first().innerText()).slice(0, 120)}`),
   ]).catch((e) => `no result: ${String(e.message).split('\n')[0]}`);
   log('result', receipt.result, 'after', String(Math.round((Date.now() - t0) / 1000)), 's');

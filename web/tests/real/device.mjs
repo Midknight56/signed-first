@@ -80,7 +80,7 @@ try {
     log('raw answers:', answers.length, file);
   };
   try {
-    await page.getByTestId('total').filter({ hasText: /Total \+\$/ }).waitFor({ timeout: 180000 });
+    await page.getByTestId('total').filter({ hasText: /\+\$/ }).waitFor({ timeout: 180000 });
     await saveAnswers('pass');
   } catch (e) {
     await saveAnswers('fail');
