@@ -287,7 +287,7 @@ export function WhatGoesUp() {
                 <p class="hint">{t('preview.bytes', { n: j.bytes })}</p>
                 <div class="row">
                   {j.feature === 'scope_draft' ? <button onClick={() => editWords(j)}>{t('preview.edit')}</button> : null}
-                  <button class="danger" onClick={() => w.queue.remove(j.id)}>{t('common.remove')}</button>
+                  <button class="danger" onClick={() => app.ai.removeWaiting(j)}>{t('common.remove')}</button>
                 </div>
               </div>
             ))}
