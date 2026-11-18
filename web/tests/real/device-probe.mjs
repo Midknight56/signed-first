@@ -1,6 +1,9 @@
 // Manual check: what the real Chrome on this PC says about its built-in model. Separate profile, side display, muted.
 // Run from web/: node tests/real/device-probe.mjs <profile dir> [url]
 import { chromium } from '@playwright/test';
+import { holdIfGameUp } from './game-guard.mjs';
+
+holdIfGameUp();
 
 const profile = process.argv[2];
 const url = process.argv[3] ?? 'http://127.0.0.1:4182/';

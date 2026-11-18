@@ -7,6 +7,9 @@ import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { holdIfGameUp } from './game-guard.mjs';
+
+holdIfGameUp();
 
 const [profile, outDir] = process.argv.slice(2);
 if (!profile || !outDir) throw new Error('usage: device.mjs <profile dir> <picture folder>');
