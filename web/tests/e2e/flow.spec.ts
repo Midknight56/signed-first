@@ -114,7 +114,8 @@ test.describe('bad path', () => {
   test('no signal: the chip says so and the device still drafts', async ({ page, context }) => {
     await readyWorkspace(page);
     await context.setOffline(true);
-    await expect(page.getByText('No signal').first()).toBeVisible();
+    // The chip: "No signal", or "N waiting for signal" when records wait (spec B top bar).
+    await expect(page.getByText(/No signal|waiting for signal/).first()).toBeVisible();
     await draft(page, 'move the outlet by the door');
     await expect(page.getByText('Move the outlet by the door')).toBeVisible();
     await expect(page.getByTestId('source-chip').first()).toHaveText(/On this device/);

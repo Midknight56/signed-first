@@ -34,11 +34,14 @@ import androidx.compose.ui.unit.sp
 import com.midknightltd.signedfirst.data.Core
 import com.midknightltd.signedfirst.data.waitingCount
 
+/**
+ * The sync chip's words (spec B top bar, lead 18 Nov): with signal, what the account has not taken yet is "not saved to
+ * your account yet"; "waiting for signal" only with no signal; "No signal" when nothing waits.
+ */
 fun Core.syncWords(): String {
-    if (!online) return S("sync.noSignal")
     val n = waitingCount
-    if (n > 0) return S("sync.waiting", "n" to n)
-    return S("sync.saved")
+    if (n > 0) return S(if (online) "sync.sending" else "sync.waiting", "n" to n)
+    return S(if (online) "sync.saved" else "sync.noSignal")
 }
 
 @Composable
