@@ -472,7 +472,7 @@ final class AIService {
         self.app.lastChip[current.id + ".reader"] = ChipFacts(source: .inCloud, model: a.modelName, milliseconds: a.milliseconds, checksPassed: !r.failed, dropped: r.dropped)
       case .failed(let kind, _):
         self.logSent(.secondReader, text: built.text, answer: nil, model: nil, failure: kind)
-        if kind == .rateLimited { self.app.cloudQuotaSpent = true }
+        if kind == .rateLimited { self.app.readerQuotaSpent = true }
         current.secondReader = SecondReaderRecord(status: kind == .badOutput ? .failed : .unavailable, forRevision: revision, at: now)
       }
       self.app.saveOrderRaw(current)

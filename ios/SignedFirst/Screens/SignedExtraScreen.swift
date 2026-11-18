@@ -128,15 +128,9 @@ struct SignedExtraScreen: View {
   @ViewBuilder private func checks(_ o: OrderRecord) -> some View {
     VStack(alignment: .leading, spacing: Tokens.pad) {
       if let r = o.secondReader {
-        let words: String = switch r.status {
-        case .agrees: T("reader.agrees")
-        case .missed: r.missed?.first.map { T("reader.missed", ["item": $0.item.lowercasedFirst]) } ?? T("reader.failed")
-        case .failed: T("reader.failed")
-        case .unavailable: T("reader.unavailable")
-        case .off: T("reader.off")
-        case .seen: T("reader.seen")
-        default: T("reader.waiting")
-        }
+        let words: String = r.status == .missed
+          ? r.missed?.first.map { T("reader.missed", ["item": $0.item.lowercasedFirst]) } ?? T("reader.failed")
+          : T(app.readerKey(r))
         Chip(text: words, style: r.status == .agrees ? .pencil : .outline)
       }
       if let c = app.clause, !c.cards.isEmpty { Chip(text: T("clauseChip", ["n": c.cards.count]), style: .outline) }

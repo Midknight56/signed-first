@@ -79,6 +79,24 @@ struct AITests {
     #expect(app.ai.spec(.secondReader).mode == .onlyInCloud)
   }
 
+  /// The reader's model has its own free daily limit (receipt: gemini-3.8-flash 429 while gemini-3.5-flash-lite answered,
+  /// 17 Nov). A reader 429 marks only the reader as waiting for the cloud; drafts are not blocked (web reader-quota.test.ts).
+  @Test func aReader429MarksOnlyTheReaderAsWaitingForTheCloud() async {
+    let app = readyModel()
+    app.remote.set("cloud_enabled", "true")
+    app.config.markFetched()
+    var o = newDraft(app, ask: "add two pot lights in the hall")
+    o.lines = [Line(id: "l1", work: "Pot lights", source: "add two pot lights in the hall", trade: .electrical, qtyMilli: 2000, unit: .each, credit: false, minutes: 60)]
+    app.saveOrder(o)
+    for _ in app.ai.spec(.secondReader).cloudModels { app.fake?.push(.http(429, "Resource exhausted")) }
+    app.ai.queueSecondReader(app.order(o.id)!)
+    await wait(app) { app.order(o.id)?.secondReader?.status == .unavailable }
+    #expect(app.order(o.id)?.secondReader?.status == .unavailable)
+    #expect(app.readerQuotaSpent)
+    #expect(!app.cloudQuotaSpent)
+    #expect(app.readerKey(app.order(o.id)?.secondReader) == "cloud.quota")
+  }
+
   @Test func theSecondReaderWaitsForSignalWhenTheCloudIsOff() {
     let app = readyModel()
     let o = newDraft(app, ask: "add two pot lights in the hall")
