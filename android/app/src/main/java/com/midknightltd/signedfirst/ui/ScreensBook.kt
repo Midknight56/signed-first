@@ -87,7 +87,7 @@ fun PriceBookScreen(
         if (core.loadError.collectAsState().value) {
             // Spec 3.13 Error: the saved price book could not be read.
             PaperCard(wash = true) {
-                ErrorLine(S("book.error"))
+                ErrorLine(S("err.load"))
                 PaperButton(text = S("common.tryAgain"), onClick = { core.reload() }, kind = PaperButtonKind.Secondary, tag = "book-retry")
             }
             return@ScreenScaffold
