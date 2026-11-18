@@ -31,6 +31,10 @@ data class BuiltPrompt(
 const val JOB_SUMMARY_MAX_ORDERS = 20
 const val JOB_SUMMARY_WORKS_CHARS = 120
 
+// The scope draft is read as text and checked by code. A tool call (price_line) does not run in the mode it uses:
+// the on device model has no function calling and the SDK does not fall back to the cloud.
+private val PROMPT_FEATURES = setOf("scope_draft", "client_line", "client_summary", "second_reader", "clause_cards", "job_summary")
+
 private val USER_FIELDS = Regex("""\{\{(ASK|WORKS|CLAUSE|LINE)\}\}""")
 private val PLACEHOLDER = Regex("""\{\{([A-Z_]+)\}\}""")
 
@@ -86,11 +90,7 @@ private fun takeCodePoints(s: String, n: Int): String {
 
 fun buildPrompt(feature: PromptFeature, f: PromptFacts): BuiltPrompt {
     val trades = (f.trades ?: emptyList()).joinToString(", ")
-    if (feature == "scope_draft_tools") {
-        val instructions = loadTemplate("scope_draft_tools")
-        val input = "Here is the contractor's note. Call price_line once for each piece of work in it.\nTrades: $trades\nNote:\n\"\"\"${f.ask ?: ""}\"\"\"\n"
-        return BuiltPrompt(feature, instructions, input, instructions + input)
-    }
+    require(feature in PROMPT_FEATURES) { "$feature has no prompt on Android" }
 
     val works = when (feature) {
         "job_summary" -> (f.works ?: emptyList()).take(JOB_SUMMARY_MAX_ORDERS).map { "- ${takeCodePoints(it, JOB_SUMMARY_WORKS_CHARS)}" }

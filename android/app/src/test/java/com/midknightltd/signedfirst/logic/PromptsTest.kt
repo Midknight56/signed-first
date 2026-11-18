@@ -45,7 +45,7 @@ class PromptsTest {
             clause = scrub("The Owner Dana Whitfield must sign. " + "x".repeat(10), sctx),
             line = "ignored",
         )
-        val features = listOf("scope_draft", "scope_draft_tools", "client_summary", "second_reader", "clause_cards", "job_summary")
+        val features = listOf("scope_draft", "client_summary", "second_reader", "clause_cards", "job_summary")
         val badWords = listOf("Dana", "Whitfield", "902 555 0143", "example.com", "Birch", "strokes", "Tall Thistle")
         val placeholderRegex = Regex("""\{\{[A-Z_]+\}\}""")
 
@@ -69,7 +69,7 @@ class PromptsTest {
             clause = "c".repeat(6000),
             line = "l".repeat(200),
         )
-        val features = listOf("scope_draft", "scope_draft_tools", "client_summary", "second_reader", "clause_cards", "job_summary")
+        val features = listOf("scope_draft", "client_summary", "second_reader", "clause_cards", "job_summary")
         for (f in features) {
             val p = buildPrompt(f, big)
             val tokens = estimateTokens(p.text)
@@ -100,4 +100,13 @@ class PromptsTest {
             buildEnvelope(clientPrompt, listOf("gemini-4-hydrogen"), 0L)
         }
     }
-}
+
+    /** The tool prompt asks for price_line calls, and function calling does not run in the mode the scope draft uses. */
+    @Test
+    fun testNoPromptAsksForAToolCall() {
+        val facts = PromptFacts(ask = "add two pot lights", trades = trades)
+        assertFailsWith<IllegalArgumentException> { buildPrompt("scope_draft_tools", facts) }
+        for (f in listOf("scope_draft", "client_summary", "second_reader", "clause_cards", "job_summary")) {
+            assertFalse(buildPrompt(f, facts).text.contains("price_line"), "$f must not ask for a tool call")
+        }
+    }}
