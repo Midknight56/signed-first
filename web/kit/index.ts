@@ -16,3 +16,4 @@ export { deleteDeviceData, type LocalCache } from './deviceData';
 export { createTelemetry, msBucket, capCount } from './telemetry';
 export { createFirebaseBackend, hybridParams } from './firebaseBackend';
 export { initKit, createFirestoreJobStore, createFirestoreLedgerStore, createFirestoreHolder, liveDb, type Kit, type FirestoreHolder } from './firebaseBase';
+export { startServiceWorker, type SwState, type SwHandle, type SwOptions as SwPageOptions } from './serviceWorker';
