@@ -137,7 +137,10 @@ describe('sync payloads pass the real rules', () => {
     const old: SyncPayloads = { ...p, writes: p.writes.map((w) => w.kind === 'erase' ? { ...w, data: { ...w.data, startedAt: { $timestamp: '2026-11-17T20:00:00.005Z' } } } : w) };
     await env.clearFirestore();
     const r = await replaySyncPayloads(old, { db: env.authenticatedContext('old-android').firestore(), uid: 'old-android', fs: fns });
-    expect(r.filter((x) => !x.ok).map((x) => x.write.kind)).toEqual(['erase']);
+    // The marker is refused first; with no marker the rules then refuse the signed order deletes and their job too.
+    const refused = r.filter((x) => !x.ok).map((x) => x.write.kind);
+    expect(refused[0]).toBe('erase');
+    expect(refused.slice(1).every((k) => k === 'order' || k === 'job')).toBe(true);
   });
 
   it('android must exist: its file comes from the Android unit test', () => {

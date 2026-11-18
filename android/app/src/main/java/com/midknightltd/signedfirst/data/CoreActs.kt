@@ -996,12 +996,39 @@ fun Core.eraseLocal() {
     save({ Workspace(preferences = Preferences(deviceId = env.deviceId)) })
 }
 
+/**
+ * Delete my data, spec 4.8 steps 1 to 5, the same steps in the same order as web (src/app/sync.ts erase): the marker
+ * (once: the rules create it and never change it), every order then its job, the price book, cloud jobs and AI runs,
+ * the business and clause, a read that only the marker is left, the sign in, and only then the device copy. False when
+ * a step fails: the marker stays, the sign in and the device copy stay, and a retry resumes. With no sign in there is
+ * no cloud copy, so only the device copy goes.
+ */
 suspend fun Core.deleteMyData(): Boolean {
-    val uid = (env.account.ensure(true) as? com.midknightltd.hybridkit.base.SignInState.SignedIn)?.uid ?: "local"
-    env.account.markErase("users/$uid/config/erase")
-    val ok = env.account.deleteUser()
+    val acc = env.account
+    val uid = (acc.ensure(true) as? com.midknightltd.hybridkit.base.SignInState.SignedIn)?.uid
+    if (uid == null) {
+        eraseLocal()
+        return true
+    }
+    val base = "users/$uid"
+    val config = acc.listIds("$base/config") ?: return false
+    if ("erase" !in config && !acc.markErase("$base/config/erase")) return false
+    suspend fun deleteAll(collection: String): Boolean {
+        for (id in acc.listIds(collection) ?: return false) if (!acc.delete("$collection/$id")) return false
+        return true
+    }
+    for (job in acc.listIds("$base/jobs") ?: return false) {
+        if (!deleteAll("$base/jobs/$job/orders") || !acc.delete("$base/jobs/$job")) return false
+    }
+    for (c in listOf("priceBook", "cloudJobs", "aiRuns")) if (!deleteAll("$base/$c")) return false
+    for (d in listOf("business", "clause")) if (!acc.delete("$base/config/$d")) return false
+    // Step 4: read again; only the marker may remain.
+    for (c in listOf("jobs", "priceBook", "cloudJobs", "aiRuns")) if (acc.listIds("$base/$c")?.isEmpty() != true) return false
+    if (acc.listIds("$base/config") != listOf("erase")) return false
+    if (!acc.deleteUser()) return false
+    // Step 5: only now clear the device copy.
     eraseLocal()
-    return ok
+    return true
 }
 
 // ---- AI & Router acts ----

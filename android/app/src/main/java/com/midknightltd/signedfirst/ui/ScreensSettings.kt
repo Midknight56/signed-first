@@ -336,6 +336,8 @@ fun DeleteMyDataScreen(
     onBack: () -> Unit,
 ) {
     var busy by remember { mutableStateOf(false) }
+    // A step failed (web more.tsx "paused"): the marker stays, nothing on the device is cleared, the button retries.
+    var paused by remember { mutableStateOf(false) }
 
     ScreenScaffold(
         title = S("delete.title"),
@@ -347,17 +349,19 @@ fun DeleteMyDataScreen(
         PaperCard(wash = true) {
             SectionTitle(S("delete.title"))
             Text(S("delete.body"), style = Type.body)
+            if (paused) Text(S("delete.paused"), style = Type.bodyStrong, modifier = Modifier.testTag("delete-paused"))
         }
 
         PaperButton(
-            text = S("delete.confirm"),
+            text = if (paused) S("delete.retry") else S("delete.confirm"),
             onClick = {
                 busy = true
                 core.telemetry.log("delete_data_start")
                 core.env.scope.launch {
-                    core.deleteMyData()
+                    val done = core.deleteMyData()
                     busy = false
-                    onDeleted()
+                    paused = !done
+                    if (done) onDeleted()
                 }
             },
             kind = PaperButtonKind.Danger,
