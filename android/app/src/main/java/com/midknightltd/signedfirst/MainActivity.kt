@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
                     deviceId = deviceId,
                     today = { Dates.today() },
                     scope = app.scope,
+                    wipeDevice = { com.midknightltd.signedfirst.data.androidWipeDevice(applicationContext) },
                 ),
             ).also { app.core = it }
         }

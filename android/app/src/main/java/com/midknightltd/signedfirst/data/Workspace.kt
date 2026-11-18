@@ -51,8 +51,9 @@ class FileStore(private val dir: File) : DeviceStore {
     override fun saveWorkspace(w: Workspace) =
         write(workspaceFile, StoreJson.encodeToString(Workspace.serializer(), w))
 
+    /** Delete my data: the whole folder, the workspace, a damaged copy, the ledger and the queued cloud jobs. */
     override fun clear() {
-        workspaceFile.delete()
+        File(dir, "local").deleteRecursively()
     }
 
     private fun write(f: File, text: String) {
