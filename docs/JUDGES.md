@@ -23,12 +23,13 @@ needed.
 2. Press **Use a ready workspace** ("A price book and one job, ready to try.").
 3. The **On device model** screen opens. It says whether your Chrome can draft on the device. What it needs: "Chrome
    on a desktop, version 139 or later, and 22 GB free." You can open it again from **Settings**, **Models**.
-   **OWED: the Chrome flag steps in the README.**
+   No Chrome flags are needed. On 17 Nov, Chrome 157 on a Windows PC, in a new profile with no flags, offered the
+   model; **Download the model** on this screen fetched it in about 4 minutes.
 4. On **Home**, press **New extra**. Type: `add two pot lights in the hall, client supplies fixtures, adds one day`.
    Press **Draft the extra**.
 5. The price card shows each line, the labour, materials, markup and tax, the **Total**, and **Days added**. Code
-   works out every number from the price book; the model only drafts the lines. In our cloud run on 17 Nov this note
-   priced at **Total +$372.60** with **Days added 1**.
+   works out every number from the price book; the model only drafts the lines. On 17 Nov this note priced at
+   **Total +$372.60** with **Days added 1**, both in the cloud and on the device with the network off.
 6. Press **Check the details**, read the sheet, and press **These details are right**. Press **Get it signed**.
 7. Tick **The work has not started.** Sign with the mouse. Press **Sign**. Then press **Share the PDF**.
 8. To see the device path with no signal: turn the network off and repeat step 4 (only if your Chrome has the model).
