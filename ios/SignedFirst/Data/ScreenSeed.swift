@@ -4,7 +4,7 @@ import SignedLogic
 
 /// Launch flags for screen runs. `-screen <id>` opens a screen, `-seed` (debug builds only) fills an empty install with
 /// the ready workspace and two drafts, `-offline` shows "No signal", `-cloud` turns the cloud on, `-gate <state>` sets the
-/// on device model state, `-reset` erases everything first.
+/// on device model state, `-reset` erases everything first, `-standing <features>` gives standing yeses.
 enum Launch {
   static func value(_ flag: String) -> String? {
     let args = ProcessInfo.processInfo.arguments
@@ -42,6 +42,12 @@ extension AppModel {
       refreshGate()
     }
     if Launch.has("-offline") { setOffline(true) }
+    // `-standing scope_draft,clause_cards`: an adult with those standing yeses, for the Settings, Models off switches.
+    if let list = Launch.value("-standing") {
+      saveAdult(true)
+      prefs.standingConsent = list.split(separator: ",").map(String.init)
+      savePrefs()
+    }
     if Launch.has("-cloud") {
       remote.set("cloud_enabled", "true")
       config.markFetched()

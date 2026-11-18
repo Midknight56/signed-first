@@ -34,10 +34,14 @@ public struct CloudJob: Codable, Sendable, Equatable, Identifiable {
   public var result: String?
   public var createdAt: Date
   public var updatedAt: Date
+  /// The person pressed Send on the What goes up sheet for this job. Optional so jobs saved before it still load.
+  public var approved: Bool?
+  /// Without it the job needs a standing yes when it runs.
+  public var isApproved: Bool { approved == true }
 
   public init(
     id: String, kind: String, feature: String, target: String? = nil, payload: String, payloadRef: String? = nil,
-    deviceId: String, now: Date
+    deviceId: String, now: Date, approved: Bool = false
   ) {
     self.id = id
     self.kind = kind
@@ -54,6 +58,7 @@ public struct CloudJob: Codable, Sendable, Equatable, Identifiable {
     self.nextTryAt = now
     self.createdAt = now
     self.updatedAt = now
+    self.approved = approved ? true : nil
   }
 
   public var isLive: Bool { status == .waiting || status == .running || status == .waitingQuota }
@@ -181,6 +186,7 @@ public actor CloudQueue {
   private var lastCall: Date?
   private var newId: @Sendable () -> String
   private let refreshAuth: @Sendable () async -> Void
+  private let hasStandingYes: @Sendable (String) -> Bool
 
   public init(
     store: any JobStore,
@@ -190,6 +196,10 @@ public actor CloudQueue {
     cloudSwitch: any CloudSwitch,
     deviceId: String,
     models: @escaping @Sendable (String) -> [String],
+    /// Read at each run: is there a standing yes to send this feature to the cloud now (for example "do not ask again"
+    /// on the What goes up sheet)? A job runs only when the person approved it with Send, or this says yes. A yes
+    /// withdrawn or deleted after the job was queued stops it; the job waits, untouched, until a yes comes back.
+    hasStandingYes: @escaping @Sendable (String) -> Bool,
     random: @escaping @Sendable () -> Double = { Double.random(in: 0...1) },
     newId: @escaping @Sendable () -> String = { UUID().uuidString },
     refreshAuth: @escaping @Sendable () async -> Void = {}
@@ -204,21 +214,26 @@ public actor CloudQueue {
     self.random = random
     self.newId = newId
     self.refreshAuth = refreshAuth
+    self.hasStandingYes = hasStandingYes
   }
 
   public func register(kind: String, handler: @escaping Handler) {
     handlers[kind] = handler
   }
 
-  /// Adds a job, or updates the payload of the live job for the same target.
+  /// Adds a job, or updates the payload of the live job for the same target. `approved`: the person pressed Send for
+  /// this job; a new send on the same target carries its own yes, not the old one.
   @discardableResult
-  public func enqueue(kind: String, feature: String, target: String? = nil, payload: String, payloadRef: String? = nil) async throws -> CloudJob {
+  public func enqueue(
+    kind: String, feature: String, target: String? = nil, payload: String, payloadRef: String? = nil, approved: Bool = false
+  ) async throws -> CloudJob {
     let now = clock.now()
     if let target, var live = try await store.all().first(where: { $0.target == target && $0.isLive }) {
       if live.status != .running {
         live.payload = payload
         live.payloadRef = payloadRef
         live.bytes = payload.utf8.count
+        live.approved = approved ? true : nil
         live.updatedAt = now
         try await store.save(live)
       }
@@ -226,7 +241,7 @@ public actor CloudQueue {
     }
     let job = CloudJob(
       id: newId(), kind: kind, feature: feature, target: target, payload: payload, payloadRef: payloadRef,
-      deviceId: deviceId, now: now
+      deviceId: deviceId, now: now, approved: approved
     )
     try await store.save(job)
     return job
@@ -275,7 +290,8 @@ public actor CloudQueue {
     let now = clock.now()
     let due = try await store.all().filter { job in
       let stale = job.status == .running && (job.claimUntil ?? .distantPast) <= now
-      return (job.status == .waiting || job.status == .waitingQuota || stale) && job.nextTryAt <= now
+      let hasYes = job.isApproved || hasStandingYes(job.feature)
+      return (job.status == .waiting || job.status == .waitingQuota || stale) && job.nextTryAt <= now && hasYes
     }
     for job in due {
       if try await runOne(job) { finished.append(job.id) }
