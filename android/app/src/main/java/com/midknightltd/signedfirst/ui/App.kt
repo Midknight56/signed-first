@@ -47,8 +47,9 @@ fun SignedApp(
                 .fillMaxSize()
                 .safeDrawingPadding(),
         ) {
-            if (nav.canGoBack) {
-                BackHandler { nav.goBack() }
+            // The system Back goes back one screen; a tab other than Home goes Home; only Home closes the app.
+            if (nav.systemBackTarget != null) {
+                BackHandler { nav.systemBack() }
             }
 
     when (val dest = nav.current) {

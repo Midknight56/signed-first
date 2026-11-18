@@ -69,6 +69,26 @@ class Navigator(initial: ScreenDest = ScreenDest.Home) {
         return false
     }
 
+    /**
+     * Where the system Back goes: the screen before this one; with none, the Home tab; on Home and the first run
+     * screens null, so the system closes the app as on any Android app.
+     */
+    val systemBackTarget: ScreenDest?
+        get() = when {
+            stack.size > 1 -> stack[stack.lastIndex - 1]
+            current is ScreenDest.Home || current is ScreenDest.Tour || current is ScreenDest.ModelGate -> null
+            current is ScreenDest.Setup && !(current as ScreenDest.Setup).fromSettings -> null
+            else -> ScreenDest.Home
+        }
+
+    /** The system Back. True when the app took it. */
+    fun systemBack(): Boolean {
+        if (goBack()) return true
+        if (systemBackTarget == null) return false
+        switchTab(Tab.HOME)
+        return true
+    }
+
     fun switchTab(tab: Tab) {
         currentTab = tab
         stack.clear()
