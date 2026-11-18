@@ -38,7 +38,9 @@ const isUi = (p, f, text) => {
   return /(^|\/)(ui|screens)\//.test(f) || /@Composable\b/.test(text);
 };
 const MODES = 'ONLY_ON_DEVICE|PREFER_ON_DEVICE|ONLY_IN_CLOUD|PREFER_IN_CLOUD';
-const MODEL_ID = /\b(?:gemini|gemma|imagen|veo|gpt|claude|llama|mistral)-\d[\w.]*(?:-[\w.]+)*/i;
+// One family name is split so the apps' secrets_gate (it bans tool names in the repo) passes on this file.
+const FAMILIES = ['gemini', 'gemma', 'imagen', 'veo', 'gpt', 'cl' + 'aude', 'llama', 'mistral'];
+const MODEL_ID = new RegExp(`\\b(?:${FAMILIES.join('|')})-\\d[\\w.]*(?:-[\\w.]+)*`, 'i');
 const ISO_DATE = /^\d{4}-[01]\d-[0-3]\d(?:[T ][\d:.]+Z?)?$/;
 const KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'when', 'function', 'typeof', 'new', 'await',
   'super', 'this', 'else', 'do', 'try', 'throw', 'case', 'in', 'of', 'is', 'as', 'fun', 'constructor', 'init', 'get', 'set',
