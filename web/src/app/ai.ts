@@ -341,6 +341,18 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     void this.w.queue.tick();
   }
 
+  /**
+   * Remove in What goes up (spec 3.20, 9.5 B12): the job leaves the queue, and a second reader that was waiting on it
+   * is off again, so its chip reads "Second reader is off" and a tap can send it once more.
+   */
+  async removeWaiting(job: { id: string; feature: string; payload?: unknown }): Promise<void> {
+    await this.w.queue.remove(job.id);
+    if (job.feature !== 'second_reader') return;
+    const key = (job.payload as { orderKey?: string } | null)?.orderKey;
+    const o = key ? this.w.db.order(key) : undefined;
+    if (key && o?.secondReader?.status === 'waiting') await this.w.db.setSecondReader(key, { status: 'off', forRevision: o.draftRevision });
+  }
+
   private async retryWaitingReaders(): Promise<void> {
     for (const o of Object.values(this.w.db.state.value.orders)) {
       if (o.status === 'draft' && o.secondReader?.status === 'waiting') await this.queueReader(o.orderKey);
