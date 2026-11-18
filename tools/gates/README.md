@@ -153,3 +153,14 @@ problem with `platform`, `rule`, `file`, `line` and `detail`.
 A real exception goes in `kit.gates.json`, with its reason, and the gate prints it as `ALLOWED` each run:
 `"wiringAllow": [{ "rule": "fixed-date", "file": "web/src/logic/exportPdf.ts", "text": "2026-01-01", "why": "..." }]`.
 An entry with no `why` is a setup error (exit 2).
+
+### wiring_gate on iPhone (`--platform ios`)
+
+Features are found three ways: `FeatureSpec(id: "F8_price")`; a spec helper (a function whose `FeatureSpec` takes its
+own parameter) called with a string (`textSpec("F3_note")`, `spec("c1_read")`); or with an enum case
+(`spec(.scopeDraft)`), where every case of that enum and every `case "c4_read_whole":` inside the helper counts as a
+declared feature. Screen code is a `Screens`, `UI` or `Views` folder or a file with a `View`. Code inside `#if DEBUG`
+(the `#else` branch ships) and inside `#Preview` blocks does not ship, so it is neither a caller nor a problem. Test
+targets (`*Tests/`) and the vendored `Kit/` are skipped. One more rule on iPhone:
+
+- **release-fake**: a `Fake`, `Demo`, `Mock` or `Stub` type, or `import HybridKitTesting`, outside `#if DEBUG`.
