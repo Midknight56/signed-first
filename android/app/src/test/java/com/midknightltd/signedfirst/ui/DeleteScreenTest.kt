@@ -44,7 +44,8 @@ class DeleteScreenTest {
         rule.waitForIdle()
 
         w.account.acceptWrites = false // the account cannot be reached
-        rule.onNodeWithTag("btn:delete-confirm").performScrollTo().performClick()
+        rule.onNodeWithTag("btn:delete-go").performScrollTo().performClick()
+        rule.onNodeWithTag("btn:confirm-yes").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("delete-paused").assertIsDisplayed()
         rule.onNodeWithText(S("delete.paused")).assertIsDisplayed()

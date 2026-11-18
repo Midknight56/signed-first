@@ -109,6 +109,12 @@ fun PriceCardScreen(
             Text(job.name, style = Type.heading, modifier = Modifier.weight(1f))
             Chip(text = S("job.status.draft"), style = ChipStyle.Copy)
         }
+        val runs by core.runMeta.collectAsState()
+        when (val ds = order.draftSource) {
+            "WAITING" -> Chip(text = S("card.waitingSignal"), style = ChipStyle.Copy, tag = "draft-source")
+            null -> Unit
+            else -> SourceChip(source = ds, meta = runs["draft/${order.id}"], tag = "draft-source")
+        }
 
         if (draftRun != null) {
             when (val phase = draftRun.phase) {
@@ -124,7 +130,17 @@ fun PriceCardScreen(
                 }
                 DraftRun.Phase.Failed -> {
                     PaperCard(wash = true) {
-                        ErrorLine(S("card.failed"))
+                        // No device model and the cloud is blocked: say why (web draft.tsx cloudWords).
+                        val block = core.cloudBlock()
+                        ErrorLine(
+                            if (core.gate.isReady) S("card.failed")
+                            else when (block) {
+                                "offByUser" -> S("cloud.offByUser")
+                                "region" -> S("cloud.region")
+                                "access" -> S("cloud.access")
+                                else -> S("card.failed")
+                            },
+                        )
                         PaperButton(
                             text = S("common.tryAgain"),
                             onClick = { core.draftExtra(order.id) },
@@ -529,7 +545,7 @@ private data class MatDraft(
     val save: Boolean = false,
 )
 
-private val LINE_UNITS = listOf("each", "m", "m2", "hour", "lot")
+internal val LINE_UNITS = listOf("each", "m", "m2", "hour", "lot")
 
 private fun qtyText(milli: Long): String {
     val whole = milli / 1000L
@@ -744,7 +760,7 @@ fun LineEditScreen(
 /** One choice from a short list, as chips that wrap (units, usual jobs). */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun <T> ChoicePicker(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit, tagPrefix: String) {
+internal fun <T> ChoicePicker(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit, tagPrefix: String) {
     androidx.compose.foundation.layout.FlowRow(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Tokens.gap),

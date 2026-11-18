@@ -36,6 +36,10 @@ import com.midknightltd.signedfirst.data.JobRecord
 import com.midknightltd.signedfirst.data.OrderRecord
 import com.midknightltd.signedfirst.data.canDelete
 import com.midknightltd.signedfirst.data.deleteJob
+import com.midknightltd.signedfirst.data.reopenJob
+import com.midknightltd.signedfirst.data.closeJob
+import com.midknightltd.signedfirst.data.jobNowCents
+import com.midknightltd.signedfirst.data.rollup
 import com.midknightltd.signedfirst.data.draftExtra
 import com.midknightltd.signedfirst.data.makeDraft
 import com.midknightltd.signedfirst.data.makeJob
@@ -57,6 +61,8 @@ fun HomeScreen(
     val loadError by core.loadError.collectAsState()
     val jobs = workspace.jobs.values.filter { it.status != "deleted" }.sortedByDescending { it.createdAt }
     val b = workspace.business
+    val gate by core.gate.state.collectAsState()
+    var pickJob by remember { mutableStateOf(false) }
 
     ScreenScaffold(
         title = S("home.title"),
@@ -81,7 +87,8 @@ fun HomeScreen(
                     when {
                         open.isEmpty() -> onNavigate(ScreenDest.JobEdit(jobId = null, thenAsk = true))
                         open.size == 1 -> onNavigate(ScreenDest.Ask(jobId = open.first().id))
-                        else -> onNavigate(ScreenDest.Ask(jobId = open.first().id))
+                        // More than one open job: ask which (it went to the first one with no ask).
+                        else -> pickJob = true
                     }
                 },
                 fullWidth = true,
@@ -97,8 +104,31 @@ fun HomeScreen(
             }
             return@ScreenScaffold
         }
+        (gate as? com.midknightltd.hybridkit.gate.GateState.Downloading)?.let { d ->
+            val total = d.bytesTotal
+            if (total != null && total > 0L) Text(S("home.downloading", "pct" to (d.bytesDownloaded * 100L / total).coerceIn(0L, 100L)), style = Type.small)
+        }
         if (b != null) {
             Text(b.businessName, style = Type.small)
+        }
+        Text(S("home.jobs"), style = Type.title)
+        if (pickJob) {
+            AlertDialog(
+                onDismissRequest = { pickJob = false },
+                title = { Text(S("home.pickJob"), style = Type.title) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+                        core.openJobs().forEach { j ->
+                            PaperButton(text = j.name, onClick = { pickJob = false; onNavigate(ScreenDest.Ask(jobId = j.id)) }, kind = PaperButtonKind.Secondary, fullWidth = true, tag = "pick-${j.id}")
+                        }
+                    }
+                },
+                confirmButton = {
+                    PaperButton(text = S("home.newJob"), onClick = { pickJob = false; onNavigate(ScreenDest.JobEdit(jobId = null, thenAsk = true)) }, kind = PaperButtonKind.Text, tag = "pick-new")
+                },
+                containerColor = Tokens.paper,
+                shape = RoundedCornerShape(Tokens.corner),
+            )
         }
 
         if (jobs.isEmpty()) {
@@ -114,34 +144,24 @@ fun HomeScreen(
             }
         } else {
             jobs.forEach { job ->
-                val rollup = job.rollup
-                val rollupText = if (rollup != null && rollup.signedCount > 0) {
-                    "${rollup.signedCount} signed • ${Fmt.money(rollup.signedTotalCents, job.currency)} • +${rollup.signedDays}d"
-                } else {
-                    S("job.empty")
-                }
-
+                val r = core.rollup(job)
                 PaperCard(onClick = { onNavigate(ScreenDest.JobLedger(job.id)) }) {
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(job.name, style = Type.heading, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (rollup != null && rollup.draftCount > 0) {
-                            Chip(
-                                text = S("home.draftCount", "n" to rollup.draftCount),
-                                style = ChipStyle.Copy,
-                            )
-                        }
+                        Text(job.name, style = Type.heading, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(Fmt.delta(r.signedTotalCents, job.currency), style = Type.money)
                     }
                     if (!job.clientName.isNullOrEmpty()) {
                         Text(job.clientName, style = Type.small)
                     }
-                    if (!job.siteAddress.isNullOrEmpty()) {
-                        Text(job.siteAddress, style = Type.small)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.pad), verticalArrangement = Arrangement.spacedBy(Tokens.pad)) {
+                        if (r.signedCount > 0) Chip(text = S("home.signedCount", "n" to r.signedCount), style = ChipStyle.Pencil, tag = "job-signed-${job.id}")
+                        if (r.draftCount > 0) Chip(text = S("home.draftCount", "n" to r.draftCount), style = ChipStyle.Copy, tag = "job-drafts-${job.id}")
+                        if (job.status == "closed") Chip(text = S("job.closed"), style = ChipStyle.Wash, tag = "job-closed-${job.id}")
                     }
-                    Text(rollupText, style = Type.label.copy(color = Tokens.inkSoft))
                 }
             }
         }
@@ -170,6 +190,7 @@ fun JobEditScreen(
     var clientContact by remember { mutableStateOf(existing?.clientContact ?: "") }
     var contractCents by remember { mutableStateOf(existing?.contractCents) }
     var error by remember { mutableStateOf<String?>(null) }
+    var askDelete by remember { mutableStateOf(false) }
 
     ScreenScaffold(
         title = if (existing == null) S("jobEdit.titleNew") else S("jobEdit.title"),
@@ -181,8 +202,10 @@ fun JobEditScreen(
         SFField(
             label = S("jobEdit.name"),
             value = name,
-            onValueChange = { name = it },
-            limit = 80,
+            onValueChange = { name = it; error = null },
+            limit = 60,
+            placeholder = S("jobEdit.namePlaceholder"),
+            error = error,
             tag = "jobName",
         )
         SFField(
@@ -252,8 +275,9 @@ fun JobEditScreen(
             tag = "contractCents",
         )
 
-        if (error != null) {
-            ErrorLine(error!!)
+        val bizCur = core.business?.currency
+        if (existing != null && bizCur != null && existing.currency != bizCur) {
+            Hint(S("jobEdit.currency", "currency" to existing.currency))
         }
 
         PaperButton(
@@ -295,13 +319,17 @@ fun JobEditScreen(
         if (existing != null && core.canDelete(existing)) {
             PaperButton(
                 text = S("jobEdit.delete"),
-                onClick = {
-                    core.deleteJob(existing)
-                    onBack()
-                },
+                onClick = { askDelete = true },
                 kind = PaperButtonKind.Danger,
                 fullWidth = true,
                 tag = "job-delete",
+            )
+        }
+        if (askDelete && existing != null) {
+            ConfirmDialog(
+                text = S("jobEdit.deleteConfirm"), yes = S("common.delete"), no = S("common.keep"), danger = true,
+                onYes = { askDelete = false; core.deleteJob(existing); onBack() },
+                onNo = { askDelete = false },
             )
         }
     }
@@ -322,6 +350,7 @@ fun JobLedgerScreen(
     var writingSummary by remember { mutableStateOf(false) }
     var summaryError by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
 
     ScreenScaffold(
         title = job?.name ?: S("ledger.title"),
@@ -330,17 +359,30 @@ fun JobLedgerScreen(
         online = core.online,
         waitingCount = core.waitingCount,
         actions = {
-            PaperButton(
-                text = S("job.editJob"),
-                onClick = { onNavigate(ScreenDest.JobEdit(jobId = jobId)) },
-                kind = PaperButtonKind.Text,
-                tag = "job-edit",
-            )
+            Box {
+                PaperButton(text = "\u22EF", onClick = { menu = true }, kind = PaperButtonKind.Text, tag = "job-more", spoken = S("job.editJob"))
+                androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(S("job.editJob"), style = Type.body) },
+                        onClick = { menu = false; onNavigate(ScreenDest.JobEdit(jobId = jobId)) },
+                        modifier = Modifier.testTag("btn:job-edit"),
+                    )
+                    if (job != null) {
+                        val open = job.status == "open"
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(if (open) S("job.close") else S("job.reopen"), style = Type.body) },
+                            onClick = { menu = false; if (open) core.closeJob(job) else core.reopenJob(job) },
+                            modifier = Modifier.testTag(if (open) "btn:job-close" else "btn:job-reopen"),
+                        )
+                    }
+                }
+            }
         },
         bottomBarAction = {
             PaperButton(
                 text = S("home.newExtra"),
                 onClick = { onNavigate(ScreenDest.Ask(jobId = jobId)) },
+                enabled = job?.status == "open",
                 fullWidth = true,
                 tag = "job-newExtra",
             )
@@ -348,7 +390,26 @@ fun JobLedgerScreen(
     ) {
         if (job == null) {
             ErrorLine(S("job.error"))
+            PaperButton(text = S("common.tryAgain"), onClick = { core.reload() }, fullWidth = true, tag = "job-retry")
             return@ScreenScaffold
+        }
+        val r = core.rollup(job)
+        PaperCard {
+            if (!job.clientName.isNullOrEmpty()) Text(job.clientName, style = Type.bodyStrong)
+            if (!job.siteAddress.isNullOrEmpty()) Text(job.siteAddress, style = Type.small)
+            job.contractCents?.let { Text(S("job.contract", "money" to Fmt.money(it, job.currency)), style = Type.small) }
+            if (job.contractCents != null) Text(S("job.now", "money" to Fmt.money(core.jobNowCents(job), job.currency)), style = Type.moneyLarge)
+            else Text("${S("job.signedExtras")} ${Fmt.delta(r.signedTotalCents, job.currency)}", style = Type.moneyLarge)
+            if (r.signedCount > 0) {
+                val days = "+" + com.midknightltd.signedfirst.logic.daysPhrase(r.signedDays)
+                val delta = Fmt.delta(r.signedTotalCents, job.currency)
+                Text(
+                    if (r.signedCount == 1) S("job.summaryLineOne", "delta" to delta, "days" to days)
+                    else S("job.summaryLine", "delta" to delta, "days" to days, "n" to r.signedCount),
+                    style = Type.body,
+                )
+            }
+            if (job.status == "closed") Chip(text = S("job.closed"), style = ChipStyle.Wash, tag = "job-closed")
         }
 
         // Summary Card
@@ -364,6 +425,13 @@ fun JobLedgerScreen(
                 }
                 Text(job.summary.text, style = Type.body)
                 Spacer(Modifier.height(Tokens.gap))
+                val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+                PaperButton(
+                    text = S("common.copy"),
+                    onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(job.summary.text)) },
+                    kind = PaperButtonKind.Secondary,
+                    tag = "job-summary-copy",
+                )
                 PaperButton(
                     text = S("job.writeAgain"),
                     onClick = {
@@ -439,16 +507,6 @@ fun JobLedgerScreen(
             )
         }
 
-        // Job details
-        PaperCard {
-            if (!job.clientName.isNullOrEmpty()) {
-                Text(job.clientName, style = Type.bodyStrong)
-            }
-            if (!job.siteAddress.isNullOrEmpty()) {
-                Text(job.siteAddress, style = Type.small)
-            }
-            job.contractCents?.let { Text(S("job.contract", "money" to Fmt.money(it, job.currency)), style = Type.small) }
-        }
 
         SectionTitle(S("job.signedExtras"))
         if (orders.isEmpty()) {
@@ -472,17 +530,15 @@ fun JobLedgerScreen(
                             "void" -> ChipStyle.Wash
                             else -> ChipStyle.Copy
                         }
-                        Chip(text = when (o.status) { "signed" -> S("signed.stamp"); "declined" -> S("job.status.declined"); "void" -> S("job.status.void"); else -> S("job.status.draft") }, style = chipStyle)
+                        Chip(text = orderChipLabel(o), style = chipStyle)
                     }
 
-                    if (o.lines.isNotEmpty()) {
-                        Text(
-                            text = o.lines.joinToString(", ") { it.work },
-                            style = Type.body,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Text(
+                        text = o.lines.firstOrNull()?.work ?: o.ask,
+                        style = Type.body,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
 
                     Row(
                         Modifier.fillMaxWidth(),
@@ -592,4 +648,14 @@ fun AskScreen(
             tag = "ask-byHand",
         )
     }
+}
+
+/** Spec 3.6 row chip (web jobs.tsx orderChip): "Draft", "Signed 2:14 PM, 17 Nov", "Client said no" or "Void". */
+fun orderChipLabel(o: com.midknightltd.signedfirst.data.OrderRecord): String = when (o.status) {
+    "draft" -> S("job.status.draft")
+    "declined" -> S("job.status.declined")
+    "void" -> S("job.status.void")
+    else -> o.signature?.let {
+        S("job.status.signed", "time" to Fmt.timeText(it.signedAtDevice, it.signedZoneOffsetMinutes), "date" to Fmt.dateText(it.signedAtDevice).replace(Regex(" \\d{4}$"), ""))
+    } ?: S("job.status.draft")
 }

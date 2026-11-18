@@ -1157,6 +1157,7 @@ fun Core.draftExtra(orderId: String, forceCloud: Boolean = false, quote: String?
             is RunResult.Failed -> {
                 val quota = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED
                 val timeout = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.TIMEOUT
+                if (res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.APP_CHECK || res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.UNAUTHENTICATED) cloudAccessFailed.value = true
                 span.end("failed", mapOf("lines" to 0, "dropped" to 0, "tool_calls" to 0, "reason" to if (quota) "quota" else if (timeout) "timeout" else "error"))
                 if (quota) {
                     setQuotaSpent(true)
@@ -1181,6 +1182,8 @@ private fun Core.applyDraftAnswer(orderId: String, order: OrderRecord, reply: Mo
             currency = order.rates.currency,
         )
         val checked = checkScopeDraft(reply.text, context)
+        if (reply.side == Side.CLOUD) cloudAccessFailed.value = false
+        setRunMeta("draft/$orderId", RunMeta(if (reply.side == Side.DEVICE) reply.deviceModelName else reply.cloudModel, reply.ms, checked.lines.size, checked.dropped))
         val src = if (reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD"
         val info = mapOf("source" to src, "lines" to count(checked.lines.size), "dropped" to count(checked.dropped), "tool_calls" to 0, "ms_bucket" to msBucket(reply.ms))
         span.end(
@@ -1421,6 +1424,7 @@ internal suspend fun Core.sendReader(orderId: String, words: String, revision: I
 
 suspend fun Core.readClause(clauseText: String): Boolean {
     val text = clauseText
+    clauseOutcome = "declined"
     var sent = scrub(clauseText, ScrubContext())
     var force: Side? = null
     val f = Features.CLAUSE_CARDS
@@ -1434,6 +1438,7 @@ suspend fun Core.readClause(clauseText: String): Boolean {
         val prior = workspace.value.clause
         saveClause(prior?.copy(text = text, status = "waiting", updatedAt = now()) ?: ClauseRecord(text = text, cards = emptyList(), status = "waiting", updatedAt = now()))
         queue.enqueue("clause_cards", payload = queued(0, sent))
+        clauseOutcome = "queued"
         return true
     }
     if (goesToCloud(f, null) && !consent(f)) {
@@ -1449,8 +1454,14 @@ suspend fun Core.readClause(clauseText: String): Boolean {
     if (goesToCloud(f, force)) recordCloud(f, built.text)
     val res = router.text(Features.CLAUSE_CARDS, KitPrompt(built.text), force = force)
     if (res !is RunResult.Ok) span.end("failed")
+    if (res is RunResult.Failed) {
+        val quota = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED
+        if (quota) setQuotaSpent(true)
+        clauseOutcome = if (quota) "quota" else "failed"
+    }
     return if (res is RunResult.Ok) {
         applyClauseAnswer(text, res.reply, span)
+        clauseOutcome = if (workspace.value.clause?.status == "failed") "failed" else "read"
         true
     } else {
         false
@@ -1639,3 +1650,28 @@ fun Core.setIntro(orderId: String, text: String) {
     val note = o.note ?: NoteRecord(intro = text, introSource = "TYPED", text = "")
     saveOrder(o.copy(note = note.copy(intro = text, introSource = "TYPED", model = null)), bumpRevision = false)
 }
+
+/** Signed records in the local journal that have not reached the account (spec 3.19, R G07). */
+val Core.unsyncedSigned: Int
+    get() = workspace.value.let { w ->
+        w.unsynced.count { k ->
+            val p = k.split('/')
+            p[0] == "order" && w.orders[if (p.size >= 3) p[2] else p.getOrElse(1) { "" }]?.status == "signed"
+        }
+    }
+
+/** Spec 3.19 "Sign out" ([removeLocal]: "Remove local copy and sign out", the device copy goes first). */
+suspend fun Core.signOut(removeLocal: Boolean) {
+    if (removeLocal) eraseLocal()
+    env.account.signOut()
+}
+
+/** What goes up "Edit words" on a queued draft: the new words wait in the same job. */
+suspend fun Core.editQueuedWords(jobId: String, words: String) {
+    val job = env.jobStore.all().firstOrNull { it.id == jobId } ?: return
+    val q = readQueued(job.payload) ?: return
+    env.jobStore.put(job.copy(payload = queued(q.revision, words.take(600))))
+}
+
+/** The words a queued job will send ("" when it holds none). */
+fun queuedWords(payload: String?): String = readQueued(payload)?.words ?: ""

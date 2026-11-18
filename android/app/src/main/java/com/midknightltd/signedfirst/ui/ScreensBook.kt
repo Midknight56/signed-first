@@ -48,7 +48,7 @@ import com.midknightltd.signedfirst.logic.ClauseCard
 import kotlinx.coroutines.launch
 
 
-// 3.13 Price book
+// 3.13 Price book (web: book.tsx PriceBook)
 @Composable
 fun PriceBookScreen(
     core: Core,
@@ -58,7 +58,7 @@ fun PriceBookScreen(
     val workspace by core.workspace.collectAsState()
     var search by remember { mutableStateOf("") }
 
-    val items = workspace.book.values.toList()
+    val items = workspace.book.values.sortedBy { it.order }
     val filtered = remember(items, search) {
         val q = search.trim().lowercase()
         if (q.isEmpty()) items
@@ -92,13 +92,6 @@ fun PriceBookScreen(
             }
             return@ScreenScaffold
         }
-        SFField(
-            label = S("book.search"),
-            value = search,
-            onValueChange = { search = it },
-            tag = "bookSearch",
-        )
-
         if (items.isEmpty()) {
             PaperCard {
                 Text(S("book.empty"), style = Type.body)
@@ -121,58 +114,41 @@ fun PriceBookScreen(
                     )
                 }
             }
-        } else {
-            if (tasks.isNotEmpty()) {
-                SectionTitle(S("book.usualJobs"))
-                tasks.forEach { item ->
-                    PaperCard(onClick = { onNavigate(ScreenDest.PriceItemEdit(item.id)) }) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(item.name, style = Type.bodyStrong, modifier = Modifier.weight(1f))
-                            if (!item.confirmed) {
-                                Chip(text = S("book.checkPrice"), style = ChipStyle.Copy)
-                            }
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            val mins = item.minutesPerUnit?.let { "${it}m" } ?: ""
-                            Text("${tradeWord(item.trade)} • $mins", style = Type.small)
-                            if (item.unitPriceCents > 0L) {
-                                Text(Fmt.money(item.unitPriceCents, item.currency), style = Type.label)
-                            }
-                        }
+            return@ScreenScaffold
+        }
+        SFField(
+            label = S("book.search"),
+            value = search,
+            onValueChange = { search = it },
+            tag = "bookSearch",
+        )
+        listOf("task" to (S("book.usualJobs") to tasks), "material" to (S("book.materials") to materials)).forEach { (_, group) ->
+            val (title, list) = group
+            SectionTitle(title)
+            list.forEach { item ->
+                PaperCard(onClick = { onNavigate(ScreenDest.PriceItemEdit(item.id)) }) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(item.name, style = Type.bodyStrong, modifier = Modifier.weight(1f))
+                        if (!item.confirmed) Chip(text = "\u25CF " + S("book.checkPrice"), style = ChipStyle.Copy, tag = "check-${item.id}")
                     }
-                }
-            }
-
-            if (materials.isNotEmpty()) {
-                SectionTitle(S("book.materials"))
-                materials.forEach { item ->
-                    PaperCard(onClick = { onNavigate(ScreenDest.PriceItemEdit(item.id)) }) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(item.name, style = Type.bodyStrong, modifier = Modifier.weight(1f))
-                            if (item.clientCanSupply == true) {
-                                Chip(text = S("book.clientCan"), style = ChipStyle.Pencil)
-                            }
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(item.unit, style = Type.small)
-                            Text(Fmt.money(item.unitPriceCents, item.currency), style = Type.label)
-                        }
-                    }
+                    Text(bookRowText(item) + (item.trade?.let { ", " + tradeWord(it) } ?: ""), style = Type.small)
+                    if (item.clientCanSupply == true) Text(S("book.clientCan"), style = Type.small)
                 }
             }
         }
     }
 }
 
-// 3.14 Price book item edit
+/** "1 h 30 min each, $15.00 materials" or "$34.00 each" (spec 3.13; web book.tsx rowText). */
+fun bookRowText(i: PriceBookRecord): String =
+    if (i.kind == "task") S("book.taskRow", "hours" to com.midknightltd.signedfirst.logic.fmtHours(i.minutesPerUnit ?: 0L), "money" to Fmt.money(i.unitPriceCents, i.currency))
+    else S("book.materialRow", "money" to Fmt.money(i.unitPriceCents, i.currency))
+
+// 3.14 Price book item edit (web: book.tsx ItemEdit)
 @Composable
 fun PriceItemEditScreen(
     core: Core,
@@ -189,20 +165,24 @@ fun PriceItemEditScreen(
     var aliasesText by remember { mutableStateOf(existing?.aliases?.joinToString(", ") ?: "") }
     var trade by remember { mutableStateOf(existing?.trade ?: "carpentry") }
     var unit by remember { mutableStateOf(existing?.unit ?: "each") }
-    var minutesText by remember { mutableStateOf(existing?.minutesPerUnit?.toString() ?: "60") }
-    var priceText by remember { mutableStateOf(existing?.unitPriceCents?.let { Fmt.centsText(it) } ?: "") }
+    var hours by remember { mutableStateOf((existing?.minutesPerUnit ?: 60L) / 60L) }
+    var minutes by remember { mutableStateOf((existing?.minutesPerUnit ?: 60L) % 60L) }
+    var priceText by remember { mutableStateOf(Fmt.centsText(existing?.unitPriceCents ?: 0L)) }
     var clientCanSupply by remember { mutableStateOf(existing?.clientCanSupply ?: false) }
     var confirmed by remember { mutableStateOf(existing?.confirmed ?: true) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var nameErr by remember { mutableStateOf<String?>(null) }
+    var priceErr by remember { mutableStateOf<String?>(null) }
+    var timeErr by remember { mutableStateOf<String?>(null) }
+    var askDelete by remember { mutableStateOf(false) }
 
     ScreenScaffold(
-        title = if (existing == null) S("book.add") else S("book.title"),
+        title = existing?.name ?: S("book.add"),
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
         waitingCount = core.waitingCount,
     ) {
-        // Kind selector
+        Text(S("item.kind"), style = Type.label)
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
@@ -216,6 +196,7 @@ fun PriceItemEditScreen(
                         .background(if (selected) Tokens.copyWash else Tokens.sheet, RoundedCornerShape(Tokens.corner))
                         .border(Tokens.outline, if (selected) Tokens.copy else Tokens.rule, RoundedCornerShape(Tokens.corner))
                         .selectable(selected = selected, role = Role.RadioButton) { kind = k }
+                        .testTag("kind:$k")
                         .padding(horizontal = Tokens.pad, vertical = Tokens.pad),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -227,8 +208,9 @@ fun PriceItemEditScreen(
         SFField(
             label = S("item.name"),
             value = name,
-            onValueChange = { name = it },
+            onValueChange = { name = it; nameErr = null },
             limit = 80,
+            error = nameErr,
             tag = "itemName",
         )
         SFField(
@@ -242,23 +224,26 @@ fun PriceItemEditScreen(
         if (kind == "task") {
             SectionTitle(S("item.trade"))
             TradePicker(trade, { trade = it })
+        }
+        SectionTitle(S("item.unit"))
+        ChoicePicker(options = LINE_UNITS.map { it to S("unit.$it") }, selected = unit, onPick = { unit = it ?: "each" }, tagPrefix = "itemUnit")
+        if (kind == "task") {
+            SectionTitle(S("item.timeOne"))
+            SFCounter(label = S("line.hours"), value = hours, onValueChange = { hours = it; timeErr = null }, min = 0L, max = 100L, tag = "itemHours")
+            SFCounter(label = S("line.minutes"), value = minutes, onValueChange = { minutes = it; timeErr = null }, min = 0L, max = 59L, tag = "itemMinutes")
+            timeErr?.let { ErrorLine(it) }
+        }
 
-            SFField(
-                label = S("item.timeOne"),
-                value = minutesText,
-                onValueChange = { minutesText = it },
-                placeholder = "60",
-                limit = 4,
-                tag = "itemMinutes",
-            )
-        } else {
-            SFField(
-                label = S("item.unit"),
-                value = unit,
-                onValueChange = { unit = it },
-                limit = 12,
-                tag = "itemUnit",
-            )
+        SFField(
+            label = if (kind == "task") S("item.materialsOne") else S("item.priceOne"),
+            value = priceText,
+            onValueChange = { priceText = it; priceErr = null },
+            placeholder = "0.00",
+            limit = 10,
+            error = priceErr,
+            tag = "itemPrice",
+        )
+        if (kind == "material") {
             SwitchRow(
                 label = S("item.clientCan"),
                 checked = clientCanSupply,
@@ -266,47 +251,32 @@ fun PriceItemEditScreen(
                 tag = "clientCanSupply",
             )
         }
-
-        SFField(
-            label = S("item.priceOne"),
-            value = priceText,
-            onValueChange = { priceText = it },
-            placeholder = "0.00",
-            limit = 10,
-            tag = "itemPrice",
-        )
-
-        SFCheckbox(
+        SwitchRow(
+            label = S("item.confirmed"),
             checked = confirmed,
             onCheckedChange = { confirmed = it },
-            label = S("item.confirmed"),
             tag = "itemConfirmed",
         )
-
-        if (error != null) {
-            ErrorLine(error!!)
-        }
 
         PaperButton(
             text = S("common.save"),
             onClick = {
-                if (name.trim().isEmpty()) {
-                    error = S("item.err.name")
-                    return@PaperButton
-                }
+                val cents = Fmt.parseCents(priceText.replace("$", "").replace("£", "").replace("€", ""))
+                nameErr = if (name.trim().isEmpty()) S("item.err.name") else null
+                priceErr = if (cents == null) S("item.err.price") else null
+                timeErr = if (kind == "task" && hours * 60L + minutes <= 0L) S("item.err.time") else null
+                if (nameErr != null || priceErr != null || timeErr != null) return@PaperButton
                 val cur = existing?.currency ?: core.business?.currency ?: "CAD"
-                val cents = Fmt.parseCents(priceText) ?: 0L
-                val aliases = aliasesText.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                val rec = PriceBookRecord(
-                    id = existing?.id ?: "",
+                val aliases = aliasesText.split(",").map { it.trim().take(40) }.filter { it.isNotEmpty() }.take(6)
+                val rec = (existing ?: PriceBookRecord(kind = kind, currency = cur, name = "")).copy(
                     kind = kind,
                     currency = cur,
-                    name = name.trim(),
+                    name = name.trim().take(80),
                     aliases = aliases,
                     trade = if (kind == "task") trade else null,
-                    unit = if (kind == "material") unit.trim().ifEmpty { "each" } else "each",
-                    minutesPerUnit = if (kind == "task") minutesText.toLongOrNull() else null,
-                    unitPriceCents = cents,
+                    unit = unit,
+                    minutesPerUnit = if (kind == "task") hours * 60L + minutes else null,
+                    unitPriceCents = cents!!,
                     clientCanSupply = if (kind == "material") clientCanSupply else null,
                     confirmed = confirmed,
                 )
@@ -321,19 +291,23 @@ fun PriceItemEditScreen(
         if (existing != null) {
             PaperButton(
                 text = S("common.delete"),
-                onClick = {
-                    core.deletePriceItem(existing.id)
-                    onBack()
-                },
+                onClick = { askDelete = true },
                 kind = PaperButtonKind.Danger,
                 fullWidth = true,
                 tag = "item-delete",
             )
+            if (askDelete) {
+                ConfirmDialog(
+                    text = S("item.deleteConfirm"), yes = S("common.delete"), no = S("common.keep"), danger = true,
+                    onYes = { askDelete = false; core.deletePriceItem(existing.id); onBack() },
+                    onNo = { askDelete = false },
+                )
+            }
         }
     }
 }
 
-// 3.15 Rate card
+// 3.15 Rate card (web: book.tsx Rates)
 @Composable
 fun RateCardScreen(
     core: Core,
@@ -351,6 +325,8 @@ fun RateCardScreen(
     var markupText by remember(b) { mutableStateOf(bpText(b?.markupBp ?: 0L)) }
     var taxLabel by remember(b) { mutableStateOf(b?.taxLabel ?: "Tax") }
     var taxText by remember(b) { mutableStateOf(bpText(b?.taxBp ?: 0L)) }
+    var currency by remember(b) { mutableStateOf(b?.currency ?: "CAD") }
+    var err by remember { mutableStateOf<String?>(null) }
 
     ScreenScaffold(
         title = S("rates.title"),
@@ -360,7 +336,7 @@ fun RateCardScreen(
         waitingCount = core.waitingCount,
     ) {
         if (b == null) {
-            ErrorLine(S("job.error"))
+            Text(S("rates.loading"), style = Type.body)
             return@ScreenScaffold
         }
 
@@ -369,8 +345,8 @@ fun RateCardScreen(
             SFMoneyField(
                 label = tradeWord(tradeId),
                 cents = rates[tradeId],
-                onCentsChange = { c -> if (c != null) rates[tradeId] = c else rates.remove(tradeId) },
-                currency = b.currency,
+                onCentsChange = { c -> err = null; if (c != null) rates[tradeId] = c else rates.remove(tradeId) },
+                currency = currency,
                 tag = "rate:$tradeId",
             )
         }
@@ -378,45 +354,50 @@ fun RateCardScreen(
         SFField(
             label = S("setup.markup"),
             value = markupText,
-            onValueChange = { markupText = it },
+            onValueChange = { markupText = it; err = null },
             limit = 6,
             tag = "markup",
         )
-
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
-        ) {
-            SFField(
-                label = S("setup.taxName"),
-                value = taxLabel,
-                onValueChange = { taxLabel = it },
-                limit = 12,
-                modifier = Modifier.weight(1f),
-                tag = "taxName",
-            )
-            SFField(
-                label = S("setup.tax"),
-                value = taxText,
-                onValueChange = { taxText = it },
-                limit = 6,
-                modifier = Modifier.weight(1f),
-                tag = "taxRate",
-            )
-        }
+        SFField(
+            label = S("setup.taxName"),
+            value = taxLabel,
+            onValueChange = { taxLabel = it },
+            limit = 12,
+            tag = "taxName",
+        )
+        SFField(
+            label = S("setup.tax"),
+            value = taxText,
+            onValueChange = { taxText = it; err = null },
+            limit = 6,
+            tag = "taxRate",
+        )
+        SectionTitle(S("setup.currency"))
+        ChoicePicker(options = com.midknightltd.signedfirst.logic.CURRENCIES.map { it to it }, selected = currency, onPick = { currency = it ?: currency }, tagPrefix = "currency")
+        Hint(S("rates.note"))
+        err?.let { ErrorLine(it) }
 
         PaperButton(
             text = S("common.save"),
             onClick = {
-                val markupBp = parsePercentBp(markupText) ?: 0L
-                val taxBp = parsePercentBp(taxText) ?: 0L
+                val tr = rates.filterValues { it > 0L }
+                val markupBp = parsePercentBp(markupText)
+                val taxBp = parsePercentBp(taxText)
+                if (tr.isEmpty() || markupBp == null || taxBp == null || taxBp > 3000L) {
+                    err = S("rates.err")
+                    return@PaperButton
+                }
                 val updated = b.copy(
                     taxLabel = taxLabel.trim().ifEmpty { "Tax" },
-                    taxBp = taxBp.coerceIn(0L, 10_000L),
+                    taxBp = taxBp,
                     markupBp = markupBp.coerceIn(0L, 10_000L),
-                    tradeRates = rates.toMap(),
+                    tradeRates = tr,
+                    currency = currency,
                 )
-                core.saveBusiness(updated)
+                if (!core.saveBusiness(updated)) {
+                    err = S("rates.saveFailed")
+                    return@PaperButton
+                }
                 rateSpan?.end("success")
                 onBack()
             },
@@ -426,7 +407,7 @@ fun RateCardScreen(
     }
 }
 
-// 3.16 Contract clause
+// 3.16 Contract clause (web: more.tsx Clause)
 @Composable
 fun ContractClauseScreen(
     core: Core,
@@ -434,8 +415,10 @@ fun ContractClauseScreen(
 ) {
     val workspace by core.workspace.collectAsState()
     val clause = workspace.clause
-    var text by remember(clause) { mutableStateOf(clause?.text ?: "") }
-    var busy by remember { mutableStateOf(false) }
+    var text by remember { mutableStateOf(clause?.text ?: "") }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var askClear by remember { mutableStateOf(false) }
 
     ScreenScaffold(
         title = S("clause.title"),
@@ -449,41 +432,82 @@ fun ContractClauseScreen(
         SFField(
             label = S("clause.title"),
             value = text,
-            onValueChange = { text = it },
-            limit = 1200,
+            onValueChange = { text = it.take(6000) },
+            limit = 6000,
             singleLine = false,
             tag = "clauseText",
         )
 
         PaperButton(
-            text = S("clause.read"),
+            text = when (busy) { "cloud" -> S("clause.readingCloud"); "device" -> S("clause.readingDevice"); else -> S("clause.read") },
             onClick = {
                 if (text.trim().isNotEmpty()) {
-                    busy = true
+                    msg = null
+                    busy = if (core.cloudBlock() == "none") "cloud" else "device"
                     core.env.scope.launch {
                         core.readClause(text.trim())
-                        busy = false
+                        busy = null
+                        msg = when (core.clauseOutcome) {
+                            "failed" -> S("clause.error")
+                            "queued" -> S("clause.queued")
+                            "quota" -> S("cloud.quota")
+                            else -> null
+                        }
                     }
                 }
             },
-            enabled = !busy && text.trim().isNotEmpty(),
+            enabled = busy == null && text.trim().isNotEmpty(),
             fullWidth = true,
             tag = "clause-read",
         )
+        (msg ?: if (clause?.status == "waiting") S("clause.queued") else null)?.let { Text(it, style = Type.bodyStrong) }
+        if (!clause?.text.isNullOrEmpty()) {
+            PaperButton(text = S("clause.clear"), onClick = { askClear = true }, kind = PaperButtonKind.Text, tag = "clause-clear")
+        }
 
-        if (clause != null && clause.cards.isNotEmpty()) {
-            SectionTitle(S("clause.heading"))
-            clause.cards.forEach { card ->
+        if (clause != null && (clause.cards.isNotEmpty() || (clause.dropped ?: 0) > 0 || (clause.removed ?: 0) > 0)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap), verticalAlignment = Alignment.CenterVertically) {
+                Text(S("clause.heading"), style = Type.heading, modifier = Modifier.weight(1f))
+                clause.source?.let { SourceChip(source = it) }
+            }
+            val dropped = clause.dropped ?: 0
+            if (dropped > 0) Hint(if (dropped == 1) S("clause.droppedOne") else S("clause.dropped", "n" to dropped))
+            if ((clause.removed ?: 0) > 0) Hint(S("clause.removed"))
+            clause.cards.forEachIndexed { i, card ->
                 PaperCard(wash = true) {
                     Text(S("clause.kind.${card.kind}", "days" to (card.days ?: 0)), style = Type.bodyStrong)
-                    if (card.quote.isNotEmpty()) {
-                        Text("\"${card.quote}\"", style = Type.small)
-                    }
-                    if (card.days != null) {
-                        Text(S("clause.met.days") + ": " + Fmt.daysDelta(card.days.toInt()).removePrefix("+"), style = Type.label)
-                    }
+                    if (card.quote.isNotEmpty()) Text("\"${card.quote}\"", style = Type.small)
+                    PaperButton(
+                        text = S("common.remove"),
+                        onClick = {
+                            core.saveClause(clause.copy(cards = clause.cards.filterIndexed { j, _ -> j != i }, removed = (clause.removed ?: 0) + 1, draftRevision = clause.draftRevision + 1))
+                        },
+                        kind = PaperButtonKind.Danger,
+                        tag = "clause-remove-$i",
+                    )
                 }
             }
+            if (clause.cards.isNotEmpty()) {
+                SFCheckbox(
+                    checked = clause.reviewedRevision == clause.draftRevision,
+                    onCheckedChange = { yes -> core.saveClause(clause.copy(reviewedRevision = if (yes) clause.draftRevision else -1)) },
+                    label = S("clause.match"),
+                    tag = "check:clause-match",
+                )
+            }
+        }
+
+        if (askClear) {
+            ConfirmDialog(
+                text = S("clause.clearConfirm"), yes = S("common.remove"), no = S("common.keep"), danger = true,
+                onYes = {
+                    askClear = false
+                    text = ""
+                    msg = null
+                    core.saveClause(com.midknightltd.signedfirst.data.ClauseRecord(text = "", cards = emptyList(), status = "none"))
+                },
+                onNo = { askClear = false },
+            )
         }
     }
 }
