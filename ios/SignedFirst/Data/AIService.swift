@@ -725,6 +725,11 @@ final class AIService {
   }
 
 
+  /// A draft for this order waits in the queue for signal: the card says "Waiting for signal" (spec 3.7, 3.8).
+  func waitsForSignal(_ orderId: String) -> Bool {
+    app.queued.contains { $0.orderId == orderId && $0.feature == Feature.scopeDraft.rawValue && $0.state == .signal }
+  }
+
   func enqueue(feature: Feature, envelope: RequestEnvelope, orderId: String?, jobId: String?, state: QueuedRequest.State) {
     app.queued.append(QueuedRequest(feature: feature.rawValue, envelope: envelope, orderId: orderId, jobId: jobId, state: state, createdAt: Date()))
   }

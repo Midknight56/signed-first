@@ -54,6 +54,10 @@ struct PriceCardScreen: View {
         header(o, job)
         if let run, case .running(let onDevice) = run.phase { loading(run, onDevice: onDevice) } else {
           if let run { runNotice(run, o) }
+          if run == nil, app.ai.waitsForSignal(o.id) {
+            PaperCard(wash: true) { Text(T("card.waitingSignal")).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink) }
+              .accessibilityIdentifier("card-waiting")
+          }
           lines(o)
           ForEach(Array(LeftOutGroup.groups(o).enumerated()), id: \.offset) { i, g in
             Button { sheet = .leftOut(group: i) } label: {
@@ -187,7 +191,7 @@ struct PriceCardScreen: View {
   }
 
   @ViewBuilder private func lines(_ o: OrderRecord) -> some View {
-    if o.lines.isEmpty && app.draftRuns[o.id] == nil {
+    if o.lines.isEmpty && app.draftRuns[o.id] == nil && !app.ai.waitsForSignal(o.id) {
       Text(T("card.empty")).font(Tokens.body).foregroundStyle(Tokens.inkSoft)
     }
     ForEach(Array(o.lines.enumerated()), id: \.element.id) { _, l in
@@ -522,7 +526,7 @@ struct DetailsSheet: View {
             detail(T("card.details.addTake"), l.credit ? T("card.details.take") : T("card.details.add"))
             detail(T("card.details.hoursFrom"), l.minutesFrom.map { T("line.from.\($0.rawValue)") } ?? "-")
             ForEach(Array(l.materials.enumerated()), id: \.offset) { _, m in
-              detail(m.name, m.clientSupplies ? T("card.details.client") : T("card.details.contractor"))
+              detail(m.name, T("card.details.supplies") + ": " + (m.clientSupplies ? T("card.details.client") : T("card.details.contractor")))
             }
           }
         }

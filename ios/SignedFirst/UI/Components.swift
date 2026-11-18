@@ -155,10 +155,26 @@ struct ChipSheet: View {
   }
 }
 
+/// The top bar's sync state. A tap opens What goes up (spec 3.0) as a sheet, so no screen's work is left behind;
+/// inside that sheet the chip only shows.
 struct SyncChip: View {
   @Environment(AppModel.self) private var app
+  @Environment(\.insideWhatGoesUp) private var inside
+  @State private var open = false
 
   var body: some View {
+    Button { open = true } label: { chip }
+      .buttonStyle(.plain)
+      .disabled(inside)
+      .accessibilityIdentifier("sync-chip")
+      .accessibilityLabel(app.syncWords)
+      .sheet(isPresented: $open) {
+        NavigationStack { WhatGoesUpScreen() }
+          .environment(\.insideWhatGoesUp, true)
+      }
+  }
+
+  @ViewBuilder private var chip: some View {
     let words = app.syncWords
     let icon = !app.online ? Tokens.icon.offline : (app.waitingCount > 0 ? Tokens.icon.waiting : Tokens.icon.done)
     let style: Chip.Style = !app.online ? .stamp : (app.waitingCount > 0 ? .copy : .pencil)
@@ -167,9 +183,11 @@ struct SyncChip: View {
       Chip(text: words, icon: icon, style: style).fixedSize()
       Chip(text: app.online && app.waitingCount > 0 ? "\(app.waitingCount)" : "", icon: icon, style: style).fixedSize()
     }
-    .accessibilityElement()
-    .accessibilityLabel(words)
   }
+}
+
+extension EnvironmentValues {
+  @Entry var insideWhatGoesUp = false
 }
 
 /// A white sheet of the duplicate book: a form blue edge.

@@ -106,13 +106,17 @@ struct LineEditScreen: View {
     }
   }
 
+  /// Hours and minutes of a line's time, for the two steppers.
+  static func split(_ minutes: Int) -> (hours: Int, minutes: Int) { (minutes / 60, minutes % 60) }
+  static let minuteRange = 0...59
+
   @ViewBuilder private var hoursEditor: some View {
     VStack(alignment: .leading, spacing: Tokens.space.tight) {
       Text(T("line.hours")).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
       FlowRow {
-        Counter(label: "\(hoursPart) h", value: $hoursPart, range: 0...100)
+        Counter(label: "\(T("line.hours")): \(hoursPart)", value: $hoursPart, range: 0...100)
           .onChange(of: hoursPart) { _, _ in typed() }
-        Counter(label: "\(minutesPart) min", value: $minutesPart, range: 0...55, step: 5)
+        Counter(label: "\(T("line.minutes")): \(minutesPart)", value: $minutesPart, range: Self.minuteRange)
           .onChange(of: minutesPart) { _, _ in typed() }
       }
       if let from = line.minutesFrom { Hint(T("line.from.\(from.rawValue)")) }
@@ -161,7 +165,7 @@ struct LineEditScreen: View {
       line.trade = first
     }
     qtyText = Fmt.milliText(line.qtyMilli)
-    if let m = line.minutes { hoursPart = m / 60; minutesPart = (m % 60) / 5 * 5; hasHours = true }
+    if let m = line.minutes { (hoursPart, minutesPart) = Self.split(m); hasHours = true }
   }
 
   private func typed() {
@@ -183,8 +187,7 @@ struct LineEditScreen: View {
     if let per = item.minutesPerUnit, let qty = Num.parseQtyMilli(qtyText), let m = try? Num.roundHalfAway(try Num.mul(per, qty), 1000) {
       line.minutes = m
       line.minutesFrom = .book
-      hoursPart = m / 60
-      minutesPart = (m % 60) / 5 * 5
+      (hoursPart, minutesPart) = Self.split(m)
       hasHours = true
     }
     if line.work.isEmpty { line.work = item.name }
