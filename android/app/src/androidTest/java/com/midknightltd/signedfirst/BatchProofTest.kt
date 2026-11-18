@@ -6,7 +6,11 @@ import android.util.Log
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.midknightltd.hybridkit.ai.HybridRouter
+import com.midknightltd.hybridkit.ai.KitPrompt
+import com.midknightltd.hybridkit.ai.RunResult
 import com.midknightltd.hybridkit.core.Side
+import com.midknightltd.signedfirst.data.Features
 import com.midknightltd.signedfirst.data.DraftProof
 import java.io.File
 import kotlinx.coroutines.delay
@@ -59,7 +63,7 @@ class BatchProofTest {
                 // The gate reads the model state when the app starts; give it time before the first device call.
                 val readyBy = System.currentTimeMillis() + 30_000
                 while (!core.gate.isReady && System.currentTimeMillis() < readyBy) delay(500)
-                DraftProof.routerCall(core.router, if (anySide) null else Side.DEVICE)
+                routerCall(core.router, if (anySide) null else Side.DEVICE)
             }
             status(inst, "BatchProof signed-first-asks: ${rows.size} rows, mode $mode, model ready ${core.gate.isReady}\n")
             val results = DraftProof.run(rows, setup, mode, core.router.retryLine, call) { r ->
@@ -78,6 +82,21 @@ class BatchProofTest {
             if (fake) assertEquals("every recorded answer passes", results.size, results.count { it.checkPass && it.itemsMatch })
         }
         Unit
+    }
+
+    /**
+     * A call through the app's router, as draftExtra makes it ([side] pins the retry to the first answer's side). It
+     * lives in the test, not the app: a batch run on the phone is the tester's own act, so it shows no consent sheet.
+     */
+    private fun routerCall(router: HybridRouter, force: Side?): suspend (String, String?) -> DraftProof.Answer = { prompt, side ->
+        val pin = side?.let { s -> Side.entries.firstOrNull { it.name == s } } ?: force
+        when (val res = router.text(Features.SCOPE_DRAFT, KitPrompt(prompt), force = pin)) {
+            is RunResult.Ok -> {
+                val reply = res.reply
+                DraftProof.Answer(true, reply.side.name, (if (reply.side == Side.DEVICE) reply.deviceModelName else reply.cloudModel).orEmpty(), reply.ms, reply.text, "")
+            }
+            is RunResult.Failed -> DraftProof.Answer(false, "NONE", res.triedModels.joinToString("|"), 0, "", "${res.failure.kind.name}: ${res.failure.message}")
+        }
     }
 
     private fun status(instrumentation: Instrumentation, text: String) {
