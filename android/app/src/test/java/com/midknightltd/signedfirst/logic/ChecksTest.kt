@@ -7,6 +7,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.long
 import org.junit.BeforeClass
 import org.junit.Test
@@ -89,6 +90,18 @@ class ChecksTest {
             val expectedDroppedLines = c["droppedLines"]?.jsonArray?.map { it.jsonPrimitive.content }
             if (expectedDroppedLines != null) {
                 assertEquals(expectedDroppedLines, out.droppedLines, "guard $id droppedLines")
+            }
+
+            val expectedLeftOut = c["leftOut"]?.jsonArray?.map { o ->
+                val obj = o.jsonObject
+                LeftOut(
+                    work = obj.getValue("work").jsonPrimitive.content,
+                    why = obj.getValue("why").jsonPrimitive.content,
+                    line = obj["line"]?.jsonPrimitive?.intOrNull,
+                )
+            }
+            if (expectedLeftOut != null) {
+                assertEquals(expectedLeftOut, out.leftOut, "guard $id leftOut")
             }
 
             val expectedMinutes = c["minutes"]?.jsonArray?.map { it.jsonPrimitive.long }

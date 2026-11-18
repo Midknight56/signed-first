@@ -362,7 +362,8 @@ fun Core.loadReadyWorkspace(): Boolean {
         val orderKey = oRaw["orderKey"]?.jsonPrimitive?.content ?: Ids.make()
         val status = oRaw["status"]?.jsonPrimitive?.content ?: "draft"
         val ask = oRaw["ask"]?.jsonPrimitive?.content ?: ""
-        val askedOn = oRaw["askedOn"]?.jsonPrimitive?.content ?: "2026-11-12"
+        val notGiven = runCatching { Shared.json("strings/en.json")["date.notGiven"]?.jsonPrimitive?.content }.getOrNull() ?: "Date not given"
+        val askedOn = oRaw["askedOn"]?.jsonPrimitive?.content ?: notGiven
         val lines = oRaw["lines"]?.jsonArray?.mapNotNull { lEl ->
             runCatching { StoreJson.decodeFromJsonElement(Line.serializer(), lEl) }.getOrNull()
         } ?: emptyList()
@@ -627,7 +628,8 @@ fun Core.recalc(o: OrderRecord): OrderRecord {
         next = next.copy(note = null)
     } else {
         val note = next.note ?: NoteRecord(intro = CODE_INTRO, introSource = "APP", text = "")
-        val built = buildNote(note.intro, next.totals.totalCents, next.daysAdded, next.rates.currency)
+        val complete = next.lines.none { it.needs.isNotEmpty() }
+        val built = buildNote(note.intro, next.totals.totalCents, next.daysAdded, next.rates.currency, complete = complete)
         next = next.copy(note = note.copy(text = built))
     }
     val c = workspace.value.clause

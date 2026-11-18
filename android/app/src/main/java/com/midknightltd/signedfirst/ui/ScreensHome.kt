@@ -33,12 +33,15 @@ import com.midknightltd.signedfirst.data.JobRecord
 import com.midknightltd.signedfirst.data.OrderRecord
 import com.midknightltd.signedfirst.data.canDelete
 import com.midknightltd.signedfirst.data.deleteJob
+import com.midknightltd.signedfirst.data.draftExtra
 import com.midknightltd.signedfirst.data.makeDraft
 import com.midknightltd.signedfirst.data.makeJob
 import com.midknightltd.signedfirst.data.openJobs
 import com.midknightltd.signedfirst.data.runJobSummary
 import com.midknightltd.signedfirst.data.saveJob
+import com.midknightltd.signedfirst.data.splitClientLine
 import com.midknightltd.signedfirst.data.waitingCount
+import kotlinx.coroutines.launch
 
 // 3.4 Home
 @Composable
@@ -146,6 +149,9 @@ fun JobEditScreen(
     val existing = jobId?.let { workspace.jobs[it] }
 
     var name by remember { mutableStateOf(existing?.name ?: "") }
+    var paste by remember { mutableStateOf("") }
+    var splitting by remember { mutableStateOf(false) }
+    var nothingFilled by remember { mutableStateOf(false) }
     var clientName by remember { mutableStateOf(existing?.clientName ?: "") }
     var siteAddress by remember { mutableStateOf(existing?.siteAddress ?: "") }
     var clientContact by remember { mutableStateOf(existing?.clientContact ?: "") }
@@ -166,6 +172,44 @@ fun JobEditScreen(
             limit = 80,
             tag = "jobName",
         )
+        SFField(
+            label = S("jobEdit.paste"),
+            value = paste,
+            onValueChange = {
+                paste = it
+                nothingFilled = false
+            },
+            limit = 200,
+            tag = "jobPaste",
+        )
+        PaperButton(
+            text = if (splitting) S("jobEdit.splitting") else S("jobEdit.split"),
+            onClick = {
+                if (paste.trim().isNotEmpty()) {
+                    splitting = true
+                    core.env.scope.launch {
+                        val res = core.splitClientLine(paste.trim())
+                        splitting = false
+                        paste = ""
+                        if (res == null || res.nothingFilled) {
+                            nothingFilled = true
+                        } else {
+                            val f = res.fields
+                            if (!f.name.isNullOrEmpty()) clientName = f.name
+                            if (!f.siteAddress.isNullOrEmpty()) siteAddress = f.siteAddress
+                            val contact = f.phone ?: f.email
+                            if (!contact.isNullOrEmpty()) clientContact = contact
+                        }
+                    }
+                }
+            },
+            enabled = !splitting && paste.trim().isNotEmpty(),
+            fullWidth = true,
+            tag = "job-split",
+        )
+        if (nothingFilled) {
+            Hint(S("jobEdit.nothingFilled"))
+        }
         SFField(
             label = S("jobEdit.client"),
             value = clientName,
@@ -260,6 +304,9 @@ fun JobLedgerScreen(
     val workspace by core.workspace.collectAsState()
     val job = workspace.jobs[jobId]
     val orders = workspace.ordersOf(jobId).sortedByDescending { it.number }
+    val signedCount = orders.count { it.status == "signed" }
+    var writingSummary by remember { mutableStateOf(false) }
+    var summaryError by remember { mutableStateOf<String?>(null) }
 
     ScreenScaffold(
         title = job?.name ?: S("ledger.title"),
@@ -301,7 +348,43 @@ fun JobLedgerScreen(
                     SourceChip(source = job.summary.source)
                 }
                 Text(job.summary.text, style = Type.body)
+                Spacer(Modifier.height(Tokens.gap))
+                PaperButton(
+                    text = S("job.writeAgain"),
+                    onClick = {
+                        writingSummary = true
+                        summaryError = null
+                        core.env.scope.launch {
+                            val ok = core.runJobSummary(jobId)
+                            if (!ok) summaryError = S("card.failed")
+                            writingSummary = false
+                        }
+                    },
+                    enabled = !writingSummary,
+                    kind = PaperButtonKind.Secondary,
+                    tag = "job-summary-again",
+                )
             }
+        } else {
+            PaperButton(
+                text = S("job.jobSummary"),
+                onClick = {
+                    writingSummary = true
+                    summaryError = null
+                    core.env.scope.launch {
+                        val ok = core.runJobSummary(jobId)
+                        if (!ok) summaryError = S("card.failed")
+                        writingSummary = false
+                    }
+                },
+                enabled = !writingSummary && signedCount > 0,
+                fullWidth = true,
+                tag = "job-summary",
+            )
+        }
+
+        if (summaryError != null) {
+            ErrorLine(summaryError!!)
         }
 
         // Job details
@@ -428,6 +511,7 @@ fun AskScreen(
                 busy = true
                 val draft = core.makeDraft(job, askText.trim())
                 if (draft != null) {
+                    core.draftExtra(draft.id)
                     onDraftDone(draft.id)
                 } else {
                     error = S("card.failed")

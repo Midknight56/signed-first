@@ -2,6 +2,7 @@ package com.midknightltd.signedfirst.logic
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -94,9 +95,10 @@ class SigningTest {
             val totalCents = c.getValue("totalCents").jsonPrimitive.long
             val days = c.getValue("days").jsonPrimitive.long
             val currency = c.getValue("currency").jsonPrimitive.content
+            val complete = c["complete"]?.jsonPrimitive?.booleanOrNull ?: true
             val expected = c.getValue("out").jsonPrimitive.content
 
-            assertEquals(expected, buildNote(intro, totalCents, days, currency), "note $totalCents")
+            assertEquals(expected, buildNote(intro, totalCents, days, currency, complete), "note $totalCents")
         }
     }
 

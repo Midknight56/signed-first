@@ -46,11 +46,18 @@ data class ScopeContext(
     val currency: Currency = "CAD",
 )
 
+data class LeftOut(
+    val work: String,
+    val why: String, // "time", "repeat", "supplies"
+    val line: Int? = null,
+)
+
 data class ScopeResult(
     val failed: Boolean,
     val lines: List<Line>,
     val dropped: Int,
     val droppedLines: List<String>,
+    val leftOut: List<LeftOut> = emptyList(),
     val daysAdded: Long,
 )
 
@@ -180,8 +187,45 @@ private fun buildMaterial(m: JsonObject, book: List<PriceItem>, currency: Curren
     )
 }
 
+private val TIME_WORDS by lazy {
+    Shared.json("rules/time-only.json")["timeWords"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet()
+}
+private val TIME_FILLER by lazy {
+    val filler = Shared.json("rules/time-only.json")["fillerWords"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
+    val numbers = Shared.json("rules/hours-words.json")["numberWords"]?.jsonObject?.keys ?: emptySet()
+    val stop = kotlinx.serialization.json.Json.parseToJsonElement(Shared.text("rules/stopwords.json")).jsonArray.map { it.jsonPrimitive.content }
+    (filler + numbers + stop).toSet()
+}
+
+fun isTimeOnly(work: String): Boolean {
+    val toks = work.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+    if (!toks.any { it in TIME_WORDS }) return false
+    return toks.all { it in TIME_WORDS || it in TIME_FILLER || it.all { c -> c.isDigit() } }
+}
+
+private val CLIENT_WORDS by lazy {
+    Shared.json("rules/supplies-only.json")["clientWords"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet()
+}
+private val SUPPLY_WORDS by lazy {
+    Shared.json("rules/supplies-only.json")["supplyWords"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet()
+}
+private fun splitTokens(s: String): List<String> = s.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+private fun stem(t: String): String = if (t.length > 3 && t.endsWith("s") && !t.endsWith("ss")) t.dropLast(1) else t
+
+private fun thingWords(source: String): Set<String> {
+    return splitTokens(source)
+        .filter { it !in TIME_FILLER && !it.all { c -> c.isDigit() } && it !in CLIENT_WORDS && it !in SUPPLY_WORDS }
+        .map { stem(it) }
+        .toSet()
+}
+
+fun isSuppliesStatement(source: String): Boolean {
+    val t = splitTokens(source)
+    return t.any { it in CLIENT_WORDS } && t.any { it in SUPPLY_WORDS }
+}
+
 fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
-    val fail = ScopeResult(failed = true, lines = emptyList(), dropped = 0, droppedLines = emptyList(), daysAdded = 0L)
+    val fail = ScopeResult(failed = true, lines = emptyList(), dropped = 0, droppedLines = emptyList(), leftOut = emptyList(), daysAdded = 0L)
     val parsed = parseJson(raw) as? JsonObject ?: return fail
     val rawLines = parsed["lines"] as? JsonArray ?: return fail
 
@@ -199,10 +243,13 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
 
     var dropped = 0
     val droppedLines = mutableListOf<String>()
+    data class LeftItem(val work: String, val why: String, val line: Int? = null, val at: Int)
+    val left = mutableListOf<LeftItem>()
+    val atIndices = mutableListOf<Int>()
     val seen = mutableSetOf<String>()
     val lines = mutableListOf<Line>()
 
-    for (itemElem in cleanedLines) {
+    for ((index, itemElem) in cleanedLines.withIndex()) {
         val item = itemElem as? JsonObject ?: continue
         val work = item["work"]?.jsonPrimitive?.content ?: ""
         val source = item["source"]?.jsonPrimitive?.content ?: ""
@@ -214,6 +261,11 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
         if (!quoteOk(ctx.askScrubbed, source)) {
             dropped++
             droppedLines.add(work)
+            continue
+        }
+        if (isTimeOnly(work)) {
+            dropped++
+            if (left.none { it.work == work }) left.add(LeftItem(work, "time", null, index))
             continue
         }
         val key = "${normQuote(source)}|${normQuote(work)}"
@@ -274,13 +326,45 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
                 needs = lineNeeds,
             )
         )
+        atIndices.add(index)
     }
+
+    val gone = mutableSetOf<Int>()
+    val repeatOf = mutableMapOf<Int, Int>()
+    lines.forEachIndexed { i, l ->
+        val words = thingWords(l.source)
+        val holder = if (words.isEmpty()) -1 else lines.indexOfFirst { o ->
+            val j = lines.indexOf(o)
+            j != i && j !in gone && o.materials.isNotEmpty() &&
+                words.all { w -> o.materials.any { m -> thingWords(m.name).contains(w) } }
+        }
+        if (holder >= 0) {
+            gone.add(i)
+            repeatOf[i] = holder
+        } else if (isSuppliesStatement(l.source)) {
+            gone.add(i)
+        }
+    }
+    val kept = lines.filterIndexed { i, _ -> i !in gone }
+    for (i in gone) {
+        dropped++
+        val holder = repeatOf[i]
+        val leftItem = if (holder == null) {
+            LeftItem(lines[i].work, "supplies", null, atIndices[i])
+        } else {
+            LeftItem(lines[i].work, "repeat", kept.indexOf(lines[holder]) + 1, atIndices[i])
+        }
+        left.add(leftItem)
+    }
+    val leftOut = left.sortedBy { it.at }.map { LeftOut(it.work, it.why, it.line) }
+    val finalLines = kept.mapIndexed { i, l -> l.copy(id = "l${i + 1}") }
 
     return ScopeResult(
         failed = false,
-        lines = lines,
+        lines = finalLines,
         dropped = dropped,
         droppedLines = droppedLines,
+        leftOut = leftOut,
         daysAdded = daysInAsk(ctx.askScrubbed),
     )
 }

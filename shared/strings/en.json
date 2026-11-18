@@ -181,6 +181,7 @@
   "common.delete": "Delete",
   "common.done": "Done",
   "common.keep": "Keep",
+  "date.notGiven": "Date not given",
   "common.no": "No",
   "common.ok": "OK",
   "common.remove": "Remove",

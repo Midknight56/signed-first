@@ -217,7 +217,7 @@ fun ScreenScaffold(
                 Modifier
                     .fillMaxWidth()
                     .background(Tokens.paper)
-                    .padding(horizontal = Tokens.edge, vertical = Tokens.pad),
+                    .padding(start = Tokens.edge, end = Tokens.edge, top = Tokens.gap, bottom = Tokens.pad),
             ) {
                 bottomBarAction()
             }

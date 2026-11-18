@@ -2,9 +2,12 @@ package com.midknightltd.signedfirst.data
 
 import com.midknightltd.signedfirst.debug.DebugWorld
 import com.midknightltd.signedfirst.logic.Line
+import com.midknightltd.signedfirst.logic.Shared
 import com.midknightltd.signedfirst.logic.Stroke
 import com.midknightltd.signedfirst.logic.TestShared
+import com.midknightltd.signedfirst.ui.S
 import kotlinx.coroutines.test.runTest
+import java.io.File
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -205,4 +208,26 @@ class ActsTest {
 
         core.approveDetails(needsDetails)
         assertNull(core.signFix(core.workspace.value.order(draft.id)!!))
-    }}
+    }
+
+    @Test fun noFixedDateUsedWhenImportingAnOrderWithoutDate() = runTest {
+        Shared.clear()
+        val originalReader = Shared.reader
+        val core = DebugWorld(backgroundScope).core
+        val rawW1 = File(TestShared.dir, "fixtures/workspace.w1.json").readText()
+        val modifiedW1 = rawW1.replace(""""askedOn": "2026-11-12",""", "")
+        Shared.reader = { path ->
+            if (path == "fixtures/workspace.w1.json") modifiedW1
+            else originalReader(path)
+        }
+        try {
+            assertTrue(core.loadReadyWorkspace())
+            val order1 = core.workspace.value.orders.values.first { it.number == 1L }
+            assertEquals(S("date.notGiven"), order1.askedOn)
+            assertFalse(order1.askedOn.contains("2026-11-12"))
+        } finally {
+            Shared.reader = originalReader
+            Shared.clear()
+        }
+    }
+}

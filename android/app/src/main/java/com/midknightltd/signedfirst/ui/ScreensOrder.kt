@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.midknightltd.signedfirst.data.Core
+import com.midknightltd.signedfirst.data.DraftRun
 import com.midknightltd.signedfirst.data.Ids
 import com.midknightltd.signedfirst.data.OrderRecord
 import com.midknightltd.signedfirst.data.SignFix
@@ -39,6 +40,7 @@ import com.midknightltd.signedfirst.data.approveDetails
 import com.midknightltd.signedfirst.data.beginSigning
 import com.midknightltd.signedfirst.data.decline
 import com.midknightltd.signedfirst.data.deleteDraft
+import com.midknightltd.signedfirst.data.draftExtra
 import com.midknightltd.signedfirst.data.saveOrder
 import com.midknightltd.signedfirst.data.signBlocker
 import com.midknightltd.signedfirst.data.waitingCount
@@ -58,6 +60,8 @@ fun PriceCardScreen(
     val workspace by core.workspace.collectAsState()
     val order = workspace.orders[orderId]
     val job = order?.let { workspace.jobs[it.jobId] }
+    val draftRuns by core.draftRuns.collectAsState()
+    val draftRun = draftRuns[orderId]
 
     ScreenScaffold(
         title = order?.let { core.title(it) } ?: S("feature.draft"),
@@ -81,12 +85,48 @@ fun PriceCardScreen(
             Chip(text = S("job.status.draft"), style = ChipStyle.Copy)
         }
 
+        if (draftRun != null) {
+            when (val phase = draftRun.phase) {
+                is DraftRun.Phase.Running -> {
+                    PaperCard(wash = true) {
+                        Text(if (phase.onDevice) S("card.draftingDevice") else S("card.draftingCloud"), style = Type.bodyStrong)
+                    }
+                }
+                DraftRun.Phase.Failed -> {
+                    PaperCard(wash = true) {
+                        ErrorLine(S("card.failed"))
+                        PaperButton(
+                            text = S("common.tryAgain"),
+                            onClick = { core.draftExtra(order.id) },
+                            tag = "card-tryAgain",
+                        )
+                    }
+                }
+                DraftRun.Phase.Quota -> {
+                    PaperCard(wash = true) {
+                        ErrorLine(S("cloud.quota"))
+                    }
+                }
+                DraftRun.Phase.NoSignalNoModel -> {
+                    PaperCard(wash = true) {
+                        ErrorLine(S("ask.noSignalNoModel"))
+                    }
+                }
+                is DraftRun.Phase.NothingFound -> {
+                    PaperCard(wash = true) {
+                        Text(S("card.nothingFound"), style = Type.body)
+                    }
+                }
+                DraftRun.Phase.NeedsPreview -> {}
+            }
+        }
+
         // Lines
-        if (order.lines.isEmpty()) {
+        if (order.lines.isEmpty() && draftRun == null) {
             PaperCard {
                 Text(S("card.empty"), style = Type.body)
             }
-        } else {
+        } else if (order.lines.isNotEmpty()) {
             order.lines.forEach { line ->
                 val lineCents = line.calc?.lineCents ?: 0L
                 PaperCard(onClick = { onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = line.id)) }) {
