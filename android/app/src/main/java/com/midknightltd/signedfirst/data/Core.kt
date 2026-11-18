@@ -203,10 +203,13 @@ class Core(val env: Env) {
         ws.value.preferences?.let { it.adultConfirmed == true && feature in it.standingConsent } == true
 
     /** "For adults using this for work. Are you 18 or older?" and waits for Yes or No. Closing it is No. */
-    suspend fun askAdult(): Boolean {
+    /** Asks the app makes by itself (the age question, What goes up) show one at a time; a second waits its turn. */
+    private val asks = kotlinx.coroutines.sync.Mutex()
+
+    suspend fun askAdult(): Boolean = asks.withLock {
         val req = CompletableDeferred<Boolean>()
         ageFlow.value = req
-        return try { req.await() } finally { if (ageFlow.value === req) ageFlow.value = null }
+        try { req.await() } finally { if (ageFlow.value === req) ageFlow.value = null }
     }
 
     /**
@@ -233,10 +236,10 @@ class Core(val env: Env) {
     }
 
     /** Shows the preview sheet and waits for the answer. Closing the sheet any other way is "cancel". */
-    suspend fun preview(ask: PreviewAsk): PreviewAnswer {
+    suspend fun preview(ask: PreviewAsk): PreviewAnswer = asks.withLock {
         val req = SheetRequest(ask, CompletableDeferred())
         sheetFlow.value = req
-        return try { req.answer.await() } finally { if (sheetFlow.value === req) sheetFlow.value = null }
+        try { req.answer.await() } finally { if (sheetFlow.value === req) sheetFlow.value = null }
     }
 
     val queue = CloudQueue(
