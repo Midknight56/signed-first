@@ -279,8 +279,16 @@ export function PriceCard(p: { orderKey: string }) {
       await db.reprice(o.orderKey, false);
       void next;
     }
-    if (pick) await db.applyDraft(o.orderKey, db.order(o.orderKey)!.draftRevision, { lines: [], dropped: 0, droppedLines: [], daysAdded: db.order(o.orderKey)!.daysAdded, failed: false }, o.draftSource ?? 'HAND', o.draftModel ?? null, undefined, true);
+    if (pick) await db.applyDraft(o.orderKey, db.order(o.orderKey)!.draftRevision, { lines: [], dropped: 0, droppedLines: [], timeLines: o.timeLines ?? [], daysAdded: db.order(o.orderKey)!.daysAdded, failed: false }, o.draftSource ?? 'HAND', o.draftModel ?? null, undefined, true);
   };
+  const timeLines = o.timeLines ?? [];
+  const timeSheet = () => openSheet((close) => (
+    <div class="stack">
+      <h2 id="sheet-title">{t('card.droppedTime', { n: timeLines.length })}</h2>
+      {timeLines.map((x) => <p key={x}>"{x}"</p>)}
+      <div class="row end"><button class="primary" onClick={() => close()}>{t('common.ok')}</button></div>
+    </div>
+  ));
   const more = () => openSheet((close) => (
     <div class="stack">
       <h2 id="sheet-title">{o.displayLabel}</h2>
@@ -340,6 +348,7 @@ export function PriceCard(p: { orderKey: string }) {
         </div>
       )) : null}
       {!running ? <button class="text" disabled={o.lines.length >= 12} onClick={() => go(`/line/${o.orderKey}/new`)}>{t('card.addLine')}</button> : null}
+      {timeLines.length ? <button class="chip" onClick={timeSheet}>{t('card.droppedTime', { n: timeLines.length })}</button> : null}
       {dropped.length ? <button class="chip warn" onClick={droppedSheet}>{dropped.length === 1 ? t('card.dropped', { n: 1 }) : t('card.droppedMany', { n: dropped.length })}</button> : null}
     </section>
   );
@@ -371,7 +380,7 @@ export function PriceCard(p: { orderKey: string }) {
             </div>
           </div>
         )}
-        <p class="fixed-sentences">{moneySentence(o.totals.totalCents, cur)}</p>
+        <p class="fixed-sentences">{moneySentence(o.totals.totalCents, cur, o.totals.complete)}</p>
         <p class="fixed-sentences">{t('pdf.daysAdded', { n: daysPhrase(o.daysAdded) })}.</p>
         {editIntro === null ? (
           <div class="row">

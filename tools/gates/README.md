@@ -153,3 +153,31 @@ problem with `platform`, `rule`, `file`, `line` and `detail`.
 A real exception goes in `kit.gates.json`, with its reason, and the gate prints it as `ALLOWED` each run:
 `"wiringAllow": [{ "rule": "fixed-date", "file": "web/src/logic/exportPdf.ts", "text": "2026-01-01", "why": "..." }]`.
 An entry with no `why` is a setup error (exit 2).
+
+### wiring_gate on iPhone (`--platform ios`)
+
+Features are found three ways: `FeatureSpec(id: "F8_price")`; a spec helper (a function whose `FeatureSpec` takes its
+own parameter) called with a string (`textSpec("F3_note")`, `spec("c1_read")`); or with an enum case
+(`spec(.scopeDraft)`), where every case of that enum and every `case "c4_read_whole":` inside the helper counts as a
+declared feature. Screen code is a `Screens`, `UI` or `Views` folder or a file with a `View`. Code inside `#if DEBUG`
+(the `#else` branch ships) and inside `#Preview` blocks does not ship, so it is neither a caller nor a problem. Test
+targets (`*Tests/`) and the vendored `Kit/` are skipped. One more rule on iPhone:
+
+- **release-fake**: a `Fake`, `Demo`, `Mock` or `Stub` type, or `import HybridKitTesting`, outside `#if DEBUG`.
+
+## chrome_side (a real Chrome that never takes his game's focus)
+
+`node tools/gates/chrome_side.mjs --device` starts Chrome headless (no window at all) with a test profile, downloads
+Chrome's built-in model once if needed, and asks it one question with the page's network off, while `focus_log.ps1`
+records the foreground window every 250 ms and on every change. `--prove --method all` compares the ways to start it.
+Results on 17 Nov with a game up: headless 0 focus changes in 60 s and the model answered offline; every windowed way
+logged one short foreground change when its window was made. So device proofs run headless. Scripts import
+`startSideChrome` and attach Playwright with `connectOverCDP`.
+
+### wiring_gate counts only a call path
+
+A feature reaches a screen only when its id is passed to a router call that runs the model (`run`, `runChecked`,
+`text`, `obj`, `objChecked`, `checked`, `stream`), or to an app function that passes that parameter on to one, and a
+screen calls that path. An id in a label table (`mapOf`, `listOf`, a `Map`, an object or dictionary key), a `when`
+label, a lookup such as `label(id)`, or a call that runs nothing (`willUseCloud`, `describe`, `plan`) does not count.
+On iPhone the spec must go into a run call, or into a `let` that a run call in the same function takes.

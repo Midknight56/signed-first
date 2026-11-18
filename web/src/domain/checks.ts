@@ -7,6 +7,8 @@ import { parseQtyMilli, roundHalfAway, mul, sum } from './numbers';
 import { daysPhrase, fmtDelta, fmtMoney } from './format';
 import { introOk } from './signing';
 import words from '../../../shared/rules/hours-words.json';
+import timeOnly from '../../../shared/rules/time-only.json';
+import stopwords from '../../../shared/rules/stopwords.json';
 import type { Currency, Line, Material, PriceItem, Trade, Unit } from './types';
 
 export const MAX_LINES_KEPT = 6;
@@ -37,7 +39,19 @@ export interface ScopeResult {
   lines: Line[];
   dropped: number;
   droppedLines: string[];
+  /** Lines dropped because their work was only a time ("add one day"); shown with their own words. */
+  timeLines: string[];
   daysAdded: number;
+}
+
+const TIME_WORDS = new Set(timeOnly.timeWords);
+const TIME_FILLER = new Set([...timeOnly.fillerWords, ...Object.keys(words.numberWords), ...stopwords]);
+
+/** True when the work words name only a time: at least one time word, and nothing else but numbers and filler. */
+export function isTimeOnly(work: string): boolean {
+  const toks = work.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  if (!toks.some((t) => TIME_WORDS.has(t))) return false;
+  return toks.every((t) => TIME_WORDS.has(t) || TIME_FILLER.has(t) || /^\d+$/.test(t));
 }
 
 interface RawLine {
@@ -84,7 +98,7 @@ function buildMaterial(m: RawLine['materials'][number], book: readonly PriceItem
 }
 
 export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
-  const fail: ScopeResult = { failed: true, lines: [], dropped: 0, droppedLines: [], daysAdded: 0 };
+  const fail: ScopeResult = { failed: true, lines: [], dropped: 0, droppedLines: [], timeLines: [], daysAdded: 0 };
   const obj = parse(raw);
   if (!isObj(obj) || !Array.isArray(obj.lines)) return fail;
   // The model's hours are never used as given (step 7), so a bad value there cannot cost the answer.
@@ -93,6 +107,7 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
   if (!schemaGuard().check('scope-draft.schema.json', cleaned).ok) return fail;
   let dropped = 0;
   const droppedLines: string[] = [];
+  const timeLines: string[] = [];
   const seen = new Set<string>();
   const lines: Line[] = [];
 
@@ -100,6 +115,11 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
     if (!quoteOk(ctx.askScrubbed, item.source)) {
       dropped++;
       droppedLines.push(item.work);
+      continue;
+    }
+    if (isTimeOnly(item.work)) {
+      dropped++;
+      if (!timeLines.includes(item.work)) timeLines.push(item.work);
       continue;
     }
     const key = `${normQuote(item.source)}|${normQuote(item.work)}`;
@@ -147,7 +167,7 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
     }
     lines.push(line);
   }
-  return { failed: false, lines, dropped, droppedLines, daysAdded: daysInAsk(ctx.askScrubbed) };
+  return { failed: false, lines, dropped, droppedLines, timeLines, daysAdded: daysInAsk(ctx.askScrubbed) };
 }
 
 // ---------- A3 ----------

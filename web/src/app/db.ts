@@ -97,6 +97,7 @@ export interface Order {
   draftSource?: Source;
   draftModel?: string;
   droppedLines?: string[];
+  timeLines?: string[];
   draftRevision: number;
   detailsApprovedRevision: number;
   lines: Line[];
@@ -346,7 +347,7 @@ export class Db {
         schemaVersion: 1, jobKey, orderKey, number: src.number, displayLabel: `Change order ${src.number}`, status: src.status,
         ask: src.ask, askScrubbed: src.ask, askedOn: src.askedOn, draftSource: 'ON_DEVICE', draftRevision: 1, detailsApprovedRevision: 1,
         lines: priced.lines, rates, totals: priced.totals, daysAdded: src.daysAdded ?? 0,
-        note: { intro, introSource: 'APP', text: buildNote(intro, priced.totals.totalCents, src.daysAdded ?? 0, 'CAD') },
+        note: { intro, introSource: 'APP', text: buildNote(intro, priced.totals.totalCents, src.daysAdded ?? 0, 'CAD', priced.totals.complete) },
         secondReader: { status: 'agrees', forRevision: 1 },
         createdAt: at, updatedAt: at,
       };
@@ -440,7 +441,7 @@ export class Db {
   private priced(o: Order): Order {
     const p = priceOrder(o.lines, o.rates, this.unconfirmed());
     const intro = o.note?.intro ?? CODE_INTRO;
-    const note: Note = { ...(o.note ?? { introSource: 'APP' }), intro, text: buildNote(intro, p.totals.totalCents, o.daysAdded, o.rates.currency) } as Note;
+    const note: Note = { ...(o.note ?? { introSource: 'APP' }), intro, text: buildNote(intro, p.totals.totalCents, o.daysAdded, o.rates.currency, p.totals.complete) } as Note;
     return { ...o, lines: p.lines, totals: p.totals, note };
   }
 
@@ -484,7 +485,7 @@ export class Db {
     const lines = [...base, ...r.lines.map((l, i) => ({ ...l, id: `l${base.length + i + 1}` }))].slice(0, 12);
     const next: Order = {
       ...o, lines, daysAdded: append ? Math.min(60, o.daysAdded + r.daysAdded) : r.daysAdded, draftSource: source,
-      droppedLines: r.droppedLines.slice(0, 6), _runs: { ...o._runs, ...(meta ? { draft: meta } : {}) },
+      droppedLines: r.droppedLines.slice(0, 6), timeLines: r.timeLines.slice(0, 6), _runs: { ...o._runs, ...(meta ? { draft: meta } : {}) },
     };
     if (model) next.draftModel = model;
     else delete next.draftModel;

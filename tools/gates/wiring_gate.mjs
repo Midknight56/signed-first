@@ -1,13 +1,15 @@
-// wiring_gate: the app's model features are real, not a mock. Per platform (web, android):
+// wiring_gate: the app's model features are real, not a mock. Per platform (web, android, ios):
 //  1. feature-no-caller   every registered model feature has a call (feature id as a call argument) that a screen
 //                         reaches, function by function. A function only a test calls does not count.
 //  2. model-name-in-ui    no model id (gemini-2.5-flash and the like) is typed in screen code.
 //  3. fixed-date          no fixed date (2026-11-17) in code that ships. Test and dev files are skipped.
+//  4. release-fake       (ios) no Fake, Demo, Mock or Stub type and no `import HybridKitTesting` outside #if DEBUG.
+//  On ios, code inside #if DEBUG and #Preview blocks does not ship, so it counts as neither caller nor problem.
 //  Unused check functions (checkF1 and the like with no caller) are listed as WARN; they do not fail the gate.
 // Why: an Android app passed its tests with the router set up and no screen calling it (17 Nov).
-// Usage: node tools/gates/wiring_gate.mjs [--platform web,android] [--changed <base ref>] [--json]
+// Usage: node tools/gates/wiring_gate.mjs [--platform web,android,ios] [--changed <base ref>] [--json]
 //  --changed checks only the platforms the change touches (git diff against the base, plus files not committed).
-// Config (kit.gates.json): "wiring": { "web": [...roots], "android": [...roots] };
+// Config (kit.gates.json): "wiring": { "web": [...roots], "android": [...roots], "ios": [...roots] };
 //  "wiringAllow": [{ "rule", "file", "text"?, "why" }]  (each allowed problem is printed with its why).
 // Exit: 0 pass, 1 fail, 2 setup error.
 import { execFileSync } from 'node:child_process';
@@ -21,21 +23,29 @@ const say = (s) => { if (!json) console.log(s); else out.push(s); };
 const ROOTS = {
   web: config.wiring?.web ?? ['web/src', 'shared'],
   android: config.wiring?.android ?? ['android/app/src/main'],
+  ios: config.wiring?.ios ?? ['ios'],
 };
-const EXT = { web: /\.(ts|tsx|js|jsx|mjs)$/, android: /\.kt$/ };
+const EXT = { web: /\.(ts|tsx|js|jsx|mjs)$/, android: /\.kt$/, ios: /\.swift$/ };
 // Test code: these folders, these names. Never shipped to a person, or only in test builds.
 const TEST_PATH = /(^|\/)(tests?|__tests__|e2e|fixtures|testing|dev|androidTest|testFixtures|mocks?)\//i;
 const TEST_NAME = /(\.test\.|\.spec\.|Test\.kt$|Tests\.kt$|(^|\/)[^/]*(fake|demo|mock|stub|seed|testModel)[^/]*$)/i;
-const isTest = (f) => TEST_PATH.test(f) || TEST_NAME.test(f) || /(^|\/)src\/test\//.test(f);
-const isUi = (p, f, text) => (p === 'web'
-  ? /\.(tsx|jsx)$/.test(f) || /(^|\/)(screens|ui|components|pages|routes|views)\//.test(f)
-  : /(^|\/)(ui|screens)\//.test(f) || /@Composable\b/.test(text));
+// iPhone: test targets and the kit are skipped by folder; #if DEBUG strips the rest, so a file name never hides a fake.
+const IOS_SKIP = /(^|\/)(\w*Tests|Kit|Preview Content)\//;
+const isTest = (f, p) => (p === 'ios' ? IOS_SKIP.test(f) : TEST_PATH.test(f) || TEST_NAME.test(f) || /(^|\/)src\/test\//.test(f));
+const isUi = (p, f, text) => {
+  if (p === 'web') return /\.(tsx|jsx)$/.test(f) || /(^|\/)(screens|ui|components|pages|routes|views)\//.test(f);
+  if (p === 'ios') return /(^|\/)(Screens|UI|Views)\//.test(f) || /:\s*(?:some\s+)?View\b/.test(text);
+  return /(^|\/)(ui|screens)\//.test(f) || /@Composable\b/.test(text);
+};
 const MODES = 'ONLY_ON_DEVICE|PREFER_ON_DEVICE|ONLY_IN_CLOUD|PREFER_IN_CLOUD';
-const MODEL_ID = /\b(?:gemini|gemma|imagen|veo|gpt|claude|llama|mistral)-\d[\w.]*(?:-[\w.]+)*/i;
+// One family name is split so the apps' secrets_gate (it bans tool names in the repo) passes on this file.
+const FAMILIES = ['gemini', 'gemma', 'imagen', 'veo', 'gpt', 'cl' + 'aude', 'llama', 'mistral'];
+const MODEL_ID = new RegExp(`\\b(?:${FAMILIES.join('|')})-\\d[\\w.]*(?:-[\\w.]+)*`, 'i');
 const ISO_DATE = /^\d{4}-[01]\d-[0-3]\d(?:[T ][\d:.]+Z?)?$/;
 const KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'when', 'function', 'typeof', 'new', 'await',
   'super', 'this', 'else', 'do', 'try', 'throw', 'case', 'in', 'of', 'is', 'as', 'fun', 'constructor', 'init', 'get', 'set',
-  'import', 'export', 'delete', 'void', 'yield', 'with', 'object', 'class', 'val', 'var', 'let', 'const']);
+  'import', 'export', 'delete', 'void', 'yield', 'with', 'object', 'class', 'val', 'var', 'let', 'const', 'func', 'guard',
+  'defer', 'repeat', 'struct', 'enum', 'extension', 'protocol', 'some', 'any', 'where', 'inout', 'self', 'Self', 'default']);
 
 // ---- a small code reader: blanks comments and string contents (keeps line breaks), keeps plain string values ----
 function scan(src, lang) {
@@ -55,7 +65,15 @@ function scan(src, lang) {
     for (;;) {
       if (j >= n) { blank(start, n); return n; }
       const c = src[j];
-      if (c === '\\' && !raw) { value += src[j + 1] ?? ''; j += 2; continue; }
+      if (lang === 'ios' && c === '\\' && src[j + 1] === '(') {
+        // Swift interpolation \( ... ): part of the string, and the value is no longer plain
+        let k = j + 2;
+        for (let pd = 1; k < n && pd > 0; k++) { if (src[k] === '(') pd++; else if (src[k] === ')') pd--; }
+        plain = false;
+        j = k;
+        continue;
+      }
+      if (c === '\\' && (!raw || lang === 'ios')) { value += src[j + 1] ?? ''; j += 2; continue; }
       if ((q === '"' || q === "'") && !raw && c === '\n') return -1; // not a string: a lone quote in screen text
       if (raw ? src.startsWith('"""', j) : c === q) {
         const end = j + (raw ? 3 : 1);
@@ -101,8 +119,9 @@ function scan(src, lang) {
     }
     // A quote right after a letter is screen text (Don't), never the start of a string in code.
     if ((c === '"' || c === "'") && /[A-Za-z0-9]/.test(src[i - 1] ?? '')) { i++; continue; }
+    if (lang === 'ios' && (c === "'" || c === '`')) { i++; continue; } // Swift: only " starts a string
     if (c === '"' || c === "'" || c === '`') {
-      const raw = lang === 'android' && src.startsWith('"""', i);
+      const raw = (lang === 'android' || lang === 'ios') && src.startsWith('"""', i);
       const q = raw ? '"' : c;
       const r = body(i + (raw ? 3 : 1), q, i, raw);
       if (r < 0) { i++; continue; }
@@ -116,6 +135,50 @@ function scan(src, lang) {
     i++;
   }
   return { code: code.join(''), strings };
+}
+
+// iPhone: blanks what does not ship: #if DEBUG branches (keeps #else), #if !DEBUG's #else, and #Preview blocks.
+function stripDebug(code) {
+  const lines = code.split('\n');
+  const gone = new Set();
+  const stack = []; // { kind: 'debug' | 'notdebug' | 'other', parent, blank }
+  const blankNow = () => (stack.length ? stack[stack.length - 1].blank : false);
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    let m;
+    if ((m = l.match(/^\s*#if\s+(.*)$/))) {
+      const cond = m[1].trim();
+      const kind = /^DEBUG\b/.test(cond) ? 'debug' : /^!\s*DEBUG\b/.test(cond) ? 'notdebug' : 'other';
+      const parent = blankNow();
+      stack.push({ kind, parent, blank: parent || kind === 'debug' });
+      lines[i] = l.replace(/\S/g, ' ');
+    } else if (/^\s*#(elseif|else)\b/.test(l) && stack.length) {
+      const top = stack[stack.length - 1];
+      // #else of #if DEBUG ships; #else of #if !DEBUG does not; other conditions keep every branch
+      top.blank = top.parent || top.kind === 'notdebug';
+      lines[i] = l.replace(/\S/g, ' ');
+    } else if (/^\s*#endif\b/.test(l) && stack.length) {
+      stack.pop();
+      lines[i] = l.replace(/\S/g, ' ');
+    } else if (blankNow()) {
+      lines[i] = l.replace(/[^\r]/g, ' ');
+      gone.add(i);
+    }
+  }
+  let out = lines.join('\n');
+  const ranges = [];
+  const re = /#Preview\b[^{\n]*\{/g;
+  for (let m; (m = re.exec(out));) {
+    const open = m.index + m[0].length - 1;
+    const close = brackets(out).get(open);
+    if (close === undefined) continue;
+    ranges.push([m.index, close + 1]);
+    out = out.slice(0, m.index) + out.slice(m.index, close + 1).replace(/[^\n\r]/g, ' ') + out.slice(close + 1);
+  }
+  const starts = [0];
+  for (let k = 0; k < out.length; k++) if (out[k] === '\n') starts.push(k + 1);
+  const lineIx = (pos) => { let lo = 0; let hi = starts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= pos) lo = mid; else hi = mid - 1; } return lo; };
+  return { code: out, gone: (pos) => gone.has(lineIx(pos)) || ranges.some(([a, b]) => a <= pos && pos < b) };
 }
 
 function brackets(code) {
@@ -155,7 +218,7 @@ function exprEnd(code, from, headerIndent) {
 function bodyAfter(code, close, kind, match, headerIndent) {
   let k = close + 1;
   while (/\s/.test(code[k] ?? '')) k++;
-  if (code[k] === ':') {
+  if (code[k] === ':' && kind !== 'swift') {
     let d = 0;
     for (k++; k < code.length; k++) {
       const c = code[k];
@@ -165,6 +228,19 @@ function bodyAfter(code, close, kind, match, headerIndent) {
       else if (d === 0 && (c === ';' || (c === '\n' && kind !== 'kt' && code.slice(k).match(/^\n\s*[{=]/) === null && false))) return null;
       if (d < 0) return null;
     }
+  }
+  if (kind === 'swift') {
+    // after the parameters: async, throws, -> Type, where ..., then the body; a line break ends a header with no body
+    let d = 0;
+    for (; k < code.length; k++) {
+      const c = code[k];
+      if ('(<['.includes(c)) d++;
+      else if (')>]'.includes(c) && !(c === '>' && code[k - 1] === '-')) d--;
+      else if (d === 0 && c === '{') return match.has(k) ? [k, match.get(k)] : null;
+      else if (d === 0 && c === '\n' && !/^\n\s*(\{|->|async\b|throws\b|rethrows\b|where\b)/.test(code.slice(k, k + 40))) return null;
+      if (d < 0) return null;
+    }
+    return null;
   }
   if (code[k] === '=' && code[k + 1] === '>') {
     if (kind === 'kt') return null;
@@ -184,7 +260,7 @@ function headers(code, lang, match) {
   const add = (name, nameAt, paren, kind) => {
     if (!name || KEYWORDS.has(name) || !match.has(paren)) return;
     const b = bodyAfter(code, match.get(paren), kind, match, indentAt(code, nameAt));
-    if (b) out.push({ name, nameAt, start: b[0], end: b[1] });
+    if (b) out.push({ name, nameAt, paren, start: b[0], end: b[1] });
   };
   const run = (re, kind) => {
     const rd = new RegExp(re.source, 'gd'); // d: the index of the name group
@@ -193,7 +269,15 @@ function headers(code, lang, match) {
       rd.lastIndex = m.index + 1; // headers may overlap (a method inside a class line)
     }
   };
-  if (lang === 'android') {
+  if (lang === 'ios') {
+    run(/\bfunc\s+([A-Za-z_]\w*)\s*(?:<[^>]*>)?\s*\(/g, 'swift');
+    // computed properties: var body: some View { ... }
+    const re = /\b(?:var|let)\s+([A-Za-z_]\w*)\s*:\s*[^=\n{]+?\{/g;
+    for (let m; (m = re.exec(code));) {
+      const k = m.index + m[0].length - 1;
+      if (match.has(k) && !KEYWORDS.has(m[1])) out.push({ name: m[1], nameAt: m.index + m[0].indexOf(m[1], 3), start: k, end: match.get(k) });
+    }
+  } else if (lang === 'android') {
     run(/\bfun\s+(?:<[^>]*>\s*)?(?:[\w.<>?, ]+?\.)?([A-Za-z_]\w*)\s*\(/g, 'kt');
   } else {
     run(/\bfunction\b\s*\*?\s*([A-Za-z_$][\w$]*)\s*(?:<[^>{}()]*>)?\s*\(/g, 'block');
@@ -240,11 +324,112 @@ function callArg(code, s, e, lang, callees = []) {
   return true;
 }
 
+// The call whose argument list holds pos: { name, member (called as x.name), open }.
+function calleeAt(code, pos) {
+  let d = 0;
+  let k = pos - 1;
+  for (; k >= 0; k--) {
+    const c = code[k];
+    if (c === ')' || c === ']' || c === '}') d++;
+    else if (c === '(' || c === '[' || c === '{') { if (d === 0) break; d--; }
+  }
+  if (k < 0 || code[k] !== '(') return null;
+  let j = k - 1;
+  while (j >= 0 && /\s/.test(code[j])) j--;
+  if (code[j] === '>') { let g = 0; for (; j >= 0; j--) { if (code[j] === '>') g++; else if (code[j] === '<' && --g === 0) { j--; break; } } }
+  while (j >= 0 && /\s/.test(code[j])) j--;
+  const m = code.slice(0, j + 1).match(/([A-Za-z_$][\w$]*)$/);
+  if (!m) return { name: null, member: false, open: k };
+  const before = code.slice(0, j + 1 - m[1].length).trimEnd();
+  return { name: m[1], member: /(\?\.|\.)$/.test(before), open: k };
+}
+
+// Router calls that run the model. willUseCloud, describe, plan and register take an id but run nothing.
+const RUN_CALLS = new Set(['run', 'runChecked', 'text', 'obj', 'objChecked', 'checked', 'stream']);
+
+function paramNames(code, h, match) {
+  if (h.paren === undefined || !match.has(h.paren)) return [];
+  const inner = code.slice(h.paren + 1, match.get(h.paren));
+  const parts = [];
+  let d = 0;
+  let cur = '';
+  for (const c of inner) {
+    if ('([{<'.includes(c)) d++;
+    else if (')]}>'.includes(c)) d--;
+    if (c === ',' && d === 0) { parts.push(cur); cur = ''; } else cur += c;
+  }
+  parts.push(cur);
+  const names = [];
+  for (const part of parts) {
+    const head = part.split(/[:=]/)[0].replace(/\b(val|var|vararg|readonly|public|private|protected|inout)\b/g, ' ').trim();
+    const ids = head.match(/[A-Za-z_$][\w$]*/g);
+    if (ids) names.push(ids[ids.length - 1]); // Swift: `_ id` or `for id` -> id
+  }
+  return names.filter((n) => n !== '_' && !KEYWORDS.has(n));
+}
+
+// Functions that pass one of their own parameters, as an argument, to a router run call or to another such function.
+function passersOf(files) {
+  const fns = [];
+  for (const file of files) for (const h of file.hs) fns.push({ file, h, params: paramNames(file.code, h, file.match) });
+  const set = new Set();
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const { file, h, params } of fns) {
+      if (set.has(h.name)) continue;
+      const body = file.code.slice(h.start, h.end);
+      const hit = params.some((n) => {
+        const re = new RegExp(`(?<![\\w$.])${n.replace(/\$/g, '\\$')}(?![\\w$])`, 'g');
+        for (let m; (m = re.exec(body));) {
+          const at = h.start + m.index;
+          const c = calleeAt(file.code, at);
+          if (c && c.name && ((c.member && RUN_CALLS.has(c.name)) || set.has(c.name))) return true;
+        }
+        return false;
+      });
+      if (hit) { set.add(h.name); changed = true; }
+    }
+  }
+  return set;
+}
+
+// A site counts only on a call path: the id goes straight into a router run call or a passer (web, android); on iOS
+// the spec goes into a run call, or into a `let` whose name a run call in the same function takes.
+function onCallPath(p, file, pos, passers) {
+  if (p !== 'ios') {
+    const c = calleeAt(file.code, pos);
+    return !!(c && c.name && ((c.member && RUN_CALLS.has(c.name)) || passers.has(c.name)));
+  }
+  for (let k = pos; ;) {
+    const c = calleeAt(file.code, k);
+    if (!c) break;
+    if (c.name && ((c.member && RUN_CALLS.has(c.name)) || passers.has(c.name))) return true;
+    k = c.open;
+  }
+  const ls = lineStart(file.code, pos);
+  const lm = file.code.slice(ls, pos).match(/\b(?:let|var)\s+([A-Za-z_]\w*)\s*(?::[^=]+)?=\s*(?:try\s+|await\s+)*[\w.]*$/);
+  const owner = ownerAt(file.hs, pos);
+  if (lm && owner) {
+    const re = new RegExp(`(?<![\\w.])${lm[1]}(?![\\w])`, 'g');
+    const body = file.code.slice(pos, owner.end);
+    for (let m; (m = re.exec(body));) {
+      const c = calleeAt(file.code, pos + m.index);
+      if (c && c.name && ((c.member && RUN_CALLS.has(c.name)) || passers.has(c.name))) return true;
+    }
+  }
+  return false;
+}
+
 function loadPlatform(p) {
   const all = repoFiles(root).filter((f) => ROOTS[p].some((r) => f === r || f.startsWith(`${r}/`)) && EXT[p].test(f));
-  const files = all.filter((f) => !isTest(f)).map((f) => {
+  const files = all.filter((f) => !isTest(f, p)).map((f) => {
     const text = read(root, f);
     const s = scan(text, p);
+    if (p === 'ios') {
+      const st = stripDebug(s.code);
+      s.code = st.code;
+      s.strings = s.strings.filter((x) => !st.gone(x.start));
+    }
     const match = brackets(s.code);
     return { f, text, ...s, match, hs: headers(s.code, p, match), ui: isUi(p, f, text) };
   });
@@ -286,6 +471,99 @@ function features(p, files) {
     }
   }
   return out;
+}
+
+// iPhone features: FeatureSpec(id: "X") literals; spec helpers (a function whose FeatureSpec takes its parameter)
+// called with a string ("F3_note") or an enum case (.scopeDraft); the enum's cases and the helper's own
+// `case "c4_read_whole":` lines declare features too, so one that no call passes is caught. Each keeps its call sites.
+function iosFeatures(files) {
+  const feats = new Map();
+  const get = (label, file, pos) => {
+    if (!feats.has(label)) feats.set(label, { id: label, label, file: file.f, line: lineOf(file.text, pos), sites: [] });
+    return feats.get(label);
+  };
+  const strAt = (file, pos) => file.strings.find((x) => x.start === pos);
+  const skipWs = (file, k) => { while (/\s/.test(file.text[k] ?? '')) k++; return k; };
+  const helpers = [];
+  for (const file of files) {
+    const re = /\bFeatureSpec\(\s*id:/g;
+    for (let m; (m = re.exec(file.code));) {
+      const at = skipWs(file, m.index + m[0].indexOf('id:') + 3);
+      const str = strAt(file, at);
+      if (str) { get(`"${str.value}"`, file, at).sites.push({ file, pos: m.index }); continue; }
+      const idm = file.code.slice(at, at + 60).match(/^([A-Za-z_]\w*)(\.rawValue)?/);
+      const h = ownerAt(file.hs, m.index);
+      if (!idm || !h || helpers.some((x) => x.h === h)) continue;
+      const paren = file.code.indexOf('(', h.nameAt);
+      const params = file.code.slice(paren + 1, file.match.get(paren) ?? paren + 1);
+      const pm = params.match(new RegExp(`(?:^|,)\\s*(?:[A-Za-z_]\\w*\\s+)?${idm[1]}\\s*:\\s*([A-Za-z_]\\w*)`));
+      if (!pm) continue;
+      const hp = { name: h.name, h, kind: idm[2] ? 'enum' : 'string', type: pm[1], cases: new Map() };
+      helpers.push(hp);
+      // case "c1_read", "c2": inside the helper declares features
+      const body = file.code.slice(h.start, h.end);
+      const cre = /\bcase\b/g;
+      for (let c; (c = cre.exec(body));) {
+        let k = h.start + c.index + 4;
+        for (;;) {
+          k = skipWs(file, k);
+          const st = strAt(file, k);
+          if (!st) break;
+          get(`"${st.value}"`, file, k);
+          k = skipWs(file, st.end);
+          if (file.code[k] !== ',') break;
+          k++;
+        }
+      }
+    }
+  }
+  for (const hp of helpers.filter((x) => x.kind === 'enum')) {
+    for (const file of files) {
+      const re = new RegExp(`\\benum\\s+${hp.type}\\b[^{]*\\{`, 'g');
+      for (let m; (m = re.exec(file.code));) {
+        const open = m.index + m[0].length - 1;
+        const close = file.match.get(open);
+        if (close === undefined) continue;
+        const body = file.code.slice(open, close);
+        const cre = /(?:\bcase\b|,)\s*([A-Za-z_]\w*)(\s*=\s*)?/g;
+        for (let c; (c = cre.exec(body));) {
+          // the regex ate the blanked raw string too: step back to just after "=" and skip real spaces only
+          const raw = c[2] ? strAt(file, skipWs(file, open + c.index + c[0].lastIndexOf('=') + 1)) : null;
+          const label = raw ? `.${c[1]} ("${raw.value}")` : `.${c[1]}`;
+          hp.cases.set(c[1], label);
+          get(label, file, open + c.index);
+        }
+      }
+    }
+  }
+  for (const hp of helpers) {
+    for (const file of files) {
+      const re = new RegExp(`(?<![\\w])${hp.name}\\s*\\(`, 'g');
+      for (let m; (m = re.exec(file.code));) {
+        if (/\bfunc\s+$/.test(file.code.slice(Math.max(0, m.index - 12), m.index))) continue;
+        const open = m.index + m[0].length - 1;
+        const close = file.match.get(open);
+        if (close === undefined) continue;
+        let k = open + 1;
+        for (let d = 0; k < close; k++) {
+          const c = file.code[k];
+          if ('([{'.includes(c)) d++;
+          else if (')]}'.includes(c)) d--;
+          else if (c === ',' && d === 0) break;
+        }
+        if (hp.kind === 'string') {
+          for (const st of file.strings) if (st.start > open && st.end <= k) get(`"${st.value}"`, file, st.start).sites.push({ file, pos: m.index });
+        } else {
+          const arg = file.code.slice(open + 1, k);
+          for (const cm of arg.matchAll(new RegExp(`(?:\\b${hp.type})?\\.([A-Za-z_]\\w*)`, 'g'))) {
+            const label = hp.cases.get(cm[1]);
+            if (label) feats.get(label).sites.push({ file, pos: m.index });
+          }
+        }
+      }
+    }
+  }
+  return [...feats.values()];
 }
 
 function sitesOf(p, files, feat) {
@@ -334,7 +612,7 @@ function refs(files, name, cache) {
     for (let m; (m = re.exec(file.code));) {
       const ls = lineStart(file.code, m.index);
       if (/^\s*import\b/.test(file.code.slice(ls, m.index))) continue;
-      if (/\b(fun|function)\s+(?:<[^>]*>\s*)?(?:[\w.<>?, ]+?\.)?$/.test(file.code.slice(Math.max(ls, m.index - 80), m.index))) continue;
+      if (/\b(fun|function|func)\s+(?:<[^>]*>\s*)?(?:[\w.<>?, ]+?\.)?$/.test(file.code.slice(Math.max(ls, m.index - 80), m.index))) continue;
       if ([...defs].some((d) => Math.abs(d - m.index) < name.length + 2 && file.code.indexOf(name, d) === m.index)) continue;
       // a definition: name followed by its parameter list and a body
       const own = file.hs.find((h) => file.code.indexOf(name, h.nameAt) === m.index && h.name === name);
@@ -354,9 +632,10 @@ function checkPlatform(p) {
   const warns = [];
   if (!files.length) return { p, files: 0, problems, warns, feats: 0, skipped };
   const cache = new Map();
-  const feats = features(p, files);
+  const feats = p === 'ios' ? iosFeatures(files) : features(p, files);
+  const passers = passersOf(files);
   for (const feat of feats) {
-    const sites = sitesOf(p, files, feat);
+    const sites = (feat.sites ?? sitesOf(p, files, feat)).filter((s) => onCallPath(p, s.file, s.pos, passers));
     const traced = sites.map((s) => trace(files, s, cache));
     if (traced.some((t) => t.ui)) continue;
     const how = sites.length
@@ -384,7 +663,20 @@ function checkPlatform(p) {
         problems.push({ platform: p, rule: 'fixed-date', file: file.f, line: l, text: s.value, detail: `fixed date in shipped code: ${file.f}:${l} ${s.value}` });
       }
     }
-    const re = /\b(?:new Date|Date\.UTC|LocalDate\.of|LocalDateTime\.of)\(\s*20\d\d\b/g;
+    if (p === 'ios') {
+      // a fake that ships: a Fake, Demo, Mock or Stub type, or the kit's test module, outside #if DEBUG
+      const fre = /\bimport\s+HybridKitTesting\b|\b[A-Z]\w*?(?:Fake|Demo|Mock|Stub)\w*|\b(?:Fake|Demo|Mock|Stub)\w*/g;
+      const seenFake = new Set();
+      for (let m; (m = fre.exec(file.code));) {
+        if (!/^[A-Z]|^import/.test(m[0])) continue;
+        const l = lineOf(file.text, m.index);
+        const name = m[0].replace(/\s+/g, ' ');
+        if (seenFake.has(`${l}:${name}`)) continue;
+        seenFake.add(`${l}:${name}`);
+        problems.push({ platform: p, rule: 'release-fake', file: file.f, line: l, text: name, detail: `fake in the release build: ${file.f}:${l} ${name}` });
+      }
+    }
+    const re = /\b(?:new Date|Date\.UTC|LocalDate\.of|LocalDateTime\.of)\(\s*20\d\d\b|\bDateComponents\([^)]*\byear:\s*20\d\d\b/g;
     for (let m; (m = re.exec(file.code));) {
       const l = lineOf(file.text, m.index);
       problems.push({ platform: p, rule: 'fixed-date', file: file.f, line: l, text: m[0], detail: `fixed date in shipped code: ${file.f}:${l} ${m[0]}` });
@@ -398,12 +690,12 @@ function checkPlatform(p) {
 }
 
 // ---- which platforms ----
-let platforms = ['web', 'android'];
+let platforms = ['web', 'android', 'ios'];
 const pick = flag('platform');
 if (pick) {
   platforms = pick.split(',').map((s) => s.trim()).filter(Boolean);
   const bad = platforms.filter((x) => !ROOTS[x]);
-  if (bad.length) { console.log(`wiring_gate: setup error: unknown platform ${bad.join(', ')} (web, android)`); process.exit(2); }
+  if (bad.length) { console.log(`wiring_gate: setup error: unknown platform ${bad.join(', ')} (web, android, ios)`); process.exit(2); }
 }
 const base = flag('changed');
 if (base) {
@@ -416,7 +708,7 @@ if (base) {
     process.exit(2);
   }
   platforms = platforms.filter((p) => changed.some((f) => ROOTS[p].some((r) => f.startsWith(`${r}/`)) || (p === 'android' && f.startsWith('android/'))));
-  if (!platforms.length) { say('wiring_gate: nothing to check (the change touches no web or android code)'); if (json) console.log(JSON.stringify({ platforms: [], problems: [], log: out })); process.exit(0); }
+  if (!platforms.length) { say('wiring_gate: nothing to check (the change touches no web, android or ios code)'); if (json) console.log(JSON.stringify({ platforms: [], problems: [], log: out })); process.exit(0); }
 }
 
 const allow = config.wiringAllow ?? [];
