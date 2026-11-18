@@ -240,6 +240,17 @@ class Core(val env: Env) {
         return yes
     }
 
+    /** The standing yeses, in the spec's order, for the off switches in Settings, Models (spec line 3803). */
+    fun standingYeses(): List<String> = listOf("scope_draft", "second_reader", "clause_cards", "job_summary").filter { consent(it) }
+
+    /** Settings, Models: the off switch. Queued jobs that relied on this yes wait (the kit reads it at each run). */
+    fun takeBackConsent(feature: String) {
+        save({ w ->
+            val p = w.preferences ?: return@save w
+            w.copy(preferences = p.copy(standingConsent = p.standingConsent - feature))
+        })
+    }
+
     fun giveConsent(feature: String) {
         if (consent(feature)) return
         save({ w ->
@@ -468,6 +479,8 @@ class Core(val env: Env) {
         val order = listOf("business", "price-item", "job", "order", "clause", "erase")
 
         for (key in w.unsynced.sortedBy { order.indexOf(it.substringBefore('/')) }) {
+            // A copy in conflict stays on this device only (spec 6.8 step 9, web sync.ts flushJournal).
+            if (key.startsWith("order/") && w.inConflict(key.substringAfterLast('/'))) { done += key; continue }
             when (val r = cloudRecord(signed.uid, key, w)) {
                 null -> done += key
                 is CloudRecord.Bad -> problems[key] = r.problems

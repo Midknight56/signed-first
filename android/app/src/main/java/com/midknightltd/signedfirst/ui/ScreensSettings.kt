@@ -194,6 +194,14 @@ fun ModelsScreen(
             )
             checkMsg?.let { Text(it, style = Type.bodyStrong) }
         }
+        // Spec line 3803: each standing yes shows here with an off switch. A yes is only given on the sheet.
+        val yeses = remember(workspace) { core.standingYeses() }
+        if (yeses.isNotEmpty()) PaperCard {
+            Text(S("models.standing"), style = Type.bodyStrong)
+            for (f in yeses) {
+                SwitchRow(label = S(FEATURE_TITLE[f] ?: "feature.draft"), checked = true, onCheckedChange = { core.takeBackConsent(f) }, tag = "consent-$f")
+            }
+        }
     }
 }
 

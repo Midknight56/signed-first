@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import kotlinx.serialization.json.contentOrNull
 import org.junit.BeforeClass
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -121,6 +122,31 @@ class SigningTest {
             val expected = c.getValue("out").jsonPrimitive.content
 
             assertEquals(expected, csvCell(input), "csv \"$input\"")
+        }
+    }
+
+    /** Spec 6.7, row T6: each "Get it signed" blocker in turn, first failure wins, with its line number (as web). */
+    @Test
+    fun testCanSignCases() {
+        val words = Shared.json("strings/en.json")
+        for (c in fixture.getValue("canSign").jsonArray.map { it.jsonObject }) {
+            val facts = GateFacts(
+                status = c.getValue("status").jsonPrimitive.content,
+                complete = c.getValue("complete").jsonPrimitive.boolean,
+                recalcEqual = c.getValue("recalcEqual").jsonPrimitive.boolean,
+                draftRevision = c.getValue("draftRevision").jsonPrimitive.long,
+                detailsApprovedRevision = c.getValue("detailsApprovedRevision").jsonPrimitive.long,
+                hasNote = c.getValue("hasNote").jsonPrimitive.boolean,
+                lines = c.getValue("lines").jsonArray.map { l ->
+                    GateLine(
+                        needs = l.jsonObject.getValue("needs").jsonArray.map { it.jsonPrimitive.content },
+                        minutes = l.jsonObject["minutes"]?.jsonPrimitive?.content?.toLongOrNull(),
+                    )
+                },
+            )
+            val block = signBlockFor(facts)
+            val said = block?.let { words.getValue(it.key).jsonPrimitive.content.replace("{n}", it.line.toString()) }
+            assertEquals(c["out"]?.jsonPrimitive?.contentOrNull, said, c.getValue("id").jsonPrimitive.content)
         }
     }
 }

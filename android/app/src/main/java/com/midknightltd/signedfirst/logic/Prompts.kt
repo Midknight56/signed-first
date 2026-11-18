@@ -31,6 +31,13 @@ data class BuiltPrompt(
 const val JOB_SUMMARY_MAX_ORDERS = 20
 const val JOB_SUMMARY_WORKS_CHARS = 120
 
+/** One order for the job summary prompt: only its works go up, never its label or number (spec 5.6 Input). */
+data class SummaryWork(val number: Long, val status: String, val works: String)
+
+/** The works of the newest 20 signed orders, newest first (web jobSummaryWorks, domain/prompts.ts). */
+fun jobSummaryWorks(orders: List<SummaryWork>): List<String> =
+    orders.filter { it.status == "signed" }.sortedByDescending { it.number }.take(JOB_SUMMARY_MAX_ORDERS).map { it.works }
+
 // The scope draft is read as text and checked by code. A tool call (price_line) does not run in the mode it uses:
 // the on device model has no function calling and the SDK does not fall back to the cloud.
 private val PROMPT_FEATURES = setOf("scope_draft", "client_line", "client_summary", "second_reader", "clause_cards", "job_summary")

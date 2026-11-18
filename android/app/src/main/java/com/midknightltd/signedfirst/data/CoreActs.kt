@@ -3,6 +3,10 @@ package com.midknightltd.signedfirst.data
 import com.midknightltd.hybridkit.ai.KitPrompt
 import com.midknightltd.hybridkit.ai.RunResult
 import com.midknightltd.hybridkit.core.Side
+import com.midknightltd.signedfirst.logic.GateFacts
+import com.midknightltd.signedfirst.logic.GateLine
+import com.midknightltd.signedfirst.logic.SignBlock
+import com.midknightltd.signedfirst.logic.signBlockFor
 import com.midknightltd.signedfirst.logic.CODE_INTRO
 import com.midknightltd.signedfirst.logic.ClauseOrderFacts
 import com.midknightltd.signedfirst.logic.ClientFields
@@ -27,6 +31,8 @@ import com.midknightltd.signedfirst.logic.Totals
 import com.midknightltd.signedfirst.logic.buildJobSummary
 import com.midknightltd.signedfirst.logic.buildNote
 import com.midknightltd.signedfirst.logic.buildPrompt
+import com.midknightltd.signedfirst.logic.jobSummaryWorks
+import com.midknightltd.signedfirst.logic.SummaryWork
 import com.midknightltd.signedfirst.logic.BuiltPrompt
 import com.midknightltd.signedfirst.logic.buildEnvelope
 import com.midknightltd.hybridkit.base.CloudState
@@ -553,7 +559,8 @@ fun Core.reopenJob(job: JobRecord) {
 
 fun Core.rollup(job: JobRecord, replacing: OrderRecord? = null): Rollup {
     val mine = workspace.value.ordersOf(job.id).filter { it.id != replacing?.id } + listOfNotNull(replacing)
-    val signed = mine.filter { it.status == "signed" && it.rates.currency == job.currency }
+    // A signed copy in conflict is kept on the device but never counted (V59).
+    val signed = mine.filter { it.status == "signed" && it.rates.currency == job.currency && !workspace.value.inConflict(it.id) }
     return Rollup(
         signedCount = signed.size,
         signedTotalCents = signed.sumOf { it.totals.totalCents },
@@ -762,30 +769,33 @@ fun Core.signFix(o: OrderRecord): SignFix? {
     return null
 }
 
-fun Core.signBlocker(o: OrderRecord): String? {
-    if (o.status != "draft") return "block.note"
-    val job = workspace.value.jobs[o.jobId] ?: return "block.note"
-    if (o.lines.isEmpty()) return "block.addLine"
-    for ((i, l) in o.lines.withIndex()) {
-        val n = i + 1
-        if ("hours" in l.needs || (l.minutes ?: 0L) > MAX_LINE_MINUTES) {
-            return if ((l.minutes ?: 0L) > MAX_LINE_MINUTES) "block.hoursMax" else "block.hours"
-        }
-        if ("trade" in l.needs) return "block.trade"
-        if ("credit" in l.needs) return "block.credit"
-        if (l.needs.any { it.startsWith("price:") }) return "block.price"
-        if ("confirm" in l.needs) return "block.confirm"
-        val rate = o.rates.tradeRates[l.trade] ?: 0L
-        val labour = (l.minutes ?: 0L) >= 1L && rate in 1L..99_999L
-        val priced = l.bundledUnitCents > 0L || l.materials.any { !it.clientSupplies && it.unitPriceCents != null }
-        if (!labour && !priced) return "block.hours"
-    }
-    if (!o.totals.complete || o.rates.currency != job.currency) return "block.note"
+/** The "Get it signed" key only (block.*), for callers that do not show a line number. */
+fun Core.signBlocker(o: OrderRecord): String? = signBlock(o)?.key
+
+/**
+ * Spec 6.7 through the shared rule (logic signBlockFor, the same as web): this order's facts, with this app's checks
+ * folded in. A line with neither labour nor a price needs hours; a currency that is not the job's, a total over the
+ * sign limit of 6.1, or totals that recalculate differently are not complete, so they say "Check the details first."
+ */
+fun Core.signBlock(o: OrderRecord): SignBlock? {
+    val job = workspace.value.jobs[o.jobId]
     val again = runCatching { priceOrder(o.lines, o.rates, workspace.value.unconfirmedItemIds(), reprice = true) }.getOrNull()
-    if (again == null || again.totals != o.totals || kotlin.math.abs(o.totals.totalCents) > 99_999_999L) return "block.note"
-    if (o.detailsApprovedRevision != o.draftRevision) return "block.details"
-    if (o.note == null) return "block.note"
-    return null
+    val facts = GateFacts(
+        status = o.status,
+        complete = o.totals.complete && job != null && o.rates.currency == job.currency && kotlin.math.abs(o.totals.totalCents) <= 99_999_999L,
+        recalcEqual = again != null && again.totals == o.totals,
+        draftRevision = o.draftRevision.toLong(),
+        detailsApprovedRevision = o.detailsApprovedRevision.toLong(),
+        hasNote = o.note != null,
+        lines = o.lines.map { l ->
+            val rate = o.rates.tradeRates[l.trade] ?: 0L
+            val labour = (l.minutes ?: 0L) >= 1L && rate in 1L..99_999L
+            val priced = l.bundledUnitCents > 0L || l.materials.any { !it.clientSupplies && it.unitPriceCents != null }
+            val over = (l.minutes ?: 0L) > MAX_LINE_MINUTES
+            GateLine(needs = l.needs + listOfNotNull("hours".takeIf { over || (!labour && !priced) }), minutes = l.minutes)
+        },
+    )
+    return signBlockFor(facts)
 }
 
 fun Core.beginSigning(o: OrderRecord): SigningSession? {
@@ -863,6 +873,9 @@ fun Core.sign(
         updatedAt = now(),
     )
 
+    // A second replacement of an order that is already void can never sync: it is kept as a conflict at once,
+    // never counted and never sent (spec 6.8 step 9, V59; web db.ts sign).
+    val replacedGone = current.revisionOf != null && workspace.value.orders[current.revisionOf]?.status == "void"
     var voided: OrderRecord? = null
     if (current.revisionOf != null) {
         val old = workspace.value.orders[current.revisionOf]
@@ -879,7 +892,10 @@ fun Core.sign(
 
     val job = workspace.value.jobs[session.jobId] ?: error("job not found")
     val all = workspace.value.orders.values.filter { it.id != signed.id && it.id != voided?.id } + listOfNotNull(signed, voided)
-    val live = all.filter { it.jobId == job.id && it.status == "signed" && it.rates.currency == job.currency }
+    val live = all.filter {
+        it.jobId == job.id && it.status == "signed" && it.rates.currency == job.currency &&
+            !workspace.value.inConflict(it.id) && !(replacedGone && it.id == signed.id)
+    }
     val updatedJob = job.copy(
         rollup = Rollup(
             signedCount = live.size,
@@ -899,7 +915,7 @@ fun Core.sign(
         target = "users/local/jobs/${job.id}/orders/${signed.id}",
         documentJson = docJson,
         digest = com.midknightltd.signedfirst.logic.sha256Hex(docJson),
-        state = "local",
+        state = if (replacedGone) "conflict" else "local",
         createdAt = signed.updatedAt,
     )
 
@@ -1507,7 +1523,10 @@ suspend fun Core.runJobSummary(jobId: String): Boolean {
         )
     }
     // Only the words sent are scrubbed; the summary kept on the phone keeps the real words.
-    val built = buildPrompt("job_summary", PromptFacts(works = summaryOrders.map { "${it.label}: ${scrubbed(it.works, job)}" }))
+    // Only the works go up, newest 20 first, with no label or number (spec 5.6 Input, web jobSummaryWorks).
+    val built = buildPrompt("job_summary", PromptFacts(works = jobSummaryWorks(signedOrders.map {
+        SummaryWork(number = it.number, status = it.status, works = scrubbed(it.lines.joinToString(", ") { l -> l.work }, job))
+    })))
     val f = Features.JOB_SUMMARY
     var force: Side? = null
     var byApp = false

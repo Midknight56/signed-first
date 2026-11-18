@@ -203,3 +203,44 @@ describe('Delete my data (spec 4.8)', () => {
     await assertFails(b.commit());
   });
 });
+
+// Spec 9.4 rows that no test named before the acceptance audit (18 Nov). Each one has a passing control next to it.
+describe('spec 9.4 limits', () => {
+  beforeEach(async () => { await seed({ [p(`jobs/${J}`)]: job }); });
+  const line = { lineId: 'x', kind: 'task' };
+
+  it('U4: an order with 13 lines is refused; 12 lines pass', async () => {
+    await assertSucceeds(setDoc(doc(me(), p(`jobs/${J}/orders/${O3}`)), { ...draft, lines: Array(12).fill(line) }));
+    await assertFails(setDoc(doc(me(), p(`jobs/${J}/orders/${O1}`)), { ...draft, orderKey: O1, lines: Array(13).fill(line) }));
+  });
+
+  it('U7: signing with totals.complete false is refused', async () => {
+    await seed({ [p(`jobs/${J}/orders/${O3}`)]: { ...draft, detailsApprovedRevision: 4 } });
+    const ref = doc(me(), p(`jobs/${J}/orders/${O3}`));
+    await assertFails(updateDoc(ref, { status: 'signed', ...frozen, totals: { complete: false, totalCents: 37260 }, signedAtServer: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { status: 'signed', ...frozen, signedAtServer: serverTimestamp() }));
+  });
+
+  it('U8: signing with a recordHash of 10 characters is refused', async () => {
+    await seed({ [p(`jobs/${J}/orders/${O3}`)]: { ...draft, detailsApprovedRevision: 4 } });
+    const ref = doc(me(), p(`jobs/${J}/orders/${O3}`));
+    await assertFails(updateDoc(ref, { status: 'signed', ...frozen, signature: { ...signature, recordHash: 'a'.repeat(10) }, signedAtServer: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { status: 'signed', ...frozen, signedAtServer: serverTimestamp() }));
+  });
+
+  it('U13: an order cannot be created as void (no import path)', async () => {
+    const ref = doc(me(), p(`jobs/${J}/orders/${O1}`));
+    await assertFails(setDoc(ref, { ...signed1, signedAtServer: serverTimestamp(), status: 'void', voidReason: 'Client changed plans', voidedAtDevice: AT }));
+    await assertSucceeds(setDoc(ref, { ...signed1, detailsApprovedRevision: 1, signedAtServer: serverTimestamp() }));
+  });
+
+  it('U22: a write to config/other is refused; config/business passes', async () => {
+    await assertFails(setDoc(doc(me(), p('config/other')), business));
+    await assertSucceeds(setDoc(doc(me(), p('config/business')), business));
+  });
+
+  it('U23: a cloud job with a payload of 16,001 characters is refused; 16,000 passes', async () => {
+    await assertFails(setDoc(doc(me(), p('cloudJobs/big')), { ...cloudJob, payload: 'x'.repeat(16001) }));
+    await assertSucceeds(setDoc(doc(me(), p('cloudJobs/ok')), { ...cloudJob, payload: 'x'.repeat(16000) }));
+  });
+});

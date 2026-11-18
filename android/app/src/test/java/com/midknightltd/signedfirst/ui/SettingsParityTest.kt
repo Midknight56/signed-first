@@ -22,6 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -53,6 +54,28 @@ class SettingsParityTest {
             "If the cloud is busy: gemini-4-hydrogen, gemini-3.8-flash", "Cloud in your region: on",
             "On device model type: Stable", "Settings last fetched", "Check now",
         )) assertTrue(count(s) > 0, s)
+    }
+
+    @Test fun modelsShowsEachStandingYesWithAnOffSwitch() {
+        val w = world()
+        w.core.save({ ws -> ws.copy(preferences = ws.preferences!!.copy(adultConfirmed = true)) })
+        w.core.giveConsent("scope_draft")
+        w.core.giveConsent("clause_cards")
+        rule.setContent { SignedApp(w.core, ScreenDest.Models) }
+        rule.waitForIdle()
+        assertTrue(count("Sent without asking") > 0)
+        rule.onNodeWithTag("switch:consent-scope_draft").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertFalse(w.core.consent("scope_draft"), "the yes is taken back")
+        assertTrue(w.core.consent("clause_cards"))
+        rule.onNodeWithTag("switch:consent-scope_draft").assertDoesNotExist()
+    }
+
+    @Test fun modelsShowsNoStandingListWithNoYes() {
+        val w = world()
+        rule.setContent { SignedApp(w.core, ScreenDest.Models) }
+        rule.waitForIdle()
+        assertEquals(0, count("Sent without asking"))
     }
 
     @Test fun modelsBeforeAnyFetchUseBuiltInSettings() {

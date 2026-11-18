@@ -143,6 +143,14 @@ export function Models() {
           <button onClick={check}>{t('models.checkNow')}</button>
           {checkMsg ? <p class="why">{checkMsg}</p> : null}
         </section>
+        {app.ai.standingYeses().length ? (
+          <section class="card">
+            <h2>{t('models.standing')}</h2>
+            {app.ai.standingYeses().map((f) => (
+              <label class="check" key={f}><input type="checkbox" role="switch" checked onChange={() => void app.ai.takeBackConsent(f).then(() => bump((x) => x + 1))} />{t(FEATURE_NAME[f] ?? 'feature.draft')}</label>
+            ))}
+          </section>
+        ) : null}
       </main>
     </div>
   );

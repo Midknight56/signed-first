@@ -23,7 +23,7 @@ import com.midknightltd.signedfirst.data.SheetRequest
 import com.midknightltd.signedfirst.data.Span
 import com.midknightltd.signedfirst.data.begin
 
-private val FEATURE_TITLE = mapOf(
+internal val FEATURE_TITLE = mapOf(
     "scope_draft" to "feature.draft",
     "second_reader" to "feature.second_reader",
     "clause_cards" to "feature.clause",
