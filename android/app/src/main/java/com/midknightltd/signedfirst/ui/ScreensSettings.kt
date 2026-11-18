@@ -1,5 +1,16 @@
 package com.midknightltd.signedfirst.ui
 
+import com.midknightltd.signedfirst.data.linkGoogle
+import com.midknightltd.signedfirst.data.googleIdToken
+import com.midknightltd.signedfirst.data.LinkOutcome
+import com.midknightltd.hybridkit.base.SignInState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.AlertDialog
+import android.content.ContextWrapper
+import android.content.Context
+import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -138,18 +149,55 @@ fun AccountScreen(
         online = core.online,
         waitingCount = core.waitingCount,
     ) {
+        val signIn by core.env.account.state.collectAsState()
+        val linkedEmail = (signIn as? SignInState.SignedIn)?.linkedEmail
+        val context = LocalContext.current
+        val token = LocalGoogleToken.current
+        val scope = rememberCoroutineScope()
+        var linking by remember { mutableStateOf(false) }
+        var linkError by remember { mutableStateOf(false) }
+        var inUse by remember { mutableStateOf(false) }
         PaperCard {
-            Text(S("account.anon"), style = Type.body)
+            if (linkedEmail != null) {
+                Text(S("account.linkedTo"), style = Type.body)
+                Text(linkedEmail, style = Type.bodyStrong, modifier = Modifier.testTag("account-linkedEmail"))
+            } else {
+                Text(S("account.anon"), style = Type.body)
+            }
             Text(core.syncWords(), style = Type.label.copy(color = Tokens.inkSoft))
         }
 
-        PaperButton(
-            text = S("account.link"),
-            onClick = { /* link google */ },
-            enabled = core.online,
-            fullWidth = true,
-            tag = "account-link",
-        )
+        if (linkedEmail == null) {
+            // In every build: judges get the release APK, and its key's sign in client is registered.
+            PaperButton(
+                text = if (linking) S("account.linking") else S("account.link"),
+                onClick = {
+                    val activity = activityOf(context) ?: return@PaperButton
+                    linking = true
+                    linkError = false
+                    scope.launch {
+                        when (core.linkGoogle(activity, token)) {
+                            LinkOutcome.IN_USE -> inUse = true
+                            LinkOutcome.OTHER -> linkError = true
+                            else -> Unit
+                        }
+                        linking = false
+                    }
+                },
+                enabled = core.online && !linking,
+                fullWidth = true,
+                tag = "account-link",
+            )
+            if (!core.online) Hint(S("account.noSignal"))
+            if (linkError) ErrorLine(S("account.error"))
+        }
+        if (inUse) {
+            AlertDialog(
+                onDismissRequest = { inUse = false },
+                text = { Text(S("account.used"), style = Type.body, modifier = Modifier.testTag("account-used")) },
+                confirmButton = { PaperButton(text = S("common.ok"), onClick = { inUse = false }, tag = "account-usedOk") },
+            )
+        }
 
         PaperButton(
             text = S("account.exportSaved"),
@@ -336,3 +384,16 @@ fun AboutScreen(
         }
     }
 }
+
+/** The Activity under a Compose context, unwrapping ContextWrappers (Credential Manager's picker needs an Activity). */
+fun activityOf(context: Context): Activity? {
+    var c: Context? = context
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
+}
+
+/** Gets the Google ID token for Link Google. Tests provide a stand in; the app uses Credential Manager. */
+val LocalGoogleToken = staticCompositionLocalOf<suspend (Activity) -> String?> { ::googleIdToken }

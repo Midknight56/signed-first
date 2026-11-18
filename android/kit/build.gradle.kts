@@ -43,6 +43,10 @@ dependencies {
     api("com.google.firebase:firebase-appcheck")
     implementation("com.google.firebase:firebase-appcheck-debug:20.1.0")
     implementation("com.google.firebase:firebase-appcheck-playintegrity:20.1.0")
+    // Link Google: Credential Manager 1.6.0 and googleid 1.2.1 (copied from the kit, hybrid-kit main).
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.2.1")
     api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")

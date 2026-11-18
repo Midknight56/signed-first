@@ -1,6 +1,7 @@
 package com.midknightltd.signedfirst.data
 
 import com.midknightltd.hybridkit.base.KitFirebase
+import com.midknightltd.hybridkit.base.LinkResult
 import com.midknightltd.hybridkit.base.SignInState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,7 +27,12 @@ interface Account {
     /** Deletes the sign in account itself. False when Firebase wants a fresh sign in first. */
     suspend fun deleteUser(): Boolean
     suspend fun signOut()
+    /** Links this device's sign in to a Google account, from a Google ID token (web auth.linkGoogle). */
+    suspend fun linkGoogle(idToken: String): LinkOutcome
 }
+
+/** The answer to Link Google, in web's words: linked, cancelled, in_use (that Google account has its own jobs), other. */
+enum class LinkOutcome { LINKED, CANCELLED, IN_USE, OTHER }
 
 /** No account at all (tests, captures, and a first run before sign in works). */
 class LocalOnlyAccount(initial: SignInState = SignInState.NeedsSignal, var acceptWrites: Boolean = false) : Account {
@@ -63,12 +69,32 @@ class LocalOnlyAccount(initial: SignInState = SignInState.NeedsSignal, var accep
     override suspend fun signOut() {
         s.value = SignInState.Unknown
     }
+
+    /** What the next Link Google answers, and the token it was given. */
+    var linkAnswer: LinkOutcome = LinkOutcome.OTHER
+    var linkedWith: String? = null
+    var linkEmail: String = "dana@example.com"
+    override suspend fun linkGoogle(idToken: String): LinkOutcome {
+        linkedWith = idToken
+        if (linkAnswer == LinkOutcome.LINKED) {
+            val uid = (s.value as? SignInState.SignedIn)?.uid ?: "uid-test"
+            s.value = SignInState.SignedIn(uid, linkEmail)
+        }
+        return linkAnswer
+    }
 }
 
 /** Firestore under users/{uid}. */
 class FirestoreAccount(private val kit: KitFirebase) : Account {
     override val state: StateFlow<SignInState> get() = kit.signInState
     override suspend fun ensure(online: Boolean): SignInState = kit.ensureSignedIn(online)
+
+    override suspend fun linkGoogle(idToken: String): LinkOutcome = when (kit.linkGoogle(idToken)) {
+        is LinkResult.Linked -> LinkOutcome.LINKED
+        is LinkResult.InUse -> LinkOutcome.IN_USE
+        LinkResult.Cancelled -> LinkOutcome.CANCELLED
+        is LinkResult.Failed -> LinkOutcome.OTHER
+    }
 
     override suspend fun write(path: String, data: JsonObject): Boolean = runCatching {
         kit.firestore.document(path).set(cloudMap(data)).await()

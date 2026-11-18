@@ -6,6 +6,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.appCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
+import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
@@ -21,6 +22,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.tasks.await
+
+/** The answer to Link Google. [InUse] carries the other sign in's credential for [KitFirebase.peek] and [KitFirebase.signInWith]. */
+sealed interface LinkResult {
+    data class Linked(val email: String?) : LinkResult
+    data class InUse(val credential: AuthCredential) : LinkResult
+    data object Cancelled : LinkResult
+    data class Failed(val reason: String) : LinkResult
+}
 
 /** Where sign in stands. A first run with no signal waits in [NeedsSignal] and the app keeps working on the device. */
 sealed interface SignInState {
@@ -81,14 +90,47 @@ class KitFirebase(
         return state
     }
 
-    /** "Link Google": the app gets a Google ID token from Credential Manager and passes it here. */
-    suspend fun linkGoogle(idToken: String): SignInState {
-        val user = auth.currentUser ?: return SignInState.Failed("not signed in")
+    /**
+     * "Link Google", as web: the app gets a Google ID token (see [GoogleSignIn]) and passes it here. When that Google
+     * account already has its own sign in, the answer is [LinkResult.InUse] with its credential, so the app can show
+     * both lists ([peek]) and let the person pick ([signInWith] or keep this one).
+     */
+    suspend fun linkGoogle(idToken: String): LinkResult {
+        val user = auth.currentUser ?: return LinkResult.Failed("not signed in")
         val credential = GoogleAuthProvider.getCredential(idToken, null)
-        val state = runCatching {
+        return try {
             val linked = user.linkWithCredential(credential).await().user ?: error("link failed")
-            SignInState.SignedIn(linked.uid, linkedEmail())
-        }.getOrElse { SignInState.Failed(it.message ?: "link failed") }
+            signIn.value = SignInState.SignedIn(linked.uid, linkedEmail())
+            LinkResult.Linked(linkedEmail())
+        } catch (e: com.google.firebase.auth.FirebaseAuthUserCollisionException) {
+            LinkResult.InUse(e.updatedCredential ?: credential)
+        } catch (e: Exception) {
+            LinkResult.Failed(e.javaClass.simpleName)
+        }
+    }
+
+    /**
+     * Looks at another sign in without leaving this one (web: a second app instance, deleted after). [block] gets that
+     * account's Firestore and user id. Null when the sign in or the read fails.
+     */
+    suspend fun <T> peek(credential: AuthCredential, block: suspend (FirebaseFirestore, String) -> T): T? {
+        val side = FirebaseApp.initializeApp(context, FirebaseApp.getInstance().options, "inspect-${System.currentTimeMillis()}")
+        return try {
+            val user = FirebaseAuth.getInstance(side).signInWithCredential(credential).await().user ?: return null
+            block(FirebaseFirestore.getInstance(side), user.uid)
+        } catch (e: Exception) {
+            null
+        } finally {
+            runCatching { side.delete() }
+        }
+    }
+
+    /** "Use my account": signs in as the other Google sign in. This device's list is the app's to keep or archive. */
+    suspend fun signInWith(credential: AuthCredential): SignInState {
+        val state = runCatching {
+            val user = auth.signInWithCredential(credential).await().user ?: error("no user")
+            SignInState.SignedIn(user.uid, linkedEmail())
+        }.getOrElse { SignInState.Failed(it.javaClass.simpleName) }
         signIn.value = state
         return state
     }
