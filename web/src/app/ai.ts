@@ -431,6 +431,14 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
       if (device) return onDevice();
       if (block === 'quota') return 'quota';
       if (block === 'noSignal' && !(await this.adult())) return 'cancelled';
+      if (block === 'noSignal' && !this.consent('clause_cards')) {
+        // The queue sends later with no one there, so the yes is asked now, while the person is here.
+        const env0 = buildEnvelope(prompt, this.models('clause_cards'), 0);
+        const a = await this.ui.preview({ feature: 'clause_cards', envelope: env0, bytes: envelopeBytes(env0), words: prompt.input, deviceReady: false });
+        if (a.decision !== 'send') return 'cancelled';
+        if (a.words !== undefined) prompt = buildPrompt('clause_cards', { clause: this.scrubFor(a.words) });
+        if (a.always) await this.giveConsent('clause_cards');
+      }
       await db.setClause({ status: 'waiting' });
       if (block === 'noSignal') await this.w.queue.enqueue('clause_cards', 'clause_cards', { prompt: prompt.text } as Json, { bytes: new TextEncoder().encode(prompt.text).length });
       return 'queued';
