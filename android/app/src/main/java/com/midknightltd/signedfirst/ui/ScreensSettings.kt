@@ -46,6 +46,12 @@ import com.midknightltd.signedfirst.data.begin
 import com.midknightltd.signedfirst.data.Core
 import com.midknightltd.signedfirst.data.deleteMyData
 import com.midknightltd.signedfirst.data.exportLedgerCsv
+import com.midknightltd.signedfirst.data.queuedWords
+import com.midknightltd.signedfirst.data.editQueuedWords
+import com.midknightltd.signedfirst.data.exportSaved
+import com.midknightltd.signedfirst.data.signOut
+import com.midknightltd.signedfirst.data.unsyncedSigned
+import com.midknightltd.signedfirst.data.Features
 import com.midknightltd.signedfirst.data.savePrefs
 import com.midknightltd.signedfirst.data.waitingCount
 import kotlinx.coroutines.launch
@@ -108,16 +114,20 @@ fun SettingsScreen(
 /** The hosted policy page (firebase.json /privacy). */
 const val PRIVACY_URL = "https://signed-first-mk.web.app/privacy"
 
-// 3.18 Models
+// 3.18 Models (web: more.tsx Models)
 @Composable
 fun ModelsScreen(
     core: Core,
     onBack: () -> Unit,
+    onNavigate: (ScreenDest) -> Unit = {},
 ) {
     val workspace by core.workspace.collectAsState()
     val prefs = workspace.preferences ?: com.midknightltd.signedfirst.data.Preferences(deviceId = core.env.deviceId)
     var useCloud by remember(prefs) { mutableStateOf(prefs.useCloud) }
-    val gateReady = core.gate.isReady
+    val gate by core.gate.state.collectAsState()
+    val fetched by core.configFetchedAt.collectAsState()
+    val quota by core.cloudQuotaSpent.collectAsState()
+    var checkMsg by remember { mutableStateOf<String?>(null) }
 
     ScreenScaffold(
         title = S("settings.models"),
@@ -126,16 +136,33 @@ fun ModelsScreen(
         online = core.online,
         waitingCount = core.waitingCount,
     ) {
-        SectionTitle(S("gate.title"))
         PaperCard {
-            Text(if (gateReady) S("gate.ready") else S("gate.missing.android"), style = Type.body)
-            if (!gateReady) {
-                PaperButton(
-                    text = S("common.tryAgain"),
-                    onClick = { core.env.scope.launch { core.gate.refresh() } },
-                    kind = PaperButtonKind.Secondary,
-                    tag = "models-gateRefresh",
-                )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap), verticalAlignment = Alignment.CenterVertically) {
+                val state = when (gate) {
+                    is com.midknightltd.hybridkit.gate.GateState.Ready -> S("models.state.ready")
+                    is com.midknightltd.hybridkit.gate.GateState.Downloading -> S("models.state.downloading")
+                    is com.midknightltd.hybridkit.gate.GateState.CanDownload -> S("gate.download")
+                    else -> S("models.state.missing")
+                }
+                Text("${S("models.device")}: $state", style = Type.bodyStrong, modifier = Modifier.weight(1f))
+                PaperButton(text = S("models.open"), onClick = { onNavigate(ScreenDest.ModelGate(returnTo = ScreenDest.Models)) }, kind = PaperButtonKind.Secondary, tag = "models-open")
+            }
+            Text(S("models.androidType"), style = Type.small)
+        }
+        PaperCard {
+            val list = core.config.models("cloud_model_list")
+            Text(S("models.cloud", "model" to (list.firstOrNull() ?: "")), style = Type.body)
+            Text(S("models.reader", "model" to (core.config.models("second_reader_model").firstOrNull() ?: "")), style = Type.body)
+            Text(S("models.busy", "models" to list.drop(1).joinToString(", ")), style = Type.body)
+            val regionOn = fetched != null && core.config.cloudState(userSwitch = true) == com.midknightltd.hybridkit.base.CloudState.ON
+            Text(S("models.region", "state" to if (regionOn) S("models.on") else S("models.off")), style = Type.body)
+            if (quota) Text(S("models.today"), style = Type.body)
+            when (val block = core.cloudBlock()) {
+                "offByUser" -> Hint(S("cloud.offByUser"))
+                "region" -> if (fetched != null) Hint(S("cloud.region"))
+                "access" -> Hint(S("cloud.access"))
+                "noSignal" -> Hint(S("sync.noSignal"))
+                else -> if (block != "none") Unit
             }
         }
 
@@ -155,15 +182,27 @@ fun ModelsScreen(
                 },
                 tag = "useCloud",
             )
+            Hint(fetched?.let { S("models.fetched", "time" to Fmt.timeText(java.time.Instant.ofEpochMilli(it).toString())) } ?: S("models.builtIn"))
+            PaperButton(
+                text = S("models.checkNow"),
+                onClick = {
+                    checkMsg = null
+                    core.env.scope.launch { if (!core.checkConfigNow()) checkMsg = S("models.checkNoSignal") }
+                },
+                kind = PaperButtonKind.Secondary,
+                tag = "models-check",
+            )
+            checkMsg?.let { Text(it, style = Type.bodyStrong) }
         }
     }
 }
 
-// 3.19 Account
+// 3.19 Account (web: more.tsx Account)
 @Composable
 fun AccountScreen(
     core: Core,
     onBack: () -> Unit,
+    onSignedOut: (wiped: Boolean) -> Unit = { onBack() },
 ) {
     ScreenScaffold(
         title = S("account.title"),
@@ -180,6 +219,9 @@ fun AccountScreen(
         var linking by remember { mutableStateOf(false) }
         var linkError by remember { mutableStateOf(false) }
         var inUse by remember { mutableStateOf(false) }
+        // Sign out asks: "signed" (signed records not synced), "changes" (drafts or cloud jobs only), "remove" (second confirm).
+        var ask by remember { mutableStateOf<String?>(null) }
+        var askN by remember { mutableStateOf(0) }
         PaperCard {
             if (linkedEmail != null) {
                 Text(S("account.linkedTo"), style = Type.body)
@@ -213,6 +255,22 @@ fun AccountScreen(
             )
             if (!core.online) Hint(S("account.noSignal"))
             if (linkError) ErrorLine(S("account.error"))
+        } else {
+            PaperButton(
+                text = S("account.signOut"),
+                onClick = {
+                    val signed = core.unsyncedSigned
+                    val changes = core.waitingCount
+                    when {
+                        signed > 0 -> { askN = signed; ask = "signed" }
+                        changes > 0 -> { askN = changes; ask = "changes" }
+                        else -> scope.launch { core.signOut(removeLocal = false); onSignedOut(false) }
+                    }
+                },
+                kind = PaperButtonKind.Secondary,
+                fullWidth = true,
+                tag = "account-signOut",
+            )
         }
         if (inUse) {
             AlertDialog(
@@ -221,25 +279,71 @@ fun AccountScreen(
                 confirmButton = { PaperButton(text = S("common.ok"), onClick = { inUse = false }, tag = "account-usedOk") },
             )
         }
-
-        PaperButton(
-            text = S("account.exportSaved"),
-            onClick = { /* export json */ },
-            kind = PaperButtonKind.Secondary,
-            fullWidth = true,
-            tag = "account-exportSaved",
-        )
+        when (ask) {
+            "changes" -> ConfirmDialog(
+                text = S("account.unsynced", "n" to askN), yes = S("account.signOut"), no = S("common.stay"),
+                onYes = { ask = null; scope.launch { core.signOut(removeLocal = false); onSignedOut(false) } },
+                onNo = { ask = null },
+            )
+            "signed" -> AlertDialog(
+                onDismissRequest = { ask = null },
+                title = { Text(S("account.unsyncedSigned", "n" to askN), style = Type.title) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+                        PaperButton(text = S("account.exportSaved"), onClick = { ask = null; core.exportSaved(context) }, fullWidth = true, tag = "signout-export")
+                        PaperButton(text = S("common.stay"), onClick = { ask = null }, kind = PaperButtonKind.Secondary, fullWidth = true, tag = "signout-stay")
+                        PaperButton(text = S("account.removeLocal"), onClick = { ask = "remove" }, kind = PaperButtonKind.Danger, fullWidth = true, tag = "signout-remove")
+                    }
+                },
+                confirmButton = {},
+                containerColor = Tokens.paper,
+            )
+            "remove" -> ConfirmDialog(
+                text = S("account.removeConfirm"), yes = S("account.removeLocal"), no = S("common.stay"), danger = true,
+                onYes = { ask = null; scope.launch { core.signOut(removeLocal = true); onSignedOut(true) } },
+                onNo = { ask = null },
+            )
+        }
     }
 }
 
-// 3.20 What goes up
+private val FEATURE_NAME = mapOf(
+    Features.CLIENT_LINE to "feature.client_line", Features.SCOPE_DRAFT to "feature.draft", Features.CLIENT_SUMMARY to "feature.client_note",
+    Features.SECOND_READER to "feature.second_reader", Features.CLAUSE_CARDS to "feature.clause", Features.JOB_SUMMARY to "feature.job_summary",
+)
+private val MODE_LINE = mapOf(
+    Features.CLIENT_LINE to "ledger.mode.client_line", Features.SCOPE_DRAFT to "ledger.mode.draft", Features.CLIENT_SUMMARY to "ledger.mode.client_note",
+    Features.SECOND_READER to "ledger.mode.second_reader", Features.CLAUSE_CARDS to "ledger.mode.clause", Features.JOB_SUMMARY to "ledger.mode.job_summary",
+)
+
+/** A queued job's state in words (spec 3.20; web more.tsx jobState). */
+private fun jobState(j: com.midknightltd.hybridkit.queue.CloudJob, online: Boolean, now: Long): String = when (j.status) {
+    com.midknightltd.hybridkit.queue.JobStatus.FAILED -> if (j.lastError == "app_check" || j.lastError == "unauthenticated") S("wgu.state.blocked") else S("wgu.state.failed")
+    com.midknightltd.hybridkit.queue.JobStatus.RUNNING -> S("wgu.state.running")
+    com.midknightltd.hybridkit.queue.JobStatus.WAITING_QUOTA -> S("wgu.state.cloud")
+    com.midknightltd.hybridkit.queue.JobStatus.DONE -> S("wgu.state.done")
+    else -> when {
+        !online -> S("wgu.state.signal")
+        j.nextTryAt > now -> S("wgu.state.retry", "time" to Fmt.timeText(java.time.Instant.ofEpochMilli(j.nextTryAt).toString()))
+        else -> S("wgu.state.signal")
+    }
+}
+
+// 3.20 What goes up (web: more.tsx WhatGoesUp)
 @Composable
 fun WhatGoesUpScreen(
     core: Core,
     onBack: () -> Unit,
 ) {
-    val entries = core.whatGoesUp.log.entries()
     LogView(core, "what_goes_up_view")
+    val jobs by core.env.jobStore.observe().collectAsState(initial = emptyList())
+    val fails by androidx.compose.runtime.produceState(initialValue = emptyList<com.midknightltd.hybridkit.ledger.LedgerEntry>(), jobs) {
+        value = core.env.ledgerStore.all().filter { !it.ok && it.side == com.midknightltd.hybridkit.core.Side.CLOUD }.takeLast(50).reversed()
+    }
+    var tab by remember { mutableStateOf("req") }
+    var showText by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var editing by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val scope = rememberCoroutineScope()
 
     ScreenScaffold(
         title = S("wgu.title"),
@@ -248,29 +352,81 @@ fun WhatGoesUpScreen(
         online = core.online,
         waitingCount = core.waitingCount,
     ) {
-        Hint(S("wgu.header"))
-
-        if (entries.isEmpty()) {
-            PaperCard {
-                Text(S("wgu.empty"), style = Type.body)
-            }
-        } else {
-            entries.forEach { entry ->
+        Text(S("wgu.header"), style = Type.body)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+            PaperButton(text = S("wgu.tab.requests"), onClick = { tab = "req" }, kind = if (tab == "req") PaperButtonKind.Primary else PaperButtonKind.Secondary, modifier = Modifier.weight(1f), tag = "wgu-tab-req")
+            PaperButton(text = S("wgu.tab.sync"), onClick = { tab = "sync" }, kind = if (tab == "sync") PaperButtonKind.Primary else PaperButtonKind.Secondary, modifier = Modifier.weight(1f), tag = "wgu-tab-sync")
+        }
+        if (tab == "req") {
+            val waiting = jobs.filter { it.status != com.midknightltd.hybridkit.queue.JobStatus.DONE }
+            val sent = core.whatGoesUp.log.entries().takeLast(50).reversed()
+            SectionTitle(S("wgu.waiting"))
+            if (waiting.isEmpty() && sent.isEmpty() && fails.isEmpty()) Text(S("wgu.empty"), style = Type.body)
+            if (!core.online && waiting.isNotEmpty()) Hint(S("wgu.openApp"))
+            waiting.forEach { j ->
                 PaperCard(wash = true) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(entry.feature, style = Type.label)
-                        val iso = java.time.Instant.ofEpochMilli(entry.at).toString()
-                        Text(Fmt.timeText(iso), style = Type.small)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap), verticalAlignment = Alignment.CenterVertically) {
+                        Text(S(FEATURE_NAME[j.kind] ?: "feature.draft"), style = Type.bodyStrong, modifier = Modifier.weight(1f))
+                        Chip(text = jobState(j, core.online, core.env.clock.nowMs()), style = ChipStyle.Copy, tag = "wgu-state-${j.id}")
                     }
-                    Text(entry.text, style = Type.body)
-                    Text(S("preview.bytes", "n" to entry.bytes), style = Type.monoSmall)
+                    val words = queuedWords(j.payload)
+                    Text(words, style = Type.monoSmall)
+                    Text(S("preview.bytes", "n" to words.toByteArray(Charsets.UTF_8).size), style = Type.monoSmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+                        if (j.kind == Features.SCOPE_DRAFT) PaperButton(text = S("preview.edit"), onClick = { editing = j.id to words }, kind = PaperButtonKind.Secondary, tag = "wgu-edit-${j.id}")
+                        PaperButton(text = S("common.remove"), onClick = { scope.launch { core.queue.remove(j.id) } }, kind = PaperButtonKind.Danger, tag = "wgu-remove-${j.id}")
+                    }
                 }
             }
+            SectionTitle(S("wgu.sent"))
+            sent.forEachIndexed { i, d ->
+                PaperCard(onClick = { showText = S(FEATURE_NAME[d.feature] ?: "feature.draft") to d.text }) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+                        Text(S(FEATURE_NAME[d.feature] ?: "feature.draft"), style = Type.bodyStrong, modifier = Modifier.weight(1f))
+                        Text(S("preview.bytes", "n" to d.bytes), style = Type.small)
+                    }
+                    Text(Fmt.timeText(java.time.Instant.ofEpochMilli(d.at).toString()), style = Type.small, modifier = Modifier.testTag("wgu-sent-$i"))
+                }
+            }
+            fails.forEach { f ->
+                PaperCard {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+                        Text(S(FEATURE_NAME[f.feature] ?: "feature.draft"), style = Type.bodyStrong, modifier = Modifier.weight(1f))
+                        Chip(text = S("wgu.state.failed"), style = ChipStyle.Stamp)
+                    }
+                    Text(listOfNotNull(Fmt.timeText(java.time.Instant.ofEpochMilli(f.at).toString()), f.cloudModel, f.failure).joinToString(" "), style = Type.small)
+                }
+            }
+        } else {
+            PaperCard {
+                listOf("wgu.sync.jobs", "wgu.sync.client", "wgu.sync.signed", "wgu.sync.book").forEach { Text("\u2022 " + S(it), style = Type.body) }
+                Text(if (core.unsyncedSigned > 0) S("wgu.sync.pending") else S("wgu.sync.local"), style = Type.bodyStrong)
+            }
+        }
+        showText?.let { (title, text) ->
+            AlertDialog(
+                onDismissRequest = { showText = null },
+                title = { Text(title, style = Type.title) },
+                text = { Text(text, style = Type.monoSmall) },
+                confirmButton = { PaperButton(text = S("common.ok"), onClick = { showText = null }, tag = "wgu-textOk") },
+                containerColor = Tokens.paper,
+            )
+        }
+        editing?.let { (id, start) ->
+            var words by remember(id) { mutableStateOf(start) }
+            AlertDialog(
+                onDismissRequest = { editing = null },
+                title = { Text(S("preview.edit"), style = Type.title) },
+                text = { SFField(label = S("preview.edit"), value = words, onValueChange = { words = it.take(600) }, limit = 600, singleLine = false, tag = "wguWords") },
+                confirmButton = { PaperButton(text = S("common.save"), onClick = { editing = null; scope.launch { core.editQueuedWords(id, words) } }, tag = "wgu-editSave") },
+                dismissButton = { PaperButton(text = S("common.cancel"), onClick = { editing = null }, kind = PaperButtonKind.Secondary, tag = "wgu-editCancel") },
+                containerColor = Tokens.paper,
+            )
         }
     }
 }
 
-// 3.21 Ledger
+// 3.21 Ledger (web: more.tsx LedgerScreen)
 @Composable
 fun LedgerScreen(
     core: Core,
@@ -279,10 +435,18 @@ fun LedgerScreen(
 ) {
     LogView(core, "ledger_view")
     val workspace by core.workspace.collectAsState()
-    val allSigned = workspace.orders.values.filter { it.status == "signed" }
-    val totalCents = allSigned.sumOf { it.totals.totalCents }
-    val totalDays = allSigned.sumOf { it.daysAdded }
-    val cur = workspace.business?.currency ?: "CAD"
+    val rows by androidx.compose.runtime.produceState<List<com.midknightltd.hybridkit.ledger.LedgerEntry>?>(initialValue = null) {
+        value = core.env.ledgerStore.all()
+    }
+    var runsOf by remember { mutableStateOf<String?>(null) }
+    val features = listOf(Features.CLIENT_LINE, Features.SCOPE_DRAFT, Features.CLIENT_SUMMARY, Features.SECOND_READER, Features.CLAUSE_CARDS, Features.JOB_SUMMARY)
+    val orders = workspace.orders.values
+    fun waitingOf(f: String) = when (f) {
+        Features.SCOPE_DRAFT -> orders.count { it.draftSource == "WAITING" }
+        Features.SECOND_READER -> orders.count { it.secondReader?.status == "waiting" }
+        Features.CLAUSE_CARDS -> if (workspace.clause?.status == "waiting") 1 else 0
+        else -> 0
+    }
 
     ScreenScaffold(
         title = S("ledger.title"),
@@ -293,48 +457,70 @@ fun LedgerScreen(
         online = core.online,
         waitingCount = core.waitingCount,
     ) {
-        PaperCard(wash = true) {
-            Text(S("job.signedExtras"), style = Type.heading)
-            Text(
-                if (allSigned.size == 1) S("job.summaryLineOne", "delta" to Fmt.delta(totalCents, cur), "days" to Fmt.daysDelta(totalDays.toInt()))
-                else S("job.summaryLine", "delta" to Fmt.delta(totalCents, cur), "days" to Fmt.daysDelta(totalDays.toInt()), "n" to allSigned.size),
-                style = Type.title,
-            )
+        val all = rows
+        if (all == null) {
+            Text(S("ledger.counting"), style = Type.body)
+        } else if (all.isEmpty()) {
+            Text(S("ledger.empty"), style = Type.body)
         }
-
-        if (allSigned.isEmpty()) {
-            Text(S("ledger.empty"), style = Type.small)
-        } else {
-            allSigned.forEach { o ->
-                val job = workspace.jobs[o.jobId]
-                PaperCard {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(o.displayLabel, style = Type.bodyStrong)
-                        Text(Fmt.delta(o.totals.totalCents, o.rates.currency), style = Type.label)
-                    }
-                    if (job != null) {
-                        Text(job.name, style = Type.small)
+        features.forEach { f ->
+            val mine = all.orEmpty().filter { it.feature == f && it.ok }
+            PaperCard(onClick = { runsOf = f }) {
+                Text(S(FEATURE_NAME.getValue(f)), style = Type.bodyStrong, modifier = Modifier.testTag("ledger-row-$f"))
+                Text(S(MODE_LINE.getValue(f)), style = Type.small)
+                listOf(
+                    S("ledger.col.device") to mine.count { it.side == com.midknightltd.hybridkit.core.Side.DEVICE },
+                    S("ledger.col.cloud") to mine.count { it.side == com.midknightltd.hybridkit.core.Side.CLOUD },
+                    S("ledger.col.app") to mine.count { it.side == com.midknightltd.hybridkit.core.Side.APP },
+                    S("ledger.col.waiting") to waitingOf(f),
+                ).chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+                        pair.forEach { (label, n) ->
+                            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Tokens.pad)) {
+                                Text(label, style = Type.label, modifier = Modifier.weight(1f))
+                                Text("$n", style = Type.bodyStrong)
+                            }
+                        }
                     }
                 }
             }
         }
+        val leftOut = all.orEmpty().count { !it.ok && it.rejectReason != null }
+        val failed = all.orEmpty().count { !it.ok && it.rejectReason == null }
+        Text(S("ledger.leftOut", "n" to leftOut), style = Type.body)
+        Text(S("ledger.failed", "n" to failed), style = Type.body)
 
-        PaperButton(
-            text = S("job.exportCsv"),
-            onClick = {
-                val span = core.telemetry.begin("export")
-                runCatching { core.exportLedgerCsv() }
-                    .onSuccess { span.end("success", mapOf("format" to "csv")) }
-                    .onFailure { span.end("failed", mapOf("format" to "csv")) }
-            },
-            kind = PaperButtonKind.Secondary,
-            fullWidth = true,
-            tag = "ledger-exportCsv",
-        )
+        runsOf?.let { f ->
+            AlertDialog(
+                onDismissRequest = { runsOf = null },
+                title = { Text(S(FEATURE_NAME.getValue(f)), style = Type.title) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(Tokens.pad)) {
+                        all.orEmpty().filter { it.feature == f }.takeLast(20).reversed().forEach { r ->
+                            val src = when (r.side) {
+                                com.midknightltd.hybridkit.core.Side.DEVICE -> S("chip.onDevice")
+                                com.midknightltd.hybridkit.core.Side.CLOUD -> S("chip.inCloud")
+                                else -> S("chip.byApp")
+                            }
+                            Text(
+                                listOfNotNull(
+                                    Fmt.timeText(java.time.Instant.ofEpochMilli(r.at).toString()), src, r.cloudModel,
+                                    String.format(java.util.Locale.ROOT, "%.1f s", r.ms / 1000.0),
+                                    if (r.ok) "\u2713" else (r.failure ?: r.rejectReason ?: ""),
+                                ).joinToString(", "),
+                                style = Type.small,
+                            )
+                        }
+                    }
+                },
+                confirmButton = { PaperButton(text = S("common.ok"), onClick = { runsOf = null }, tag = "ledger-runsOk") },
+                containerColor = Tokens.paper,
+            )
+        }
     }
 }
 
-// 3.22 Delete my data
+// 3.22 Delete my data (web: more.tsx DeleteData)
 @Composable
 fun DeleteMyDataScreen(
     core: Core,
@@ -344,6 +530,17 @@ fun DeleteMyDataScreen(
     var busy by remember { mutableStateOf(false) }
     // A step failed (web more.tsx "paused"): the marker stays, nothing on the device is cleared, the button retries.
     var paused by remember { mutableStateOf(false) }
+    var askAgain by remember { mutableStateOf(false) }
+    val online = core.online
+    fun run() {
+        busy = true
+        core.env.scope.launch {
+            val done = core.deleteMyData()
+            busy = false
+            paused = !done
+            if (done) onDeleted()
+        }
+    }
 
     ScreenScaffold(
         title = S("delete.title"),
@@ -353,37 +550,40 @@ fun DeleteMyDataScreen(
         waitingCount = core.waitingCount,
     ) {
         PaperCard(wash = true) {
-            SectionTitle(S("delete.title"))
             Text(S("delete.body"), style = Type.body)
+            if (busy) Text(S("delete.deleting", "n" to "").trim(), style = Type.bodyStrong, modifier = Modifier.testTag("delete-busy"))
             if (paused) Text(S("delete.paused"), style = Type.bodyStrong, modifier = Modifier.testTag("delete-paused"))
         }
-
+        if (paused) {
+            PaperButton(text = S("delete.retry"), onClick = { run() }, kind = PaperButtonKind.Danger, enabled = online && !busy, fullWidth = true, tag = "delete-retry")
+        }
         PaperButton(
-            text = if (paused) S("delete.retry") else S("delete.confirm"),
-            onClick = {
-                busy = true
-                core.telemetry.log("delete_data_start")
-                core.env.scope.launch {
-                    val done = core.deleteMyData()
-                    busy = false
-                    paused = !done
-                    if (done) onDeleted()
-                }
-            },
+            text = S("delete.go"),
+            onClick = { core.telemetry.log("delete_data_start"); askAgain = true },
             kind = PaperButtonKind.Danger,
-            enabled = !busy,
+            enabled = online && !busy,
             fullWidth = true,
-            tag = "delete-confirm",
+            tag = "delete-go",
         )
+        if (!online) Hint(S("delete.noSignal"))
+        PaperButton(text = S("delete.keep"), onClick = onBack, kind = PaperButtonKind.Secondary, fullWidth = true, tag = "delete-keep")
+        if (askAgain) {
+            ConfirmDialog(
+                text = S("delete.confirm"), yes = S("delete.go"), no = S("delete.keep"), danger = true,
+                onYes = { askAgain = false; run() },
+                onNo = { askAgain = false },
+            )
+        }
     }
 }
 
-// 3.23 About
+// 3.23 About (web: more.tsx About)
 @Composable
 fun AboutScreen(
     core: Core,
     onBack: () -> Unit,
 ) {
+    val events by core.telemetry.events.collectAsState()
     ScreenScaffold(
         title = S("about.title"),
         onBack = onBack,
@@ -402,6 +602,12 @@ fun AboutScreen(
                     Text(S(key), style = Type.body)
                 }
             }
+        }
+
+        SectionTitle(S("about.counts"))
+        PaperCard {
+            Hint(S("about.eventCount", "n" to events.size))
+            Text(core.telemetry.table.keys.joinToString(", "), style = Type.small)
         }
 
         SectionTitle(S("about.licences"))

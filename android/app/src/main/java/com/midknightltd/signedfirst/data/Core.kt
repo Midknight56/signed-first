@@ -299,10 +299,42 @@ class Core(val env: Env) {
         config.cloudState(userSwitch = ws.value.preferences.let { it?.useCloud != false && it?.adultConfirmed != false })
     val cloudNotOffered: Boolean get() = config.cloudState(userSwitch = true) != CloudState.ON
 
+    /** Spec 3.0: a cloud call failed its access check (App Check or sign in); the next cloud answer clears it. */
+    val cloudAccessFailed = MutableStateFlow(false)
+
+    /** Why the cloud cannot be used now (web ai.ts cloudBlock): "noSignal", "offByUser", "region", "access" or "none". */
+    fun cloudBlock(): String = when {
+        !online -> "noSignal"
+        cloudState() == CloudState.OFF_BY_USER -> "offByUser"
+        cloudState() != CloudState.ON -> "region"
+        cloudAccessFailed.value -> "access"
+        else -> "none"
+    }
+
+    /** When Remote Config last answered this session (spec 3.18 "Settings last fetched"); null: built in settings. */
+    val configFetchedAt = MutableStateFlow<Long?>(null)
+    // The wall clock, not env.clock: a display time must not move the clock the records are stamped with.
+    private fun markConfigFresh() { config.markFresh(); configFetchedAt.value = System.currentTimeMillis() }
+
+    /** Spec 3.18 "Check now": false with no signal ("No signal. Using the last settings."). */
+    suspend fun checkConfigNow(): Boolean {
+        if (!online) return false
+        if (env.refreshConfig()) markConfigFresh()
+        return true
+    }
+
+    /** How the last "Read my clause" ended: "declined", "queued", "read", "failed" or "quota" (spec 3.16 states). */
+    @Volatile var clauseOutcome: String = "none"
+
+    private val runMetaFlow = MutableStateFlow<Map<String, RunMeta>>(emptyMap())
+    /** The facts behind a source chip ("draft/<order id>"), kept on this device only (web: Order._runs). */
+    val runMeta: StateFlow<Map<String, RunMeta>> = runMetaFlow.asStateFlow()
+    fun setRunMeta(key: String, m: RunMeta) { runMetaFlow.value = runMetaFlow.value + (key to m) }
+
     suspend fun start() {
         gate.refresh()
         if (online) {
-            if (env.refreshConfig()) config.markFresh()
+            if (env.refreshConfig()) markConfigFresh()
             val s = env.account.ensure(true)
             if (s is SignInState.SignedIn) syncNow()
         }
@@ -310,7 +342,7 @@ class Core(val env: Env) {
 
     suspend fun onSignal() {
         if (!online) return
-        if (!config.freshThisSession && env.refreshConfig()) config.markFresh()
+        if (!config.freshThisSession && env.refreshConfig()) markConfigFresh()
         if (env.account.ensure(true) is SignInState.SignedIn) syncNow()
         queue.runDue(true)
     }
@@ -505,6 +537,9 @@ class Core(val env: Env) {
 
     private suspend fun runQueuedClause(payload: String): HandlerResult = noAdult() ?: sendQueuedClause(payload)
 }
+
+/** A model run's facts for the source chip's sheet (spec 3.0; web db.ts RunMeta). */
+data class RunMeta(val model: String?, val ms: Long, val kept: Int, val dropped: Int)
 
 /** Spec 5: the modes of the three features that wait for the person's yes before they may reach the cloud. */
 private val SPEC_MODE = mapOf(

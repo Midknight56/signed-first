@@ -148,6 +148,7 @@ fun SignedApp(
                 if (order != null) nav.resetTo(ScreenDest.JobLedger(order.jobId))
                 else nav.resetTo(ScreenDest.Home)
             },
+            onNewExtra = { jobId -> nav.replace(ScreenDest.Ask(jobId)) },
         )
         // 3.12 Signed Extra
         is ScreenDest.SignedExtra -> SignedExtraScreen(
@@ -189,11 +190,13 @@ fun SignedApp(
         is ScreenDest.Models -> ModelsScreen(
             core = core,
             onBack = { nav.goBack() },
+            onNavigate = { nav.navigate(it) },
         )
         // 3.19 Account
         is ScreenDest.AccountScreen -> AccountScreen(
             core = core,
             onBack = { nav.goBack() },
+            onSignedOut = { wiped -> nav.resetTo(if (wiped) ScreenDest.Tour else ScreenDest.Home) },
         )
         // 3.20 What Goes Up
         is ScreenDest.WhatGoesUp -> WhatGoesUpScreen(

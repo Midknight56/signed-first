@@ -223,6 +223,8 @@ fun SourceChip(
     factsText: String? = null,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    meta: com.midknightltd.signedfirst.data.RunMeta? = null,
+    tag: String = "source:$source",
 ) {
     val (label, style) = when (source) {
         "ON_DEVICE" -> S("chip.onDevice") to ChipStyle.Solid
@@ -230,7 +232,34 @@ fun SourceChip(
         "TYPED", "HAND" -> S("chip.typed") to ChipStyle.Outline
         else -> S("chip.byApp") to ChipStyle.Outline
     }
-    Chip(text = label, modifier = modifier, style = style, onClick = onClick, tag = "source:$source")
+    // Spec 3.0: a tap shows the model, the time taken, the checks passed and the items dropped (web core.tsx SourceChip).
+    var open by remember { mutableStateOf(false) }
+    Chip(text = label, modifier = modifier, style = style, onClick = onClick ?: { open = true }, tag = tag)
+    if (open) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(label, style = Type.title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Tokens.pad)) {
+                    val model = meta?.model ?: when (source) { "ON_DEVICE" -> S("gate.title"); "IN_CLOUD", "TYPED", "HAND" -> label; else -> S("chip.byApp") }
+                    listOf(
+                        S("chipSheet.model") to model,
+                        S("chipSheet.time") to (meta?.let { String.format(java.util.Locale.ROOT, "%.1f s", it.ms / 1000.0) } ?: "0 s"),
+                        S("chipSheet.checks") to "${meta?.kept ?: 0}",
+                        S("chipSheet.dropped") to "${meta?.dropped ?: 0}",
+                    ).forEach { (k2, v) ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+                            Text(k2, style = Type.label, modifier = Modifier.weight(1f))
+                            Text(v, style = Type.body)
+                        }
+                    }
+                }
+            },
+            confirmButton = { PaperButton(text = S("common.ok"), onClick = { open = false }, tag = "chip-ok") },
+            containerColor = Tokens.paper,
+            shape = RoundedCornerShape(Tokens.corner),
+        )
+    }
 }
 
 @Composable

@@ -91,3 +91,22 @@ fun Core.exportLedger(context: Context, jobId: String, format: String): Boolean 
     span.end("success", mapOf("format" to format))
     return true
 }
+
+/** Spec 3.19 "Export saved records": every order of the open jobs as one CSV, through the share sheet. */
+fun Core.exportSaved(context: Context): Boolean {
+    val w = workspace.value
+    val orders = w.openJobs().flatMap { w.ordersOf(it.id) }
+    val span = telemetry.begin("export")
+    val file = try {
+        val dir = File(context.cacheDir, "orders").apply { mkdirs() }
+        File(dir, "records.csv").apply { writeText(ledgerCsvOf(orders), Charsets.UTF_8) }
+    } catch (e: Exception) {
+        span.end("failed", mapOf("format" to "csv"))
+        return false
+    }
+    val intent = shareFileIntent(context, file, "text/csv", "records")
+    if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
+    span.end("success", mapOf("format" to "csv"))
+    return true
+}
