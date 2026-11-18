@@ -1,7 +1,7 @@
 // Web kit entry. The app imports from here (vendored at web/kit/).
 export * from './types';
 export * from './interfaces';
-export { HybridError, classifyError } from './errors';
+export { HybridError, classifyError, tooBigForQuota } from './errors';
 export { createSchemaGuard, KEYWORDS } from './schemaGuard';
 export { createPreview, findPersonal, assertNoPersonal } from './preview';
 export { createRouter } from './router';

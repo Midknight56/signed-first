@@ -1,5 +1,5 @@
 // Hybrid router: one model instance per feature, mode and cloud model; reports the side from the SDK answer.
-import { HybridError, classifyError } from './errors';
+import { HybridError, classifyError, tooBigForQuota } from './errors';
 import type {
   AiBackend,
   AiModel,
@@ -210,7 +210,7 @@ export function createRouter(o: {
         else await o.preview?.recordKept(desc.bytes);
         return r;
       } catch (e) {
-        const err = classifyError(e, { online: online() });
+        const err = tooBigForQuota(classifyError(e, { online: online() }), cloud && mode !== 'ONLY_ON_DEVICE' ? desc.bytes : 0);
         err.source ??= cloud && mode !== 'ONLY_ON_DEVICE' ? 'cloud' : 'device';
         const modelName = mode === 'ONLY_ON_DEVICE' ? undefined : list[idx];
         if (modelName && err.source === 'cloud') err.modelName = modelName;

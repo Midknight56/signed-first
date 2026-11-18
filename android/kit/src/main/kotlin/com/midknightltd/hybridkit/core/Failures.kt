@@ -85,7 +85,27 @@ object Failures {
             else -> FailureKind.OTHER
         }
         val wait = if (kind == FailureKind.RATE_LIMITED) retryAfterMs(text) else null
-        return KitFailure(kind, error.message ?: kind.word, error, status, wait)
+        val tokenLimit = if (kind == FailureKind.RATE_LIMITED) inputTokenLimit(text) else null
+        return KitFailure(kind, error.message ?: kind.word, error, status, wait, tokenLimit)
+    }
+
+    private val tokenQuotaInBody = Regex("\"quotaId\"\\s*:\\s*\"[^\"]*InputTokensPer[^\"]*\"[^\\]]*?\"quotaValue\"\\s*:\\s*\"(\\d+)\"")
+    private val tokenQuotaInMessage = Regex("metric:\\s*\\S*input_token_count,\\s*limit:\\s*(\\d+)")
+
+    /** The input tokens per minute quota a 429 names (the raw body's quotaId and quotaValue, or the message's metric). */
+    fun inputTokenLimit(text: String): Long? =
+        (tokenQuotaInBody.find(text) ?: tokenQuotaInMessage.find(text))?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it > 0 }
+
+    /**
+     * Spec C R15. On the free tier a single prompt over the input tokens per minute quota (250,000) gets a 429, never
+     * the context window 400 (receipt in INTERFACE.md). Retrying cannot help when this payload alone could pass the
+     * limit, so it is TOO_BIG (fail at once, manual path). bytes / 3 >= limit is generous: real text runs about 6
+     * bytes a token. A smaller payload on the same quota stays RATE_LIMITED: several calls added up inside the minute.
+     */
+    fun tooBigForQuota(f: KitFailure, bytes: Long): KitFailure {
+        val limit = f.inputTokenLimit
+        if (f.kind != FailureKind.RATE_LIMITED || limit == null || bytes / 3.0 < limit) return f
+        return KitFailure(FailureKind.TOO_BIG, f.message ?: FailureKind.TOO_BIG.word, f, f.httpStatus, null, limit)
     }
 
     private val retryDelay = Regex(""""retryDelay"\s*:\s*"([\d.]+)s"""")
