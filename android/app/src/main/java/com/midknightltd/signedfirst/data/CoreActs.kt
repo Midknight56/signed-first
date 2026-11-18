@@ -38,6 +38,7 @@ import com.midknightltd.signedfirst.logic.buildEnvelope
 import com.midknightltd.hybridkit.base.CloudState
 import com.midknightltd.hybridkit.ai.ModelReply
 import com.midknightltd.hybridkit.queue.HandlerResult
+import com.midknightltd.hybridkit.queue.JobStatus
 import com.midknightltd.signedfirst.logic.checkClause
 import com.midknightltd.signedfirst.logic.checkClauseCards
 import com.midknightltd.signedfirst.logic.checkClientFields
@@ -1405,6 +1406,16 @@ fun Core.runSecondReader(orderId: String, fromTap: Boolean = false) {
 internal suspend fun Core.sendReader(orderId: String, words: String, revision: Int): HandlerResult {
     val order = workspace.value.orders[orderId] ?: return HandlerResult.Done("gone")
     if (order.status != "draft" || order.draftRevision != revision || order.lines.isEmpty()) return HandlerResult.Done("stale")
+    // V25: A3 reads the accepted draft. An A1 still queued for these very lines will replace them and start its own
+    // reader (applyDraftAnswer), so this one ends with no call; its chip is off, so a failed A1 never leaves it waiting.
+    val draftQueued = env.jobStore.all().any {
+        it.kind == Features.SCOPE_DRAFT && it.target == orderId && readQueued(it.payload)?.revision == revision &&
+            (it.status == JobStatus.WAITING || it.status == JobStatus.RUNNING || it.status == JobStatus.WAITING_QUOTA)
+    }
+    if (draftQueued) {
+        saveOrder(order.copy(secondReader = SecondReaderRecord(status = "off", forRevision = order.draftRevision)), bumpRevision = false)
+        return HandlerResult.Done("waits for the accepted draft")
+    }
     if (readerModels().none { it != order.draftModel }) {
         saveOrder(order.copy(secondReader = SecondReaderRecord(status = "unavailable", forRevision = order.draftRevision)), bumpRevision = false)
         return HandlerResult.Done("unavailable")
