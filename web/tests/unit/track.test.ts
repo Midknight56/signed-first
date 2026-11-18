@@ -43,6 +43,6 @@ describe('analytics events (spec 4.9)', () => {
   });
 
   it('time buckets', () => {
-    expect([msBucket(0), msBucket(1999), msBucket(2000), msBucket(29999), msBucket(30000)]).toEqual(['lt2s', 'lt2s', '2to10s', '10to30s', 'gt30s']);
+    expect([msBucket(0), msBucket(1999), msBucket(2000), msBucket(29999), msBucket(30000), msBucket(30001)]).toEqual(['lt2s', 'lt2s', '2to10s', '10to30s', '10to30s', 'gt30s']);
   });
 });

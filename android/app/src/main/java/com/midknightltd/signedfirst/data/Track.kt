@@ -27,7 +27,7 @@ fun Telemetry.begin(name: String, params: Map<String, Any> = emptyMap()): Span {
 fun msBucket(ms: Long): String = when {
     ms < 2000 -> "lt2s"
     ms < 10000 -> "2to10s"
-    ms < 30000 -> "10to30s"
+    ms <= 30000 -> "10to30s"
     else -> "gt30s"
 }
 

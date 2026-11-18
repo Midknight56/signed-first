@@ -41,7 +41,7 @@ export async function within<T>(t: Telemetry, name: string, work: () => Promise<
 export function msBucket(ms: number): 'lt2s' | '2to10s' | '10to30s' | 'gt30s' {
   if (ms < 2000) return 'lt2s';
   if (ms < 10000) return '2to10s';
-  if (ms < 30000) return '10to30s';
+  if (ms <= 30000) return '10to30s';
   return 'gt30s';
 }
 
