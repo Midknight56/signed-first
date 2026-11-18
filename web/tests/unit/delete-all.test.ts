@@ -44,15 +44,21 @@ describe('Delete my data leaves nothing on the device (spec 4.8)', () => {
     expect(await kv.keys()).toEqual([]);
   });
 
-  it('the next start deletes every other database of this site before it opens them, once', async () => {
+  it('the next start deletes only the databases of this app (its store and the Firestore cache of its project), once', async () => {
     const idb = new IDBFactory();
     const storage = memStorage();
-    for (const n of ['signed-first', 'firestore/[DEFAULT]/signed-first/main', 'firebaseLocalStorageDb', 'firebase-heartbeat-database']) await openDb(idb, n);
-    await purgeIfAsked(idb, storage);
-    expect((await idb.databases()).length).toBe(4);
+    const mine = ['signed-first', 'firestore/[DEFAULT]/sf-proj/main'];
+    const others = ['firestore/[DEFAULT]/other-proj/main', 'firebaseLocalStorageDb', 'another-app'];
+    for (const n of [...mine, ...others]) await openDb(idb, n);
+    storage.setItem('firestore_clients_[DEFAULT]_sf-proj_1', 'x');
+    storage.setItem('another-app.key', 'keep');
+    await purgeIfAsked('sf-proj', idb, storage);
+    expect((await idb.databases()).length).toBe(5);
     askPurge(storage);
-    await purgeIfAsked(idb, storage);
-    expect((await idb.databases()).map((d) => d.name)).toEqual([]);
-    expect(storage.length).toBe(0);
+    await purgeIfAsked('sf-proj', idb, storage);
+    expect((await idb.databases()).map((d) => d.name).sort()).toEqual([...others].sort());
+    expect(storage.getItem('firestore_clients_[DEFAULT]_sf-proj_1')).toBeNull();
+    expect(storage.getItem('another-app.key')).toBe('keep');
+    expect(storage.getItem('sf.purge')).toBeNull();
   });
 });
