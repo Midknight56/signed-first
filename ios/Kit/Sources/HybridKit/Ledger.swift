@@ -58,6 +58,13 @@ public struct LedgerCounts: Sendable, Equatable {
 public protocol LedgerStore: Sendable {
   func append(_ entry: LedgerEntry) async
   func entries() async -> [LedgerEntry]
+  /// Empties the entries this store holds on the iPhone ("Delete my data").
+  func clear() async throws
+}
+
+extension LedgerStore {
+  /// A store of the app's own (a file on the iPhone) must say how; there is no silent default.
+  public func clear() async throws { throw CannotClear(what: String(describing: Self.self)) }
 }
 
 public actor MemoryLedgerStore: LedgerStore {
@@ -65,6 +72,7 @@ public actor MemoryLedgerStore: LedgerStore {
   public init() {}
   public func append(_ entry: LedgerEntry) { list.append(entry) }
   public func entries() -> [LedgerEntry] { list }
+  public func clear() { list.removeAll() }
 }
 
 public struct Ledger: Sendable {

@@ -4,6 +4,9 @@ import HybridKit
 import HybridKitFirebase
 import Observation
 #if DEBUG
+import os
+#endif
+#if DEBUG
 import HybridKitTesting
 #endif
 import SignedLogic
@@ -58,6 +61,8 @@ final class AppModel {
   #endif
   let remote = RemoteValues()
   let ledgerStore = MemoryLedgerStore()
+  /// Firestore's offline cache and this install's id; nil with no Firebase (tests, debug runs).
+  @ObservationIgnored var localCache: (any LocalCache)?
   let defaults: UserDefaults
   /// PDFs and CSVs made for the share sheet. Delete my data removes the folder.
   let shareFolder: URL
@@ -134,6 +139,7 @@ final class AppModel {
     applyLaunchFlags()
     #endif
     if chosen is FirebaseBackend {
+      localCache = FirebaseLocalCache()
       Task { [weak self] in
         guard await HybridStart.connect() else { return }
         self?.config.markFetched()
@@ -427,6 +433,20 @@ final class AppModel {
   // MARK: Erase
 
   /// Delete my data, local part (spec 4.8): every record, the preferences and the flags.
+  /// Delete my data on this iPhone.
+  /// The kit's own stores go too: its UserDefaults keys, the ledger, and with Firebase the Firestore cache and the install
+  /// id. With no signal the install id stays (the call needs the network) and everything else is still cleared.
+  func deleteMyData() async {
+    eraseLocal()
+    do {
+      try await deleteDeviceData(stores: [UserDefaultsStore(defaults)], ledger: ledgerStore, cache: localCache)
+    } catch {
+      #if DEBUG
+      os_log("delete my data: %{public}@", String(describing: error))
+      #endif
+    }
+  }
+
   func eraseLocal() {
     telemetry.clear()
     eventsStopped = true

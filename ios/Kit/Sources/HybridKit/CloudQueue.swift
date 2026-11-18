@@ -130,6 +130,13 @@ public protocol JobStore: Sendable {
   func save(_ job: CloudJob) async throws
   /// Marks the job `running` for this device if it is free. Must be one transaction.
   func claim(id: String, by device: String, now: Date, until: Date) async throws -> Bool
+  /// Empties the jobs this store holds on the iPhone ("Delete my data").
+  func clearLocal() async throws
+}
+
+extension JobStore {
+  /// A store of the app's own (files on the iPhone) must say how; there is no silent default.
+  public func clearLocal() async throws { throw CannotClear(what: String(describing: Self.self)) }
 }
 
 public actor MemoryJobStore: JobStore {
@@ -141,6 +148,7 @@ public actor MemoryJobStore: JobStore {
 
   public func all() -> [CloudJob] { jobs.values.sorted { $0.createdAt < $1.createdAt } }
   public func save(_ job: CloudJob) { jobs[job.id] = job }
+  public func clearLocal() { jobs.removeAll() }
 
   public func claim(id: String, by device: String, now: Date, until: Date) -> Bool {
     guard var job = jobs[id] else { return false }
@@ -239,6 +247,12 @@ public actor CloudQueue {
     job.updatedAt = clock.now()
     try await store.save(job)
     try await runDue()
+  }
+
+  /// "Delete my data": empties the jobs held on this iPhone. Handlers stay registered.
+  public func clearLocal() async throws {
+    try await store.clearLocal()
+    lastCall = nil
   }
 
   /// Live jobs per feature, for the ledger's "waiting" column.

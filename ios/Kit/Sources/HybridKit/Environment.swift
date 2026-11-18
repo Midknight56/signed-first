@@ -36,6 +36,13 @@ public struct FixedSignal: SignalSource, CloudSwitch {
 public protocol KeyValueStore: Sendable {
   func bool(_ key: String) -> Bool
   func set(_ value: Bool, for key: String)
+  /// Removes every key this store holds ("Delete my data").
+  func clearAll() throws
+}
+
+extension KeyValueStore {
+  /// A store of the app's own must say how to clear itself; there is no silent default.
+  public func clearAll() throws { throw CannotClear(what: String(describing: Self.self)) }
 }
 
 public final class MemoryKeyValueStore: KeyValueStore, @unchecked Sendable {
@@ -55,6 +62,12 @@ public final class MemoryKeyValueStore: KeyValueStore, @unchecked Sendable {
     values[key] = value
     lock.unlock()
   }
+
+  public func clearAll() {
+    lock.lock()
+    values.removeAll()
+    lock.unlock()
+  }
 }
 
 public struct UserDefaultsStore: KeyValueStore, @unchecked Sendable {
@@ -68,4 +81,11 @@ public struct UserDefaultsStore: KeyValueStore, @unchecked Sendable {
 
   public func bool(_ key: String) -> Bool { defaults.bool(forKey: prefix + key) }
   public func set(_ value: Bool, for key: String) { defaults.set(value, forKey: prefix + key) }
+
+  /// Removes every UserDefaults key under this store's prefix; other keys stay.
+  public func clearAll() {
+    for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) {
+      defaults.removeObject(forKey: key)
+    }
+  }
 }

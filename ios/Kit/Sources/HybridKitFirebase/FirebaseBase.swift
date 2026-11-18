@@ -2,6 +2,7 @@ import FirebaseAppCheck
 import FirebaseAuth
 import FirebaseCore
 import FirebaseFirestore
+import FirebaseInstallations
 import FirebaseRemoteConfig
 import Foundation
 import HybridKit
@@ -37,15 +38,31 @@ public enum FirebaseBase {
     }
     FirebaseApp.configure()
 
-    let settings = FirestoreSettings()
-    settings.cacheSettings = PersistentCacheSettings()
-    Firestore.firestore().settings = settings
+    Firestore.firestore().settings = firestoreSettings()
 
     let config = RemoteConfig.remoteConfig()
     let rcSettings = RemoteConfigSettings()
     rcSettings.minimumFetchInterval = 3600
     config.configSettings = rcSettings
     config.setDefaults(remoteDefaults.mapValues { $0 as NSObject })
+  }
+
+  static func firestoreSettings() -> FirestoreSettings {
+    let settings = FirestoreSettings()
+    settings.cacheSettings = PersistentCacheSettings()
+    return settings
+  }
+
+  /// "Delete my data": stops Firestore, deletes its offline cache on this iPhone (records the person synced and then
+  /// turned sync off for stay there otherwise), starts a fresh instance with the same settings, then deletes this
+  /// install's Firebase Installations id. Not verified on a device from the kit's side: the Mac checks these names
+  /// against the 12.19.3 SDK source.
+  public static func clearLocalCache() async throws {
+    let db = Firestore.firestore()
+    try await db.terminate()
+    try await db.clearPersistence()
+    Firestore.firestore().settings = firestoreSettings()
+    try await Installations.installations().delete()
   }
 
   public enum SignIn: String, Sendable {
@@ -97,4 +114,10 @@ public struct RemoteConfigSource: ConfigSource {
     let value = RemoteConfig.remoteConfig().configValue(forKey: key)
     return value.source == .remote ? value.stringValue : nil
   }
+}
+
+/// Hands `FirebaseBase.clearLocalCache` to `deleteDeviceData(cache:)`.
+public struct FirebaseLocalCache: LocalCache {
+  public init() {}
+  public func clearLocalCache() async throws { try await FirebaseBase.clearLocalCache() }
 }

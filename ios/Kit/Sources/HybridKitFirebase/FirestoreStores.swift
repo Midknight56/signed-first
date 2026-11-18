@@ -42,6 +42,9 @@ public final class FirestoreJobStore: JobStore, @unchecked Sendable {
     }
     return (result as? Bool) ?? false
   }
+
+  /// The iPhone's copy is Firestore's offline cache, which `FirebaseLocalCache` clears. The cloud copy is the app's.
+  public func clearLocal() async throws {}
 }
 
 /// Ledger rows in Firestore, for example at `users/{uid}/aiRuns`. No text, counts only.
@@ -60,4 +63,7 @@ public final class FirestoreLedgerStore: LedgerStore, @unchecked Sendable {
     let snapshot = try? await collection.getDocuments()
     return (snapshot?.documents ?? []).compactMap { try? $0.data(as: LedgerEntry.self) }.sorted { $0.at < $1.at }
   }
+
+  /// The iPhone's copy is Firestore's offline cache, which `FirebaseLocalCache` clears. The cloud copy is the app's.
+  public func clear() async throws {}
 }

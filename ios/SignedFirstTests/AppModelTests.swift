@@ -171,9 +171,9 @@ struct AppModelTests {
     #expect(app.job(a.jobId)?.nextNumber == 5)
   }
 
-  @Test func deleteMyDataLeavesNothing() {
+  @Test func deleteMyDataLeavesNothing() async {
     let app = readyModel()
-    app.eraseLocal()
+    await app.deleteMyData()
     #expect(app.business == nil && app.jobs.isEmpty && app.orders.isEmpty && app.book.isEmpty && app.journal.isEmpty)
     #expect(!app.firstRunDone)
   }

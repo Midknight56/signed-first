@@ -77,10 +77,10 @@ struct EventsTests {
     #expect(done?.params["lines"] != nil && done?.params["ms_bucket"] != nil && done?.params["reason"] == .word("none"))
   }
 
-  @Test func deleteMyDataClearsTheRingAndLogsNothingAfter() {
+  @Test func deleteMyDataClearsTheRingAndLogsNothingAfter() async {
     let app = readyModel()
     app.log("ledger_view")
-    app.eraseLocal()
+    await app.deleteMyData()
     app.log("ledger_view")
     #expect(app.telemetry.ring.isEmpty)
   }

@@ -147,7 +147,7 @@ struct AccountScreen: View {
       .padding(Tokens.edge).frame(maxWidth: .infinity, alignment: .leading).background(Tokens.paper).presentationDetents([.medium])
     }
     .confirmationDialog(T("account.removeConfirm"), isPresented: $confirmRemove, titleVisibility: .visible) {
-      Button(T("account.removeLocal"), role: .destructive) { app.eraseLocal(); blocked = false }
+      Button(T("account.removeLocal"), role: .destructive) { Task { await app.deleteMyData() }; blocked = false }
       Button(T("common.stay"), role: .cancel) {}
     }
     .sheet(isPresented: $sharing) { ShareSheet(items: exportURL) }
@@ -393,7 +393,7 @@ struct DeleteScreen: View {
     .confirmationDialog(T("delete.confirm"), isPresented: $second, titleVisibility: .visible) {
       Button(T("delete.go"), role: .destructive) {
         deleting = true
-        app.eraseLocal()
+        Task { await app.deleteMyData() }
         nav.settings = []
         nav.home = []
         nav.tab = .home
