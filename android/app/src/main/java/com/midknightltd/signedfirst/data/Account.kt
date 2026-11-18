@@ -27,6 +27,13 @@ interface Account {
     /** Deletes the sign in account itself. False when Firebase wants a fresh sign in first. */
     suspend fun deleteUser(): Boolean
     suspend fun signOut()
+    /**
+     * Writes an order the way the security rules allow (web sync.ts syncEntry). [firstSigned]: the first write of a
+     * signed order, where the server stamps signedAtServer (the rules want request.time). [onlyKeys]: an update of an
+     * order already up there that sends only these fields (a void, or a reader's result on a signed order).
+     */
+    suspend fun writeOrder(path: String, data: JsonObject, firstSigned: Boolean, onlyKeys: Set<String>?): Boolean
+
     /** Links this device's sign in to a Google account, from a Google ID token (web auth.linkGoogle). */
     suspend fun linkGoogle(idToken: String): LinkOutcome
 }
@@ -70,6 +77,16 @@ class LocalOnlyAccount(initial: SignInState = SignInState.NeedsSignal, var accep
         s.value = SignInState.Unknown
     }
 
+    /** Every order write, in order, so tests can see how each one went up. */
+    data class OrderWrite(val path: String, val status: String?, val firstSigned: Boolean, val onlyKeys: Set<String>?, val data: JsonObject)
+    val orderWrites = mutableListOf<OrderWrite>()
+    override suspend fun writeOrder(path: String, data: JsonObject, firstSigned: Boolean, onlyKeys: Set<String>?): Boolean {
+        if (!acceptWrites) return false
+        orderWrites += OrderWrite(path, (data["status"] as? JsonPrimitive)?.content, firstSigned, onlyKeys, data)
+        written[path] = if (onlyKeys == null) data else JsonObject((written[path] ?: JsonObject(emptyMap())) + data.filterKeys { it in onlyKeys })
+        return true
+    }
+
     /** What the next Link Google answers, and the token it was given. */
     var linkAnswer: LinkOutcome = LinkOutcome.OTHER
     var linkedWith: String? = null
@@ -88,6 +105,18 @@ class LocalOnlyAccount(initial: SignInState = SignInState.NeedsSignal, var accep
 class FirestoreAccount(private val kit: KitFirebase) : Account {
     override val state: StateFlow<SignInState> get() = kit.signInState
     override suspend fun ensure(online: Boolean): SignInState = kit.ensureSignedIn(online)
+
+    override suspend fun writeOrder(path: String, data: JsonObject, firstSigned: Boolean, onlyKeys: Set<String>?): Boolean = runCatching {
+        val doc = kit.firestore.document(path)
+        if (onlyKeys != null) {
+            doc.update(cloudMap(JsonObject(data.filterKeys { it in onlyKeys }))).await()
+        } else {
+            val map = cloudMap(data).toMutableMap()
+            if (firstSigned) map["signedAtServer"] = com.google.firebase.firestore.FieldValue.serverTimestamp()
+            doc.set(map).await()
+        }
+        true
+    }.getOrDefault(false)
 
     override suspend fun linkGoogle(idToken: String): LinkOutcome = when (kit.linkGoogle(idToken)) {
         is LinkResult.Linked -> LinkOutcome.LINKED

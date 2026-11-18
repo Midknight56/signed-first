@@ -388,7 +388,12 @@ fun Core.loadReadyWorkspace(): Boolean {
             ask = ask,
             askScrubbed = ask,
             askedOn = askedOn,
-            draftSource = "HAND",
+            // As web (db.ts loadReadyWorkspace): revision 1, approved, the second reader agreed. The rules create a
+            // signed order only on its approved revision, so -1 here was refused by the account.
+            draftSource = "ON_DEVICE",
+            draftRevision = 1,
+            detailsApprovedRevision = 1,
+            secondReader = SecondReaderRecord(status = "agrees", forRevision = 1),
             lines = lines,
             rates = b.rates,
             totals = totals,

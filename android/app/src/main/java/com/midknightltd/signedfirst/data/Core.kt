@@ -1,5 +1,6 @@
 package com.midknightltd.signedfirst.data
 
+import kotlinx.serialization.json.JsonPrimitive
 import com.midknightltd.hybridkit.ai.CloudSwitch
 import com.midknightltd.hybridkit.ai.Feature
 import com.midknightltd.hybridkit.ai.HybridRouter
@@ -308,6 +309,9 @@ class Core(val env: Env) {
         }
     }
 
+    private val READER_KEYS = setOf("secondReader", "clauseCheck", "updatedAt")
+    private val VOID_KEYS = setOf("status", "voidReason", "voidedAtDevice", "replacedBy", "updatedAt")
+
     suspend fun syncNow() = lock.withLock {
         if (!online) return@withLock
         val signed = env.account.ensure(true) as? SignInState.SignedIn ?: return@withLock
@@ -323,14 +327,14 @@ class Core(val env: Env) {
                 null -> done += key
                 is CloudRecord.Bad -> problems[key] = r.problems
                 is CloudRecord.Ok -> {
-                    if (env.account.write(r.path, r.data)) {
+                    if (writeRecord(key, r, w)) {
                         done += key
                         if (key.startsWith("order/")) {
                             val orderId = key.substringAfterLast('/')
-                            val jEntry = w.journal.values.firstOrNull { it.target.endsWith("/$orderId") }
-                            if (jEntry != null) {
-                                val updated = jEntry.copy(state = "synced")
-                                save({ ws -> ws.copy(journal = ws.journal + (updated.id to updated)) })
+                            // Every journal entry of this order is now up (a void order went up signed, then void).
+                            val entries = w.journal.values.filter { it.target.endsWith("/$orderId") && it.state != "synced" }
+                            if (entries.isNotEmpty()) {
+                                save({ ws -> ws.copy(journal = ws.journal + entries.associate { it.id to it.copy(state = "synced") }) })
                             }
                         }
                     }
@@ -344,6 +348,28 @@ class Core(val env: Env) {
             runCatching { env.store.saveWorkspace(next) }
             ws.value = next
         }
+    }
+
+    /**
+     * One record to the account. Orders go the way the rules allow (web sync.ts): a signed order's first write lets
+     * the server stamp signedAtServer; once it is up, a void sends only the void fields and a reader only its result.
+     * A void order whose signed form never went up goes in two steps: signed first, then the void.
+     */
+    private suspend fun writeRecord(key: String, r: CloudRecord.Ok, w: Workspace): Boolean {
+        if (!key.startsWith("order/")) return env.account.write(r.path, r.data)
+        val orderId = key.split('/').let { if (it.size >= 3) it[2] else it[1] }
+        val status = w.orders[orderId]?.status
+        if (status != "signed" && status != "void") return env.account.write(r.path, r.data)
+        val up = w.journal.values.any { it.kind == "sign" && it.target.endsWith("/$orderId") && it.state == "synced" }
+        if (status == "signed") {
+            return if (up) env.account.writeOrder(r.path, r.data, firstSigned = false, onlyKeys = READER_KEYS)
+            else env.account.writeOrder(r.path, r.data, firstSigned = true, onlyKeys = null)
+        }
+        if (!up) {
+            val asSigned = JsonObject(r.data.filterKeys { it !in VOID_KEYS } + ("status" to JsonPrimitive("signed")))
+            if (!env.account.writeOrder(r.path, asSigned, firstSigned = true, onlyKeys = null)) return false
+        }
+        return env.account.writeOrder(r.path, r.data, firstSigned = false, onlyKeys = VOID_KEYS)
     }
 
     fun setDraftRun(orderId: String, run: DraftRun?) {
