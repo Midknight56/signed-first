@@ -272,7 +272,7 @@ fun SetupScreen(
                     businessName = businessName.trim(),
                     currency = currency,
                     taxLabel = taxLabel.trim().ifEmpty { "Tax" },
-                    taxBp = markupBp.coerceIn(0L, 10_000L),
+                    taxBp = taxBp.coerceIn(0L, 10_000L),
                     markupBp = markupBp.coerceIn(0L, 10_000L),
                     tradeRates = rates.toMap(),
                 )
