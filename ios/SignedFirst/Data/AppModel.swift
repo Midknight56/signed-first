@@ -67,6 +67,7 @@ final class AppModel {
   var gateState: ModelGate.State
   var online = true
   var cloudFetched = false
+  var storeUnreadable = false
   var lastError: String?
   var draftRuns: [String: DraftRun] = [:]
   var readerRuns: Set<String> = []
@@ -137,7 +138,15 @@ final class AppModel {
 
   // MARK: Loading
 
+  /// A local file could not be read (damaged or locked): the screen says so, and nothing is saved over it until
+  /// Try again reads it.
+  func retryLoad() {
+    for s in [store] { s.load() }
+    reload()
+  }
+
   func reload() {
+    storeUnreadable = [store].contains { $0.loadError != nil }
     business = store.get("business", "business", as: BusinessRecord.self)
     book = store.all("price-item", as: PriceBookRecord.self).sorted { ($0.order, $0.id) < ($1.order, $1.id) }
     jobs = store.all("job", as: JobRecord.self).filter { $0.status != .deleted }.sorted { $0.updatedAt > $1.updatedAt }

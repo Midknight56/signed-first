@@ -93,7 +93,13 @@ struct RootView: View {
   var body: some View {
     @Bindable var nav = nav
     Group {
-      if !app.prefs.tourDone && Launch.screen != "setup" {
+      if app.storeUnreadable {
+        // A damaged or locked file: say so and save nothing until it reads (never start empty over it).
+        Screen {
+          ErrorLine(T("err.load"))
+          Button(T("common.tryAgain")) { app.retryLoad() }.buttonStyle(.paper(.primary, full: true)).accessibilityIdentifier("store-retry")
+        }
+      } else if !app.prefs.tourDone && Launch.screen != "setup" {
         TourScreen()
       } else if app.business == nil {
         SetupScreen(onDone: { nav.showGate = true })
