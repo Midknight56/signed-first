@@ -34,13 +34,13 @@ fun tradeWord(id: String?): String = id?.let { S("trade.$it") }.orEmpty()
 /** Every trade as a chip that wraps to the next row on a small phone. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TradePicker(selected: String?, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
+fun TradePicker(selected: String?, onPick: (String) -> Unit, modifier: Modifier = Modifier, only: List<String> = TRADE_IDS) {
     FlowRow(
         modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
         verticalArrangement = Arrangement.spacedBy(Tokens.gap),
     ) {
-        TRADE_IDS.forEach { t ->
+        only.forEach { t ->
             val on = t == selected
             Box(
                 Modifier

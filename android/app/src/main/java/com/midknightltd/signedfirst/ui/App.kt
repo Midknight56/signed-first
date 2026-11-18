@@ -109,6 +109,7 @@ fun SignedApp(
         is ScreenDest.Ask -> AskScreen(
             core = core,
             jobId = dest.jobId,
+            prefill = dest.prefill,
             onDraftDone = { orderId ->
                 nav.replace(ScreenDest.PriceCard(orderId))
             },

@@ -510,13 +510,14 @@ fun JobLedgerScreen(
 fun AskScreen(
     core: Core,
     jobId: String,
+    prefill: String = "",
     onDraftDone: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     val extraSpan = rememberSpan(core, "extra")
     val workspace by core.workspace.collectAsState()
     val job = workspace.jobs[jobId]
-    var askText by remember { mutableStateOf("") }
+    var askText by remember { mutableStateOf(prefill) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
 

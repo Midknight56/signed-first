@@ -39,6 +39,12 @@ data class Feature(
     val deviceAfterQuota: Boolean = true,
     val maxOutputTokens: Int? = null,
     val temperature: Float? = null,
+    /**
+     * The most tokens a device answer may use. The device window is 4096 tokens for the prompt, instructions,
+     * schema and answer together, so a runaway answer fails fast instead of filling it. Null means no cap beyond
+     * [maxOutputTokens]. The cloud never gets this cap (the iPhone kit's FeatureSpec.deviceAnswerTokens).
+     */
+    val deviceAnswerTokens: Int? = null,
 )
 
 /** A model answer the app can show. [side] comes only from the SDK's response. */
@@ -72,6 +78,12 @@ data class RunRecord(
 
 fun interface RunListener {
     suspend fun onRun(record: RunRecord)
+
+    /**
+     * Called before the router tries the next cloud model after a 429 (or a 503 that is still busy after its retries,
+     * which counts as a 429). Only when another cloud model is left. The app may say "Trying another cloud model."
+     */
+    suspend fun onStepDown(feature: String, fromModel: String, toModel: String) {}
 }
 
 /** Whether cloud steps are allowed now: the user's switch, Remote Config's switch and the region rule together. */
@@ -296,7 +308,8 @@ class HybridRouter(
     }
 
     private fun spec(f: Feature, mode: Mode, model: String, option: DeviceOption) =
-        InstanceSpec(f.id, mode, model, option, f.maxOutputTokens, f.temperature).also { specs += it }
+        InstanceSpec(f.id, mode, model, option, f.maxOutputTokens, f.temperature,
+            deviceAnswerTokens = if (mode == Mode.ONLY_IN_CLOUD) null else f.deviceAnswerTokens).also { specs += it }
 
     private fun timeoutFor(f: Feature, mode: Mode): Long = when (mode) {
         Mode.ONLY_ON_DEVICE -> f.deviceTimeoutMs
@@ -323,11 +336,16 @@ class HybridRouter(
 
         val plan = plan(f, force)
         if (plan is Plan.Refuse) return failed(plan.failure)
+        var models: List<String> = emptyList()
+        var index = 0
+        suspend fun tellStepDown(from: String) {
+            val next = models.getOrNull(index + 1) ?: return
+            listener?.onStepDown(f.id, from, next)
+        }
         plan as Plan.Go
 
         var mode = plan.mode
-        var models = if (mode == Mode.ONLY_ON_DEVICE) listOf(plan.models.firstOrNull() ?: DEVICE_ONLY_MODEL) else plan.models
-        var index = 0
+        models = if (mode == Mode.ONLY_ON_DEVICE) listOf(plan.models.firstOrNull() ?: DEVICE_ONLY_MODEL) else plan.models
         var option = gate.option
         var optionStepped = false
         var deviceAfterQuotaUsed = false
@@ -381,7 +399,7 @@ class HybridRouter(
                             serverRetries++
                         } else {
                             lastFailure = KitFailure(FailureKind.RATE_LIMITED, "still busy after retries", failure)
-                            if (mode.canUseCloud && f.stepDownOnQuota) stepModel = true else return failed(lastFailure)
+                            if (mode.canUseCloud && f.stepDownOnQuota) { stepModel = true; tellStepDown(model) } else return failed(lastFailure)
                         }
                     }
                     FailureKind.DEVICE_BUSY -> {
@@ -394,7 +412,7 @@ class HybridRouter(
                         }
                     }
                     FailureKind.RATE_LIMITED -> {
-                        if (mode.canUseCloud && f.stepDownOnQuota) stepModel = true else return failed(failure)
+                        if (mode.canUseCloud && f.stepDownOnQuota) { stepModel = true; tellStepDown(model) } else return failed(failure)
                     }
                     FailureKind.DEVICE_MISSING -> {
                         if (mode == Mode.ONLY_ON_DEVICE && !optionStepped &&

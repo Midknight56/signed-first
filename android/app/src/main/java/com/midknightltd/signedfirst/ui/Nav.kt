@@ -18,7 +18,7 @@ sealed interface ScreenDest {
     data object Home : ScreenDest
     data class JobEdit(val jobId: String? = null, val thenAsk: Boolean = false) : ScreenDest
     data class JobLedger(val jobId: String) : ScreenDest
-    data class Ask(val jobId: String) : ScreenDest
+    data class Ask(val jobId: String, val prefill: String = "") : ScreenDest
 
     // 3.8, 3.9 Orders & Drafting
     data class PriceCard(val orderId: String) : ScreenDest

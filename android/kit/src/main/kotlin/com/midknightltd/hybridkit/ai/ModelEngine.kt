@@ -16,6 +16,8 @@ data class InstanceSpec(
     val deviceOption: DeviceOption,
     val maxOutputTokens: Int? = null,
     val temperature: Float? = null,
+    /** The device answer cap, set only when this try can start on the device. */
+    val deviceAnswerTokens: Int? = null,
 )
 
 /** One prompt. The same string goes to the device and to the cloud. Android's device model takes at most one Bitmap. */

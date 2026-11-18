@@ -906,7 +906,7 @@ fun Core.sign(
     val dirty = mutableListOf("order/${job.id}/${signed.id}", "job/${job.id}")
     if (voided != null) dirty += "order/${job.id}/${voided.id}"
 
-    save({ w ->
+    val saved = save({ w ->
         val ords = w.orders + (signed.id to signed) + (voided?.let { mapOf(it.id to it) } ?: emptyMap())
         w.copy(
             jobs = w.jobs + (job.id to updatedJob),
@@ -914,6 +914,8 @@ fun Core.sign(
             journal = w.journal + (jEntry.id to jEntry),
         )
     }, *dirty.toTypedArray())
+    // The local save failed: nothing was signed (the Sign screen says "This could not be saved. Try again.").
+    check(saved) { "the signed record could not be saved" }
 
     return signed
 }
@@ -1078,13 +1080,17 @@ internal fun Core.recordCloud(feature: String, text: String) {
 private fun Core.goesToCloud(feature: String, force: Side?): Boolean =
     force == Side.CLOUD || (force == null && specWillUseCloud(feature))
 
-fun Core.draftExtra(orderId: String, forceCloud: Boolean = false) {
+/**
+ * Drafts an extra. With [quote] ("Also asked", "Add it"), the draft runs on the quote alone and its lines are appended
+ * to the lines already there; the ask and the days stay as they are (web: runDraft with quote, applyDraft append).
+ */
+fun Core.draftExtra(orderId: String, forceCloud: Boolean = false, quote: String? = null) {
     env.scope.launch {
         var order = workspace.value.orders[orderId] ?: return@launch
         val job = workspace.value.jobs[order.jobId] ?: return@launch
         val b = business ?: return@launch
         val tradesWithRate = b.rates.tradeRates.filter { it.value > 0 }.keys.toList()
-        var words = order.askScrubbed ?: order.ask
+        var words = if (quote != null) scrubbed(quote, job) else order.askScrubbed ?: order.ask
         fun build(w: String) = buildPrompt("scope_draft", PromptFacts(ask = w, trades = tradesWithRate))
         val span = telemetry.begin("draft")
         val f = Features.SCOPE_DRAFT
@@ -1106,7 +1112,7 @@ fun Core.draftExtra(orderId: String, forceCloud: Boolean = false) {
                     "send" -> {
                         if (a.words != null && a.words != words) {
                             words = scrubbed(a.words, job)
-                            saveOrder(order.copy(askScrubbed = words), bumpRevision = false)
+                            if (quote == null) saveOrder(order.copy(askScrubbed = words), bumpRevision = false)
                             order = workspace.value.orders[orderId] ?: order
                         }
                         force = Side.CLOUD
@@ -1128,9 +1134,25 @@ fun Core.draftExtra(orderId: String, forceCloud: Boolean = false) {
             val text = build(words).text
             if (willCloud) recordCloud(f, text)
             res = router.text(Features.SCOPE_DRAFT, KitPrompt(text), force = force)
+            // One more try on the same side when the answer fails its check, or a device answer runs past its time
+            // (web: ai.ts runOnceMore). The card says "That took a while. Trying once more."
+            val ctx = ScopeContext(askScrubbed = words, tradesWithRate = tradesWithRate, book = workspace.value.book.values.map { it.item }, currency = order.rates.currency)
+            val r1 = res
+            val rule = when {
+                r1 is RunResult.Ok && checkScopeDraft(r1.reply.text, ctx).failed -> "answer only with the JSON the instructions ask for"
+                r1 is RunResult.Failed && !willCloud && r1.failure.kind == com.midknightltd.hybridkit.core.FailureKind.TIMEOUT -> "keep the answer short, at most 6 lines"
+                else -> null
+            }
+            if (rule != null) {
+                val side = if (r1 is RunResult.Ok) r1.reply.side else Side.DEVICE
+                setDraftRun(orderId, DraftRun(DraftRun.Phase.Running(onDevice = side == Side.DEVICE, retrying = true), order.draftRevision, env.clock.nowMs()))
+                val again = router.retryLine.replace("{rule}", rule) + "\n\n" + text
+                if (side == Side.CLOUD) recordCloud(f, again)
+                res = router.text(Features.SCOPE_DRAFT, KitPrompt(again), force = side)
+            }
         }
         when (res) {
-            is RunResult.Ok -> applyDraftAnswer(orderId, order, res.reply, words, tradesWithRate, span)
+            is RunResult.Ok -> applyDraftAnswer(orderId, workspace.value.orders[orderId] ?: order, res.reply, words, tradesWithRate, span, append = quote != null)
             null -> Unit
             is RunResult.Failed -> {
                 val quota = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED
@@ -1151,7 +1173,7 @@ fun Core.draftExtra(orderId: String, forceCloud: Boolean = false) {
 
 
 /** Checks a draft answer and saves its lines (the live draft and the queued draft share it). */
-private fun Core.applyDraftAnswer(orderId: String, order: OrderRecord, reply: ModelReply<String>, words: String, tradesWithRate: List<String>, span: Span) {
+private fun Core.applyDraftAnswer(orderId: String, order: OrderRecord, reply: ModelReply<String>, words: String, tradesWithRate: List<String>, span: Span, append: Boolean = false) {
         val context = ScopeContext(
             askScrubbed = words,
             tradesWithRate = tradesWithRate,
@@ -1171,9 +1193,18 @@ private fun Core.applyDraftAnswer(orderId: String, order: OrderRecord, reply: Mo
         } else if (checked.lines.isEmpty()) {
             setDraftRun(orderId, DraftRun(DraftRun.Phase.NothingFound(canAskCloud = reply.side == Side.DEVICE && cloudState() == CloudState.ON && online), order.draftRevision))
         } else {
+            val base = if (append) order.lines else emptyList()
+            val taken = base.map { it.id }.toMutableSet()
+            val fresh = checked.lines.map { l ->
+                var n = taken.size + 1
+                while ("l$n" in taken) n++
+                val id = if (append) "l$n" else l.id
+                taken += id
+                l.copy(id = id)
+            }
             var updated = order.copy(
-                lines = checked.lines,
-                daysAdded = checked.daysAdded,
+                lines = (base + fresh).take(12),
+                daysAdded = if (append) minOf(60L, order.daysAdded) else checked.daysAdded,
                 droppedLines = checked.droppedLines.takeIf { it.isNotEmpty() },
                 leftOut = checked.leftOut.take(6).takeIf { it.isNotEmpty() },
                 draftSource = if (reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD",
@@ -1595,3 +1626,16 @@ fun Core.exportLedgerCsv(): String {
     return LedgerCsv.build(allOrders)
 }
 
+/** Spec 3.8 contract sheet "Change": sets the day the client asked (no future dates) and checks the clause again. */
+fun Core.setAskedOn(orderId: String, date: String) {
+    val o = workspace.value.orders[orderId] ?: return
+    if (o.status != "draft" || date > env.today() || date == o.askedOn) return
+    saveOrder(o.copy(askedOn = date), bumpRevision = false)
+}
+
+/** Spec 3.8 pencil: the introduction the person typed, marked "Typed by you"; the note's fixed sentences follow it. */
+fun Core.setIntro(orderId: String, text: String) {
+    val o = workspace.value.orders[orderId] ?: return
+    val note = o.note ?: NoteRecord(intro = text, introSource = "TYPED", text = "")
+    saveOrder(o.copy(note = note.copy(intro = text, introSource = "TYPED", model = null)), bumpRevision = false)
+}

@@ -312,4 +312,60 @@ class HybridRouterTest {
         assertEquals(2, result.value!!.items.size)
         assertEquals(1, result.rejects.size)
     }
+
+    // The device window is 4096 tokens for prompt, instructions, schema and answer together. A feature can cap the
+    // device answer so a runaway answer fails fast; the cloud never gets that cap (same as the iPhone kit, 97c5e28).
+    @Test fun theDeviceCapGoesOnlyWithATryThatCanStartOnTheDevice() = runTest {
+        val router = router().apply {
+            register(Feature("d", Mode.PREFER_ON_DEVICE, { models }, deviceAnswerTokens = 700))
+            register(Feature("c", Mode.ONLY_IN_CLOUD, { models }, deviceAnswerTokens = 700))
+            register(feature("n", Mode.ONLY_ON_DEVICE))
+        }
+        fake.script(FakeAnswer("d", text = "x"), FakeAnswer("c", text = "x"), FakeAnswer("n", text = "x"))
+        ok(router.text("d", KitPrompt("a")))
+        ok(router.text("c", KitPrompt("b")))
+        ok(router.text("n", KitPrompt("c")))
+        val by = router.builtSpecs().associateBy { it.feature }
+        assertEquals(700, by.getValue("d").deviceAnswerTokens)
+        assertNull(by.getValue("c").deviceAnswerTokens)
+        assertNull(by.getValue("n").deviceAnswerTokens)
+    }
+
+    @Test fun theEngineGivesTheDeviceItsCapAndTheCloudItsOwn() {
+        val spec = InstanceSpec("d", Mode.PREFER_ON_DEVICE, "gemini-a", DeviceOption.PREVIEW, maxOutputTokens = 2000, deviceAnswerTokens = 700)
+        assertEquals(700, FirebaseEngine.deviceTokens(spec))
+        assertEquals(2000, FirebaseEngine.deviceTokens(spec.copy(deviceAnswerTokens = null)))
+        assertNull(FirebaseEngine.deviceTokens(spec.copy(maxOutputTokens = null, deviceAnswerTokens = null)))
+    }
+
+    // Spec B 3.8: the card says "Trying another cloud model." while the router steps down after a 429, so the app
+    // must hear of each step before the next model runs. Not when no other cloud model is left.
+    @Test fun eachStepDownToAnotherCloudModelIsToldBeforeItRuns() = runTest {
+        val steps = mutableListOf<String>()
+        val listener = object : RunListener {
+            override suspend fun onRun(record: RunRecord) { records += record }
+            override suspend fun onStepDown(feature: String, fromModel: String, toModel: String) {
+                steps += "$feature:$fromModel>$toModel after ${fake.calls.size} calls"
+            }
+        }
+        val router = HybridRouter(
+            engine = fake, gate = gate, signal = signal, cloud = CloudSwitch { cloudOn }, clock = TestClock(),
+            sleeper = { sleeps += it }, listener = listener,
+        ).apply {
+            register(feature("f", Mode.ONLY_IN_CLOUD))
+            register(feature("g", Mode.ONLY_IN_CLOUD))
+            register(feature("h", Mode.ONLY_IN_CLOUD, list = listOf("gemini-a")))
+        }
+        fake.script(
+            FakeAnswer("f", model = "gemini-a", error = "rate_limited", http = 429),
+            FakeAnswer("f", model = "gemini-b", text = "fine"),
+            FakeAnswer("g", model = "gemini-a", error = "server_busy", http = 503),
+            FakeAnswer("g", model = "gemini-b", text = "fine"),
+            FakeAnswer("h", error = "rate_limited", http = 429),
+        )
+        ok(router.text("f", KitPrompt("x")))
+        ok(router.text("g", KitPrompt("x")))
+        failed(router.text("h", KitPrompt("x")))
+        assertEquals(listOf("f:gemini-a>gemini-b after 1 calls", "g:gemini-a>gemini-b after 6 calls"), steps)
+    }
 }
