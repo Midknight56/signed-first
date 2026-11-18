@@ -32,7 +32,7 @@
     },
     "second_reader_model": {
       "defaultValue": {
-        "value": "gemini-3.8-flash"
+        "value": "gemini-4-hydrogen"
       },
       "description": "The second reader. Never the model that drafted."
     },

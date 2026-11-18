@@ -39,6 +39,10 @@ export function makeFakeBackend(q: URLSearchParams, sig: SignalWatcher) {
   ] })));
   fake.answer(new RegExp(first(scopePrompt)), steps('{"lines":[]}'));
 
+  // Test mode: readerQuota=1 makes the second reader's model answer 429 for the day (its free limit is used up).
+  if (q.get('readerQuota') === '1') {
+    fake.answer(new RegExp(first(readerPrompt)), Array.from({ length: MANY }, () => ({ error: { status: 429, code: 'resource-exhausted', quotaWindow: 'day' as const } })));
+  }
   // A3: the E2 ask without the outlet line gets "also asked"; any other draft agrees.
   fake.answer(new RegExp(`${first(readerPrompt)}[\\s\\S]*also move the outlet by the door`), steps(reply('second_reader/g13.json')));
   fake.answer(new RegExp(first(readerPrompt)), steps('{"missed":[]}'));
