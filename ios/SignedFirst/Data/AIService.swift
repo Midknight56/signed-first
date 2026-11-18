@@ -572,35 +572,61 @@ final class AIService {
   }
 
   /// "Job summary" (spec 3.6): the cloud first when it is on, else the device, else code.
-  func writeJobSummary(_ job: JobRecord) {
+  /// The job summary (spec A4), as web ai.ts jobSummaryRun: with the cloud blocked or a No to 18 or older it runs on the
+  /// device or code writes it; with no standing yes the What goes up sheet comes first (Send, the device, by hand, cancel).
+  func writeJobSummary(_ job: JobRecord) async {
     let orders = jobSummaryOrders(job)
     guard !orders.isEmpty else { return }
-    let works = orders.map { app.scrubbed($0.works, job: job) }
+    var works = orders.map { app.scrubbed($0.works, job: job) }
+    let device = deviceReady
+    var mode: InferenceMode = .preferInCloud
+    if !app.cloudOn || !app.prefs.useCloud {
+      mode = .onlyOnDevice
+    } else if !(await app.adult()) {
+      mode = .onlyOnDevice
+    } else if !hasStandingConsent(.jobSummary) {
+      let built = app.prompts.build(.job_summary, PromptFacts(works: works))
+      guard let env = try? app.prompts.envelope(built, models: spec(.jobSummary).cloudModels, targetRevision: job.draftRevision) else { return }
+      let decision = await withCheckedContinuation { (c: CheckedContinuation<AppModel.PreviewAsk.Decision, Never>) in
+        app.previewAsk = AppModel.PreviewAsk(feature: .jobSummary, envelope: env, words: works.joined(separator: "\n")) { [weak app] d in
+          app?.previewAsk = nil
+          c.resume(returning: d)
+        }
+      }
+      switch decision {
+      case .cancel: return
+      case .hand: return saveSummary(job, orders: orders, intro: Checks.codeSummaryIntro, source: .APP, model: nil)
+      case .device: mode = .onlyOnDevice
+      case let .send(edited, always):
+        if always, !app.prefs.standingConsent.contains(Feature.jobSummary.rawValue) {
+          app.prefs.standingConsent.append(Feature.jobSummary.rawValue)
+          app.savePrefs()
+        }
+        if let edited { works = edited.split(separator: "\n").map { app.scrubbed(String($0), job: job) } }
+      }
+    }
+    if mode == .onlyOnDevice && !device { return saveSummary(job, orders: orders, intro: Checks.codeSummaryIntro, source: .APP, model: nil) }
     let built = app.prompts.build(.job_summary, PromptFacts(works: works))
-    let f = spec(.jobSummary)
+    let f = spec(.jobSummary, mode: mode)
     #if DEBUG
     Demo.script(app, .jobSummary, ask: works.joined(separator: "\n"), plan: router.plan(f))
     #endif
-    Task { [weak self] in
-      guard let self else { return }
-      let checks = self.checks
-      let outcome = await self.router.run(f, prompt: built.text, check: { checks.summaryIntro($0).ok ? .pass : .fail(rule: "No numbers, prices, dates, hours or days.") })
-      var intro = Checks.codeSummaryIntro
-      var source = SourceTag.APP
-      var model: String?
-      if let a = outcome.answer {
-        intro = checks.summaryIntro(a.value).text
-        source = a.source == .inCloud ? .IN_CLOUD : .ON_DEVICE
-        model = a.modelName
-        if a.source == .inCloud { self.logSent(.jobSummary, text: built.text, answer: .inCloud, model: a.modelName, failure: nil) }
-      } else if case .failed(let kind, _) = outcome, kind == .rateLimited {
-        self.app.cloudQuotaSpent = true
-      }
-      guard var j = self.app.job(job.id) else { return }
-      let text = Checks.jobSummary(intro: intro, orders: orders, currency: job.currency)
-      j.summary = JobSummaryRecord(text: text, source: source, model: model.map { String($0.prefix(60)) }, at: Dates.stamp())
-      self.app.saveJob(j)
+    let checks = self.checks
+    let outcome = await router.run(f, prompt: built.text, check: { checks.summaryIntro($0).ok ? .pass : .fail(rule: "No numbers, prices, dates, hours or days.") })
+    if let a = outcome.answer {
+      if a.source == .inCloud { logSent(.jobSummary, text: built.text, answer: .inCloud, model: a.modelName, failure: nil) }
+      saveSummary(job, orders: orders, intro: checks.summaryIntro(a.value).text, source: a.source == .inCloud ? .IN_CLOUD : .ON_DEVICE, model: a.modelName)
+    } else {
+      if case .failed(let kind, _) = outcome, kind == .rateLimited { app.cloudQuotaSpent = true }
+      saveSummary(job, orders: orders, intro: Checks.codeSummaryIntro, source: .APP, model: nil)
     }
+  }
+
+  private func saveSummary(_ job: JobRecord, orders: [Checks.SummaryOrder], intro: String, source: SourceTag, model: String?) {
+    guard var j = app.job(job.id) else { return }
+    let text = Checks.jobSummary(intro: intro, orders: orders, currency: job.currency)
+    j.summary = JobSummaryRecord(text: text, source: source, model: model.map { String($0.prefix(60)) }, at: Dates.stamp())
+    app.saveJob(j)
   }
 
   // MARK: Queue (spec 6.11)

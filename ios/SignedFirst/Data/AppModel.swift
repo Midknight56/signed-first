@@ -175,6 +175,18 @@ final class AppModel {
 
   // MARK: 18 or older
 
+  /// The What goes up sheet a model run waits on (the screen that started the run shows it).
+  struct PreviewAsk: Identifiable {
+    enum Decision: Equatable { case send(edited: String?, always: Bool), device, hand, cancel }
+    let id = UUID()
+    let feature: Feature
+    let envelope: RequestEnvelope
+    let words: String
+    let answer: (Decision) -> Void
+  }
+
+  var previewAsk: PreviewAsk?
+
   /// The 18 or older question is up (the root view shows it).
   var asksAge = false
   @ObservationIgnored private var ageWaiters: [CheckedContinuation<Bool, Never>] = []

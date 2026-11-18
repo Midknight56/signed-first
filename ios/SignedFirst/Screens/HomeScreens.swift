@@ -312,6 +312,13 @@ struct JobScreen: View {
       }
       .navigationTitle(job.name)
       .navigationBarTitleDisplayMode(.inline)
+      // The What goes up sheet the job summary waits on; closing it sends nothing.
+      .sheet(item: Binding(get: { app.previewAsk }, set: { if $0 == nil { app.previewAsk?.answer(.cancel) } })) { ask in
+        PreviewSheet(envelope: ask.envelope, askText: ask.words, hasDevice: app.ai.deviceReady, feature: ask.feature,
+                     onSend: { edited, always in ask.answer(.send(edited: edited, always: always)) },
+                     onDevice: { ask.answer(.device) },
+                     onHand: { ask.answer(.hand) })
+      }
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) { SyncChip() }
         ToolbarItem(placement: .topBarTrailing) {
@@ -338,9 +345,8 @@ struct JobScreen: View {
 
   private func runSummary(_ job: JobRecord) {
     summaryBusy = true
-    app.ai.writeJobSummary(job)
     Task {
-      try? await Task.sleep(for: .milliseconds(600))
+      await app.ai.writeJobSummary(job)
       summaryBusy = false
     }
   }
