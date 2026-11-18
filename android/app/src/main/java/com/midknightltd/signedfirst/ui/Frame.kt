@@ -1,5 +1,10 @@
 package com.midknightltd.signedfirst.ui
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -59,6 +64,7 @@ fun TopBar(
             .fillMaxWidth()
             .background(Tokens.paper),
     ) {
+        val bigText = LocalDensity.current.fontScale > 1.3f
         Row(
             Modifier
                 .fillMaxWidth()
@@ -67,26 +73,40 @@ fun TopBar(
             horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
         ) {
             if (onBack != null) {
+                val backLabel = S("common.back")
                 Box(
                     Modifier
                         .testTag("btn:back")
                         .size(Tokens.touch)
-                        .clickable(role = Role.Button, onClick = onBack),
+                        .clickable(role = Role.Button, onClick = onBack)
+                        .semantics { contentDescription = backLabel },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("‹", style = Type.backMark)
+                    // The mark is drawn only; TalkBack says "Back" (common.back, as web's aria-label).
+                    Text("‹", style = Type.backMark, modifier = Modifier.clearAndSetSemantics {})
                 }
             }
             Text(
                 text = title,
                 style = Type.title,
-                maxLines = 1,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = if (onBack == null) Tokens.nudge else Tokens.none),
             )
-            actions?.invoke()
+            if (!bigText) actions?.invoke()
+        }
+        // At large font sizes the buttons beside the title leave it too little room ("Whitfiel" / "d"), so they get
+        // their own row under it.
+        if (bigText && actions != null) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Tokens.edge),
+                horizontalArrangement = Arrangement.spacedBy(Tokens.gap, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) { actions() }
         }
         // The sync chip has its own row, so a long title is never cut short on a small phone.
         if (syncWords != null) {
@@ -121,43 +141,52 @@ fun BottomBar(
     ) {
         Perforation(Modifier.padding(horizontal = Tokens.edge))
         Spacer(Modifier.height(Tokens.gap))
-        Row(
+        val tabs = listOf(
+            Tab.HOME to S("home.title"),
+            Tab.BOOK to S("book.title"),
+            Tab.LEDGER to S("ledger.title"),
+            Tab.SETTINGS to S("settings.title"),
+        )
+        // At large font sizes four tabs on one row cut their words short ("Set..."), so they sit two by two.
+        val perRow = if (LocalDensity.current.fontScale > 1.3f) 2 else 4
+        Column(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Tokens.edge)
                 .padding(bottom = Tokens.tight),
-            horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(Tokens.gap),
         ) {
-            val tabs = listOf(
-                Tab.HOME to S("home.title"),
-                Tab.BOOK to S("book.title"),
-                Tab.LEDGER to S("ledger.title"),
-                Tab.SETTINGS to S("settings.title"),
-            )
-            for ((tab, label) in tabs) {
-                val selected = tab == currentTab
-                val shape = RoundedCornerShape(Tokens.corner)
-                val bg = if (selected) Tokens.copyWash else Tokens.sheet
-                val borderCol = if (selected) Tokens.copy else Tokens.rule
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .heightIn(min = Tokens.touch)
-                        .background(bg, shape)
-                        .border(Tokens.outline, borderCol, shape)
-                        .clickable(role = Role.Tab) { onTab(tab) }
-                        .testTag("tab:${tab.name.lowercase()}")
-                        .padding(horizontal = Tokens.pad, vertical = Tokens.tight),
-                    contentAlignment = Alignment.Center,
+            for (row in tabs.chunked(perRow)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = label,
-                        style = Type.chip.copy(color = Tokens.ink),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
+                for ((tab, label) in row) {
+                    val selected = tab == currentTab
+                    val shape = RoundedCornerShape(Tokens.corner)
+                    val bg = if (selected) Tokens.copyWash else Tokens.sheet
+                    val borderCol = if (selected) Tokens.copy else Tokens.rule
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = Tokens.touch)
+                            .background(bg, shape)
+                            .border(Tokens.outline, borderCol, shape)
+                            .selectable(selected = selected, role = Role.Tab) { onTab(tab) }
+                            .testTag("tab:${tab.name.lowercase()}")
+                            .padding(horizontal = Tokens.pad, vertical = Tokens.tight),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            style = Type.chip.copy(color = Tokens.ink),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
                 }
             }
         }

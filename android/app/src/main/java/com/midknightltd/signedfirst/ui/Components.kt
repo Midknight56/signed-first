@@ -1,5 +1,6 @@
 package com.midknightltd.signedfirst.ui
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,6 +79,8 @@ fun PaperButton(
     tag: String = text,
     /** A greyed button still takes the tap, to point at what it is waiting for. */
     tapWhenGreyed: Boolean = false,
+    /** What TalkBack says when the face is only a mark ("+"), as web's aria-label. Null: the face text. */
+    spoken: String? = null,
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -121,10 +124,16 @@ fun PaperButton(
                 }
             }
             .clickable(interactionSource = source, indication = null, enabled = enabled || tapWhenGreyed, role = Role.Button, onClick = onClick)
+            .then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = Type.title.copy(fontSize = 17.sp, color = fg), textAlign = TextAlign.Center)
+        Text(
+            text,
+            style = Type.title.copy(fontSize = 17.sp, color = fg),
+            textAlign = TextAlign.Center,
+            modifier = if (spoken != null) Modifier.clearAndSetSemantics {} else Modifier,
+        )
     }
 }
 
@@ -322,6 +331,7 @@ fun SFField(
             modifier = modifier
                 .fillMaxWidth()
                 .heightIn(min = Tokens.touch)
+                .semantics { contentDescription = label }
                 .testTag("field:$tag"),
             textStyle = Type.body,
             singleLine = singleLine,
@@ -483,6 +493,7 @@ fun SFCounter(
                 kind = PaperButtonKind.Secondary,
                 enabled = value - step >= min,
                 tag = "counter-minus",
+                spoken = "$label -$step",
             )
             PaperButton(
                 text = "+",
@@ -490,6 +501,7 @@ fun SFCounter(
                 kind = PaperButtonKind.Secondary,
                 enabled = value + step <= max,
                 tag = "counter-plus",
+                spoken = "$label +$step",
             )
         }
     }

@@ -87,7 +87,7 @@ fun PriceCardScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(job.name, style = Type.heading)
+            Text(job.name, style = Type.heading, modifier = Modifier.weight(1f))
             Chip(text = S("job.status.draft"), style = ChipStyle.Copy)
         }
 

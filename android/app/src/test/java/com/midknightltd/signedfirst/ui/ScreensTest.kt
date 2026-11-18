@@ -26,7 +26,8 @@ class ScreensTest(private val phone: Phone) {
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
-        fun phones(): List<Array<Any>> = PHONES.map { arrayOf<Any>(it) }
+        fun phones(): List<Array<Any>> =
+            (PHONES + Phone("small-360x640-font200", 360, 640, fontScale = 2f)).map { arrayOf<Any>(it) }
     }
 
     @get:Rule val rule = createComposeRule()
@@ -34,6 +35,7 @@ class ScreensTest(private val phone: Phone) {
     @Before fun setUp() {
         TestShared.install()
         RuntimeEnvironment.setQualifiers("w${phone.w}dp-h${phone.h}dp-xxhdpi")
+        RuntimeEnvironment.setFontScale(phone.fontScale)
     }
 
     private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -44,7 +46,8 @@ class ScreensTest(private val phone: Phone) {
         act()
         rule.waitForIdle()
         CaptureKit.save(rule, "${phone.name}/$name")
-        val problems = CaptureKit.layoutProblems(rule, phone.w, rule.density.density)
+        val problems = CaptureKit.layoutProblems(rule, phone.w, rule.density.density) +
+            CaptureKit.a11yProblems(rule, rule.density.density)
         if (problems.isNotEmpty()) fail("$name on ${phone.name}:\n" + problems.joinToString("\n"))
     }
 
