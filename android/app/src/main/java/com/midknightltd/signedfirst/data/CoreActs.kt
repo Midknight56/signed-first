@@ -1650,3 +1650,28 @@ fun Core.setIntro(orderId: String, text: String) {
     val note = o.note ?: NoteRecord(intro = text, introSource = "TYPED", text = "")
     saveOrder(o.copy(note = note.copy(intro = text, introSource = "TYPED", model = null)), bumpRevision = false)
 }
+
+/** Signed records in the local journal that have not reached the account (spec 3.19, R G07). */
+val Core.unsyncedSigned: Int
+    get() = workspace.value.let { w ->
+        w.unsynced.count { k ->
+            val p = k.split('/')
+            p[0] == "order" && w.orders[if (p.size >= 3) p[2] else p.getOrElse(1) { "" }]?.status == "signed"
+        }
+    }
+
+/** Spec 3.19 "Sign out" ([removeLocal]: "Remove local copy and sign out", the device copy goes first). */
+suspend fun Core.signOut(removeLocal: Boolean) {
+    if (removeLocal) eraseLocal()
+    env.account.signOut()
+}
+
+/** What goes up "Edit words" on a queued draft: the new words wait in the same job. */
+suspend fun Core.editQueuedWords(jobId: String, words: String) {
+    val job = env.jobStore.all().firstOrNull { it.id == jobId } ?: return
+    val q = readQueued(job.payload) ?: return
+    env.jobStore.put(job.copy(payload = queued(q.revision, words.take(600))))
+}
+
+/** The words a queued job will send ("" when it holds none). */
+fun queuedWords(payload: String?): String = readQueued(payload)?.words ?: ""
