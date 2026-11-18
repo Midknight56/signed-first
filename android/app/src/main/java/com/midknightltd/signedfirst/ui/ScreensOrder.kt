@@ -103,6 +103,7 @@ fun PriceCardScreen(
                 is DraftRun.Phase.Running -> {
                     PaperCard(wash = true) {
                         Text(if (phase.onDevice) S("card.draftingDevice") else S("card.draftingCloud"), style = Type.bodyStrong)
+                        if (phase.steppedDown) Text(S("card.tryingAnother"), style = Type.small)
                     }
                 }
                 DraftRun.Phase.Failed -> {

@@ -93,7 +93,7 @@ data class DraftRun(
     val startedAt: Long = 0L,
 ) {
     sealed interface Phase {
-        data class Running(val onDevice: Boolean) : Phase
+        data class Running(val onDevice: Boolean, val steppedDown: Boolean = false) : Phase
         data class NothingFound(val canAskCloud: Boolean) : Phase
         object Failed : Phase
         object Quota : Phase
@@ -168,7 +168,18 @@ class Core(val env: Env) {
         signal = env.signal,
         cloud = CloudSwitch { cloudState() == CloudState.ON },
         clock = env.clock,
-        listener = ledger,
+        // The ledger keeps every run; a step down to the next cloud model after a 429 also shows on the running
+        // draft as "Trying another cloud model." (spec 3.8).
+        listener = object : com.midknightltd.hybridkit.ai.RunListener {
+            override suspend fun onRun(record: com.midknightltd.hybridkit.ai.RunRecord) = ledger.onRun(record)
+            override suspend fun onStepDown(feature: String, fromModel: String, toModel: String) {
+                if (feature != Features.SCOPE_DRAFT) return
+                runsFlow.value = runsFlow.value.mapValues { (_, r) ->
+                    val p = r.phase
+                    if (p is DraftRun.Phase.Running && !p.onDevice) r.copy(phase = p.copy(steppedDown = true)) else r
+                }
+            }
+        },
     )
 
     val whatGoesUp = WhatGoesUp(

@@ -73,7 +73,7 @@ class FirebaseEngine(
         }
         val deviceConfig = OnDeviceConfig(
             mode = spec.mode.toSdk(),
-            maxOutputTokens = spec.maxOutputTokens,
+            maxOutputTokens = deviceTokens(spec),
             temperature = spec.temperature,
             modelOption = spec.deviceOption.toSdk(),
         )
@@ -98,6 +98,9 @@ class FirebaseEngine(
         if (inferenceSource == InferenceSource.ON_DEVICE) Side.DEVICE else Side.CLOUD
 
     companion object {
+        /** OnDeviceConfig.maxOutputTokens (firebase-ai 18.2.0): the device cap first, else the feature's own limit. */
+        fun deviceTokens(spec: InstanceSpec): Int? = spec.deviceAnswerTokens ?: spec.maxOutputTokens
+
         fun Mode.toSdk(): InferenceMode = when (this) {
             Mode.PREFER_ON_DEVICE -> InferenceMode.PREFER_ON_DEVICE
             Mode.ONLY_ON_DEVICE -> InferenceMode.ONLY_ON_DEVICE
