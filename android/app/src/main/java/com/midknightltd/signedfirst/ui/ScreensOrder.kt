@@ -152,12 +152,15 @@ fun PriceCardScreen(
                 DraftRun.Phase.Quota -> {
                     PaperCard(wash = true) {
                         ErrorLine(S("cloud.quota"))
+                        PaperButton(text = S("ask.byHand"), onClick = { core.setDraftRun(order.id, null) }, fullWidth = true, tag = "card-byHand")
                         PaperButton(text = S("ask.draftCloudBack"), onClick = { core.queueDraft(order.id) }, kind = PaperButtonKind.Secondary, tag = "card-draftLater")
                     }
                 }
                 DraftRun.Phase.NoSignalNoModel -> {
                     PaperCard(wash = true) {
                         ErrorLine(S("ask.noSignalNoModel"))
+                        // Spec 3.7 and web draft.tsx: "Add lines by hand" first; the empty card then says "No lines yet."
+                        PaperButton(text = S("ask.byHand"), onClick = { core.setDraftRun(order.id, null) }, fullWidth = true, tag = "card-byHand")
                         PaperButton(text = S("ask.draftLater"), onClick = { core.queueDraft(order.id) }, kind = PaperButtonKind.Secondary, tag = "card-draftLater")
                     }
                 }

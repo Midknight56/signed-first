@@ -68,9 +68,9 @@ fun SignedApp(
             core = core,
             fromSettings = dest.fromSettings,
             onDone = {
+                // Spec 3.3 "Once after Setup", in every state: a ready model says "On device model: ready." (9.5 H3).
                 if (dest.fromSettings) nav.goBack()
-                else if (!core.gate.isReady) nav.replace(ScreenDest.ModelGate(ScreenDest.Home))
-                else nav.replace(ScreenDest.Home)
+                else nav.replace(ScreenDest.ModelGate(ScreenDest.Home))
             },
         )
         // 3.3 Model Gate

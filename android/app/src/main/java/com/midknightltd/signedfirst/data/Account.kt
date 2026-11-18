@@ -36,15 +36,27 @@ interface Account {
      */
     suspend fun writeOrder(path: String, data: JsonObject, firstSigned: Boolean, onlyKeys: Set<String>?): Boolean
 
+    /**
+     * A signed order's first write (spec 6.8 steps 7 to 9, web sync.ts syncEntry): REFUSED when the rules say no
+     * (Firestore's permission-denied), which makes the record a conflict; FAILED for anything a retry can mend.
+     */
+    suspend fun writeSigned(path: String, data: JsonObject): SignedWrite =
+        if (writeOrder(path, data, firstSigned = true, onlyKeys = null)) SignedWrite.OK else SignedWrite.FAILED
+
     /** Links this device's sign in to a Google account, from a Google ID token (web auth.linkGoogle). */
     suspend fun linkGoogle(idToken: String): LinkOutcome
 }
+
+/** How a signed order's first write ended. */
+enum class SignedWrite { OK, REFUSED, FAILED }
 
 /** The answer to Link Google, in web's words: linked, cancelled, in_use (that Google account has its own jobs), other. */
 enum class LinkOutcome { LINKED, CANCELLED, IN_USE, OTHER }
 
 /** No account at all (tests, captures, and a first run before sign in works). */
 class LocalOnlyAccount(initial: SignInState = SignInState.NeedsSignal, var acceptWrites: Boolean = false) : Account {
+    /** When on, the rules refuse a signed order's first write (spec 9.8 V30), as Firestore's permission-denied does. */
+    var refuseSigned: Boolean = false
     private val s = MutableStateFlow(initial)
     override val state: StateFlow<SignInState> get() = s
     val written = mutableMapOf<String, JsonObject>()
@@ -56,6 +68,11 @@ class LocalOnlyAccount(initial: SignInState = SignInState.NeedsSignal, var accep
     /** Every write the sync made, in order, as FirestoreAccount would send it (tests save it for the rules replay). */
     data class Logged(val op: String, val path: String, val data: Map<String, Any?>?)
     val log = mutableListOf<Logged>()
+
+    override suspend fun writeSigned(path: String, data: JsonObject): SignedWrite {
+        if (refuseSigned) { refusals++; return SignedWrite.REFUSED }
+        return if (writeOrder(path, data, firstSigned = true, onlyKeys = null)) SignedWrite.OK else SignedWrite.FAILED
+    }
 
     override suspend fun write(path: String, data: JsonObject): Boolean {
         if (!acceptWrites) { refusals++; return false }
@@ -130,6 +147,17 @@ class FirestoreAccount(private val kit: KitFirebase) : Account {
         if (op == "update") doc.update(map).await() else doc.set(map).await()
         true
     }.getOrDefault(false)
+
+    override suspend fun writeSigned(path: String, data: JsonObject): SignedWrite = try {
+        val (op, map) = orderFields(data, firstSigned = true, onlyKeys = null)
+        val doc = kit.firestore.document(path)
+        if (op == "update") doc.update(map).await() else doc.set(map).await()
+        SignedWrite.OK
+    } catch (e: com.google.firebase.firestore.FirebaseFirestoreException) {
+        if (e.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) SignedWrite.REFUSED else SignedWrite.FAILED
+    } catch (e: Exception) {
+        SignedWrite.FAILED
+    }
 
     override suspend fun linkGoogle(idToken: String): LinkOutcome = when (kit.linkGoogle(idToken)) {
         is LinkResult.Linked -> LinkOutcome.LINKED
