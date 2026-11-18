@@ -49,9 +49,9 @@ function PreviewBody(p: { ask: PreviewAsk; close: (v?: unknown) => void }) {
           <pre>{p.ask.envelope.instructions}</pre>
           <pre>{input}</pre>
         </details>
+        <p class="hint">{t('preview.shape')}: {p.ask.envelope.outputSchemaId}. {t('preview.bytes', { n: bytes })}</p>
       </div>
       <div class="sfoot">
-        <p class="hint">{t('preview.shape')}: {p.ask.envelope.outputSchemaId}. {t('preview.bytes', { n: bytes })}</p>
         <label class="check"><input type="checkbox" checked={always} onChange={(e) => setAlways((e.target as HTMLInputElement).checked)} />{t('preview.always')}</label>
         <button class="primary full" disabled={words.trim().length === 0 && !!p.ask.words} onClick={() => p.close(answer('send'))}>{t('preview.send')}</button>
         <div class="row">

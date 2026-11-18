@@ -170,7 +170,7 @@ export function TopBar(p: { title: string; back?: string | (() => void); right?:
     <header class="topbar">
       <div class="left">
         {p.back ? (
-          <button class="text" aria-label={t('common.back')} onClick={() => (typeof p.back === 'function' ? p.back() : go(p.back!))}>
+          <button class="text back" aria-label={t('common.back')} onClick={() => (typeof p.back === 'function' ? p.back() : go(p.back!))}>
             ‹ {t('common.back')}
           </button>
         ) : null}

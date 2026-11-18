@@ -206,7 +206,8 @@ async function detailsSheet(o: Order) {
   const db = app.w.db;
   const span = begin(app.w.telemetry, 'details_check');
   const ok = await openSheet<boolean>((close) => (
-    <div class="stack">
+    <div class="sheetsplit keep">
+      <div class="sbody">
       <h2 id="sheet-title">{t('card.checkDetails')}</h2>
       {o.lines.map((l, i) => (
         <div class="card" key={l.id}>
@@ -220,7 +221,9 @@ async function detailsSheet(o: Order) {
         </div>
       ))}
       <p><strong>{t('card.days')}</strong>: {daysPhrase(o.daysAdded)}</p>
-      <div class="row end">
+      </div>
+      {/* Spec 9.6: the two buttons stay in a footer; only the lines scroll (the body holds no controls). */}
+      <div class="sfoot row end">
         <button onClick={() => close(false)}>{t('common.back')}</button>
         <button class="primary" onClick={async () => { await db.approveDetails(o.orderKey); close(true); }}>{t('card.detailsRight')}</button>
       </div>

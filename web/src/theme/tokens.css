@@ -55,6 +55,8 @@
   --track-stamp: 0.08em;
 
   /* space */
+  /* Tab label cap: "Settings" fits its quarter of a 320 wide bar with 8 inside, also at 1.3 text (spec 9.6). */
+  --nav-label-fit: 4.4vw;
   --sp-xxs: 2px;
   --sp-xs: 4px;
   --sp-chip-gap: 6px;
