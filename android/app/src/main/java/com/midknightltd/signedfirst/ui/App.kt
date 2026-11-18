@@ -2,6 +2,7 @@ package com.midknightltd.signedfirst.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -22,6 +23,9 @@ fun SignedApp(
     },
 ) {
     val workspace by core.workspace.collectAsState()
+    val online by core.env.signal.online.collectAsState()
+    LaunchedEffect(Unit) { core.start() }
+    LaunchedEffect(online) { if (online) core.onSignal() }
 
     if (nav.canGoBack) {
         BackHandler { nav.goBack() }
