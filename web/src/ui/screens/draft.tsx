@@ -329,7 +329,7 @@ export function PriceCard(p: { orderKey: string }) {
       {ratesChanged ? <button class="chip warn" onClick={() => db.applyNewRates(o.orderKey)}>{t('card.reviewRates')}</button> : null}
       {loading}
       {!running && result === 'failed' ? <div class="banner bad"><p>{t('card.failed')}</p><div class="row"><button onClick={() => runDraft(o.orderKey)}>{t('common.tryAgain')}</button><button onClick={() => setDraft(o.orderKey, null)}>{t('ask.byHand')}</button></div></div> : null}
-      {!running && result === 'quota' ? <div class="banner bad"><p>{t('cloud.quota')}</p><div class="row"><button onClick={() => setDraft(o.orderKey, null)}>{t('ask.byHand')}</button><button onClick={async () => { await app.ai.queueDraft(o.orderKey); setDraft(o.orderKey, null); }}>{t('ask.draftCloudBack')}</button></div></div> : null}
+      {!running && result === 'quota' ? <div class="banner bad"><p>{t('cloud.quota')}</p><div class="row"><button onClick={() => setDraft(o.orderKey, null)}>{t('ask.byHand')}</button><button onClick={async () => { if ((await app.ai.queueDraft(o.orderKey)) === 'queued') setDraft(o.orderKey, null); }}>{t('ask.draftCloudBack')}</button></div></div> : null}
       {!running && result === 'noPath' ? <div class="banner bad"><p>{cloudWords(app.ai.cloudBlock())}</p></div> : null}
       {!running && result === 'nothing' && o.lines.length === 0 ? (
         <div class="banner">

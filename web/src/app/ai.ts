@@ -173,7 +173,8 @@ export class Ai {
       if (a.decision === 'hand') return 'hand';
       if (a.decision === 'device') return device ? runDevice() : 'hand';
       if (a.words !== undefined && a.words !== words) {
-        words = a.words;
+        // Words typed on the sheet are scrubbed too: a phone or a name typed there never leaves the phone.
+        words = this.scrubFor(a.words, job);
         if (!opts.quote) await db.setAsk(orderKey, o.ask, words, 'HAND');
       }
       if (a.always) await this.giveConsent('scope_draft');
@@ -194,14 +195,25 @@ export class Ai {
   }
 
   /** "Draft when signal is back": a cloud job that waits on this device (spec 3.7). */
-  async queueDraft(orderKey: string): Promise<void> {
+  async queueDraft(orderKey: string): Promise<'queued' | 'cancelled'> {
     const db = this.w.db;
     const o = db.order(orderKey)!;
-    const words = o.askScrubbed ?? this.scrubFor(o.ask, db.job(o.jobKey));
+    const job = db.job(o.jobKey);
+    let words = o.askScrubbed ?? this.scrubFor(o.ask, job);
+    if (!this.consent('scope_draft')) {
+      // The queue sends later with no one there, so the yes is asked now, while the person is here.
+      const p0 = buildPrompt('scope_draft', { ask: words, trades: this.trades() });
+      const env0 = buildEnvelope(p0, this.models('scope_draft'), o.draftRevision);
+      const a = await this.ui.preview({ feature: 'scope_draft', envelope: env0, bytes: envelopeBytes(env0), words, deviceReady: false });
+      if (a.decision !== 'send') return 'cancelled';
+      if (a.words !== undefined && a.words !== words) words = this.scrubFor(a.words, job);
+      if (a.always) await this.giveConsent('scope_draft');
+    }
     await db.setAsk(orderKey, o.ask, words, 'WAITING');
     const p = buildPrompt('scope_draft', { ask: words, trades: this.trades() });
     const env = buildEnvelope(p, this.models('scope_draft'), db.order(orderKey)!.draftRevision);
     await this.w.queue.enqueue('scope_draft', 'scope_draft', { orderKey, revision: env.targetRevision, prompt: p.text, words } as Json, { bytes: envelopeBytes(env) });
+    return 'queued';
   }
 
   // ---------- A2 ----------
@@ -241,9 +253,9 @@ export class Ai {
   }
 
   // ---------- A3 ----------
-  readerPrompt(o: Order): string {
+  readerPrompt(o: Order, ask?: string): string {
     const job = this.w.db.job(o.jobKey);
-    return buildPrompt('second_reader', { ask: o.askScrubbed ?? this.scrubFor(o.ask, job), lineRows: o.lines.map((l) => ({ work: this.scrubFor(l.work, job), source: l.source })) }).text;
+    return buildPrompt('second_reader', { ask: ask ?? o.askScrubbed ?? this.scrubFor(o.ask, job), lineRows: o.lines.map((l) => ({ work: this.scrubFor(l.work, job), source: l.source })) }).text;
   }
 
   /** Queues the second reader after A1 is applied (never while it runs), for this draft revision (R G04). */
@@ -254,6 +266,7 @@ export class Ai {
     const block = this.cloudBlock();
     if (block === 'noSignal') return db.setSecondReader(orderKey, { status: 'waiting', forRevision: o.draftRevision });
     if (block !== 'none' && block !== 'quota') return db.setSecondReader(orderKey, { status: 'off', forRevision: o.draftRevision });
+    let edited: string | undefined;
     if (!this.consent('second_reader')) {
       if (!fromTap) return db.setSecondReader(orderKey, { status: 'off', forRevision: o.draftRevision });
       const p = buildPrompt('second_reader', { ask: o.askScrubbed ?? o.ask, lineRows: o.lines.map((l) => ({ work: l.work, source: l.source })) });
@@ -261,8 +274,9 @@ export class Ai {
       const a = await this.ui.preview({ feature: 'second_reader', envelope: env, bytes: envelopeBytes(env), words: o.askScrubbed ?? o.ask, deviceReady: false });
       if (a.decision !== 'send') return;
       if (a.always) await this.giveConsent('second_reader');
+      if (a.words !== undefined) edited = this.scrubFor(a.words, db.job(o.jobKey));
     }
-    const prompt = this.readerPrompt(db.order(orderKey)!);
+    const prompt = this.readerPrompt(db.order(orderKey)!, edited);
     const excludeModel = this.draftCloudModel(orderKey);
     if (!readerModelPlan(this.models('second_reader'), excludeModel)) return db.setSecondReader(orderKey, { status: 'unavailable', forRevision: o.draftRevision });
     await db.setSecondReader(orderKey, { status: 'waiting', forRevision: o.draftRevision });
@@ -356,7 +370,7 @@ export class Ai {
   private async readClauseRun(): Promise<'read' | 'failed' | 'queued' | 'cancelled' | 'quota'> {
     const db = this.w.db;
     const text = db.clause().text;
-    const prompt = buildPrompt('clause_cards', { clause: this.scrubFor(text) });
+    let prompt = buildPrompt('clause_cards', { clause: this.scrubFor(text) });
     const block = this.cloudBlock();
     const device = this.deviceReady();
     const finish = async (raw: string, src: 'ON_DEVICE' | 'IN_CLOUD') => {
@@ -385,6 +399,7 @@ export class Ai {
       if (a.decision === 'cancel' || a.decision === 'hand') return 'cancelled';
       if (a.decision === 'device') return device ? onDevice() : 'cancelled';
       if (a.always) await this.giveConsent('clause_cards');
+      if (a.words !== undefined) prompt = buildPrompt('clause_cards', { clause: this.scrubFor(a.words) });
     }
     try {
       const r = await this.w.router.run('clause_cards', { prompt: prompt.text }, { mode: 'PREFER_IN_CLOUD', consentGiven: true });
@@ -416,7 +431,7 @@ export class Ai {
     const job = db.job(jobKey)!;
     const signed = db.ordersFor(jobKey).filter((o) => o.status === 'signed').sort((a, b) => a.number - b.number);
     const rows = signed.map((o) => ({ label: o.displayLabel, works: o.lines.map((l) => l.work).join(', '), totalCents: o.totals.totalCents, days: o.daysAdded }));
-    const prompt = buildPrompt('job_summary', { works: jobSummaryWorks(signed.map((o) => ({ number: o.number, status: o.status, works: this.scrubFor(o.lines.map((l) => l.work).join(', '), job) }))) });
+    let prompt = buildPrompt('job_summary', { works: jobSummaryWorks(signed.map((o) => ({ number: o.number, status: o.status, works: this.scrubFor(o.lines.map((l) => l.work).join(', '), job) }))) });
     const at = new Date().toISOString();
     const byApp = async () => {
       await db.setSummary(jobKey, { text: buildJobSummary(CODE_SUMMARY_INTRO, rows, job.currency), source: 'APP', at });
@@ -446,6 +461,7 @@ export class Ai {
       if (a.decision === 'hand') return byApp();
       if (a.decision === 'device') return device ? onDevice() : byApp();
       if (a.always) await this.giveConsent('job_summary');
+      if (a.words !== undefined) { const input = this.scrubFor(a.words, job); prompt = { ...prompt, input, text: prompt.instructions + input }; }
     }
     try {
       const r = await this.w.router.run('job_summary', { prompt: prompt.text }, { mode: 'PREFER_IN_CLOUD', consentGiven: true });

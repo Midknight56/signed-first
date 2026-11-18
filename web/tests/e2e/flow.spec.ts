@@ -116,4 +116,20 @@ test.describe('bad path', () => {
     await page.getByRole('button', { name: 'Do it by hand' }).click();
     await expect(page.getByText('No lines yet.')).toBeVisible();
   });
+
+  test('no signal and no device model: "draft when signal is back" asks on the sheet first; nothing waits without Send', async ({ page, context }) => {
+    await readyWorkspace(page, 'device=unavailable');
+    await context.setOffline(true);
+    await draft(page, 'move the outlet by the door');
+    await page.getByRole('button', { name: 'Draft when signal is back' }).click();
+    await expect(page.getByText('Words for the cloud')).toBeVisible();
+    await page.getByRole('button', { name: 'Do it by hand' }).click();
+    await expect(page.getByText('Waiting for signal', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Back' }).first().click();
+    await draft(page, 'move the outlet by the door');
+    await page.getByRole('button', { name: 'Draft when signal is back' }).click();
+    await page.getByRole('button', { name: 'Send these words' }).click();
+    await expect(page.getByText('Waiting for signal', { exact: true })).toBeVisible();
+    await context.setOffline(false);
+  });
 });
