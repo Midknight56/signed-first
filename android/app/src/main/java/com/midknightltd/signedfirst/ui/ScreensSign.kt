@@ -253,7 +253,7 @@ fun SignedExtraScreen(
             Chip(text = chip, style = if (order.status == "signed") ChipStyle.Pencil else ChipStyle.Stamp, tag = "extra-status")
             if (order.status != "void") {
                 Box {
-                    PaperButton(text = "\u22EF", onClick = { menu = true }, kind = PaperButtonKind.Text, tag = "extra-more", spoken = order.displayLabel)
+                    PaperButton(text = "⋯", onClick = { menu = true }, kind = PaperButtonKind.Text, tag = "extra-more", spoken = order.displayLabel)
                     androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         if (order.status == "signed") {
                             androidx.compose.material3.DropdownMenuItem(

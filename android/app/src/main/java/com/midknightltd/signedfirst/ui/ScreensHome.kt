@@ -360,7 +360,7 @@ fun JobLedgerScreen(
         waitingCount = core.waitingCount,
         actions = {
             Box {
-                PaperButton(text = "\u22EF", onClick = { menu = true }, kind = PaperButtonKind.Text, tag = "job-more", spoken = S("job.editJob"))
+                PaperButton(text = "⋯", onClick = { menu = true }, kind = PaperButtonKind.Text, tag = "job-more", spoken = S("job.editJob"))
                 androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text(S("job.editJob"), style = Type.body) },

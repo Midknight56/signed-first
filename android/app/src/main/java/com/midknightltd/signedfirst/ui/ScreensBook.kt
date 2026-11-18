@@ -133,7 +133,7 @@ fun PriceBookScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(item.name, style = Type.bodyStrong, modifier = Modifier.weight(1f))
-                        if (!item.confirmed) Chip(text = "\u25CF " + S("book.checkPrice"), style = ChipStyle.Copy, tag = "check-${item.id}")
+                        if (!item.confirmed) Chip(text = "● " + S("book.checkPrice"), style = ChipStyle.Copy, tag = "check-${item.id}")
                     }
                     Text(bookRowText(item) + (item.trade?.let { ", " + tradeWord(it) } ?: ""), style = Type.small)
                     if (item.clientCanSupply == true) Text(S("book.clientCan"), style = Type.small)
