@@ -51,6 +51,11 @@ async function boxes(m, named = []) {
     if (!(await d.count()) || !(await d.isVisible().catch(() => false))) return;
     const title = ((await d.innerText({ timeout: 2000 }).catch(() => '')).split('\n')[0] ?? '').trim();
     const names = (await d.getByRole('button').allInnerTexts()).map((x) => x.trim()).filter(Boolean);
+    // A box with no words and no buttons is one that is closing: count it only if it is still open a second later.
+    if (!title && !names.length) {
+      await page.waitForTimeout(1000);
+      if (!(await d.count()) || !(await d.isVisible().catch(() => false))) return;
+    }
     const shot = `sf-box-${++shotN}.png`;
     await page.screenshot({ path: join(OUT, shot), fullPage: true });
     const sel = d.getByRole('combobox').first();
