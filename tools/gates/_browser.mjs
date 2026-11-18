@@ -40,16 +40,40 @@ export async function runStep(page, step) {
   else if (step.eval) await page.evaluate(step.eval);
 }
 
-export async function startServer(command, url, cwd) {
+// A server that answers 404 at the base URL is up but has nothing to serve (vite preview with no build folder): every
+// screen would then wait out its waitFor. It is a setup error once it has said 404 for notFoundMs.
+export async function startServer(command, url, cwd, notFoundMs = 15_000) {
   const child = spawn(command, { cwd, shell: true, windowsHide: true, stdio: 'ignore' });
   const until = Date.now() + 90_000;
+  let first404 = null;
   while (Date.now() < until) {
     if (child.exitCode !== null) throw new Error(`server command exited with ${child.exitCode}: ${command}`);
-    try { const r = await fetch(url); if (r.status < 500) return child; } catch { /* not up yet */ }
+    try {
+      const r = await fetch(url);
+      if (r.status === 404) {
+        first404 ??= Date.now();
+        if (Date.now() - first404 >= notFoundMs) {
+          stopServer(child);
+          throw new Error(`server at ${url} answered HTTP 404 for ${Math.round(notFoundMs / 1000)} s: nothing to serve (is the app built? the serve command must build first): ${command}`);
+        }
+      } else if (r.status < 500) return child;
+    } catch (e) {
+      if (String(e.message).startsWith('server at ')) throw e;
+      /* not up yet */
+    }
     await new Promise((r) => setTimeout(r, 500));
   }
   stopServer(child);
   throw new Error(`server did not answer at ${url} within 90 s`);
+}
+
+/** Rejects with "no answer in N s" when the promise has not settled in ms (a page.evaluate has no time limit of its own). */
+export function withDeadline(promise, ms) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`no answer in ${Math.round(ms / 1000)} s`)), ms); }),
+  ]).finally(() => clearTimeout(timer));
 }
 
 export function stopServer(child) {

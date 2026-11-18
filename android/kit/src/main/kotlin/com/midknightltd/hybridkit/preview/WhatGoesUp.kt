@@ -1,5 +1,7 @@
 package com.midknightltd.hybridkit.preview
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.midknightltd.hybridkit.core.Clock
 import com.midknightltd.hybridkit.core.KeyValueStore
 import kotlinx.serialization.Serializable
@@ -59,13 +61,23 @@ class PayloadLog(private val store: KeyValueStore, private val max: Int = 50) {
         store.putString(KEY_SENT, (sentBytes() + entry.bytes).toString())
     }
 
-    fun entries(): List<LoggedPayload> =
-        store.getString(KEY)?.let { runCatching { Json.decodeFromString(serializer, it) }.getOrNull() } ?: emptyList()
+    fun entries(): List<LoggedPayload> {
+        val raw = store.getString(KEY) ?: return emptyList()
+        return runCatching { Json.decodeFromString(serializer, raw) }.getOrElse { keepDamaged(KEY, raw); emptyList() }
+    }
 
     fun last(feature: String? = null): LoggedPayload? = entries().lastOrNull { feature == null || it.feature == feature }
 
     /** All bytes ever sent from this install, not only the last [max] entries. */
-    fun sentBytes(): Long = store.getString(KEY_SENT)?.toLongOrNull() ?: 0L
+    fun sentBytes(): Long {
+        val raw = store.getString(KEY_SENT) ?: return 0L
+        return raw.toLongOrNull() ?: run { keepDamaged(KEY_SENT, raw); 0L }
+    }
+
+    /** A damaged value (not readable) is kept as "<key>.damaged" before the next add writes a new one over it. */
+    private fun keepDamaged(key: String, raw: String) {
+        if (store.getString("$key.damaged") == null) store.putString("$key.damaged", raw)
+    }
 
     fun clear() {
         store.putString(KEY, null)
@@ -89,6 +101,9 @@ class WhatGoesUp(
     private val clock: Clock = Clock.SYSTEM,
     var presenter: PreviewPresenter? = null,
 ) {
+    /** One sheet at a time: a second ask at the same moment waits for the first answer (an app sheet holds one ask). */
+    private val sheetLock = Mutex()
+
     fun skipFor(feature: String): Boolean = prefs.getBoolean(skipKey(feature))
     fun setSkip(feature: String, skip: Boolean) = prefs.putBoolean(skipKey(feature), skip)
 
@@ -98,7 +113,7 @@ class WhatGoesUp(
         val decision = if (!alwaysAsk && skipFor(payload.feature)) {
             Decision.SEND
         } else {
-            presenter?.present(payload) ?: Decision.NOT_NOW
+            sheetLock.withLock { presenter?.present(payload) ?: Decision.NOT_NOW }
         }
         if (decision == Decision.SEND) recordSent(payload)
         return decision

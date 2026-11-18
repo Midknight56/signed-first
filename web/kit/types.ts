@@ -53,6 +53,8 @@ export interface FeatureSpec {
   deviceOnly?: boolean;
   /** Inputs the on device model must accept. Default `['text']`. */
   expectedInputs?: Array<'text' | 'image'>;
+  /** The language the on device model answers in. Default `en`. A call may set its own (RunOptions.outputLanguage). */
+  outputLanguage?: DeviceLanguage;
   /** Time limits in milliseconds. Defaults: device 90000, cloud 45000. */
   deviceTimeoutMs?: number;
   cloudTimeoutMs?: number;
@@ -63,6 +65,12 @@ export interface FeatureSpec {
 }
 
 export type PayloadKind = 'text' | 'photo' | 'pdf';
+
+/**
+ * Languages Chrome's on device model takes as expectedOutputs: "The Prompt API accepts "en", "ja", "es", "de", and
+ * "fr"" (developer.chrome.com/docs/ai/prompt-api). Others throw NotSupportedError when the session is made.
+ */
+export type DeviceLanguage = 'en' | 'ja' | 'es' | 'de' | 'fr';
 
 /** One image or file part of a call. */
 export interface Attachment {
@@ -94,6 +102,8 @@ export interface RunOptions {
   deviceAfterCloud?: boolean;
   /** Skip the What goes up sheet (the person already said yes, for example in the queue). */
   consentGiven?: boolean;
+  /** The on device model answers in this language for this call (Chalk C7: es, fr). Default the feature's, else `en`. */
+  outputLanguage?: DeviceLanguage;
   /** Called with each piece of text as it streams. Turns on streaming. */
   onText?: (soFar: string, chunk: string) => void;
   /** Abort the call. */

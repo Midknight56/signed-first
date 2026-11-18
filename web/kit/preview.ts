@@ -11,6 +11,32 @@ export function createPreview(o: { store: KeyValueStore; ask: (d: PayloadDescrip
   let dontAskSet = new Set<string>();
   let log: PayloadDescription[] = [];
   let totals = { sentBytes: 0, keptBytes: 0 };
+  // Until a read of the saved log works, nothing is written over it: what happens meanwhile waits here and is
+  // added to the saved values at the first read that works.
+  let loaded = false;
+  let pendingLog: PayloadDescription[] = [];
+  let pendingSent = 0;
+  let pendingKept = 0;
+  let pendingDontAsk: [string, boolean][] = [];
+  let sheetQueue: Promise<void> = Promise.resolve();
+  async function read() {
+    const d = new Set((await o.store.get<string[]>('preview_dont_ask')) ?? []);
+    const l = (await o.store.get<PayloadDescription[]>('preview_log')) ?? [];
+    const t = (await o.store.get<typeof totals>('preview_totals')) ?? { sentBytes: 0, keptBytes: 0 };
+    for (const [f, on] of pendingDontAsk) { if (on) d.add(f); else d.delete(f); }
+    dontAskSet = d;
+    log = [...pendingLog, ...l].slice(0, LOG_MAX);
+    totals = { sentBytes: t.sentBytes + pendingSent, keptBytes: t.keptBytes + pendingKept };
+    pendingLog = [];
+    pendingSent = 0;
+    pendingKept = 0;
+    pendingDontAsk = [];
+    loaded = true;
+  }
+  async function canWrite() {
+    if (loaded) return true;
+    try { await read(); return true; } catch { return false; }
+  }
 
   return {
     describe(feature: string, kind: PayloadKind, input: CallInput, modelName: string | null): PayloadDescription {
@@ -20,30 +46,37 @@ export function createPreview(o: { store: KeyValueStore; ask: (d: PayloadDescrip
     },
     async confirm(d) {
       if (d.kind === 'text' && dontAskSet.has(d.feature)) return 'send';
-      return o.ask(d);
+      // One sheet at a time: a second ask at the same moment waits for the first answer (an app sheet holds one ask).
+      const turn = sheetQueue.then(() => o.ask(d));
+      sheetQueue = turn.then(() => undefined, () => undefined);
+      return turn;
     },
     async setDontAsk(feature, on) {
       if (on) dontAskSet.add(feature);
       else dontAskSet.delete(feature);
+      if (!loaded) pendingDontAsk.push([feature, on]);
+      if (!(await canWrite())) return;
       await o.store.set('preview_dont_ask', [...dontAskSet]);
     },
     dontAsk: (feature) => dontAskSet.has(feature),
     async recordSent(d) {
       log = [d, ...log].slice(0, LOG_MAX);
       totals = { ...totals, sentBytes: totals.sentBytes + d.bytes };
+      if (!loaded) { pendingLog = [d, ...pendingLog]; pendingSent += d.bytes; }
+      if (!(await canWrite())) return;
       await o.store.set('preview_log', log);
       await o.store.set('preview_totals', totals);
     },
     async recordKept(bytes) {
       totals = { ...totals, keptBytes: totals.keptBytes + bytes };
+      if (!loaded) pendingKept += bytes;
+      if (!(await canWrite())) return;
       await o.store.set('preview_totals', totals);
     },
     log: () => log.slice(),
     totals: () => ({ ...totals }),
     async load() {
-      dontAskSet = new Set((await o.store.get<string[]>('preview_dont_ask')) ?? []);
-      log = (await o.store.get<PayloadDescription[]>('preview_log')) ?? [];
-      totals = (await o.store.get<typeof totals>('preview_totals')) ?? { sentBytes: 0, keptBytes: 0 };
+      await read();
     },
   };
 }

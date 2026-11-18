@@ -286,6 +286,7 @@ export function createMemoryJobStore(): JobStore {
   const emit = () => { const list = [...jobs.values()].map((j) => ({ ...j })); subs.forEach((cb) => cb(list)); };
   return {
     async add(job) { jobs.set(job.id, { ...job }); emit(); },
+    async clearLocal() { jobs.clear(); emit(); },
     async get(id) { const j = jobs.get(id); return j ? { ...j } : undefined; },
     async list() { return [...jobs.values()].map((j) => ({ ...j })); },
     async claim(id, deviceId, t, leaseMs) {

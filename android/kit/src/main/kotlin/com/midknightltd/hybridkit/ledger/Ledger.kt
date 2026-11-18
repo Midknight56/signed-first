@@ -59,8 +59,9 @@ class FileLedgerStore(private val file: File) : LedgerStore {
         }
     }
 
+    /** Deletes the file ("Delete my data"); the next add makes a new one. */
     override suspend fun clear() = lock.withLock {
-        withContext(Dispatchers.IO) { if (file.exists()) file.writeText("") }
+        withContext(Dispatchers.IO) { if (file.exists() && !file.delete()) error("could not delete ${file.name}") }
     }
 }
 

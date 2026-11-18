@@ -14,7 +14,7 @@
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { holdIfGameUp } from './_common.mjs';
-import { waitForMemory, packagesDir, loadChromium, runStep, startServer, stopServer, slug } from './_browser.mjs';
+import { waitForMemory, packagesDir, loadChromium, runStep, startServer, stopServer, slug, withDeadline } from './_browser.mjs';
 
 const argv = process.argv.slice(2);
 const flags = {};
@@ -56,25 +56,45 @@ async function main() {
   const baseUrl = (cfg.serve?.url ?? cfg.baseUrl ?? '').replace(/\/$/, '');
   if (!baseUrl) return setupError('the routes file needs "baseUrl" or "serve": {"command", "url"}');
   try {
-    if (cfg.serve?.command) server = await startServer(cfg.serve.command, baseUrl, resolve(root, cfg.serve.cwd ?? '.'));
+    if (cfg.serve?.command) server = await startServer(cfg.serve.command, baseUrl, resolve(root, cfg.serve.cwd ?? '.'), Number(cfg.notFoundMs ?? 15_000));
     const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
     const problems = [];
     let screens = 0;
+    // A screen gets screenTimeoutMs in all (a page.evaluate has no time limit of its own). While one is slow, a
+    // "still on" line prints every stallMs, so a slow run is never silent. When the first giveUpAfter screens all
+    // fail, the setup is wrong (no build, wrong URL): the gate stops instead of failing every screen one by one.
+    const screenMs = Number(cfg.screenTimeoutMs ?? 60_000);
+    const stallMs = Number(cfg.stallMs ?? 20_000);
+    const giveUpAfter = Number(cfg.giveUpAfter ?? 5);
+    let failedInARow = 0;
+    let gaveUp = null;
     try {
       for (const size of sizes) {
+        if (gaveUp) break;
         const context = await browser.newContext({
           viewport: { width: size.width, height: size.height },
           isMobile: !!size.mobile, hasTouch: !!size.mobile, deviceScaleFactor: 1, reducedMotion: 'reduce',
         });
         for (const route of routes) {
+          if (gaveUp) break;
           const page = await context.newPage();
           screens++;
           const where = `${route.name} @ ${size.name} ${size.width}x${size.height}`;
+          const started = Date.now();
+          let step = 'open';
+          const stall = setInterval(() => console.log(`layout_gate: still on ${where} (${Math.round((Date.now() - started) / 1000)} s, at ${step})`), stallMs);
+          let measured = false;
           try {
+            await withDeadline((async () => {
+            step = 'open';
             await page.goto(baseUrl + route.path, { waitUntil: 'load', timeout: 30_000 });
+            step = 'waitFor';
             if (route.waitFor ?? cfg.waitFor) await page.waitForSelector(route.waitFor ?? cfg.waitFor, { timeout: 15_000 });
-            for (const step of route.steps ?? []) await runStep(page, step);
+            step = 'steps';
+            for (const one of route.steps ?? []) await runStep(page, one);
+            step = 'fonts';
             await page.evaluate(() => document.fonts?.ready);
+            step = 'measure';
             await page.waitForTimeout(route.settleMs ?? cfg.settleMs ?? 300);
             const found = await page.evaluate(measure, { rules: RULES, ignore: [...(cfg.ignore ?? []), ...(route.ignore ?? [])] });
             if (found.length) {
@@ -91,17 +111,23 @@ async function main() {
               await page.screenshot({ path: shot, fullPage: true });
               problems.push(`${where}: picture ${shot}`);
             }
+            measured = true;
+            })(), screenMs);
           } catch (e) {
-            problems.push(`${where}: could not measure (${String(e.message).split('\n')[0]})`);
+            problems.push(`${where}: could not measure (${String(e.message).split('\n')[0]}${step === 'measure' ? '' : `, at ${step}`})`);
           } finally {
-            await page.close();
+            clearInterval(stall);
+            await withDeadline(page.close(), 5_000).catch(() => {});
           }
+          failedInARow = measured ? -Infinity : failedInARow + 1;
+          if (failedInARow >= giveUpAfter) gaveUp = `the first ${giveUpAfter} screens could not be measured, so the setup is wrong (no build at the URL? a waitFor that never shows?); stopped after ${screens} of ${routes.length * sizes.length}`;
         }
         await context.close();
       }
     } finally {
       await browser.close();
     }
+    if (gaveUp) problems.push(gaveUp);
     if (problems.length) {
       const n = problems.filter((p) => !p.includes(': picture ')).length;
       console.log(`layout_gate: FAIL (${n})`);

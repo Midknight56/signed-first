@@ -16,6 +16,7 @@ import type {
   PreviewDecision,
   RunOptions,
   RunResult,
+  DeviceLanguage,
 } from './types';
 
 // ---- storage ----
@@ -45,6 +46,8 @@ export interface InstanceParams {
   /** Null for ONLY_ON_DEVICE. */
   cloudModel: string | null;
   expectedInputs: Array<'text' | 'image'>;
+  /** The on device model's answer language. Default `en`. The cloud model follows the prompt. */
+  outputLanguage?: DeviceLanguage;
   /** Reduced schema for structured output, given to both sides. */
   jsonSchema?: JsonSchema;
   cloudTimeoutMs: number;
@@ -194,6 +197,8 @@ export interface JobStore {
   claim(id: string, deviceId: string, now: number, leaseMs: number): Promise<Job | null>;
   update(id: string, patch: Partial<Job>): Promise<void>;
   subscribe(cb: (jobs: Job[]) => void): () => void;
+  /** Empties the jobs held on this device ("Delete my data"). Firestore's local copy is its cache: Kit.clearLocalCache. */
+  clearLocal?(): Promise<void>;
 }
 
 export interface JobContext {

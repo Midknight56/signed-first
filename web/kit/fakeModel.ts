@@ -12,6 +12,8 @@ export type FakeStep =
 export type FakeDeviceState = 'unavailable' | 'downloadable' | 'downloading' | 'available';
 
 export interface FakeCall {
+  /** The on device answer language the instance was built with. */
+  outputLanguage: string;
   mode: Mode;
   cloudModel: string | null;
   prompt: string;
@@ -91,7 +93,7 @@ export function createFakeBackend(): FakeBackend {
 
   function makeModel(p: InstanceParams): AiModel {
     async function generate(input: CallInput, abort?: AbortSignal) {
-      const call: FakeCall = { mode: p.mode, cloudModel: p.cloudModel, prompt: input.prompt, attachments: input.attachments?.length ?? 0, source: null, ...(p.jsonSchema ? { jsonSchema: p.jsonSchema } : {}) };
+      const call: FakeCall = { mode: p.mode, cloudModel: p.cloudModel, outputLanguage: p.outputLanguage ?? 'en', prompt: input.prompt, attachments: input.attachments?.length ?? 0, source: null, ...(p.jsonSchema ? { jsonSchema: p.jsonSchema } : {}) };
       calls.push(call);
       const step = nextStep(input.prompt);
       const done = (r: { text: string; source: 'device' | 'cloud' }) => { call.source = r.source; return r; };

@@ -16,7 +16,7 @@ import { join, resolve, dirname } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { holdIfGameUp } from './_common.mjs';
-import { waitForMemory, packagesDir, loadChromium, runStep, startServer, stopServer } from './_browser.mjs';
+import { waitForMemory, packagesDir, loadChromium, runStep, startServer, stopServer, withDeadline } from './_browser.mjs';
 
 export const SIZES = [
   { name: 'phone', width: 375, height: 667, mobile: true },
@@ -98,32 +98,56 @@ async function main() {
 
   let server = null;
   const results = [];
+  let gaveUp = null;
   try {
-    if (cfg.serve?.command) server = await startServer(cfg.serve.command, baseUrl, resolve(root, cfg.serve.cwd ?? '.'));
+    if (cfg.serve?.command) server = await startServer(cfg.serve.command, baseUrl, resolve(root, cfg.serve.cwd ?? '.'), Number(cfg.notFoundMs ?? 15_000));
     const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
+    // Same as layout_gate: a screen gets screenTimeoutMs in all (page.evaluate has no limit of its own), a "still on"
+    // line prints every stallMs while one is slow, and when the first giveUpAfter screens all fail the gate stops.
+    const screenMs = Number(cfg.screenTimeoutMs ?? 90_000);
+    const stallMs = Number(cfg.stallMs ?? 20_000);
+    const giveUpAfter = Number(cfg.giveUpAfter ?? 5);
+    let failedInARow = 0;
     try {
       for (const size of SIZES) {
+        if (gaveUp) break;
         const context = await browser.newContext({
           viewport: { width: size.width, height: size.height },
           isMobile: !!size.mobile, hasTouch: !!size.mobile, deviceScaleFactor: 1, reducedMotion: 'reduce',
         });
         await context.addInitScript(trackOpener);
         for (const route of routes) {
+          if (gaveUp) break;
           const page = await context.newPage();
           const where = `${route.name} @ ${size.name}`;
+          const started = Date.now();
+          let step = 'open';
+          const stall = setInterval(() => console.log(`a11y_gate: still on ${where} (${Math.round((Date.now() - started) / 1000)} s, at ${step})`), stallMs);
+          let checked = false;
           try {
+            await withDeadline((async () => {
             await page.goto(baseUrl + route.path, { waitUntil: 'load', timeout: 30_000 });
+            step = 'waitFor';
             if (route.waitFor ?? cfg.waitFor) await page.waitForSelector(route.waitFor ?? cfg.waitFor, { timeout: 15_000 });
-            for (const step of route.steps ?? []) await runStep(page, step);
+            step = 'steps';
+            for (const one of route.steps ?? []) await runStep(page, one);
+            step = 'fonts';
             await page.evaluate(() => document.fonts?.ready);
             await page.waitForTimeout(route.settleMs ?? cfg.settleMs ?? 300);
+            step = 'check';
             const screen = await checkScreen(page, axePath, route);
             results.push({ where, faults: faultsOf(screen, route.a11yIgnore ?? []) });
+            checked = true;
+            })(), screenMs);
           } catch (e) {
-            results.push({ where, faults: [{ rule: 'not-checked', kind: 'setup', target: where, note: String(e.message).split('\n')[0] }] });
+            const at = step === 'check' ? '' : `, at ${step}`;
+            results.push({ where, faults: [{ rule: 'not-checked', kind: 'setup', target: where, note: `${String(e.message).split('\n')[0]}${at}` }] });
           } finally {
-            await page.close();
+            clearInterval(stall);
+            await withDeadline(page.close(), 5_000).catch(() => {});
           }
+          failedInARow = checked ? -Infinity : failedInARow + 1;
+          if (failedInARow >= giveUpAfter) gaveUp = `the first ${giveUpAfter} screens could not be checked, so the setup is wrong (no build at the URL? a waitFor that never shows?); stopped after ${results.length} of ${routes.length * SIZES.length}`;
         }
         await context.close();
       }
@@ -134,6 +158,7 @@ async function main() {
     if (server) stopServer(server);
   }
 
+  if (gaveUp) console.log(`a11y_gate: ${gaveUp}`);
   const { fail, report } = summarize(results, reportOnly);
   if (flags.json) {
     mkdirSync(dirname(resolve(flags.json)), { recursive: true });
@@ -145,7 +170,7 @@ async function main() {
   for (const l of table(fail)) console.log(l);
   if (Object.keys(report).length) { console.log('  report only:'); for (const l of table(report)) console.log(`  ${l}`); }
   if (flags.list !== undefined) for (const l of failing) console.log(`  ${l}`);
-  process.exitCode = failing.length ? 1 : 0;
+  process.exitCode = failing.length || gaveUp ? 1 : 0;
 }
 
 // In the page from the first script: remembers the last control a click or a key pressed, so the focus return of a
