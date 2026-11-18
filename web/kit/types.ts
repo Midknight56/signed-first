@@ -126,6 +126,8 @@ export interface RunResult<T = unknown> {
   mode: Mode;
   /** Payload bytes that went up (0 when the device answered). */
   bytesUp: number;
+  /** False when the SDK gave no source: `source` is then 'cloud' and the app shows an unknown source (R40). */
+  sourceReported: boolean;
 }
 
 /** The answer of an app's plain code check. */
@@ -229,6 +231,11 @@ export interface Job {
   /** The person pressed Send on the What goes up sheet for this job. Without it the job needs a standing yes. */
   approved?: boolean;
   lastError: FailureKind | null;
+  /**
+   * True when a run lapsed with no saved answer (the app died after the call went out): the call may have reached the
+   * cloud, so the job is held as failed and never sent again by itself. Cleared by an explicit retry (R10).
+   */
+  uncertain?: boolean;
   result: Json | null;
   createdAt: number;
   updatedAt: number;
@@ -252,6 +259,11 @@ export interface QueuePolicy {
   minGapMs: number;
   /** How long a claim lasts. */
   leaseMs: number;
+  /**
+   * A run whose claim lapsed with no answer saved. 'reclaim' (the default): another tick claims it again (spec B V45).
+   * 'hold': it may have reached the cloud, so it is held as failed with uncertain: true until an explicit runNow (spec C R10).
+   */
+  onLapse?: 'reclaim' | 'hold';
   /** 503 retries inside one try, with these waits, before it counts as a failure. */
   busyRetriesMs: number[];
 }
