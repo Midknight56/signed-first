@@ -45,8 +45,9 @@ Integrity). They do not run on an Android emulator. Everything on the phone itse
    **Continue**. On a phone the screen says "This browser has no on device model. Drafts use the cloud when you
    have signal." Press **Continue**.
 4. On **Home**, press **New extra**. Type: `add two pot lights in the hall, client supplies fixtures, adds one day`.
-   Press **Draft the extra**. When the cloud drafts it, a box called **Words for the cloud** shows the exact words
-   that will be sent. Press **Send these words**.
+   Press **Draft the extra**. The first time, the app asks "For adults using this for work. Are you 18 or older?"
+   Press **Yes**. When the cloud drafts it, a box called **Words for the cloud** shows the exact words that will be
+   sent. Press **Send these words**.
 5. The price card shows each line, the labour, materials, markup and tax, the **Total**, and **Days added**. Code
    works out every number from the price book; the model only drafts the lines. On 17 Nov this note priced at
    **Total +$372.60** with **Days added 1**, both in the cloud and on the device with the network off.
