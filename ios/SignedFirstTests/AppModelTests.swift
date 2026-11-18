@@ -76,6 +76,29 @@ struct AppModelTests {
     #expect(app.signBlocker(app.order(o.id)!) == T("block.trade", ["n": 1]))
   }
 
+  /// A greyed Get it signed points to the place that needs the person, in the same order as its words.
+  @Test func eachBlockerPointsToItsPlace() {
+    let app = readyModel()
+    var o = app.makeDraft(job: app.jobs[0], ask: "x")!
+    #expect(app.signFix(o) == .addLine)
+    o.lines = [Line(id: "l1", work: "Do a thing", source: "", trade: .electrical, qtyMilli: 1000, unit: .each, credit: false)]
+    app.saveOrder(o)
+    o = app.order(o.id)!
+    #expect(app.signFix(o) == .line(id: "l1", need: "hours"))
+    o.lines[0].minutes = 60
+    o.lines[0].minutesFrom = .typed
+    app.saveOrder(o)
+    o = app.order(o.id)!
+    #expect(app.signBlocker(o) == T("block.details"))
+    #expect(app.signFix(o) == .details)
+    app.approveDetails(o)
+    #expect(app.signFix(app.order(o.id)!) == nil)
+    var t = app.order(o.id)!
+    t.lines[0].trade = .hvac
+    app.saveOrder(t)
+    #expect(app.signFix(app.order(o.id)!) == .line(id: "l1", need: "trade"))
+  }
+
   @Test func signingWritesTheJournalFirstAndTheRecordHashVerifies() throws {
     let app = readyModel()
     let d = draft(app)
