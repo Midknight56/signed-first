@@ -64,6 +64,7 @@ fun PriceCardScreen(
     val draftRuns by core.draftRuns.collectAsState()
     val draftRun = draftRuns[orderId]
     var activeLeftGroup by remember { mutableStateOf<LeftOutGroup?>(null) }
+    val readerQuota by core.readerQuotaSpent.collectAsState()
 
     ScreenScaffold(
         title = order?.let { core.title(it) } ?: S("feature.draft"),
@@ -261,7 +262,10 @@ fun PriceCardScreen(
                         val (lbl, st) = when (sr.status) {
                             "agrees" -> S("reader.agrees") to ChipStyle.Pencil
                             "missed" -> S("reader.missed") to ChipStyle.Stamp
-                            "waiting" -> S("reader.waiting") to ChipStyle.Copy
+                            "waiting" -> (if (readerQuota) S("cloud.quota") else S("reader.waiting")) to ChipStyle.Copy
+                            "seen" -> S("reader.seen") to ChipStyle.Wash
+                            "failed" -> S("reader.failed") to ChipStyle.Wash
+                            "unavailable" -> S("reader.unavailable") to ChipStyle.Wash
                             else -> S("reader.off") to ChipStyle.Wash
                         }
                         Chip(text = lbl, style = st)

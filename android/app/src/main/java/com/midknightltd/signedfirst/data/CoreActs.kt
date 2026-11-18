@@ -1095,10 +1095,23 @@ fun Core.runSecondReader(orderId: String) {
             saveOrder(order.copy(secondReader = reader), bumpRevision = false)
             return@launch
         }
+        // V16: never the model that answered the draft. If that is the reader's only model, the reader is unavailable.
+        if (readerModels().none { it != order.draftModel }) {
+            saveOrder(order.copy(secondReader = SecondReaderRecord(status = "unavailable", forRevision = order.draftRevision)), bumpRevision = false)
+            return@launch
+        }
         val lineRows = order.lines.map { PromptLineRow(work = it.work, source = it.source) }
         val built = buildPrompt("second_reader", PromptFacts(ask = order.askScrubbed ?: order.ask, lineRows = lineRows))
         val res = router.text(Features.SECOND_READER, KitPrompt(built.text))
+        if (res is RunResult.Failed) {
+            // The reader's model has its own free daily limit: a 429 leaves only the reader waiting; drafts go on.
+            val quota = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED
+            setReaderQuotaSpent(quota)
+            val reader = SecondReaderRecord(status = if (quota) "waiting" else "failed", forRevision = order.draftRevision)
+            saveOrder(order.copy(secondReader = reader), bumpRevision = false)
+        }
         if (res is RunResult.Ok) {
+            setReaderQuotaSpent(false)
             val context = ReaderContext(
                 askScrubbed = order.askScrubbed ?: order.ask,
                 lines = order.lines.map { ReaderLine(source = it.source, taskItemId = it.taskItemId) },

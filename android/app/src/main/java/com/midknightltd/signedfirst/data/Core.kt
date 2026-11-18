@@ -118,6 +118,11 @@ class Core(val env: Env) {
     private val quotaSpentFlow = MutableStateFlow(false)
     val cloudQuotaSpent: StateFlow<Boolean> = quotaSpentFlow.asStateFlow()
 
+    /** The second reader's model used up its free daily limit; only the reader waits. Drafts are not blocked by it. */
+    private val readerQuotaFlow = MutableStateFlow(false)
+    val readerQuotaSpent: StateFlow<Boolean> = readerQuotaFlow.asStateFlow()
+    fun setReaderQuotaSpent(spent: Boolean) { readerQuotaFlow.value = spent }
+
     private val lock = Mutex()
 
     // Fallback values when Remote Config has none: read from shared/rules/model-defaults.json, never typed here.
@@ -168,7 +173,8 @@ class Core(val env: Env) {
         router.register(Feature(Features.CLIENT_LINE, Mode.ONLY_ON_DEVICE, { emptyList() }))
         router.register(Feature(Features.SCOPE_DRAFT, Mode.PREFER_ON_DEVICE, { stepDown() }))
         router.register(Feature(Features.CLIENT_SUMMARY, Mode.ONLY_ON_DEVICE, { emptyList() }))
-        router.register(Feature(Features.SECOND_READER, Mode.ONLY_IN_CLOUD, { stepDown(config.models("second_reader_model")) }))
+        // The reader uses only its own model list, never the draft list: it must never be the model that drafted (V16).
+        router.register(Feature(Features.SECOND_READER, Mode.ONLY_IN_CLOUD, { readerModels() }))
         router.register(Feature(Features.CLAUSE_CARDS, Mode.PREFER_IN_CLOUD, { stepDown() }))
         router.register(Feature(Features.JOB_SUMMARY, Mode.PREFER_IN_CLOUD, { stepDown() }))
 
@@ -187,6 +193,8 @@ class Core(val env: Env) {
             save({ it.copy(preferences = p) })
         }
     }
+
+    fun readerModels(): List<String> = config.models("second_reader_model").filter { it in allowList }.distinct()
 
     private fun stepDown(first: List<String> = emptyList()): List<String> =
         (first + config.models("cloud_model_list")).filter { it in allowList }.distinct()
