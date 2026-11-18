@@ -4,6 +4,9 @@ import HybridKit
 import HybridKitFirebase
 import Observation
 #if DEBUG
+import os
+#endif
+#if DEBUG
 import HybridKitTesting
 #endif
 import SignedLogic
@@ -58,6 +61,8 @@ final class AppModel {
   #endif
   let remote = RemoteValues()
   let ledgerStore = MemoryLedgerStore()
+  /// Firestore's offline cache and this install's id; nil with no Firebase (tests, debug runs).
+  @ObservationIgnored var localCache: (any LocalCache)?
   let defaults: UserDefaults
   /// PDFs and CSVs made for the share sheet. Delete my data removes the folder.
   let shareFolder: URL
@@ -134,6 +139,7 @@ final class AppModel {
     applyLaunchFlags()
     #endif
     if chosen is FirebaseBackend {
+      localCache = FirebaseLocalCache()
       Task { [weak self] in
         guard await HybridStart.connect() else { return }
         self?.config.markFetched()
@@ -199,14 +205,27 @@ final class AppModel {
   /// The What goes up sheet a model run waits on (the screen that started the run shows it).
   struct PreviewAsk: Identifiable {
     enum Decision: Equatable { case send(edited: String?, always: Bool), device, hand, cancel }
-    let id = UUID()
+    var id = UUID()
     let feature: Feature
     let envelope: RequestEnvelope
     let words: String
     let answer: (Decision) -> Void
   }
 
-  var previewAsk: PreviewAsk?
+  /// Questions wait in line: the sheet shows the first, and each gets exactly one answer, so no run is left waiting.
+  private(set) var previewAsks: [PreviewAsk] = []
+  var previewAsk: PreviewAsk? { previewAsks.first }
+
+  func askPreview(feature: Feature, envelope: RequestEnvelope, words: String) async -> PreviewAsk.Decision {
+    await withCheckedContinuation { c in
+      let id = UUID()
+      previewAsks.append(PreviewAsk(id: id, feature: feature, envelope: envelope, words: words) { [weak self] d in
+        guard let self, self.previewAsks.contains(where: { $0.id == id }) else { return }
+        self.previewAsks.removeAll { $0.id == id }
+        c.resume(returning: d)
+      })
+    }
+  }
 
   /// The 18 or older question is up (the root view shows it).
   var asksAge = false
@@ -427,6 +446,20 @@ final class AppModel {
   // MARK: Erase
 
   /// Delete my data, local part (spec 4.8): every record, the preferences and the flags.
+  /// Delete my data on this iPhone.
+  /// The kit's own stores go too: its UserDefaults keys, the ledger, and with Firebase the Firestore cache and the install
+  /// id. With no signal the install id stays (the call needs the network) and everything else is still cleared.
+  func deleteMyData() async {
+    eraseLocal()
+    do {
+      try await deleteDeviceData(stores: [UserDefaultsStore(defaults)], ledger: ledgerStore, cache: localCache)
+    } catch {
+      #if DEBUG
+      os_log("delete my data: %{public}@", String(describing: error))
+      #endif
+    }
+  }
+
   func eraseLocal() {
     telemetry.clear()
     eventsStopped = true

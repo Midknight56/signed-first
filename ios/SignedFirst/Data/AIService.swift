@@ -647,12 +647,7 @@ final class AIService {
     } else if !hasStandingConsent(.jobSummary) {
       let built = app.prompts.build(.job_summary, PromptFacts(works: works))
       guard let env = try? app.prompts.envelope(built, models: spec(.jobSummary).cloudModels, targetRevision: job.draftRevision) else { return }
-      let decision = await withCheckedContinuation { (c: CheckedContinuation<AppModel.PreviewAsk.Decision, Never>) in
-        app.previewAsk = AppModel.PreviewAsk(feature: .jobSummary, envelope: env, words: works.joined(separator: "\n")) { [weak app] d in
-          app?.previewAsk = nil
-          c.resume(returning: d)
-        }
-      }
+      let decision = await app.askPreview(feature: .jobSummary, envelope: env, words: works.joined(separator: "\n"))
       switch decision {
       case .cancel: return span.end("cancelled")
       case .hand:

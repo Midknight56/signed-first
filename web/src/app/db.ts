@@ -639,7 +639,8 @@ export class Db {
 
   // ---------- delete my data ----------
   async wipe(): Promise<void> {
-    for (const k of KEYS) await this.kv.delete(k);
+    // Every key, not only the workspace: the preview log of words sent, the ledger, left out counts, sync links, ids.
+    for (const k of await this.kv.keys()) await this.kv.delete(k);
     this.state.value = { items: {}, jobs: {}, orders: {}, journal: {}, clause: EMPTY_CLAUSE, prefs: {} };
   }
 }

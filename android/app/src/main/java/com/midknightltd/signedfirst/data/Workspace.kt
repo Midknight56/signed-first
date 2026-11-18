@@ -45,14 +45,21 @@ class FileStore(private val dir: File) : DeviceStore {
     override fun loadWorkspace(): Workspace {
         val f = workspaceFile
         if (!f.exists()) return Workspace()
-        return StoreJson.decodeFromString(Workspace.serializer(), f.readText(Charsets.UTF_8))
+        return try {
+            StoreJson.decodeFromString(Workspace.serializer(), f.readText(Charsets.UTF_8))
+        } catch (e: Exception) {
+            // Keep a copy of the damaged file beside it first (lead, 18 Nov), so nothing in it is ever lost.
+            runCatching { File(dir, "local/workspace.damaged.json").let { if (!it.exists()) f.copyTo(it) } }
+            throw e
+        }
     }
 
     override fun saveWorkspace(w: Workspace) =
         write(workspaceFile, StoreJson.encodeToString(Workspace.serializer(), w))
 
+    /** Delete my data: the whole folder, the workspace, a damaged copy, the ledger and the queued cloud jobs. */
     override fun clear() {
-        workspaceFile.delete()
+        File(dir, "local").deleteRecursively()
     }
 
     private fun write(f: File, text: String) {

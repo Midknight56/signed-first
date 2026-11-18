@@ -29,8 +29,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Spec 3.4 and 3.13 Error: the saved workspace could not be read. Home says "Your jobs could not load." and Price book
- * "Your price book could not load.", each with "Try again"; the app is not sent to the Tour; and nothing is written
+ * Spec 3.4 and 3.13 Error: the saved workspace could not be read. Home says "Your saved work on this device could not be read. Nothing was changed." and Price book
+ * "Your saved work on this device could not be read. Nothing was changed.", each with "Try again"; the app is not sent to the Tour; and nothing is written
  * over the saved file until it has been read (an empty workspace once replaced every job and signed record).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -55,6 +55,9 @@ class LoadErrorTest {
         File(dir, "local").mkdirs()
         File(dir, "local/workspace.json").writeText("{\"business\": {\"businessName\": ")
         assertFailsWith<Exception> { FileStore(dir).loadWorkspace() }
+        // The damaged file is kept beside it, byte for byte, before anything else can touch it.
+        assertEquals("{\"business\": {\"businessName\": ", File(dir, "local/workspace.damaged.json").readText())
+        assertEquals("{\"business\": {\"businessName\": ", File(dir, "local/workspace.json").readText())
     }
 
     @Test fun aLoadErrorWritesNothingOverTheSavedFileAndTryAgainLoadsIt() {
@@ -70,19 +73,19 @@ class LoadErrorTest {
     @Test fun theAppOpensHomeWithTheErrorNotTheTourAndTryAgainShowsTheJobs() {
         val w = world(failReads = 1)
         rule.setContent { SignedApp(w.core) }
-        rule.onNodeWithText("Your jobs could not load.").assertIsDisplayed()
+        rule.onNodeWithText("Your saved work on this device could not be read. Nothing was changed.").assertIsDisplayed()
         rule.onNodeWithTag("btn:home-retry").performClick()
         rule.waitForIdle()
-        assertEquals(0, rule.onAllNodesWithTextCount("Your jobs could not load."))
+        assertEquals(0, rule.onAllNodesWithTextCount("Your saved work on this device could not be read. Nothing was changed."))
     }
 
     @Test fun priceBookShowsItsOwnError() {
         val w = world(failReads = 1)
         rule.setContent { PriceBookScreen(w.core, onNavigate = {}, onTab = {}) }
-        rule.onNodeWithText("Your price book could not load.").assertIsDisplayed()
+        rule.onNodeWithText("Your saved work on this device could not be read. Nothing was changed.").assertIsDisplayed()
         rule.onNodeWithTag("btn:book-retry").performClick()
         rule.waitForIdle()
-        assertEquals(0, rule.onAllNodesWithTextCount("Your price book could not load."))
+        assertEquals(0, rule.onAllNodesWithTextCount("Your saved work on this device could not be read. Nothing was changed."))
     }
 
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTextCount(text: String): Int =

@@ -47,6 +47,7 @@ class EventsTest {
     private fun world() = DebugWorld(
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
         device = FakeDeviceControl(status = DeviceStatus.AVAILABLE),
+        world = com.midknightltd.hybridkit.fake.FakeWorld(deviceAvailable = true, online = true),
         answers = listOf(
             FakeAnswer(feature = Features.SCOPE_DRAFT, side = "ON_DEVICE", text = raw("fixtures/model/scope_draft/g1.json")),
             FakeAnswer(feature = Features.CLIENT_SUMMARY, text = raw("fixtures/model/client_summary/ok.json")),

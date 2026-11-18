@@ -99,7 +99,7 @@ fun HomeScreen(
         if (loadError) {
             // Spec 3.4 Error: the saved jobs could not be read.
             PaperCard(wash = true) {
-                ErrorLine(S("home.error"))
+                ErrorLine(S("err.load"))
                 PaperButton(text = S("common.tryAgain"), onClick = { core.reload() }, kind = PaperButtonKind.Secondary, tag = "home-retry")
             }
             return@ScreenScaffold

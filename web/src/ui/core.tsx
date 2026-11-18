@@ -49,16 +49,27 @@ export function openSheet<T = unknown>(render: SheetRender): Promise<T | undefin
   // The page body is no opener (a press that turned its own button off): then focus goes to the screen heading.
   if (!sheet.value && !at?.closest('.sheet')) opener = at === document.body ? null : at;
   return new Promise((resolve) => {
+    // A sheet that replaces an open one answers that one with nothing, so whoever waits on it goes on (it hung).
+    const old = sheet.value;
     sheet.value = { render, resolve: resolve as (v: unknown) => void };
+    old?.resolve(undefined);
   });
+}
+
+let asks: Promise<unknown> = Promise.resolve();
+/** Asks the app makes by itself (What goes up, the age question) go one at a time: the next shows when this one is answered. */
+export function queueSheet<T = unknown>(render: SheetRender): Promise<T | undefined> {
+  const run = asks.then(() => openSheet<T>(render));
+  asks = run.catch(() => undefined);
+  return run;
 }
 export function closeSheet(v?: unknown): void {
   const s = sheet.value;
   sheet.value = null;
   s?.resolve(v);
 }
-export function confirmSheet(text: string, yes: string, no: string, danger = false): Promise<boolean> {
-  return openSheet<boolean>((close) => (
+export function confirmSheet(text: string, yes: string, no: string, danger = false, queued = false): Promise<boolean> {
+  return (queued ? queueSheet<boolean> : openSheet<boolean>)((close) => (
     <div class="stack">
       <h2 id="sheet-title">{text}</h2>
       <div class="row end">

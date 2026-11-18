@@ -992,10 +992,16 @@ fun Core.saveClause(c: ClauseRecord) {
     }
 }
 
-fun Core.eraseLocal() {
+suspend fun Core.eraseLocal() {
+    // Nothing the app owns stays on the device (spec 4.8): queued cloud jobs with their words, the ledger, the kit's log
+    // of words sent, events, the app folder, then the settings file and exported files. Nothing is written back.
+    for (j in env.jobStore.all()) env.jobStore.remove(j.id)
+    env.ledgerStore.clear()
+    whatGoesUp.log.clear()
     telemetry.clear()
     env.store.clear()
-    save({ Workspace(preferences = Preferences(deviceId = env.deviceId)) })
+    env.wipeDevice()
+    forget(Workspace(preferences = Preferences(deviceId = env.deviceId)))
 }
 
 /**
@@ -1072,7 +1078,7 @@ internal fun Core.recordCloud(feature: String, text: String) {
 
 /** The call goes to the cloud: forced there, or the router would pick the cloud. */
 private fun Core.goesToCloud(feature: String, force: Side?): Boolean =
-    force == Side.CLOUD || (force == null && router.willUseCloud(feature))
+    force == Side.CLOUD || (force == null && specWillUseCloud(feature))
 
 /**
  * Drafts an extra. With [quote] ("Also asked", "Add it"), the draft runs on the quote alone and its lines are appended
