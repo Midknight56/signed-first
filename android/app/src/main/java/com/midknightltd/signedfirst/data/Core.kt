@@ -98,6 +98,8 @@ data class DraftRun(
         object Quota : Phase
         object NoSignalNoModel : Phase
         object NeedsPreview : Phase
+        /** "Draft when signal is back": the draft waits in the cloud queue. */
+        object Waiting : Phase
     }
 }
 
@@ -216,7 +218,7 @@ class Core(val env: Env) {
             runQueuedDraft(job.target ?: return@register HandlerResult.Fail("no target"), job.payload.orEmpty())
         }
         queue.register("second_reader") { job, _ ->
-            runQueuedReader(job.target ?: return@register HandlerResult.Fail("no target"))
+            runQueuedReader(job.target ?: return@register HandlerResult.Fail("no target"), job.payload)
         }
         queue.register("clause_cards") { job, _ ->
             runQueuedClause(job.payload.orEmpty())
@@ -356,12 +358,9 @@ class Core(val env: Env) {
         quotaSpentFlow.value = spent
     }
 
-    private suspend fun runQueuedDraft(orderId: String, payload: String): HandlerResult =
-        HandlerResult.Done("queued draft processed")
+    private suspend fun runQueuedDraft(orderId: String, payload: String): HandlerResult = sendQueuedDraft(orderId, payload)
 
-    private suspend fun runQueuedReader(orderId: String): HandlerResult =
-        HandlerResult.Done("queued reader processed")
+    private suspend fun runQueuedReader(orderId: String, payload: String?): HandlerResult = sendQueuedReader(orderId, payload)
 
-    private suspend fun runQueuedClause(payload: String): HandlerResult =
-        HandlerResult.Done("queued clause processed")
+    private suspend fun runQueuedClause(payload: String): HandlerResult = sendQueuedClause(payload)
 }

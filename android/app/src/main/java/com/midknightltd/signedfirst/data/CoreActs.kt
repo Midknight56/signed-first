@@ -30,6 +30,8 @@ import com.midknightltd.signedfirst.logic.buildPrompt
 import com.midknightltd.signedfirst.logic.BuiltPrompt
 import com.midknightltd.signedfirst.logic.buildEnvelope
 import com.midknightltd.hybridkit.base.CloudState
+import com.midknightltd.hybridkit.ai.ModelReply
+import com.midknightltd.hybridkit.queue.HandlerResult
 import com.midknightltd.signedfirst.logic.checkClause
 import com.midknightltd.signedfirst.logic.checkClauseCards
 import com.midknightltd.signedfirst.logic.checkClientFields
@@ -1089,40 +1091,7 @@ fun Core.draftExtra(orderId: String, forceCloud: Boolean = false) {
             res = router.text(Features.SCOPE_DRAFT, KitPrompt(text), force = force)
         }
         when (res) {
-            is RunResult.Ok -> {
-                val context = ScopeContext(
-                    askScrubbed = words,
-                    tradesWithRate = tradesWithRate,
-                    book = workspace.value.book.values.map { it.item },
-                    currency = order.rates.currency,
-                )
-                val checked = checkScopeDraft(res.reply.text, context)
-                val src = if (res.reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD"
-                val info = mapOf("source" to src, "lines" to count(checked.lines.size), "dropped" to count(checked.dropped), "tool_calls" to 0, "ms_bucket" to msBucket(res.reply.ms))
-                span.end(
-                    if (!checked.failed && checked.lines.isNotEmpty()) "success" else "failed",
-                    info + ("reason" to if (checked.failed) "schema" else if (checked.lines.isEmpty()) "empty" else "none"),
-                )
-                if (checked.failed) {
-                    // An answer that fails the check is an error, never "nothing found".
-                    setDraftRun(orderId, DraftRun(DraftRun.Phase.Failed, order.draftRevision))
-                } else if (checked.lines.isEmpty()) {
-                    setDraftRun(orderId, DraftRun(DraftRun.Phase.NothingFound(canAskCloud = res.reply.side == Side.DEVICE && cloudState() == CloudState.ON && online), order.draftRevision))
-                } else {
-                    var updated = order.copy(
-                        lines = checked.lines,
-                        daysAdded = checked.daysAdded,
-                        droppedLines = checked.droppedLines.takeIf { it.isNotEmpty() },
-                        leftOut = checked.leftOut.take(6).takeIf { it.isNotEmpty() },
-                        draftSource = if (res.reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD",
-                        draftModel = if (res.reply.side == Side.DEVICE) res.reply.deviceModelName else res.reply.cloudModel,
-                    )
-                    saveOrder(updated, bumpRevision = true)
-                    setDraftRun(orderId, null)
-                    draftNoteIntro(orderId)
-                    runSecondReader(orderId)
-                }
-            }
+            is RunResult.Ok -> applyDraftAnswer(orderId, order, res.reply, words, tradesWithRate, span)
             null -> Unit
             is RunResult.Failed -> {
                 val quota = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED
@@ -1136,6 +1105,129 @@ fun Core.draftExtra(orderId: String, forceCloud: Boolean = false) {
                 } else {
                     setDraftRun(orderId, DraftRun(DraftRun.Phase.Failed, order.draftRevision))
                 }
+            }
+        }
+    }
+}
+
+
+/** Checks a draft answer and saves its lines (the live draft and the queued draft share it). */
+private fun Core.applyDraftAnswer(orderId: String, order: OrderRecord, reply: ModelReply<String>, words: String, tradesWithRate: List<String>, span: Span) {
+        val context = ScopeContext(
+            askScrubbed = words,
+            tradesWithRate = tradesWithRate,
+            book = workspace.value.book.values.map { it.item },
+            currency = order.rates.currency,
+        )
+        val checked = checkScopeDraft(reply.text, context)
+        val src = if (reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD"
+        val info = mapOf("source" to src, "lines" to count(checked.lines.size), "dropped" to count(checked.dropped), "tool_calls" to 0, "ms_bucket" to msBucket(reply.ms))
+        span.end(
+            if (!checked.failed && checked.lines.isNotEmpty()) "success" else "failed",
+            info + ("reason" to if (checked.failed) "schema" else if (checked.lines.isEmpty()) "empty" else "none"),
+        )
+        if (checked.failed) {
+            // An answer that fails the check is an error, never "nothing found".
+            setDraftRun(orderId, DraftRun(DraftRun.Phase.Failed, order.draftRevision))
+        } else if (checked.lines.isEmpty()) {
+            setDraftRun(orderId, DraftRun(DraftRun.Phase.NothingFound(canAskCloud = reply.side == Side.DEVICE && cloudState() == CloudState.ON && online), order.draftRevision))
+        } else {
+            var updated = order.copy(
+                lines = checked.lines,
+                daysAdded = checked.daysAdded,
+                droppedLines = checked.droppedLines.takeIf { it.isNotEmpty() },
+                leftOut = checked.leftOut.take(6).takeIf { it.isNotEmpty() },
+                draftSource = if (reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD",
+                draftModel = if (reply.side == Side.DEVICE) reply.deviceModelName else reply.cloudModel,
+            )
+            saveOrder(updated, bumpRevision = true)
+            setDraftRun(orderId, null)
+            draftNoteIntro(orderId)
+            runSecondReader(orderId)
+        }
+}
+
+/** A cloud job's payload: the order revision it was asked for and the scrubbed words it sends. */
+@kotlinx.serialization.Serializable
+data class QueuedAsk(val revision: Int, val words: String)
+
+private fun queued(revision: Int, words: String) = StoreJson.encodeToString(QueuedAsk.serializer(), QueuedAsk(revision, words))
+private fun readQueued(payload: String?): QueuedAsk? =
+    payload?.let { runCatching { StoreJson.decodeFromString(QueuedAsk.serializer(), it) }.getOrNull() }
+
+/** A failure the queue tries again later: a spent quota or no signal. */
+private fun retryable(f: com.midknightltd.hybridkit.core.KitFailure) =
+    f.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED || f.kind == com.midknightltd.hybridkit.core.FailureKind.OFFLINE
+
+/**
+ * "Draft when signal is back" (spec 3.7, web queueDraft): a cloud draft that waits on this device and runs when signal
+ * returns. With no standing yes the preview sheet asks first, while the person is here; nothing is queued without Send.
+ */
+fun Core.queueDraft(orderId: String) {
+    env.scope.launch {
+        val order = workspace.value.orders[orderId] ?: return@launch
+        val job = workspace.value.jobs[order.jobId] ?: return@launch
+        val trades = business?.rates?.tradeRates?.filter { it.value > 0 }?.keys?.toList() ?: return@launch
+        var words = order.askScrubbed ?: order.ask
+        if (!consent(Features.SCOPE_DRAFT)) {
+            val built = buildPrompt("scope_draft", PromptFacts(ask = words, trades = trades))
+            val a = askBeforeCloud(Features.SCOPE_DRAFT, built, cloudModels(), order.draftRevision.toLong(), words, deviceReady = false)
+            if (a.decision != "send") return@launch
+            if (a.words != null && a.words != words) {
+                words = scrubbed(a.words, job)
+                saveOrder(order.copy(askScrubbed = words), bumpRevision = false)
+            }
+        }
+        val rev = workspace.value.orders[orderId]?.draftRevision ?: return@launch
+        queue.enqueue("scope_draft", payload = queued(rev, words), target = orderId)
+        setDraftRun(orderId, DraftRun(DraftRun.Phase.Waiting, rev))
+        if (online) queue.runDue(true)
+    }
+}
+
+/** The queue's scope_draft job: sends the words that were agreed and saves the lines, unless the order moved on. */
+internal suspend fun Core.sendQueuedDraft(orderId: String, payload: String?): HandlerResult {
+    val p = readQueued(payload) ?: return HandlerResult.Fail("bad payload")
+    val order = workspace.value.orders[orderId] ?: return HandlerResult.Done("gone")
+    if (order.status != "draft" || order.draftRevision != p.revision) return HandlerResult.Done("stale")
+    val trades = business?.rates?.tradeRates?.filter { it.value > 0 }?.keys?.toList() ?: return HandlerResult.Fail("no business")
+    val built = buildPrompt("scope_draft", PromptFacts(ask = p.words, trades = trades))
+    val span = telemetry.begin("draft")
+    recordCloud(Features.SCOPE_DRAFT, built.text)
+    return when (val res = router.text(Features.SCOPE_DRAFT, KitPrompt(built.text), force = Side.CLOUD)) {
+        is RunResult.Ok -> { applyDraftAnswer(orderId, order, res.reply, p.words, trades, span); HandlerResult.Done("drafted") }
+        is RunResult.Failed -> {
+            val quota = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED
+            span.end("failed", mapOf("lines" to 0, "dropped" to 0, "tool_calls" to 0, "reason" to if (quota) "quota" else "error"))
+            if (quota) setQuotaSpent(true)
+            if (retryable(res.failure)) HandlerResult.Retry(res.failure) else {
+                setDraftRun(orderId, DraftRun(DraftRun.Phase.Failed, order.draftRevision))
+                HandlerResult.Fail(res.failure.kind.word)
+            }
+        }
+    }
+}
+
+/** The queue's second_reader job. */
+internal suspend fun Core.sendQueuedReader(orderId: String, payload: String?): HandlerResult {
+    val p = readQueued(payload) ?: return HandlerResult.Fail("bad payload")
+    return sendReader(orderId, p.words, p.revision)
+}
+
+/** The queue's clause_cards job. */
+internal suspend fun Core.sendQueuedClause(payload: String?): HandlerResult {
+    val p = readQueued(payload) ?: return HandlerResult.Fail("bad payload")
+    val clause = workspace.value.clause ?: return HandlerResult.Done("gone")
+    val built = buildPrompt("clause_cards", PromptFacts(clause = p.words))
+    val span = telemetry.begin("clause")
+    recordCloud(Features.CLAUSE_CARDS, built.text)
+    return when (val res = router.text(Features.CLAUSE_CARDS, KitPrompt(built.text), force = Side.CLOUD)) {
+        is RunResult.Ok -> { applyClauseAnswer(clause.text, res.reply, span); HandlerResult.Done("read") }
+        is RunResult.Failed -> {
+            span.end("failed")
+            if (retryable(res.failure)) HandlerResult.Retry(res.failure) else {
+                saveClause(clause.copy(status = "failed", updatedAt = now()))
+                HandlerResult.Fail(res.failure.kind.word)
             }
         }
     }
@@ -1192,51 +1284,69 @@ fun Core.runSecondReader(orderId: String, fromTap: Boolean = false) {
         }
         telemetry.log("second_reader_queued")
         if (!online) {
-            val reader = SecondReaderRecord(status = "waiting", forRevision = order.draftRevision)
-            saveOrder(order.copy(secondReader = reader), bumpRevision = false)
+            saveOrder(order.copy(secondReader = SecondReaderRecord(status = "waiting", forRevision = order.draftRevision)), bumpRevision = false)
+            queue.enqueue("second_reader", payload = queued(order.draftRevision, words), target = orderId)
             return@launch
         }
-        val lineRows = order.lines.map { PromptLineRow(work = readerJob?.let { j -> scrubbed(it.work, j) } ?: scrub(it.work, ScrubContext()), source = it.source) }
-        val built = buildPrompt("second_reader", PromptFacts(ask = words, lineRows = lineRows))
-        val span = telemetry.begin("second_reader")
-        recordCloud(Features.SECOND_READER, built.text)
-        val res = router.text(Features.SECOND_READER, KitPrompt(built.text))
-        if (res is RunResult.Failed) {
-            // The reader's model has its own free daily limit: a 429 leaves only the reader waiting; drafts go on.
-            val quota = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED
-            span.end("failed", mapOf("reason" to if (quota) "quota" else "error"))
-            setReaderQuotaSpent(quota)
-            val reader = SecondReaderRecord(status = if (quota) "waiting" else "failed", forRevision = order.draftRevision)
-            saveOrder(order.copy(secondReader = reader), bumpRevision = false)
-        }
-        if (res is RunResult.Ok) {
-            setReaderQuotaSpent(false)
-            val context = ReaderContext(
-                askScrubbed = order.askScrubbed ?: order.ask,
-                lines = order.lines.map { ReaderLine(source = it.source, taskItemId = it.taskItemId) },
-                book = workspace.value.book.values.map { it.item },
-                currency = order.rates.currency,
-            )
-            val checked = checkSecondReader(res.reply.text, context)
-            span.end(
-                if (checked.status == "failed") "failed" else "success",
-                mapOf(
-                    "missed" to count(checked.missed.size), "dropped" to count(checked.dropped),
-                    "model_index" to count(readerModels().indexOf(res.reply.cloudModel).coerceAtLeast(0)),
-                    "reason" to if (checked.status == "failed") "schema" else "none",
-                ),
-            )
-            val reader = SecondReaderRecord(
-                status = checked.status,
-                forRevision = order.draftRevision,
-                missed = checked.missed.map { MissedRecord(item = it.item, quote = it.quote) }.takeIf { it.isNotEmpty() },
-                dropped = checked.dropped.takeIf { it > 0 },
-                model = res.reply.cloudModel,
-                at = now(),
-            )
-            saveOrder(order.copy(secondReader = reader), bumpRevision = false)
+        if (sendReader(orderId, words, order.draftRevision) is HandlerResult.Retry) {
+            queue.enqueue("second_reader", payload = queued(order.draftRevision, words), target = orderId)
         }
     }
+}
+
+/**
+ * Sends the second reader for this revision and saves its answer. A 429 or no signal leaves the reader waiting and
+ * answers Retry, so the queue tries again later; a reader for an older revision is not sent.
+ */
+internal suspend fun Core.sendReader(orderId: String, words: String, revision: Int): HandlerResult {
+    val order = workspace.value.orders[orderId] ?: return HandlerResult.Done("gone")
+    if (order.status != "draft" || order.draftRevision != revision || order.lines.isEmpty()) return HandlerResult.Done("stale")
+    if (readerModels().none { it != order.draftModel }) {
+        saveOrder(order.copy(secondReader = SecondReaderRecord(status = "unavailable", forRevision = order.draftRevision)), bumpRevision = false)
+        return HandlerResult.Done("unavailable")
+    }
+    val readerJob = workspace.value.jobs[order.jobId]
+    val lineRows = order.lines.map { PromptLineRow(work = readerJob?.let { j -> scrubbed(it.work, j) } ?: scrub(it.work, ScrubContext()), source = it.source) }
+    val built = buildPrompt("second_reader", PromptFacts(ask = words, lineRows = lineRows))
+    val span = telemetry.begin("second_reader")
+    recordCloud(Features.SECOND_READER, built.text)
+    val res = router.text(Features.SECOND_READER, KitPrompt(built.text))
+    if (res is RunResult.Failed) {
+        // The reader's model has its own free daily limit: a 429 leaves only the reader waiting; drafts go on.
+        val quota = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED
+        span.end("failed", mapOf("reason" to if (quota) "quota" else "error"))
+        setReaderQuotaSpent(quota)
+        val again = retryable(res.failure)
+        saveOrder(order.copy(secondReader = SecondReaderRecord(status = if (again) "waiting" else "failed", forRevision = order.draftRevision)), bumpRevision = false)
+        return if (again) HandlerResult.Retry(res.failure) else HandlerResult.Done("failed")
+    }
+    res as RunResult.Ok
+    setReaderQuotaSpent(false)
+    val context = ReaderContext(
+        askScrubbed = order.askScrubbed ?: order.ask,
+        lines = order.lines.map { ReaderLine(source = it.source, taskItemId = it.taskItemId) },
+        book = workspace.value.book.values.map { it.item },
+        currency = order.rates.currency,
+    )
+    val checked = checkSecondReader(res.reply.text, context)
+    span.end(
+        if (checked.status == "failed") "failed" else "success",
+        mapOf(
+            "missed" to count(checked.missed.size), "dropped" to count(checked.dropped),
+            "model_index" to count(readerModels().indexOf(res.reply.cloudModel).coerceAtLeast(0)),
+            "reason" to if (checked.status == "failed") "schema" else "none",
+        ),
+    )
+    val reader = SecondReaderRecord(
+        status = checked.status,
+        forRevision = order.draftRevision,
+        missed = checked.missed.map { MissedRecord(item = it.item, quote = it.quote) }.takeIf { it.isNotEmpty() },
+        dropped = checked.dropped.takeIf { it > 0 },
+        model = res.reply.cloudModel,
+        at = now(),
+    )
+    saveOrder(order.copy(secondReader = reader), bumpRevision = false)
+    return HandlerResult.Done(checked.status)
 }
 
 suspend fun Core.readClause(clauseText: String): Boolean {
@@ -1244,6 +1354,18 @@ suspend fun Core.readClause(clauseText: String): Boolean {
     var sent = scrub(clauseText, ScrubContext())
     var force: Side? = null
     val f = Features.CLAUSE_CARDS
+    if (!online && !gate.isReady) {
+        // No signal and no device model: the read waits for signal (web readClause), still behind the consent check.
+        if (!consent(f)) {
+            val a = askBeforeCloud(f, buildPrompt("clause_cards", PromptFacts(clause = sent)), cloudModels(), 0L, sent, deviceReady = false)
+            if (a.decision != "send") return false
+            if (a.words != null) sent = scrub(a.words, ScrubContext())
+        }
+        val prior = workspace.value.clause
+        saveClause(prior?.copy(text = text, status = "waiting", updatedAt = now()) ?: ClauseRecord(text = text, cards = emptyList(), status = "waiting", updatedAt = now()))
+        queue.enqueue("clause_cards", payload = queued(0, sent))
+        return true
+    }
     if (goesToCloud(f, null) && !consent(f)) {
         val a = askBeforeCloud(f, buildPrompt("clause_cards", PromptFacts(clause = sent)), cloudModels(), 0L, sent, deviceReady = gate.isReady)
         when (a.decision) {
@@ -1258,29 +1380,34 @@ suspend fun Core.readClause(clauseText: String): Boolean {
     val res = router.text(Features.CLAUSE_CARDS, KitPrompt(built.text), force = force)
     if (res !is RunResult.Ok) span.end("failed")
     return if (res is RunResult.Ok) {
-        val checked = checkClauseCards(res.reply.text, text)
-        span.end(
-            if (checked.failed) "failed" else "success",
-            mapOf("source" to if (res.reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD", "cards" to count(checked.cards.size), "dropped" to count(checked.dropped)),
-        )
-        val cards = checked.cards.map {
-            com.midknightltd.signedfirst.logic.ClauseCard(kind = it.kind, quote = it.quote, days = it.days)
-        }
-        val record = ClauseRecord(
-            text = text,
-            cards = cards,
-            dropped = checked.dropped.takeIf { it > 0 },
-            status = if (checked.failed) "failed" else "read",
-            source = if (res.reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD",
-            model = if (res.reply.side == Side.DEVICE) res.reply.deviceModelName else res.reply.cloudModel,
-            readAt = now(),
-            updatedAt = now(),
-        )
-        saveClause(record)
+        applyClauseAnswer(text, res.reply, span)
         true
     } else {
         false
     }
+}
+
+/** Checks clause cards against the person's own words and saves them (the live read and the queued read). */
+private fun Core.applyClauseAnswer(text: String, reply: ModelReply<String>, span: Span) {
+    val checked = checkClauseCards(reply.text, text)
+    span.end(
+        if (checked.failed) "failed" else "success",
+        mapOf("source" to if (reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD", "cards" to count(checked.cards.size), "dropped" to count(checked.dropped)),
+    )
+    val cards = checked.cards.map {
+        com.midknightltd.signedfirst.logic.ClauseCard(kind = it.kind, quote = it.quote, days = it.days)
+    }
+    val record = ClauseRecord(
+        text = text,
+        cards = cards,
+        dropped = checked.dropped.takeIf { it > 0 },
+        status = if (checked.failed) "failed" else "read",
+        source = if (reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD",
+        model = if (reply.side == Side.DEVICE) reply.deviceModelName else reply.cloudModel,
+        readAt = now(),
+        updatedAt = now(),
+    )
+    saveClause(record)
 }
 
 suspend fun Core.runJobSummary(jobId: String): Boolean {

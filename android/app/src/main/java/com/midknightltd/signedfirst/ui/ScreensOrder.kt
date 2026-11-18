@@ -43,6 +43,7 @@ import com.midknightltd.signedfirst.data.beginSigning
 import com.midknightltd.signedfirst.data.decline
 import com.midknightltd.signedfirst.data.deleteDraft
 import com.midknightltd.signedfirst.data.draftExtra
+import com.midknightltd.signedfirst.data.queueDraft
 import com.midknightltd.signedfirst.data.runSecondReader
 import com.midknightltd.signedfirst.data.saveOrder
 import com.midknightltd.signedfirst.data.signBlocker
@@ -110,11 +111,18 @@ fun PriceCardScreen(
                 DraftRun.Phase.Quota -> {
                     PaperCard(wash = true) {
                         ErrorLine(S("cloud.quota"))
+                        PaperButton(text = S("ask.draftCloudBack"), onClick = { core.queueDraft(order.id) }, kind = PaperButtonKind.Secondary, tag = "card-draftLater")
                     }
                 }
                 DraftRun.Phase.NoSignalNoModel -> {
                     PaperCard(wash = true) {
                         ErrorLine(S("ask.noSignalNoModel"))
+                        PaperButton(text = S("ask.draftLater"), onClick = { core.queueDraft(order.id) }, kind = PaperButtonKind.Secondary, tag = "card-draftLater")
+                    }
+                }
+                DraftRun.Phase.Waiting -> {
+                    PaperCard(wash = true) {
+                        Text(S("card.waitingSignal"), style = Type.bodyStrong)
                     }
                 }
                 is DraftRun.Phase.NothingFound -> {
