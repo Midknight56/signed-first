@@ -84,7 +84,8 @@ final class AppModel {
   var lastError: String?
   var draftRuns: [String: DraftRun] = [:]
   var readerRuns: Set<String> = []
-  var queued: [QueuedRequest] = []
+  /// Saved on each change, so a job and its own yes survive a restart (web and Android keep theirs on disk too).
+  var queued: [QueuedRequest] = [] { didSet { saveQueue() } }
   var sent: [SentRequest] = []
   var linkedEmail: String?
   var cloudQuotaSpent = false
@@ -133,6 +134,7 @@ final class AppModel {
     prefs = Preferences(deviceId: Ids.make())
     reload()
     if let saved: Preferences = store.get("preferences", "preferences", as: Preferences.self) { prefs = saved } else { savePrefs() }
+    queued = loadQueue()
     signal.path.onChange = { [weak self] on in Task { @MainActor in self?.signalChanged(on) } }
     ai = AIService(app: self)
     #if DEBUG
@@ -452,6 +454,36 @@ final class AppModel {
     next.updatedAt = Dates.stamp()
     _ = put([("clause", "clause", next)])
     for o in orders where o.status == .draft { _ = saveOrder(o, bumpRevision: false) }
+  }
+
+  // MARK: Sign out
+
+  /// Spec 3.19 (web domain/account.ts): signed records not yet synced block an ordinary sign out; other changes that
+  /// wait (queued cloud jobs) only ask first.
+  enum SignOutAsk: Equatable { case none, changes(Int), signed(Int) }
+
+  var unsyncedSigned: Int { journal.filter { $0.state == .local || $0.state == .pending || $0.state == .failed }.count }
+
+  func signOutAsk() -> SignOutAsk {
+    if unsyncedSigned > 0 { return .signed(unsyncedSigned) }
+    let waiting = queued.filter { $0.state != .done && $0.state != .removed }.count
+    return waiting > 0 ? .changes(waiting) : .none
+  }
+
+  // MARK: Queue
+
+  static let queueKey = "signedfirst.queue"
+
+  /// A run the app closed in the middle of waits for signal again; finished and removed jobs are not kept.
+  private func loadQueue() -> [QueuedRequest] {
+    guard let data = defaults.data(forKey: Self.queueKey), let list = try? JSONDecoder().decode([QueuedRequest].self, from: data) else { return [] }
+    return list.map { var q = $0; if q.state == .running { q.state = .signal }; return q }
+  }
+
+  private func saveQueue() {
+    let live = queued.filter { $0.state != .done && $0.state != .removed }
+    if live.isEmpty { defaults.removeObject(forKey: Self.queueKey); return }
+    if let data = try? JSONEncoder().encode(live) { defaults.set(data, forKey: Self.queueKey) }
   }
 
   // MARK: Erase

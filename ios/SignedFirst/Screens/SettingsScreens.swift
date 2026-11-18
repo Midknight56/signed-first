@@ -131,7 +131,9 @@ struct AccountScreen: View {
   @State private var sharing = false
   @State private var exportURL: [URL] = []
 
-  private var unsynced: Int { app.journal.filter { $0.state == .local || $0.state == .pending || $0.state == .failed }.count }
+  @State private var asking: Int?
+
+  private var unsynced: Int { app.unsyncedSigned }
 
   var body: some View {
     Screen {
@@ -168,6 +170,10 @@ struct AccountScreen: View {
       Button(T("common.stay"), role: .cancel) {}
     }
     .sheet(isPresented: $sharing) { ShareSheet(items: exportURL) }
+    .confirmationDialog(T("account.unsynced", ["n": asking ?? 0]), isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible) {
+      Button(T("account.signOut")) { asking = nil; app.linkedEmail = nil }
+      Button(T("common.stay"), role: .cancel) { asking = nil }
+    }
   }
 
   /// Signing in with Google needs the Firebase config the lead wires; until then the flow answers with its error line.
@@ -184,7 +190,11 @@ struct AccountScreen: View {
   }
 
   private func signOut() {
-    if unsynced > 0 { blocked = true } else { app.linkedEmail = nil }
+    switch app.signOutAsk() {
+    case .signed: blocked = true
+    case let .changes(n): asking = n
+    case .none: app.linkedEmail = nil
+    }
   }
 
   private func export() {

@@ -11,6 +11,9 @@ public final class HybridRouter: Sendable {
   public let ledger: Ledger
   public let clock: any Clock
   public let toolCounter: ToolCallCounter?
+  /// Called once before each step to the next cloud model after a 429 (feature id, from model, to model), as Android
+  /// `RunListener.onStepDown`. Apps say "Trying another cloud model." while it steps.
+  public let onStepDown: (@Sendable (String, String, String) async -> Void)?
 
   /// The line put at the top of the prompt for the one retry after a failed check. It goes
   /// first so the input stays last, as in the web kit.
@@ -28,7 +31,8 @@ public final class HybridRouter: Sendable {
     cloudSwitch: any CloudSwitch,
     ledger: Ledger = Ledger(),
     clock: any Clock = SystemClock(),
-    toolCounter: ToolCallCounter? = nil
+    toolCounter: ToolCallCounter? = nil,
+    onStepDown: (@Sendable (String, String, String) async -> Void)? = nil
   ) {
     self.backend = backend
     self.gate = gate ?? ModelGate(backend: backend)
@@ -37,6 +41,7 @@ public final class HybridRouter: Sendable {
     self.ledger = ledger
     self.clock = clock
     self.toolCounter = toolCounter
+    self.onStepDown = onStepDown
   }
 
   enum Pin: Equatable { case device, cloud }
@@ -240,7 +245,10 @@ public final class HybridRouter: Sendable {
         case .rateLimited where route.cloudModel != nil:
           index += 1
           busyTries = 0
-          if index < feature.cloudModels.count { continue }
+          if index < feature.cloudModels.count {
+            if let from = route.cloudModel { await onStepDown?(feature.id, from, feature.cloudModels[index]) }
+            continue
+          }
           if feature.mode == .preferInCloud, feature.deviceAfterCloud, pin != .cloud, gate.isReady {
             pin = .device
             continue

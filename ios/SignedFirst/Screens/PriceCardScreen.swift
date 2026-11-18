@@ -159,7 +159,7 @@ struct PriceCardScreen: View {
         let s = max(0, Int(ctx.date.timeIntervalSince(run.startedAt)))
         HStack(spacing: Tokens.pad) {
           ProgressView()
-          Text(run.retrying ? T("card.tryingAgain") : onDevice ? T("card.draftingDevice") : T("card.draftingCloud")).font(Tokens.body).foregroundStyle(Tokens.ink)
+          Text(run.steppedDown ? T("card.tryingAnother") : run.retrying ? T("card.tryingAgain") : onDevice ? T("card.draftingDevice") : T("card.draftingCloud")).font(Tokens.body).foregroundStyle(Tokens.ink)
           Text(T("card.seconds", ["n": s])).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
         }
       }
@@ -183,6 +183,13 @@ struct PriceCardScreen: View {
         ErrorLine(T("card.failed"))
         FlowRow {
           Button(T("common.tryAgain")) { app.ai.draft(orderId: o.id) }.buttonStyle(.paper(.secondary))
+          Button(T("ask.byHand")) { app.draftRuns[o.id] = nil; nav.home.append(.line(orderId: o.id, lineId: nil)) }.buttonStyle(.paper(.secondary))
+        }
+      }
+    case .noAccess:
+      PaperCard(wash: true) {
+        ErrorLine(T("cloud.access"))
+        FlowRow {
           Button(T("ask.byHand")) { app.draftRuns[o.id] = nil; nav.home.append(.line(orderId: o.id, lineId: nil)) }.buttonStyle(.paper(.secondary))
         }
       }

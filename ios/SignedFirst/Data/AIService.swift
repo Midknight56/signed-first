@@ -32,6 +32,8 @@ struct DraftRun: Equatable {
     case noSignalNoModel
     case needsPreview
     case cloudOff
+    /// A sign in or App Check fault after one token refresh (spec 3.0 "Cloud access could not be checked.").
+    case noAccess
   }
 
   var phase: Phase
@@ -39,6 +41,8 @@ struct DraftRun: Equatable {
   var startedAt: Date
   /// The device ran past its time and the one retry is running: the card says it is trying once more.
   var retrying = false
+  /// A 429 sent the draft to the next cloud model: the card says it is trying another one.
+  var steppedDown = false
 }
 
 /// The cloud preview sheet: the exact request, before it goes up (spec 16 C2).
@@ -54,8 +58,8 @@ struct PreviewRequest: Identifiable, Equatable {
 
 /// A request that waits for signal or for the cloud (spec 6.11). Kept on this device until the kit queue is wired to
 /// Firestore by the lead.
-struct QueuedRequest: Identifiable, Equatable {
-  enum State: String { case review, signal, running, cloud, retry, done, removed, blocked, failed }
+struct QueuedRequest: Identifiable, Equatable, Codable {
+  enum State: String, Codable { case review, signal, running, cloud, retry, done, removed, blocked, failed }
 
   var id = Ids.make()
   var feature: String
@@ -192,7 +196,14 @@ final class AIService {
     ledger = Ledger(store: app.ledgerStore)
     whatGoes = WhatGoesUp(store: UserDefaultsStore(app.defaults, prefix: "signedfirst.wgu."))
     checks = Checks(schema: KitAnswerSchema(guards: app.guards), rules: app.rules)
-    router = HybridRouter(backend: app.backend, gate: app.gate, signal: app.signal, cloudSwitch: app.config, ledger: ledger, toolCounter: toolCounter)
+    router = HybridRouter(backend: app.backend, gate: app.gate, signal: app.signal, cloudSwitch: app.config, ledger: ledger, toolCounter: toolCounter,
+                          onStepDown: { [weak app] feature, _, _ in await app?.ai.steppedDown(feature) })
+  }
+
+  /// A 429 sent a draft to the next cloud model (kit onStepDown): each running draft says "Trying another cloud model."
+  func steppedDown(_ feature: String) {
+    guard feature == Feature.scopeDraft.rawValue else { return }
+    for (id, run) in app.draftRuns { if case .running = run.phase { app.draftRuns[id]?.steppedDown = true } }
   }
 
   // MARK: Feature specs (spec 5, table)
@@ -392,6 +403,9 @@ final class AIService {
       if kind == .rateLimited {
         app.cloudQuotaSpent = true
         app.draftRuns[o.id] = DraftRun(phase: .quota, revision: revision, startedAt: Date())
+      } else if kind == .appCheck || kind == .unauthenticated {
+        // The router has already refreshed the token once (web ai.ts cloudAccess "failed").
+        app.draftRuns[o.id] = DraftRun(phase: .noAccess, revision: revision, startedAt: Date())
       } else if mode == .onlyOnDevice, app.cloudOn, current.lines.isEmpty, !hasStandingConsent(.scopeDraft) {
         // A device draft that failed is followed, with consent, by a cloud request (spec 5.2).
         app.draftRuns[o.id] = DraftRun(phase: .needsPreview, revision: revision, startedAt: Date())
