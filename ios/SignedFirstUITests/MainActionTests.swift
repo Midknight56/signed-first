@@ -7,7 +7,7 @@ final class MainActionTests: XCTestCase {
 
   func testPriceCardShowsGetItSignedAtLoad() {
     let app = XCUIApplication()
-    app.launchArguments = ["-seed", "-screen", "card"]
+    app.launchArguments = ["-reset", "-seed", "-screen", "card"]
     app.launch()
     let button = app.buttons["Get it signed"]
     XCTAssertTrue(button.waitForExistence(timeout: 15), "no Get it signed button")
@@ -34,7 +34,7 @@ final class MainActionTests: XCTestCase {
   /// A greyed Get it signed says what is missing and a tap opens that place: here the details to check.
   func testGreyedGetItSignedOpensTheDetailsToCheck() {
     let app = XCUIApplication()
-    app.launchArguments = ["-seed", "-screen", "card"]
+    app.launchArguments = ["-reset", "-seed", "-screen", "card"]
     app.launch()
     let reason = app.buttons["sign-fix"]
     XCTAssertTrue(reason.waitForExistence(timeout: 15), "the greyed button gives no reason to tap")
@@ -47,7 +47,7 @@ final class MainActionTests: XCTestCase {
   func testNoUnfilledWordsOnHomeAndCard() {
     for screen in ["home", "card"] {
       let app = XCUIApplication()
-      app.launchArguments = ["-seed", "-screen", screen]
+      app.launchArguments = ["-reset", "-seed", "-screen", screen]
       app.launch()
       XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15), "\(screen): no tab bar")
       sleep(2)

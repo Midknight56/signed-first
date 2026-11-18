@@ -238,6 +238,9 @@ struct Field: View {
   var limit: Int?
   var axis: Axis = .horizontal
   var error: String?
+  /// Set when a greyed button pointed here: outlines the field until the person fills it.
+  var need: NeedMark?
+  var focus: FocusState<Bool>.Binding?
 
   var body: some View {
     VStack(alignment: .leading, spacing: Tokens.space.tight) {
@@ -247,12 +250,76 @@ struct Field: View {
         .font(Tokens.body)
         .foregroundStyle(Tokens.ink)
         .tint(Tokens.ink)
+        .modifier(OptionalFocus(binding: focus))
         .padding(Tokens.pad)
         .frame(minHeight: Tokens.touch, alignment: .topLeading)
         .background(Tokens.sheet)
         .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(error == nil ? Tokens.rule : Tokens.stamp, lineWidth: Tokens.line.rule))
+        .needOutline(need)
         .onChange(of: text) { _, new in if let limit, new.count > limit { text = String(new.prefix(limit)) } }
       if let error { ErrorLine(error) }
+    }
+  }
+}
+
+struct OptionalFocus: ViewModifier {
+  var binding: FocusState<Bool>.Binding?
+
+  func body(content: Content) -> some View {
+    if let binding { content.focused(binding) } else { content }
+  }
+}
+
+/// A place a greyed main button points to: the outline shows, and a screen reader hears the words.
+struct NeedMark: Equatable {
+  var id: String
+  var words: String
+}
+
+extension View {
+  /// Outlines the place in stamp red while `mark` is set. The outline is not a tap target.
+  func needOutline(_ mark: NeedMark?, radius: CGFloat = Tokens.corner) -> some View {
+    overlay {
+      if let mark {
+        RoundedRectangle(cornerRadius: radius).stroke(Tokens.stamp, lineWidth: Tokens.line.strong)
+          .allowsHitTesting(false)
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(mark.words)
+          .accessibilityIdentifier(mark.id)
+      }
+    }
+  }
+
+  /// A tap on a greyed button opens the place it needs. Nil leaves the button as it is.
+  func greyTap(_ action: (() -> Void)?) -> some View {
+    overlay {
+      if let action { Color.clear.contentShape(Rectangle()).onTapGesture(perform: action).accessibilityHidden(true) }
+    }
+  }
+}
+
+/// The reason a main button is greyed, right under it. With `onTap` the line opens the place the person must go to.
+struct GreyReason: View {
+  var words: String
+  var id: String
+  var onTap: (() -> Void)?
+
+  var body: some View {
+    if let onTap {
+      Button(action: onTap) {
+        HStack(spacing: Tokens.pad) {
+          Text(words).fixedSize(horizontal: false, vertical: true)
+          Image(systemName: Tokens.icon.next)
+        }
+        .font(Tokens.small).foregroundStyle(Tokens.stamp)
+        .frame(maxWidth: .infinity, minHeight: Tokens.touch, alignment: .leading)
+        .contentShape(Rectangle())
+      }
+      .accessibilityIdentifier(id)
+    } else {
+      Text(words).font(Tokens.small).foregroundStyle(Tokens.stamp).fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier(id)
     }
   }
 }

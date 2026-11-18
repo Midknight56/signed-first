@@ -15,6 +15,15 @@ enum Launch {
 
   static var screen: String? { value("-screen") }
   static func has(_ flag: String) -> Bool { ProcessInfo.processInfo.arguments.contains(flag) }
+
+  /// `-pdfbusy` holds the Share the PDF button in its busy state so a screen run can look at it (debug builds only).
+  static var pdfHeld: Bool {
+    #if DEBUG
+    return has("-pdfbusy")
+    #else
+    return false
+    #endif
+  }
 }
 
 #if DEBUG
