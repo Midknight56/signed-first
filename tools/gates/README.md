@@ -164,3 +164,12 @@ declared feature. Screen code is a `Screens`, `UI` or `Views` folder or a file w
 targets (`*Tests/`) and the vendored `Kit/` are skipped. One more rule on iPhone:
 
 - **release-fake**: a `Fake`, `Demo`, `Mock` or `Stub` type, or `import HybridKitTesting`, outside `#if DEBUG`.
+
+## chrome_side (a real Chrome that never takes his game's focus)
+
+`node tools/gates/chrome_side.mjs --device` starts Chrome headless (no window at all) with a test profile, downloads
+Chrome's built-in model once if needed, and asks it one question with the page's network off, while `focus_log.ps1`
+records the foreground window every 250 ms and on every change. `--prove --method all` compares the ways to start it.
+Results on 17 Nov with a game up: headless 0 focus changes in 60 s and the model answered offline; every windowed way
+logged one short foreground change when its window was made. So device proofs run headless. Scripts import
+`startSideChrome` and attach Playwright with `connectOverCDP`.
