@@ -1,0 +1,7 @@
+{
+  "feature": "scope_draft",
+  "case": "g18c",
+  "source": "IN_CLOUD",
+  "note": "Exact raw answer of gemini-3.5-flash-lite, release build, 17 Nov 2026 9:52 PM (local receipt). One real line whose source quotes the whole ask, client supplies part included: it stays.",
+  "raw": "{\"lines\":[{\"work\":\"add two pot lights in the hall\",\"source\":\"add two pot lights in the hall, client supplies fixtures, adds one day\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"days\":1,\"credit\":false,\"materials\":[{\"name\":\"fixtures\",\"qty\":2,\"unit\":\"each\",\"clientSupplies\":true}]}]}"
+}
