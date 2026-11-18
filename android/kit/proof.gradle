@@ -1,0 +1,40 @@
+// Batch proof build: the app as the judges get it (release key, Play Integrity App Check, no debug token, no test
+// world), plus one instrumentation test that runs a fixture list through the app's real router on a phone and writes
+// one CSV row per call (kit com.midknightltd.hybridkit.proof.BatchProof).
+//
+// Apply it at the END of the app module's build.gradle.kts, after the android block sets the release signing:
+//     apply(from = "../kit/proof.gradle")
+// It does nothing unless the build is started with -Pproof, so normal builds, tests and gates do not change.
+//
+// Build both APKs:  ./gradlew :app:assembleProof :app:assembleProofAndroidTest -Pproof
+// Run on a phone:   adb shell am instrument -w -e class <app id>.BatchProofTest <app id>.test/androidx.test.runner.AndroidJUnitRunner
+//
+// Why a separate build type and not release: the release build is shrunk by R8, which removes what only the test
+// calls. This one copies release (same key, BuildConfig.DEBUG false, so KitFirebase picks Play Integrity) and skips
+// the shrinking. Instrumentation needs the test APK signed with the app's key: both take this build type's key.
+
+if (project.hasProperty('proof')) {
+    android {
+        buildTypes {
+            proof {
+                initWith(buildTypes.release)
+                minifyEnabled false
+                shrinkResources false
+                matchingFallbacks = ['release']
+            }
+        }
+        testBuildType = 'proof'
+        sourceSets {
+            // The release only files (the empty DebugHook) are the proof build's too.
+            proof.java.srcDirs += 'src/release/java'
+            proof.kotlin.srcDirs += 'src/release/java'
+            // The test reads the shared fixtures from its own APK's assets.
+            androidTest.assets.srcDirs += "${rootDir}/../shared/fixtures"
+        }
+    }
+    afterEvaluate {
+        if (android.buildTypes.proof.signingConfig == null) {
+            throw new GradleException('proof build: the release build has no signing key, so the phone will refuse the test. Add the key note first (see the release block).')
+        }
+    }
+}
