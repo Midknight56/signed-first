@@ -1,0 +1,39 @@
+// Delete my data on the local emulators (npm run e2e:cloud): the real Firebase code against Auth (9102) and Firestore
+// (8082) with firestore.rules, demo project only, so nothing here reaches the live project. Headless, muted.
+import { defineConfig, devices } from '@playwright/test';
+import { delimiter, join } from 'node:path';
+
+const java = process.env.JAVA21_HOME ?? 'C:/Users/adria/Tools/jdk21/jdk-21.0.13.0.2+1';
+const PORT = 4182; // lane B uses 4180 to 4189
+
+export default defineConfig({
+  testDir: 'tests/e2e-cloud',
+  globalSetup: '../tools/gates/playwright_guard.mjs',
+  timeout: 90_000,
+  workers: 1,
+  reporter: [['list']],
+  use: { baseURL: `http://127.0.0.1:${PORT}`, headless: true, launchOptions: { args: ['--mute-audio'] }, trace: 'retain-on-failure' },
+  projects: [
+    { name: 'phone', use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 }, hasTouch: true } },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
+  ],
+  webServer: [
+    {
+      command: 'npx --no-install firebase --config ../firebase.json emulators:start --only auth,firestore --project demo-signed-first',
+      url: 'http://127.0.0.1:8082',
+      reuseExistingServer: true,
+      timeout: 120_000,
+      env: { JAVA_HOME: java, PATH: join(java, 'bin') + delimiter + (process.env.PATH ?? process.env.Path ?? '') },
+    },
+    {
+      command: `npx --no-install vite --port ${PORT} --strictPort --host 127.0.0.1`,
+      url: `http://127.0.0.1:${PORT}`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+      env: {
+        VITE_FIREBASE_API_KEY: 'demo-key', VITE_FIREBASE_PROJECT_ID: 'demo-signed-first', VITE_FIREBASE_APP_ID: '1:1:web:1',
+        VITE_FIREBASE_AUTH_DOMAIN: 'demo-signed-first.firebaseapp.com', VITE_APP_CHECK_DEBUG_TOKEN: '', VITE_USE_EMULATORS: '1',
+      },
+    },
+  ],
+});

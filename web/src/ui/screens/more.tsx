@@ -391,7 +391,7 @@ export function DeleteData() {
         <section class="card">
           <p>{t('delete.body')}</p>
           {state === 'deleting' ? <p role="status">{t('delete.deleting', { n: '' }).trim()}</p> : null}
-          {state === 'paused' ? <div class="banner bad"><p>{t('delete.paused')}</p><button onClick={go1}>{t('delete.retry')}</button></div> : null}
+          {state === 'paused' ? <div class="banner bad"><p>{t('delete.paused')}</p><button disabled={!online} onClick={go1}>{t('delete.retry')}</button></div> : null}
           <button class="primary danger" disabled={!online || state === 'deleting'} onClick={go1}>{t('delete.go')}</button>
           {!online ? <p class="why">{t('delete.noSignal')}</p> : null}
           <button onClick={() => go('/settings')}>{t('delete.keep')}</button>

@@ -20,6 +20,13 @@ export async function makeReal(defaults: Record<string, string>) {
     recaptchaSiteKey: import.meta.env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY || (import.meta.env.DEV ? 'debug-only' : ''),
     ...(import.meta.env.DEV && import.meta.env.VITE_APP_CHECK_DEBUG_TOKEN ? { appCheckDebugToken: import.meta.env.VITE_APP_CHECK_DEBUG_TOKEN as string } : {}),
   });
+  // The local emulators (e2e:cloud only, demo project): Auth on 9102, Firestore on 8082 (firebase.json).
+  if (import.meta.env.VITE_USE_EMULATORS === '1') {
+    const { connectAuthEmulator } = await import('firebase/auth');
+    const { connectFirestoreEmulator } = await import('firebase/firestore');
+    connectAuthEmulator(kit.auth, 'http://127.0.0.1:9102', { disableWarnings: true });
+    connectFirestoreEmulator(kit.db, '127.0.0.1', 8082);
+  }
   // One quiet sign in at a time: two anonymous sign ups at once make two users, and sync could keep the first while the
   // SDK keeps the second.
   let pending: ReturnType<typeof kit.signInQuietly> | null = null;
