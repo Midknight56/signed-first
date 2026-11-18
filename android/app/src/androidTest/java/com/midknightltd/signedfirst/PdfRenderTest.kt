@@ -12,7 +12,16 @@ import com.midknightltd.signedfirst.data.renderPdf
 import com.midknightltd.signedfirst.data.shareFileIntent
 import android.content.Intent
 import android.net.Uri
+import com.midknightltd.signedfirst.data.PdfKind
+import com.midknightltd.signedfirst.data.SignedCore
+import com.midknightltd.signedfirst.data.StoreJson
+import com.midknightltd.signedfirst.data.buildPdfModel
+import com.midknightltd.signedfirst.data.signedPdfSource
 import com.midknightltd.signedfirst.logic.Stroke
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,6 +31,27 @@ import java.io.File
 /** The real renderer on a real Android: a valid PDF that Android's own reader opens, with the counted pages. */
 @RunWith(AndroidJUnit4::class)
 class PdfRenderTest {
+    /**
+     * Spec 9.5 H11: the signed E1 PDF (hash.cases.json e1, the signed core both apps hash) is larger than 5 KB and Android's
+     * own reader opens it. The fixtures reach this APK with -Pproof (kit/proof.gradle).
+     */
+    @Test fun theSignedE1PdfIsOver5KbAndOpens() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val ctx = inst.targetContext
+        val cases = inst.context.assets.open("hash.cases.json").use { it.readBytes().toString(Charsets.UTF_8) }
+        val e1 = Json.parseToJsonElement(cases).jsonObject.getValue("e1").jsonObject
+        val core = StoreJson.decodeFromJsonElement<SignedCore>(e1.getValue("core"))
+        val strokes = StoreJson.decodeFromJsonElement<List<Stroke>>(e1.getValue("strokes"))
+        val hash = e1.getValue("recordHash").jsonPrimitive.content
+        val src = signedPdfSource(core, strokes, hash, core.signedAtDevice, core.signedZoneOffsetMinutes.toLong(), PdfKind.Signed)
+        val bytes = renderPdf(ctx, buildPdfModel(src), PdfFooter(src.core.displayLabel, src.core.orderKey, hash), src.core.currency)
+        assertEquals("%PDF", String(bytes.copyOfRange(0, 4)))
+        assertTrue("the signed E1 PDF is ${bytes.size} bytes, over 5 KB", bytes.size > 5_000)
+        val f = File(ctx.cacheDir, "e1-test.pdf").apply { writeBytes(bytes) }
+        PdfRenderer(ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)).use { assertTrue(it.pageCount >= 1) }
+        f.delete()
+    }
+
     @Test fun theRendererWritesAPdfThatAndroidOpensWithEveryPage() {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val items = listOf<PdfItem>(
