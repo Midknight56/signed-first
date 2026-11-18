@@ -646,6 +646,25 @@ struct ReaderSheet: View {
   }
 }
 
+extension ContractSheet {
+  /// A signed order shows the cards it kept when it was signed (I15); any other order reads today's clause.
+  static func check(_ order: OrderRecord, clause: ClauseRecord?, today: String) -> (results: [ClauseResult], noticeDaysApart: Int?)? {
+    if order.status == .signed, let kept = order.clauseCheck, !kept.isEmpty {
+      let facts = ClauseOrderFacts(status: order.status.rawValue, askedOn: order.askedOn,
+                                   signedOn: order.signature.map { String($0.signedAtDevice.prefix(10)) })
+      return Clause.check(kept.map { ClauseCard(kind: $0.kind, quote: $0.quote, days: $0.days) }, order: facts, today: today)
+    }
+    guard let c = clause, !c.cards.isEmpty else { return nil }
+    return Clause.check(c.cards, order: ClauseOrderFacts(status: order.status.rawValue, askedOn: order.askedOn, signedOn: nil), today: today)
+  }
+
+  /// The number on the contract chip.
+  static func count(_ order: OrderRecord, clause: ClauseRecord?) -> Int {
+    if order.status == .signed, let kept = order.clauseCheck, !kept.isEmpty { return kept.count }
+    return clause?.cards.count ?? 0
+  }
+}
+
 struct ContractSheet: View {
   @Environment(AppModel.self) private var app
   @Environment(\.dismiss) private var dismiss
@@ -655,24 +674,25 @@ struct ContractSheet: View {
   var body: some View {
     NavigationStack {
       Screen {
-        if let c = app.clause {
-          let facts = ClauseOrderFacts(status: order.status.rawValue, askedOn: order.askedOn, signedOn: nil)
-          let out = Clause.check(c.cards, order: facts, today: Dates.today())
+        if let out = Self.check(order, clause: app.clause, today: Dates.today()) {
           ForEach(Array(out.results.enumerated()), id: \.offset) { _, r in
             PaperCard {
               HStack { Text(r.label).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink); Spacer(); Chip(text: r.shownAs, style: r.met == .yes ? .pencil : .copy) }
               Text("\u{201C}\(r.card.quote)\u{201D}").font(Tokens.small).foregroundStyle(Tokens.inkSoft)
             }
           }
-          if c.cards.contains(where: { $0.kind == .notice_within_days }) {
+          if out.results.contains(where: { $0.card.kind == .notice_within_days }) {
             PaperCard(wash: true) {
               Text(T("card.askedOn", ["date": Fmt.date(order.askedOn)])).font(Tokens.body).foregroundStyle(Tokens.ink)
+              // A signed order is read only.
+              if order.status != .signed {
               DatePicker(T("common.change"), selection: $askedOn, in: ...Date(), displayedComponents: .date).tint(Tokens.ink)
                 .onChange(of: askedOn) { _, d in
                   var next = order
                   next.askedOn = Dates.today(d)
                   app.saveOrder(next)
                 }
+              }
               if let n = out.noticeDaysApart { Text(T("card.daysApart", ["n": n])).font(Tokens.small).foregroundStyle(Tokens.inkSoft) }
             }
           }

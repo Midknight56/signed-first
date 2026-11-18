@@ -13,6 +13,7 @@ struct SignedExtraScreen: View {
   @State private var pdfError = false
   @State private var shareURL: [URL] = []
   @State private var sharing = false
+  @State private var contract = false
 
   var body: some View {
     if let o = app.order(orderId), let job = app.job(o.jobId) {
@@ -75,6 +76,7 @@ struct SignedExtraScreen: View {
       }
       .sheet(isPresented: $voiding) { VoidSheet(order: o, voiding: $voiding) }
       .sheet(isPresented: $sharing) { ShareSheet(items: shareURL) }
+      .sheet(isPresented: $contract) { ContractSheet(order: o) }
     } else {
       Screen { ErrorLine(T("extra.error")) }
     }
@@ -133,7 +135,11 @@ struct SignedExtraScreen: View {
           : T(app.readerKey(r))
         Chip(text: words, style: r.status == .agrees ? .pencil : .outline)
       }
-      if let c = app.clause, !c.cards.isEmpty { Chip(text: T("clauseChip", ["n": c.cards.count]), style: .outline) }
+      let n = ContractSheet.count(o, clause: app.clause)
+      if n > 0 {
+        Button { contract = true } label: { Chip(text: T("clauseChip", ["n": n]), style: .outline) }
+          .buttonStyle(.plain).accessibilityIdentifier("signed.contract")
+      }
     }
   }
 
