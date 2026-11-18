@@ -295,6 +295,23 @@ class Core(val env: Env) {
         config.cloudState(userSwitch = ws.value.preferences.let { it?.useCloud != false && it?.adultConfirmed != false })
     val cloudNotOffered: Boolean get() = config.cloudState(userSwitch = true) != CloudState.ON
 
+    /** Spec 3.0: a cloud call failed its access check (App Check or sign in); the next cloud answer clears it. */
+    val cloudAccessFailed = MutableStateFlow(false)
+
+    /** Why the cloud cannot be used now (web ai.ts cloudBlock): "noSignal", "offByUser", "region", "access" or "none". */
+    fun cloudBlock(): String = when {
+        !online -> "noSignal"
+        cloudState() == CloudState.OFF_BY_USER -> "offByUser"
+        cloudState() != CloudState.ON -> "region"
+        cloudAccessFailed.value -> "access"
+        else -> "none"
+    }
+
+    private val runMetaFlow = MutableStateFlow<Map<String, RunMeta>>(emptyMap())
+    /** The facts behind a source chip ("draft/<order id>"), kept on this device only (web: Order._runs). */
+    val runMeta: StateFlow<Map<String, RunMeta>> = runMetaFlow.asStateFlow()
+    fun setRunMeta(key: String, m: RunMeta) { runMetaFlow.value = runMetaFlow.value + (key to m) }
+
     suspend fun start() {
         gate.refresh()
         if (online) {
@@ -471,3 +488,6 @@ class Core(val env: Env) {
 
     private suspend fun runQueuedClause(payload: String): HandlerResult = noAdult() ?: sendQueuedClause(payload)
 }
+
+/** A model run's facts for the source chip's sheet (spec 3.0; web db.ts RunMeta). */
+data class RunMeta(val model: String?, val ms: Long, val kept: Int, val dropped: Int)

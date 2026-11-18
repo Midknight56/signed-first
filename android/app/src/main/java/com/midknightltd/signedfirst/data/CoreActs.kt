@@ -1151,6 +1151,7 @@ fun Core.draftExtra(orderId: String, forceCloud: Boolean = false, quote: String?
             is RunResult.Failed -> {
                 val quota = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED
                 val timeout = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.TIMEOUT
+                if (res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.APP_CHECK || res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.UNAUTHENTICATED) cloudAccessFailed.value = true
                 span.end("failed", mapOf("lines" to 0, "dropped" to 0, "tool_calls" to 0, "reason" to if (quota) "quota" else if (timeout) "timeout" else "error"))
                 if (quota) {
                     setQuotaSpent(true)
@@ -1175,6 +1176,8 @@ private fun Core.applyDraftAnswer(orderId: String, order: OrderRecord, reply: Mo
             currency = order.rates.currency,
         )
         val checked = checkScopeDraft(reply.text, context)
+        if (reply.side == Side.CLOUD) cloudAccessFailed.value = false
+        setRunMeta("draft/$orderId", RunMeta(if (reply.side == Side.DEVICE) reply.deviceModelName else reply.cloudModel, reply.ms, checked.lines.size, checked.dropped))
         val src = if (reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD"
         val info = mapOf("source" to src, "lines" to count(checked.lines.size), "dropped" to count(checked.dropped), "tool_calls" to 0, "ms_bucket" to msBucket(reply.ms))
         span.end(
