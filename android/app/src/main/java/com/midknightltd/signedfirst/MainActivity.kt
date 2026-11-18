@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
                     today = { Dates.today() },
                     scope = app.scope,
                     wipeDevice = { com.midknightltd.signedfirst.data.androidWipeDevice(applicationContext) },
+                    localCache = kit,
                 ),
             ).also { app.core = it }
         }

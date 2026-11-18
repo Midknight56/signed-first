@@ -11,6 +11,7 @@ import { createCloudQueue, createMemoryJobStore } from '../../kit/queue';
 import { createTelemetry } from '../../kit/telemetry';
 import { createPreview } from '../../kit/preview';
 import { getDeviceId } from '../../kit/ids';
+import { deleteDeviceData, type LocalCache } from '../../kit/deviceData';
 import type { AiBackend, CloudQueue, JobStore, Preview, KeyValueStore, KitConfig, Ledger, ModelGate, RemoteSource, Router, SignalWatcher, Telemetry } from '../../kit/interfaces';
 import type { FeatureSpec, GateState, Json, QueuePolicy } from '../../kit/types';
 import { schemaGuard, routerGuard } from '../domain/schemas';
@@ -69,6 +70,9 @@ export interface World {
   onCloudStep(cb: (feature: string) => void): () => void;
   queue: CloudQueue;
   jobStore: JobStore;
+  /** Delete my data on this device (spec 4.8): the kit's deleteDeviceData (every key, the ledger, the queued jobs,
+   *  Firestore's offline cache), then the app state is empty. Reload the page after it: Firestore is stopped. */
+  wipeDevice(): Promise<void>;
   /** Set only in the real build: the Firestore copy (sync and Delete my data). */
   cloud?: { erase(): Promise<void>; flush(): Promise<void> };
   sentLog: Preview;
@@ -112,6 +116,7 @@ export async function makeWorld(): Promise<World> {
   let source: RemoteSource;
   let languageModel: { availability(o?: unknown): Promise<string> } | undefined;
   let auth: World['auth'];
+  let localCache: LocalCache | undefined;
   let refreshAuth: (() => Promise<void>) | undefined;
   let cloud: World['cloud'];
   if (fake) {
@@ -130,6 +135,7 @@ export async function makeWorld(): Promise<World> {
     auth = made.auth;
     refreshAuth = made.refreshAuth;
     const { createSync } = await import('./sync');
+    localCache = made.kit;
     const sync = createSync({ fs: made.kit.db, user: () => made.kit.currentUser(), db, kv, onError: (where, e) => console.warn('sync', where, (e as Error)?.message ?? e) });
     cloud = { erase: () => sync.erase(), flush: () => sync.flushJournal() };
     startSyncWhenSignedIn({ ready: made.auth.ready, signIn: made.signInOnce, signal: sig, sync });
@@ -137,7 +143,8 @@ export async function makeWorld(): Promise<World> {
 
   const config = createKitConfig({ defaults: DEFAULTS, allowList: allowList as string[], modelListKeys: ['cloud_model_list', 'second_reader_model'], source });
   if (db.prefs().cloudSwitch === false) config.setUserCloudSwitch(false);
-  const ledger = createLedger({ store: createKvLedgerStore(kv) });
+  const ledgerStore = createKvLedgerStore(kv);
+  const ledger = createLedger({ store: ledgerStore });
   // The router writes a failed rate_limited row before it steps down its model list; the card listens for it.
   const cloudSteps = new Set<(feature: string) => void>();
   const onCloudStep = (cb: (feature: string) => void) => { cloudSteps.add(cb); return () => { cloudSteps.delete(cb); }; };
@@ -204,7 +211,11 @@ export async function makeWorld(): Promise<World> {
     readerQuotaOut.value = waiting.some((j) => listOf(j.feature) === 'second_reader_model');
   }));
 
-  const w: World = { fake, db, kv, signal: sig, online, gate, gateState, config, configFetchedAt, router, ledger, onCloudStep, queue, jobStore, readerQuotaOut, sentLog, telemetry, ...(cloud ? { cloud } : {}), events: evts, backend, auth, cloudAccess, quotaOut, handlers, onJobDone };
+  const wipeDevice = async () => {
+    await deleteDeviceData({ stores: [kv], ledger: ledgerStore, jobs: jobStore, ...(localCache ? { cache: localCache } : {}) });
+    await db.wipe();
+  };
+  const w: World = { fake, db, kv, wipeDevice, signal: sig, online, gate, gateState, config, configFetchedAt, router, ledger, onCloudStep, queue, jobStore, readerQuotaOut, sentLog, telemetry, ...(cloud ? { cloud } : {}), events: evts, backend, auth, cloudAccess, quotaOut, handlers, onJobDone };
   void fetchConfig(w);
   queue.start();
   return w;

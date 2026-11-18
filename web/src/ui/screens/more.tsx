@@ -181,7 +181,7 @@ export function Account() {
       ));
       if (pick === 'export') { for (const j of db.openJobs()) await (await import('../../app/files')).exportLedgerCsv(j.jobKey); return; }
       if (pick !== 'remove' || !(await confirmSheet(t('account.removeConfirm'), t('account.removeLocal'), t('common.stay'), true))) return;
-      await db.wipe();
+      await w.wipeDevice();
       (await import('../../app/purge')).askPurge();
     }
     await w.auth.signOut();
@@ -384,7 +384,7 @@ export function DeleteData() {
     try {
       const { eraseCloud } = await import('../../app/erase');
       await eraseCloud(w);
-      await w.db.wipe();
+      await w.wipeDevice();
       (await import('../../app/purge')).askPurge();
       location.hash = '#/';
       location.reload();
