@@ -54,6 +54,10 @@ struct ChecksTests {
       #expect(out.lines.map(\.work) == c["keptWorks"] as! [String], "\(c["id"]!)")
       #expect(out.dropped == c["dropped"] as! Int, "\(c["id"]!)")
       if let d = c["droppedLines"] as? [String] { #expect(out.droppedLines == d, "\(c["id"]!)") }
+      if let l = c["leftOut"] as? [[String: Any]] {
+        let want = try! JSONDecoder().decode([Checks.LeftOut].self, from: JSONSerialization.data(withJSONObject: l))
+        #expect(out.leftOut == want, "\(c["id"]!)")
+      }
       if let m = c["minutes"] as? [Any] { #expect(out.lines.map { $0.minutes as Any? } .count == m.count, "\(c["id"]!)") }
       if let m = c["minutes"] as? [Int?] { #expect(out.lines.map(\.minutes) == m, "\(c["id"]!)") }
       if let m = c["credit"] as? [Bool] { #expect(out.lines.map(\.credit) == m, "\(c["id"]!)") }

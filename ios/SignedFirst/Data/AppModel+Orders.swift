@@ -69,7 +69,7 @@ extension AppModel {
       o.note = nil
     } else {
       var note = o.note ?? NoteRecord(intro: Signing.codeIntro, introSource: .APP, model: nil, text: "")
-      note.text = Signing.buildNote(intro: note.intro, totalCents: o.totals.totalCents, days: o.daysAdded, currency: o.rates.currency)
+      note.text = Signing.buildNote(intro: note.intro, totalCents: o.totals.totalCents, days: o.daysAdded, currency: o.rates.currency, complete: o.totals.complete)
       o.note = note
     }
     if let c = clause, !c.cards.isEmpty {

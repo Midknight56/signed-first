@@ -213,7 +213,7 @@ struct SigningTests {
   @Test func theNoteIsBuiltByCode() {
     for c in g["notes"] as! [Row] {
       let out = Signing.buildNote(intro: c["intro"] as! String, totalCents: c["totalCents"] as! Int, days: c["days"] as! Int,
-                                  currency: Currency(rawValue: c["currency"] as! String)!)
+                                  currency: Currency(rawValue: c["currency"] as! String)!, complete: c["complete"] as? Bool ?? true)
       #expect(out == c["out"] as! String)
     }
   }

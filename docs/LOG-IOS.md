@@ -301,4 +301,53 @@ In `docs/ios-screens/`. Looked at each one: no token, nothing clipped.
 
 Theme check PASS. Gates PASS (internal_names 613 files, model 123, public_text 5, secrets 601 with 3 known debug tokens).
 
+## ios-sf-real: the left out rules from main (17 Nov)
+
+Ported the two web commits fa421f5 (time only lines, the note while the price is not ready) and 55c25fa (one left out
+list: repeat lines and client supplies lines) to the iPhone. Nothing in `ios/Kit`, `shared/`, `web/` or `android/` changed.
+
+### What changed
+
+| Place | Change |
+| --- | --- |
+| `SignedLogic/Rules.swift` | Reads `shared/rules/time-only.json` and `shared/rules/supplies-only.json`. No word list is typed in Swift. |
+| `SignedLogic/Checks.swift` | `isTimeOnly`, `isSuppliesStatement`, the repeat check, and `ScopeResult.leftOut` (`work`, `why` of time, repeat or supplies, `line`). Same order of steps as the web: quote check, time only, then repeat and supplies after the lines are built. |
+| `SignedLogic/Signing.swift` | `moneySentence` and `buildNote` take `complete`. While a line needs something the note says the price is not ready. |
+| `Data/Models.swift`, `Data/AIService.swift` | The order keeps `leftOut` (the shape of `order.schema.json`), set on every draft. `droppedLines` stays for rows not in the words. |
+| `Data/AppModel+Orders.swift`, `Screens/PriceCardScreen.swift` | The note and the card use `complete`. One chip for the time lines, one for the supplies lines, one for each repeat line. Each chip opens a sheet with the lines in their own words. |
+| `Data/DemoModel.swift` | Debug only: the launch flag `-draftCase <id>` makes the scripted model give a stored guard case. |
+
+Chip and sheet words come from the shared keys `card.droppedTime`, `card.droppedSupplies` and `card.droppedRepeat` (with
+`{line}`) through the shared plural forms. `card.dropped` and `card.droppedMany` stay for the rows not in the words. No
+word is typed in Swift.
+
+### Tests
+
+The two red tests now pass with no change to any fixture: `SigningTests.theNoteIsBuiltByCode` (the test now passes the
+fixture's `complete` value to `buildNote`) and app `ChecksTests.guardCases` (kept works and dropped count; it now also
+compares `leftOut` with the fixture).
+
+| Run | Result |
+| --- | --- |
+| `swift test` in `ios/SignedLogic` | 65 tests in 15 suites passed (new: `LeftOutTests`) |
+| App tests `SignedFirstTests` | TEST SUCCEEDED |
+| UI tests, whole suite on the iPhone 17 simulator AAFDC1E9 | 12 run, 1 skipped (the real model proof, which needs the App Check token), 0 failed (new: `LeftOutListTests`, G18 and G18b) |
+| Release build | BUILD SUCCEEDED |
+
+### Checks
+
+Theme check PASS. internal_names PASS (641 files), model PASS (131 files), public_text PASS (5 files), secrets PASS (626
+files, 3 known debug tokens). `node tools/gates/wiring_gate.mjs --platform ios` PASS (6 features reach a screen).
+
+### Pictures
+
+On the smallest phone (BEC54E25-60E8-4BB0-9D9B-92CDF3D12960). Looked at each one: nothing clipped.
+
+| File | Shows |
+| --- | --- |
+| `docs/ios-screens/L01-left-out-list-small-phone.png` | G18: the time chip and the supplies chip under the lines, with the shared words |
+| `docs/ios-screens/L02-left-out-time-sheet.png` | The time sheet with the line "adds one day" |
+
+The repeat chip (G18b, "It repeats line 1.") is checked by `testRepeatLineNamesTheLineItRepeats`.
+
 DONE

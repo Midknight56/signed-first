@@ -32,7 +32,8 @@ enum Demo {
     case .clientLine:
       if let raw = fixtureRaw(app, "model/client_line/ok.json") { fake.push(.answer(raw, source: .onDevice)) }
     case .scopeDraft:
-      let hit = cases(app, "drafts").first { Scrub.normQuote($0["ask"] as? String ?? "") == want }
+      let named = Launch.value("-draftCase").flatMap { id in cases(app, "guard").first { $0["id"] as? String == id } }
+      let hit = named ?? cases(app, "drafts").first { Scrub.normQuote($0["ask"] as? String ?? "") == want }
       if tool, let reply = hit?["reply"] as? String, let raw = fixtureRaw(app, reply) {
         fake.push(.callTools(firstLine(raw), then: "Finished.", source: .onDevice))
       } else if let reply = hit?["reply"] as? String, let raw = fixtureRaw(app, reply) {

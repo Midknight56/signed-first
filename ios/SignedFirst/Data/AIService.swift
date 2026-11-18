@@ -339,6 +339,7 @@ final class AIService {
       let raw = useToolPath ? recorder.json() : a.value
       let result = checks.scopeDraft(raw, ctx)
       current.droppedLines = result.droppedLines.isEmpty ? nil : Array(result.droppedLines.prefix(6))
+      current.leftOut = result.leftOut.isEmpty ? nil : Array(result.leftOut.prefix(6))
       current.draftSource = a.source == .onDevice ? .ON_DEVICE : .IN_CLOUD
       current.draftModel = a.modelName.map { String($0.prefix(60)) }
       app.lastChip[current.id] = ChipFacts(source: a.source, model: a.modelName, milliseconds: a.milliseconds, checksPassed: !result.failed, dropped: result.dropped)

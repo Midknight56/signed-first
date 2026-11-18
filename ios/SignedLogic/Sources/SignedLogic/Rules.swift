@@ -19,6 +19,12 @@ public struct Rules: Sendable {
   public let cloudModelList: [String]
   public let secondReaderModel: String
   public let cloudRegions: Set<String>
+  /// Time words and filler words of `time-only.json`: a line made only of these is a time, not work (spec 5.2 step 6b).
+  public let timeWords: Set<String>
+  public let timeFiller: Set<String>
+  /// Client words and supply words of `supplies-only.json` (spec 5.2 step 6c).
+  public let clientWords: Set<String>
+  public let supplyWords: Set<String>
 
   public init(shared: URL) throws {
     func load(_ path: String) throws -> Any {
@@ -38,6 +44,12 @@ public struct Rules: Sendable {
     secondReaderModel = d["second_reader_model"] as! String
     let regions = try load("cloud-regions.json") as! [String: Any]
     cloudRegions = Set((regions["codes"] as! [String]).map { $0.lowercased() })
+    let time = try load("time-only.json") as! [String: Any]
+    timeWords = Set(time["timeWords"] as! [String])
+    timeFiller = Set((time["fillerWords"] as! [String]) + Array(hours.numberWords.keys) + Array(stopwords))
+    let supplies = try load("supplies-only.json") as! [String: Any]
+    clientWords = Set(supplies["clientWords"] as! [String])
+    supplyWords = Set(supplies["supplyWords"] as! [String])
   }
 
   public func tradeLabel(_ id: String) -> String { trades.first { $0.id == id }?.label ?? id }

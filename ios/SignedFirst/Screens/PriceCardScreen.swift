@@ -5,13 +5,32 @@ import SwiftUI
 // 3.8 Price card (a draft)
 
 enum CardSheet: Identifiable, Equatable {
-  case details, dropped, reader, contract, preview, noSignal, quota, price(lineId: String)
+  case details, dropped, reader, contract, preview, noSignal, quota, price(lineId: String), leftOut(group: Int)
 
   var id: String {
     switch self {
     case .price(let l): "price-\(l)"
+    case .leftOut(let g): "leftOut-\(g)"
     default: "\(self)"
     }
+  }
+}
+
+/// One chip of lines a content check left out: its words and the lines it holds. Time and supplies lines each make one
+/// group; a repeat makes its own group because it names the line it repeats.
+struct LeftOutGroup: Equatable {
+  var title: String
+  var works: [String]
+
+  static func groups(_ o: OrderRecord) -> [LeftOutGroup] {
+    let left = o.leftOut ?? []
+    var out: [LeftOutGroup] = []
+    let time = left.filter { $0.why == .time }.map(\.work)
+    let supplies = left.filter { $0.why == .supplies }.map(\.work)
+    if !time.isEmpty { out.append(LeftOutGroup(title: T("card.droppedTime", ["n": time.count]), works: time)) }
+    if !supplies.isEmpty { out.append(LeftOutGroup(title: T("card.droppedSupplies", ["n": supplies.count]), works: supplies)) }
+    for x in left where x.why == .repeat { out.append(LeftOutGroup(title: T("card.droppedRepeat", ["line": x.line ?? 1]), works: [x.work])) }
+    return out
   }
 }
 
@@ -35,6 +54,11 @@ struct PriceCardScreen: View {
         if let run, case .running(let onDevice) = run.phase { loading(run, onDevice: onDevice) } else {
           if let run { runNotice(run, o) }
           lines(o)
+          ForEach(Array(LeftOutGroup.groups(o).enumerated()), id: \.offset) { i, g in
+            Button { sheet = .leftOut(group: i) } label: {
+              Text(g.title).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            }.buttonStyle(.paper(.secondary, full: true))
+          }
           if let dropped = o.droppedLines, !dropped.isEmpty {
             Button { sheet = .dropped } label: {
               Text(T(dropped.count == 1 ? "card.dropped" : "card.droppedMany", ["n": dropped.count])).multilineTextAlignment(.leading)
@@ -236,7 +260,7 @@ struct PriceCardScreen: View {
         }
         // The two fixed sentences are written by code: no model and no hand edit can change them.
         VStack(alignment: .leading, spacing: Tokens.space.tight) {
-          Text(Signing.moneySentence(o.totals.totalCents, o.rates.currency)).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+          Text(Signing.moneySentence(o.totals.totalCents, o.rates.currency, complete: o.totals.complete)).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
           Text("\(T("card.days")): \(Fmt.daysPhrase(o.daysAdded)).").font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
         }
         .padding(Tokens.pad)
@@ -359,6 +383,7 @@ struct PriceCardScreen: View {
     switch s {
     case .details: DetailsSheet(order: o, job: job)
     case .dropped: DroppedSheet(order: o)
+    case .leftOut(let g): LeftOutSheet(group: LeftOutGroup.groups(o).indices.contains(g) ? LeftOutGroup.groups(o)[g] : nil)
     case .reader: ReaderSheet(order: o)
     case .contract: ContractSheet(order: o)
     case .preview:
@@ -531,6 +556,29 @@ struct DroppedSheet: View {
         app.saveOrderRaw(next)
         dismiss()
       }.buttonStyle(.paper(.secondary, full: true))
+    }
+    .padding(Tokens.edge)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Tokens.paper)
+    .presentationDetents([.medium, .large])
+  }
+}
+
+/// The lines of one left out group, in their own words. They are shown, not added: each is a time or a repeat or a
+/// client supply, which the price card already holds.
+struct LeftOutSheet: View {
+  @Environment(\.dismiss) private var dismiss
+  var group: LeftOutGroup?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Tokens.gap) {
+      if let group {
+        Text(group.title).font(Tokens.title(20)).fixedSize(horizontal: false, vertical: true)
+        ForEach(group.works, id: \.self) { w in
+          PaperCard { Text(w).font(Tokens.body).foregroundStyle(Tokens.ink) }
+        }
+      }
+      Button(T("common.ok")) { dismiss() }.buttonStyle(.paper(.primary, full: true))
     }
     .padding(Tokens.edge)
     .frame(maxWidth: .infinity, alignment: .leading)

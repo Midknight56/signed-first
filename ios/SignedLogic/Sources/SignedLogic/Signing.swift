@@ -81,14 +81,18 @@ public enum Signing {
 
   public static let codeIntro = "The work below is the agreed change."
 
-  public static func moneySentence(_ cents: Int, _ currency: Currency) -> String {
+  /// While any line still needs something, the note says this instead of a price (spec 5.3).
+  public static let notReadySentence = "The price is not ready yet."
+
+  public static func moneySentence(_ cents: Int, _ currency: Currency, complete: Bool = true) -> String {
+    if !complete { return notReadySentence }
     if cents > 0 { return "This change adds \(Fmt.money(cents, currency)) to the price." }
     if cents < 0 { return "This change reduces the price by \(Fmt.money(-cents, currency))." }
     return "This change does not change the price."
   }
 
-  public static func buildNote(intro: String, totalCents: Int, days: Int, currency: Currency) -> String {
-    "\(Text.trim(intro)) \(moneySentence(totalCents, currency)) Days added: \(Fmt.daysPhrase(days))."
+  public static func buildNote(intro: String, totalCents: Int, days: Int, currency: Currency, complete: Bool = true) -> String {
+    "\(Text.trim(intro)) \(moneySentence(totalCents, currency, complete: complete)) Days added: \(Fmt.daysPhrase(days))."
   }
 
   private static let introBad = Rx(#"[0-9$£€<>*#_`\r\n]|\[phone\]|\[email\]|\[address\]|\p{Cc}"#)

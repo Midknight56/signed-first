@@ -22,6 +22,10 @@ public struct Checks: Sendable {
   let matcher: Matcher
   let hours: HourReader
   let numberWords: [String: Int]
+  private let timeWords: Set<String>
+  private let timeFiller: Set<String>
+  private let clientWords: Set<String>
+  private let supplyWords: Set<String>
   private let dayStatement: Rx
 
   public init(schema: any AnswerSchema, rules: Rules) {
@@ -29,6 +33,10 @@ public struct Checks: Sendable {
     matcher = Matcher(rules: rules)
     hours = HourReader(rules: rules)
     numberWords = rules.hours.numberWords
+    timeWords = rules.timeWords
+    timeFiller = rules.timeFiller
+    clientWords = rules.clientWords
+    supplyWords = rules.supplyWords
     let words = rules.hours.numberWords.keys.sorted { $0.count > $1.count }.map(Text.escapeRegExp).joined(separator: "|")
     dayStatement = Rx("(?<![\\p{L}\\p{N}])(?:([0-9]{1,2})|(\(words)|a|an))\\s+(?:more\\s+|extra\\s+)?days?(?![\\p{L}\\p{N}])", caseBlind: true)
   }
@@ -62,6 +70,22 @@ public struct Checks: Sendable {
     }
   }
 
+  /// A line a content check left out, shown with its own words and the reason (spec 5.2 steps 6b and 6c).
+  /// time: the work was only a time. repeat: its source is a material of line `line`. supplies: it only says the
+  /// client supplies something.
+  public struct LeftOut: Codable, Equatable, Sendable {
+    public enum Why: String, Codable, Sendable { case time, `repeat`, supplies }
+    public var work: String
+    public var why: Why
+    public var line: Int?
+
+    public init(work: String, why: Why, line: Int? = nil) {
+      self.work = work
+      self.why = why
+      self.line = line
+    }
+  }
+
   public struct ScopeResult: Equatable, Sendable {
     public var failed: Bool
     /// The rule the answer broke when `failed` is true because of its schema. The retry line names it.
@@ -69,7 +93,34 @@ public struct Checks: Sendable {
     public var lines: [Line]
     public var dropped: Int
     public var droppedLines: [String]
+    public var leftOut: [LeftOut]
     public var daysAdded: Int
+  }
+
+  private static func tokens(_ s: String) -> [String] {
+    s.lowercased().split(whereSeparator: { !($0.isASCII && ($0.isLetter || $0.isNumber)) }).map(String.init)
+  }
+
+  private static func isNumber(_ t: String) -> Bool { !t.isEmpty && t.allSatisfy { $0.isASCII && $0.isNumber } }
+
+  private static func stem(_ t: String) -> String { t.count > 3 && t.hasSuffix("s") && !t.hasSuffix("ss") ? String(t.dropLast()) : t }
+
+  /// True when the work words name only a time: at least one time word, and nothing else but numbers and filler.
+  public func isTimeOnly(_ work: String) -> Bool {
+    let toks = Self.tokens(work)
+    if !toks.contains(where: { timeWords.contains($0) }) { return false }
+    return toks.allSatisfy { timeWords.contains($0) || timeFiller.contains($0) || Self.isNumber($0) }
+  }
+
+  /// True when the source says the client supplies something (a client word and a supply word).
+  public func isSuppliesStatement(_ source: String) -> Bool {
+    let t = Self.tokens(source)
+    return t.contains { clientWords.contains($0) } && t.contains { supplyWords.contains($0) }
+  }
+
+  /// The words of a source that name a thing: no stopwords, numbers, client words or supply words.
+  private func thingWords(_ source: String) -> Set<String> {
+    Set(Self.tokens(source).filter { !timeFiller.contains($0) && !Self.isNumber($0) && !clientWords.contains($0) && !supplyWords.contains($0) }.map(Self.stem))
   }
 
   /// Sum of the distinct day statements in the ask, at most 60 (spec 5.2 step 9).
@@ -104,7 +155,7 @@ public struct Checks: Sendable {
   }
 
   public func scopeDraft(_ raw: String, _ ctx: ScopeContext) -> ScopeResult {
-    let fail = ScopeResult(failed: true, rule: nil, lines: [], dropped: 0, droppedLines: [], daysAdded: 0)
+    let fail = ScopeResult(failed: true, rule: nil, lines: [], dropped: 0, droppedLines: [], leftOut: [], daysAdded: 0)
     guard let obj = Self.parse(raw) as? [String: Any], let rawLines = obj["lines"] as? [Any] else { return fail }
     // The model's hours are never used as given (step 7), so a bad value there cannot cost the line.
     let cleaned: [String: Any] = ["lines": rawLines.map { l -> Any in
@@ -114,14 +165,17 @@ public struct Checks: Sendable {
       return d
     }]
     if let rule = schemaRule("scope-draft.schema.json", cleaned) {
-      return ScopeResult(failed: true, rule: rule, lines: [], dropped: 0, droppedLines: [], daysAdded: 0)
+      return ScopeResult(failed: true, rule: rule, lines: [], dropped: 0, droppedLines: [], leftOut: [], daysAdded: 0)
     }
     var dropped = 0
     var droppedLines: [String] = []
+    var left: [(out: LeftOut, at: Int)] = []
+    var at: [Int] = []
     var seen = Set<String>()
     var lines: [Line] = []
 
-    for case let item as [String: Any] in rawLines {
+    for (index, any) in rawLines.enumerated() {
+      guard let item = any as? [String: Any] else { continue }
       guard let work = item["work"] as? String, let source = item["source"] as? String,
             let trade = (item["trade"] as? String).flatMap(Trade.init), let unit = (item["unit"] as? String).flatMap(Unit.init),
             let credit = item["credit"] as? Bool, let qty = (item["qty"] as? NSNumber)?.doubleValue else {
@@ -131,6 +185,11 @@ public struct Checks: Sendable {
       if !Self.quoteOk(ctx.askScrubbed, source) {
         dropped += 1
         droppedLines.append(work)
+        continue
+      }
+      if isTimeOnly(work) {
+        dropped += 1
+        if !left.contains(where: { $0.out.work == work }) { left.append((LeftOut(work: work, why: .time), index)) }
         continue
       }
       let key = "\(Scrub.normQuote(source))|\(Scrub.normQuote(work))"
@@ -169,8 +228,38 @@ public struct Checks: Sendable {
       case .ambiguous: break
       }
       lines.append(line)
+      at.append(index)
     }
-    return ScopeResult(failed: false, rule: nil, lines: lines, dropped: dropped, droppedLines: droppedLines, daysAdded: daysInAsk(ctx.askScrubbed))
+    // Step 6c: a line whose source names only a material another line already holds repeats that line; a line whose
+    // source only says the client supplies something names no work. Both are left out and shown.
+    var gone = Set<Int>()
+    var repeatOf: [Int: Int] = [:]
+    for (i, l) in lines.enumerated() {
+      let words = thingWords(l.source)
+      let holder = words.isEmpty ? nil : lines.indices.first { j in
+        j != i && !gone.contains(j) && !lines[j].materials.isEmpty &&
+          words.allSatisfy { w in lines[j].materials.contains { thingWords($0.name).contains(w) } }
+      }
+      if let holder {
+        gone.insert(i)
+        repeatOf[i] = holder
+      } else if isSuppliesStatement(l.source) {
+        gone.insert(i)
+      }
+    }
+    var kept = lines.indices.filter { !gone.contains($0) }.map { lines[$0] }
+    for i in gone.sorted() {
+      dropped += 1
+      if let holder = repeatOf[i] {
+        let number = (kept.firstIndex { $0.id == lines[holder].id } ?? -1) + 1
+        left.append((LeftOut(work: lines[i].work, why: .repeat, line: number), at[i]))
+      } else {
+        left.append((LeftOut(work: lines[i].work, why: .supplies), at[i]))
+      }
+    }
+    for i in kept.indices { kept[i].id = "l\(i + 1)" }
+    let leftOut = left.sorted { $0.at < $1.at }.map(\.out)
+    return ScopeResult(failed: false, rule: nil, lines: kept, dropped: dropped, droppedLines: droppedLines, leftOut: leftOut, daysAdded: daysInAsk(ctx.askScrubbed))
   }
 
   // MARK: A3

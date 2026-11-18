@@ -157,6 +157,8 @@ nonisolated struct OrderRecord: Record, Equatable {
   var draftSource: DraftSource?
   var draftModel: String?
   var droppedLines: [String]?
+  /// Lines a content check left out, with the reason (spec 5.2 steps 6b and 6c).
+  var leftOut: [Checks.LeftOut]?
   var draftRevision = 0
   var detailsApprovedRevision = -1
   var lines: [Line] = []
@@ -180,7 +182,7 @@ nonisolated struct OrderRecord: Record, Equatable {
 
   enum CodingKeys: String, CodingKey {
     case schemaVersion, orderKey, number, displayLabel, status, ask, askScrubbed, askedOn, draftSource, draftModel
-    case droppedLines, draftRevision, detailsApprovedRevision, lines, rates, totals, daysAdded, note, secondReader
+    case droppedLines, leftOut, draftRevision, detailsApprovedRevision, lines, rates, totals, daysAdded, note, secondReader
     case clauseCheck, signature, evidenceVersion, signedCoreJson, signedAtServer, declinedAtDevice, voidReason
     case voidedAtDevice, replacedBy, revisionOf, createdAt, updatedAt
   }
