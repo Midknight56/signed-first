@@ -114,3 +114,45 @@ fun csvCell(value: String): String {
     }
     return if (CSV_SPECIAL.containsMatchIn(v)) "\"${v.replace("\"", "\"\"")}\"" else v
 }
+
+/** What the "Get it signed" gate reads from an order (spec 6.7; web domain/signing.ts GateFacts). */
+data class GateLine(val needs: List<String>, val minutes: Long?)
+
+data class GateFacts(
+    val status: String,
+    val complete: Boolean,
+    val recalcEqual: Boolean,
+    val draftRevision: Long,
+    val detailsApprovedRevision: Long,
+    val hasNote: Boolean,
+    val lines: List<GateLine>,
+)
+
+/** The first failure: a block.* string key and the line it names (1 based; 0 when it names none). */
+data class SignBlock(val key: String, val line: Int = 0)
+
+/**
+ * Spec 6.7: "Get it signed" messages, first failure wins, in the spec's order across all lines (hours on any line
+ * comes before a trade on an earlier one), the same as web signBlocker. Null when the order may be signed.
+ */
+fun signBlockFor(o: GateFacts): SignBlock? {
+    if (o.lines.isEmpty()) return SignBlock("block.addLine")
+    fun find(test: (GateLine) -> Boolean) = o.lines.indexOfFirst(test) + 1
+    val hours = find { "hours" in it.needs && !((it.minutes ?: 0L) > MAX_LINE_MINUTES) }
+    if (hours > 0) return SignBlock("block.hours", hours)
+    if (find { "hours" in it.needs } > 0) return SignBlock("block.hoursMax")
+    val steps: List<Pair<(String) -> Boolean, String>> = listOf(
+        { n: String -> n == "trade" } to "block.trade",
+        { n: String -> n == "credit" } to "block.credit",
+        { n: String -> n.startsWith("price:") } to "block.price",
+        { n: String -> n == "confirm" } to "block.confirm",
+    )
+    for ((test, key) in steps) {
+        val i = find { l -> l.needs.any(test) }
+        if (i > 0) return SignBlock(key, i)
+    }
+    if (o.status != "draft" || !o.complete || !o.recalcEqual || o.detailsApprovedRevision != o.draftRevision) return SignBlock("block.details")
+    if (!o.hasNote) return SignBlock("block.note")
+    return null
+}
+

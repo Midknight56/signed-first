@@ -55,6 +55,7 @@ import com.midknightltd.signedfirst.data.setAskedOn
 import com.midknightltd.signedfirst.data.setIntro
 import com.midknightltd.signedfirst.data.savePriceItem
 import com.midknightltd.signedfirst.data.draftNoteIntro
+import com.midknightltd.signedfirst.data.signBlock
 import com.midknightltd.signedfirst.data.signBlocker
 import com.midknightltd.signedfirst.data.waitingCount
 import com.midknightltd.signedfirst.data.title
@@ -370,7 +371,8 @@ fun PriceCardScreen(
         }
 
         // Blocker / Approval / Signing action
-        val blocker = core.signBlocker(order)
+        val block = core.signBlock(order)
+        val blocker = block?.key
         if (blocker != null) {
             // Get it signed stays on screen, greyed. The reason names the place, and a tap on the button or on the
             // reason opens that place (a line, a new line). Details are approved on the button above.
@@ -389,7 +391,7 @@ fun PriceCardScreen(
                 fullWidth = true,
                 tag = "card-handToClient",
             )
-            val reason = S(blocker, "n" to 1)
+            val reason = S(blocker, "n" to block.line)
             if (go != null) {
                 Box(Modifier.fillMaxWidth().heightIn(min = Tokens.touch).testTag("sign-fix").clickable(onClick = go), contentAlignment = Alignment.CenterStart) {
                     ErrorLine(reason, Modifier.padding(horizontal = Tokens.pad))
