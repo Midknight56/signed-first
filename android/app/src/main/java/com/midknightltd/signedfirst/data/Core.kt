@@ -60,6 +60,8 @@ class Env(
     val today: () -> String = { Dates.today() },
     /** Delete my data, last step: removes what the platform keeps for the app (settings file, exported files). */
     val wipeDevice: () -> Unit = {},
+    /** Firestore's offline cache on this device (KitFirebase); Delete my data clears it through the kit. */
+    val localCache: com.midknightltd.hybridkit.core.LocalCache? = null,
 )
 
 /**

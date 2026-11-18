@@ -39,6 +39,13 @@ class FileJobStore(private val file: File) : JobStore {
     private val lock = Mutex()
     private val jobs = MutableStateFlow(load())
 
+    /** Delete my data (the kit's deleteDeviceData): the file and its temp copy go, and memory is emptied. */
+    override suspend fun clearLocal() = lock.withLock {
+        File(file.path + ".tmp").delete()
+        if (file.exists() && !file.delete()) error("could not delete ${file.name}")
+        jobs.value = emptyMap()
+    }
+
     private fun load(): Map<String, CloudJob> = runCatching {
         StoreJson.decodeFromString(ListSerializer(Row.serializer()), file.readText()).associate { r ->
             r.id to CloudJob(

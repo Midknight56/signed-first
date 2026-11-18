@@ -61,6 +61,8 @@ class DebugWorld(
     val signal = FixedSignal(online)
     val account = LocalOnlyAccount(if (signedIn) SignInState.SignedIn("uid-test", null) else SignInState.NeedsSignal, acceptWrites = signedIn)
     val clock = StepClock()
+    /** How many times Delete my data cleared the (stand in) Firestore offline cache. */
+    var cacheCleared = 0
     val env = Env(
         store = store,
         account = account,
@@ -75,6 +77,7 @@ class DebugWorld(
         clock = clock,
         deviceId = "debug-device",
         scope = scope,
+        localCache = com.midknightltd.hybridkit.core.LocalCache { cacheCleared++ },
         today = { today },
     )
     val core = Core(env).also { c ->

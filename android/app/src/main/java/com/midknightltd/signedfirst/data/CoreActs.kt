@@ -995,9 +995,9 @@ fun Core.saveClause(c: ClauseRecord) {
 suspend fun Core.eraseLocal() {
     // Nothing the app owns stays on the device (spec 4.8): queued cloud jobs with their words, the ledger, the kit's log
     // of words sent, events, the app folder, then the settings file and exported files. Nothing is written back.
-    for (j in env.jobStore.all()) env.jobStore.remove(j.id)
-    env.ledgerStore.clear()
-    whatGoesUp.log.clear()
+    // The kit's own stores (queued jobs, ledger, key value store with the payload log, Firestore's offline cache) go
+    // through deleteDeviceData, which runs every step and then throws the first failure.
+    com.midknightltd.hybridkit.core.deleteDeviceData(stores = listOf(env.prefs), ledger = env.ledgerStore, queue = queue, cache = env.localCache)
     telemetry.clear()
     env.store.clear()
     env.wipeDevice()
