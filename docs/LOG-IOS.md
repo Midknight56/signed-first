@@ -341,7 +341,7 @@ files, 3 known debug tokens). `node tools/gates/wiring_gate.mjs --platform ios` 
 
 ### Pictures
 
-On the smallest phone (BEC54E25-60E8-4BB0-9D9B-92CDF3D12960). Looked at each one: nothing clipped.
+On the smallest phone simulator. Looked at each one: nothing clipped.
 
 | File | Shows |
 | --- | --- |
