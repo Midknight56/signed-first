@@ -274,30 +274,7 @@ fun PriceCardScreen(
 
         // Totals
         if (order.lines.isNotEmpty()) {
-            PaperCard {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(S("card.labour"), style = Type.small)
-                    Text(Fmt.money(order.totals.labourCents, order.rates.currency), style = Type.small)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(S("card.materials"), style = Type.small)
-                    Text(Fmt.money(order.totals.materialsCents, order.rates.currency), style = Type.small)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(S("card.markup", "pct" to com.midknightltd.signedfirst.logic.fmtPercent(order.rates.markupBp)), style = Type.small)
-                    Text(Fmt.money(order.totals.markupCents, order.rates.currency), style = Type.small)
-                }
-                Perforation()
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(S("card.subtotal"), style = Type.body)
-                    Text(Fmt.money(order.totals.subtotalCents, order.rates.currency), style = Type.body)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(S("card.taxLine", "label" to order.rates.taxLabel, "pct" to com.midknightltd.signedfirst.logic.fmtPercent(order.rates.taxBp)), style = Type.small)
-                    Text(Fmt.money(order.totals.taxCents, order.rates.currency), style = Type.small)
-                }
-                TotalRow(S("card.total"), if (order.totals.complete) Fmt.delta(order.totals.totalCents, order.rates.currency) else S("card.totalNotReady"))
-            }
+            PriceRows(order)
 
             // Days added stepper
             SFCounter(
@@ -1008,4 +985,33 @@ private fun Seconds(core: Core, startedAt: Long) {
         }
     }
     Text(S("card.seconds", "n" to ((now - startedAt).coerceAtLeast(0L) / 1000L)), style = Type.small, modifier = Modifier.testTag("card-seconds"))
+}
+
+/** Price rows (web .pricerows): labour, materials, markup, subtotal, tax, then the ruled bold total. Draft and signed. */
+@Composable
+fun PriceRows(order: com.midknightltd.signedfirst.data.OrderRecord) {
+    PaperCard {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(S("card.labour"), style = Type.small)
+            Text(Fmt.money(order.totals.labourCents, order.rates.currency), style = Type.small)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(S("card.materials"), style = Type.small)
+            Text(Fmt.money(order.totals.materialsCents, order.rates.currency), style = Type.small)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(S("card.markup", "pct" to com.midknightltd.signedfirst.logic.fmtPercent(order.rates.markupBp)), style = Type.small)
+            Text(Fmt.money(order.totals.markupCents, order.rates.currency), style = Type.small)
+        }
+        Perforation()
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(S("card.subtotal"), style = Type.body)
+            Text(Fmt.money(order.totals.subtotalCents, order.rates.currency), style = Type.body)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(S("card.taxLine", "label" to order.rates.taxLabel, "pct" to com.midknightltd.signedfirst.logic.fmtPercent(order.rates.taxBp)), style = Type.small)
+            Text(Fmt.money(order.totals.taxCents, order.rates.currency), style = Type.small)
+        }
+        TotalRow(S("card.total"), if (order.totals.complete) Fmt.delta(order.totals.totalCents, order.rates.currency) else S("card.totalNotReady"))
+    }
 }
