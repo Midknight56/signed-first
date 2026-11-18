@@ -41,6 +41,10 @@ public struct CloudJob: Codable, Sendable, Equatable, Identifiable {
   public var approved: Bool?
   /// Without it the job needs a standing yes when it runs.
   public var isApproved: Bool { approved == true }
+  /// True when a run lapsed with no saved answer and the policy holds lapsed runs (spec C R10): the call may have
+  /// reached the cloud, so the job is `failed` and never sent again by itself. `runNow` clears it. Optional so jobs
+  /// saved before it still load.
+  public var uncertain: Bool?
 
   public init(
     id: String, kind: String, feature: String, target: String? = nil, payload: String, payloadRef: String? = nil,
@@ -91,6 +95,9 @@ public struct QueuePolicy: Sendable {
   public var minGap: Duration
   /// HTTP 500 and 503 retries inside one try, with these waits, before it counts as a failure.
   public var busyRetries: [Duration]
+  /// A run whose claim lapsed with no answer saved. False: it is claimed again (spec B V45). True: it may have reached
+  /// the cloud, so it is held `failed` with `uncertain` until `runNow` (spec C R10).
+  public var holdLapsed: Bool
 
   public init(
     wait: @escaping @Sendable (Int) -> Duration,
@@ -100,7 +107,8 @@ public struct QueuePolicy: Sendable {
     maxAttempts: Int? = 8,
     claimFor: Duration = .seconds(120),
     minGap: Duration = .seconds(4),
-    busyRetries: [Duration] = [.seconds(2), .seconds(4), .seconds(8)]
+    busyRetries: [Duration] = [.seconds(2), .seconds(4), .seconds(8)],
+    holdLapsed: Bool = false
   ) {
     self.wait = wait
     self.jitterSeconds = jitterSeconds
@@ -110,13 +118,15 @@ public struct QueuePolicy: Sendable {
     self.claimFor = claimFor
     self.minGap = minGap
     self.busyRetries = busyRetries
+    self.holdLapsed = holdLapsed
   }
 
-  /// Highwater List: min(15 s x 2^n, 15 min) plus 0 to 5 s; step after 2 in a row; list spent waits for the hour.
+  /// Highwater List: min(15 s x 2^n, 15 min) plus 0 to 5 s; step after 2 in a row; list spent waits for the hour;
+  /// failed after 20 tries, so try 21 needs a tap (spec C R39, as the web app); a lapsed run is held (spec C R10).
   public static let lossList = QueuePolicy(
     wait: { n in .seconds(min(15 * pow(2, Double(n - 1)), 900)) },
-    jitterSeconds: 5, rateLimitsPerStep: 2, listSpent: .waitUntilNextHour, maxAttempts: nil,
-    claimFor: .seconds(600), minGap: .seconds(4)
+    jitterSeconds: 5, rateLimitsPerStep: 2, listSpent: .waitUntilNextHour, maxAttempts: 20,
+    claimFor: .seconds(600), minGap: .seconds(4), holdLapsed: true
   )
 
   /// Signed First: min(30 min, 30 s x 2^attempts); step on each 429; failed after 8; claim 2 minutes.
@@ -267,6 +277,7 @@ public actor CloudQueue {
   public func runNow(id: String) async throws {
     guard var job = try await store.all().first(where: { $0.id == id }) else { return }
     if job.status == .failed || job.status == .waitingQuota || job.status == .blocked { job.status = .waiting }
+    if job.uncertain == true { job.uncertain = false }
     job.nextTryAt = clock.now()
     job.updatedAt = clock.now()
     try await store.save(job)
@@ -286,6 +297,11 @@ public actor CloudQueue {
     return counts
   }
 
+  /// Failed jobs held after a lapsed run (spec C R10): shown with a Try now, never sent again by itself.
+  public func uncertainCount() async throws -> Int {
+    try await store.all().filter { $0.status == .failed && $0.uncertain == true }.count
+  }
+
   /// Jobs stopped by sign in or App Check after the one refresh: the app asks the person to sign in again.
   public func blockedCount() async throws -> Int {
     try await store.all().filter { $0.status == .blocked }.count
@@ -302,8 +318,18 @@ public actor CloudQueue {
     guard signal.isOnline, cloudSwitch.isCloudOn else { return [] }
     var finished: [String] = []
     let now = clock.now()
+    if policy.holdLapsed {
+      for var job in try await store.all() where job.status == .running && (job.claimUntil ?? .distantPast) <= now {
+        job.status = .failed
+        job.uncertain = true
+        job.claimedBy = nil
+        job.claimUntil = nil
+        job.updatedAt = now
+        try await store.save(job)
+      }
+    }
     let due = try await store.all().filter { job in
-      let stale = job.status == .running && (job.claimUntil ?? .distantPast) <= now
+      let stale = !policy.holdLapsed && job.status == .running && (job.claimUntil ?? .distantPast) <= now
       let hasYes = job.isApproved || hasStandingYes(job.feature)
       return (job.status == .waiting || job.status == .waitingQuota || stale) && job.nextTryAt <= now && hasYes
     }

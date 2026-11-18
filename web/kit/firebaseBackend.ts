@@ -23,7 +23,9 @@ const parts = (input: CallInput): Array<string | Part> => [
   ...(input.attachments ?? []).map((a): Part => ({ type: 'inlineData', inlineData: { data: a.base64, mimeType: a.mimeType } })),
 ];
 
-const sideOf = (src: unknown): 'device' | 'cloud' => (src === InferenceSource.ON_DEVICE ? 'device' : 'cloud');
+/** The side the SDK says answered. A missing or unknown source counts as cloud (bytes sent, never a device success), not reported (R40). */
+export const sideOf = (src: unknown): { source: 'device' | 'cloud'; reported: boolean } =>
+  src === InferenceSource.ON_DEVICE ? { source: 'device', reported: true } : { source: 'cloud', reported: src === InferenceSource.IN_CLOUD };
 
 export function hybridParams(p: InstanceParams): HybridParams {
   return {
@@ -53,7 +55,7 @@ export function createFirebaseBackend(ai: AI): AiBackend {
       return {
         async generate(input, signal) {
           const r = await gm.generateContent(parts(input), signal ? { signal } : undefined);
-          return { text: r.response.text(), source: sideOf(r.response.inferenceSource) };
+          { const s = sideOf(r.response.inferenceSource); return { text: r.response.text(), source: s.source, sourceReported: s.reported }; }
         },
         async stream(input, onChunk, signal) {
           const r = await gm.generateContentStream(parts(input), signal ? { signal } : undefined);
@@ -62,7 +64,8 @@ export function createFirebaseBackend(ai: AI): AiBackend {
             if (t) onChunk(t);
           }
           const final = await r.response;
-          return { text: final.text(), source: sideOf(final.inferenceSource) };
+          const s = sideOf(final.inferenceSource);
+          return { text: final.text(), source: s.source, sourceReported: s.reported };
         },
       };
     },

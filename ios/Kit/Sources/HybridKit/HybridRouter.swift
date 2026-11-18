@@ -177,6 +177,7 @@ public final class HybridRouter: Sendable {
           return .answer(Answer(
             value: value, source: source,
             modelName: source == .inCloud ? raw.modelVersion : nil,
+            sourceReported: AnswerSource.isReported(modelVersion: raw.modelVersion),
             milliseconds: ms, toolCalls: (toolCounter?.value ?? 0) - toolsBefore, retried: retried
           ))
         }

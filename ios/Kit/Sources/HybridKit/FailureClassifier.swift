@@ -104,7 +104,8 @@ public enum FailureClassifier {
       case .rateLimited: return .deviceQuota
       case .concurrentRequests: return .deviceBusy
       case .decodingFailure, .unsupportedGuide: return .badOutput
-      case .unsupportedLanguageOrLocale: return .other
+      // Unsupported input is a refusal: manual work, no repeat (spec C 3815), as the Android and web kits.
+      case .unsupportedLanguageOrLocale: return .guardrail
       @unknown default: return .other
       }
     }

@@ -4,7 +4,7 @@ import type { AiBackend, AiModel, InstanceParams, SignalWatcher } from './interf
 import type { CallInput, JsonSchema, Mode, QuotaWindow } from './types';
 
 export type FakeStep =
-  | { text: string; source?: 'device' | 'cloud' }
+  | { text: string; source?: 'device' | 'cloud'; sourceReported?: false }
   | { error: { status?: number; message?: string; code?: string; quotaWindow?: QuotaWindow; retryAfterMs?: number } }
   | { deviceError: 'busy' | 'quota' | 'missing' | 'background' }
   | { hang: true };
@@ -76,7 +76,7 @@ export function createFakeBackend(): FakeBackend {
   const deviceUsable = (input: CallInput) =>
     state === 'available' && (input.attachments ?? []).every((a) => a.mimeType === 'image/jpeg' || a.mimeType === 'image/png');
 
-  async function answerOn(side: 'device' | 'cloud', step: FakeStep, signalAbort?: AbortSignal): Promise<{ text: string; source: 'device' | 'cloud' }> {
+  async function answerOn(side: 'device' | 'cloud', step: FakeStep, signalAbort?: AbortSignal): Promise<{ text: string; source: 'device' | 'cloud'; sourceReported?: false }> {
     if ('hang' in step) {
       return new Promise((_res, rej) => signalAbort?.addEventListener('abort', () => rej(signalAbort.reason)));
     }
@@ -88,6 +88,8 @@ export function createFakeBackend(): FakeBackend {
       });
     }
     if (side === 'cloud' && !online()) throw sdkLikeError(undefined, 'Error fetching from https://firebasevertexai.googleapis.com: Failed to fetch', 'error');
+    // No source reported: the real SDK path counts it as cloud (firebaseBackend sideOf).
+    if (step.sourceReported === false) return { text: step.text, source: 'cloud', sourceReported: false };
     return { text: step.text, source: step.source ?? side };
   }
 
@@ -96,7 +98,7 @@ export function createFakeBackend(): FakeBackend {
       const call: FakeCall = { mode: p.mode, cloudModel: p.cloudModel, outputLanguage: p.outputLanguage ?? 'en', prompt: input.prompt, attachments: input.attachments?.length ?? 0, source: null, ...(p.jsonSchema ? { jsonSchema: p.jsonSchema } : {}) };
       calls.push(call);
       const step = nextStep(input.prompt);
-      const done = (r: { text: string; source: 'device' | 'cloud' }) => { call.source = r.source; return r; };
+      const done = (r: { text: string; source: 'device' | 'cloud'; sourceReported?: false }) => { call.source = r.source; return r; };
       switch (p.mode) {
         case 'ONLY_IN_CLOUD':
           return done(await answerOn('cloud', step, abort));

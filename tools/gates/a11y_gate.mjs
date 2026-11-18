@@ -5,7 +5,8 @@
 //     a visible focus ring; a thing that takes a click but cannot take focus is named
 //   - an open sheet or dialog: focus is inside it, Tab stays inside it, Escape closes it (unless the route says it
 //     cannot be cancelled) and focus goes back to the control that opened it
-// Rules listed under "reportOnly" (default: color-contrast) are counted and printed but do not fail the gate.
+// Rules listed under "a11yReportOnly" are counted and printed but do not fail the gate. None by default: colour
+// contrast fails unless the routes file names it there (lead, 18 Nov).
 // Usage: node tools/gates/a11y_gate.mjs [--root <app>] [--routes <file>] [--only <route name>] [--json <file>]
 //        [--min-free-gb 8] [--wait-mem <minutes, default 10>]
 // Exit: 0 pass, 1 fail, 2 setup error, 3 not run (a game is up, or free memory under the floor).
@@ -51,7 +52,12 @@ export function faultsOf(screen, ignore = []) {
 }
 
 /** Counts by rule: { rule: { screens, nodes } }. reportOnly rules are split out. */
-export function summarize(results, reportOnly = ['color-contrast']) {
+/** The rules the routes file asks to report only. A missing key means none: every rule fails, contrast too. */
+export function reportOnlyRules(cfg) {
+  return Array.isArray(cfg.a11yReportOnly) ? cfg.a11yReportOnly : [];
+}
+
+export function summarize(results, reportOnly = []) {
   const fail = {};
   const report = {};
   for (const r of results) {
@@ -80,7 +86,7 @@ async function main() {
   const cfg = JSON.parse(readFileSync(routesFile, 'utf8'));
   const routes = (cfg.routes ?? []).filter((r) => !flags.only || r.name === flags.only);
   if (routes.length === 0) return setupError('the routes file lists no routes');
-  const reportOnly = cfg.a11yReportOnly ?? ['color-contrast'];
+  const reportOnly = reportOnlyRules(cfg);
 
   const notRun = await waitForMemory('a11y_gate', Number(flags['min-free-gb'] ?? cfg.minFreeGb ?? 8), Number(flags['wait-mem'] ?? 10));
   if (notRun) { console.log(notRun); process.exitCode = 3; return; }
