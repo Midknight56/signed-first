@@ -96,7 +96,7 @@ describe('sign gate, titles, note, csv (spec 6.7, 6.6, 5.3, 6.9)', () => {
   it.each(G.signOn)('Sign on: "$name" $declared $strokesPass', (c) => expect(signOn(c.name, c.declared, c.strokesPass)).toBe(c.on));
   it.each(G.strokeChecks)('stroke check $why', (c) => expect(strokesValid(c.strokes)).toBe(c.ok));
   it.each(G.titles)('title $out', (c) => expect(orderTitle(c as any, c.others)).toBe(c.out));
-  it.each(G.notes)('note $totalCents', (c) => expect(buildNote(c.intro, c.totalCents, c.days, c.currency)).toBe(c.out));
+  it.each(G.notes)('note $totalCents', (c) => expect(buildNote(c.intro, c.totalCents, c.days, c.currency, c.complete ?? true)).toBe(c.out));
   it.each(G.introCheck)('intro ok: $ok', (c) => expect(introOk(c.text)).toBe(c.ok));
   it.each(G.csvCells)('csv "$in"', (c) => expect(csvCell(c.in)).toBe(c.out));
 });

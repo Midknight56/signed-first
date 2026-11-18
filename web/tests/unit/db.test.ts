@@ -67,7 +67,7 @@ describe('drafts (spec 3.7 to 3.9, 6.10)', () => {
     expect(db.order(o.orderKey)!.detailsApprovedRevision).toBe(a.draftRevision);
     await db.setDays(o.orderKey, 2);
     expect(db.order(o.orderKey)!.detailsApprovedRevision).not.toBe(db.order(o.orderKey)!.draftRevision);
-    const applied = await db.applyDraft(o.orderKey, rev, { lines: [], dropped: 0, droppedLines: [], daysAdded: 0, failed: false }, 'ON_DEVICE', null);
+    const applied = await db.applyDraft(o.orderKey, rev, { lines: [], dropped: 0, droppedLines: [], timeLines: [], daysAdded: 0, failed: false }, 'ON_DEVICE', null);
     expect(applied).toBe(false);
     expect(db.order(o.orderKey)!.lines).toHaveLength(1);
   });
@@ -153,7 +153,7 @@ describe('review cases on the device store (spec 9.8)', () => {
     const o = await db.newDraft(db.jobs()[0]!.jobKey, 'move the outlet by the door');
     const at = o.draftRevision;
     await db.addLine(o.orderKey, { work: 'Hand line', trade: 'electrical', qtyMilli: 1000, unit: 'each', credit: false });
-    const late = { lines: [{ ...db.order(o.orderKey)!.lines[0]!, work: 'Model line' }], dropped: 0, droppedLines: [], daysAdded: 0, failed: false };
+    const late = { lines: [{ ...db.order(o.orderKey)!.lines[0]!, work: 'Model line' }], dropped: 0, droppedLines: [], timeLines: [], daysAdded: 0, failed: false };
     expect(await db.applyDraft(o.orderKey, at, late, 'ON_DEVICE', null)).toBe(false);
     expect(db.order(o.orderKey)!.lines.map((l) => l.work)).toEqual(['Hand line']);
   });

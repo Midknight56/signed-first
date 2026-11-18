@@ -397,6 +397,55 @@
       "dropped": 0,
       "daysAdded": 0,
       "why": "the model's days are ignored when the ask states none"
+    },
+    {
+      "id": "G17",
+      "ask": "add two pot lights in the hall, client supplies fixtures, adds one day",
+      "reply": "model/scope_draft/g17.json",
+      "keptWorks": [
+        "install pot lights"
+      ],
+      "dropped": 1,
+      "droppedLines": [],
+      "timeLines": [
+        "add one day"
+      ],
+      "daysAdded": 1
+    },
+    {
+      "id": "G17b",
+      "ask": "add two pot lights in the hall, client supplies fixtures, adds one day",
+      "reply": "model/scope_draft/g17b.json",
+      "keptWorks": [
+        "add pot lights"
+      ],
+      "dropped": 1,
+      "droppedLines": [],
+      "timeLines": [
+        "add one day"
+      ],
+      "daysAdded": 1,
+      "trades": [
+        "carpentry",
+        "electrical",
+        "plumbing",
+        "drywall",
+        "flooring",
+        "demolition",
+        "hvac"
+      ]
+    },
+    {
+      "id": "G17c",
+      "ask": "adds one day",
+      "reply": "model/scope_draft/g17c.json",
+      "keptWorks": [
+        "add one day of drywall patching"
+      ],
+      "dropped": 0,
+      "droppedLines": [],
+      "timeLines": [],
+      "daysAdded": 1
     }
   ],
   "reader": [

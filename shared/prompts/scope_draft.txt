@@ -9,6 +9,7 @@ Rules:
 - "unit" is one of: each, m, m2, hour, lot.
 - Give "hours" only when the note states hours for that work.
 - Give "days" only when the note states added days.
+- A time phrase such as "adds one day" is never a work line. Put it in "days" on the work it belongs to.
 - "credit" is true only when the note removes or cancels work.
 - "materials" lists only materials the note names. "clientSupplies" is true when the note says the client supplies them.
 - Never write a price.
