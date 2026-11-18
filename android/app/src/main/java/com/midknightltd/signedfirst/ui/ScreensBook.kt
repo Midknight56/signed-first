@@ -84,6 +84,14 @@ fun PriceBookScreen(
             )
         },
     ) {
+        if (core.loadError.collectAsState().value) {
+            // Spec 3.13 Error: the saved price book could not be read.
+            PaperCard(wash = true) {
+                ErrorLine(S("book.error"))
+                PaperButton(text = S("common.tryAgain"), onClick = { core.reload() }, kind = PaperButtonKind.Secondary, tag = "book-retry")
+            }
+            return@ScreenScaffold
+        }
         SFField(
             label = S("book.search"),
             value = search,
@@ -340,9 +348,9 @@ fun RateCardScreen(
             b?.tradeRates?.forEach { (k, v) -> put(k, v) }
         }
     }
-    var markupText by remember(b) { mutableStateOf(if ((b?.markupBp ?: 0L) > 0L) (b!!.markupBp / 100L).toString() else "15") }
+    var markupText by remember(b) { mutableStateOf(bpText(b?.markupBp ?: 0L)) }
     var taxLabel by remember(b) { mutableStateOf(b?.taxLabel ?: "Tax") }
-    var taxText by remember(b) { mutableStateOf(if ((b?.taxBp ?: 0L) > 0L) (b!!.taxBp / 100L).toString() else "13") }
+    var taxText by remember(b) { mutableStateOf(bpText(b?.taxBp ?: 0L)) }
 
     ScreenScaffold(
         title = S("rates.title"),
@@ -400,8 +408,8 @@ fun RateCardScreen(
         PaperButton(
             text = S("common.save"),
             onClick = {
-                val markupBp = (markupText.toLongOrNull() ?: 0L) * 100L
-                val taxBp = (taxText.toLongOrNull() ?: 0L) * 100L
+                val markupBp = parsePercentBp(markupText) ?: 0L
+                val taxBp = parsePercentBp(taxText) ?: 0L
                 val updated = b.copy(
                     taxLabel = taxLabel.trim().ifEmpty { "Tax" },
                     taxBp = taxBp.coerceIn(0L, 10_000L),

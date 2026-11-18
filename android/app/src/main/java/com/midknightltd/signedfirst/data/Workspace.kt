@@ -41,9 +41,12 @@ interface DeviceStore {
 class FileStore(private val dir: File) : DeviceStore {
     private val workspaceFile get() = File(dir, "local/workspace.json")
 
-    override fun loadWorkspace(): Workspace =
-        read(workspaceFile)?.let { runCatching { StoreJson.decodeFromString(Workspace.serializer(), it) }.getOrNull() }
-            ?: Workspace()
+    /** No file yet: a new install, so an empty workspace. A file that cannot be read or decoded throws (spec 3.4 Error). */
+    override fun loadWorkspace(): Workspace {
+        val f = workspaceFile
+        if (!f.exists()) return Workspace()
+        return StoreJson.decodeFromString(Workspace.serializer(), f.readText(Charsets.UTF_8))
+    }
 
     override fun saveWorkspace(w: Workspace) =
         write(workspaceFile, StoreJson.encodeToString(Workspace.serializer(), w))
@@ -51,8 +54,6 @@ class FileStore(private val dir: File) : DeviceStore {
     override fun clear() {
         workspaceFile.delete()
     }
-
-    private fun read(f: File): String? = runCatching { if (f.exists()) f.readText(Charsets.UTF_8) else null }.getOrNull()
 
     private fun write(f: File, text: String) {
         f.parentFile?.mkdirs()
@@ -66,8 +67,11 @@ class FileStore(private val dir: File) : DeviceStore {
 }
 
 /** For tests and captures: keeps everything in memory. */
-class MemoryStore(var workspace: Workspace = Workspace(), var failWrites: Boolean = false) : DeviceStore {
-    override fun loadWorkspace(): Workspace = workspace
+class MemoryStore(var workspace: Workspace = Workspace(), var failWrites: Boolean = false, var failReads: Int = 0) : DeviceStore {
+    override fun loadWorkspace(): Workspace {
+        if (failReads > 0) { failReads--; error("read failed") }
+        return workspace
+    }
     override fun saveWorkspace(w: Workspace) {
         check(!failWrites) { "write failed" }
         workspace = w

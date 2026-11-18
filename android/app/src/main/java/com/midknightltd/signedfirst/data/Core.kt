@@ -115,8 +115,20 @@ object Features {
 }
 
 class Core(val env: Env) {
-    private val ws = MutableStateFlow(env.store.loadWorkspace())
+    // Spec 3.4 and 3.13 Error: a saved workspace that cannot be read is an error, never an empty start. Until it is
+    // read, nothing is written, so the saved file (every job and signed record) is never replaced by an empty one.
+    private val loadFailed = MutableStateFlow(false)
+    val loadError: StateFlow<Boolean> = loadFailed.asStateFlow()
+    private val ws = MutableStateFlow(runCatching { env.store.loadWorkspace() }.getOrElse { loadFailed.value = true; Workspace() })
     val workspace: StateFlow<Workspace> = ws.asStateFlow()
+
+    /** "Try again" on Home and Price book: read the saved workspace again. True when it was read. */
+    fun reload(): Boolean {
+        val read = runCatching { env.store.loadWorkspace() }.getOrNull() ?: return false
+        ws.value = read
+        loadFailed.value = false
+        return true
+    }
 
     private val writeError = MutableStateFlow<String?>(null)
     val saveError: StateFlow<String?> = writeError.asStateFlow()
@@ -289,6 +301,10 @@ class Core(val env: Env) {
     }
 
     fun save(change: (Workspace) -> Workspace, vararg dirty: String): Boolean {
+        if (loadFailed.value) {
+            writeError.value = "the saved workspace has not been read"
+            return false
+        }
         val curr = ws.value
         val next = change(curr).let { it.copy(unsynced = it.unsynced + dirty) }
         return try {
@@ -390,7 +406,7 @@ class Core(val env: Env) {
         }
 
         problemsFlow.value = problems
-        if (done.isNotEmpty()) {
+        if (done.isNotEmpty() && !loadFailed.value) {
             val next = ws.value.copy(unsynced = ws.value.unsynced - done)
             runCatching { env.store.saveWorkspace(next) }
             ws.value = next
