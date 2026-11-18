@@ -9,7 +9,9 @@
 //  ios:     Swift outside #if DEBUG (tests and Kit/ skipped): no debug App Check provider and no token; the built app
 //           holds no kit test module (HybridKitTesting, FakeBackend). With
 //           --ios-bundle <built .app folder> (the Mac form) the bundle is scanned for tokens and for each resource
-//           the code opens with forResource:withExtension:.
+//           the code opens with forResource:withExtension:. Launch flags (screen run switches such as -screen) are
+//           read only inside #if DEBUG: none is read in the shipped Swift, and with --ios-bundle the app's own
+//           executable holds none of the flag words the code names.
 // Usage: node tools/gates/release_gate.mjs [--platform web,android,ios] [--tokens-file a.txt,b.txt] [--ios-bundle dir] [built folder ...]
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, basename, relative, resolve } from 'node:path';
@@ -138,6 +140,29 @@ if (want('ios', existsSync(join(root, 'ios')))) {
   for (const f of kit) {
     stripDebug(readFileSync(join(root, f), 'utf8')).split('\n').forEach((l, i) => { if (DEBUG_PROVIDER.test(l)) problems.push(`${f}:${i + 1}: the debug App Check provider outside #if DEBUG`); });
   }
+  // A launch flag is a "-word" literal on a line that reads the launch arguments (value("-x"), has("-x"), arguments).
+  const FLAG_READ = /\b(value|has|firstIndex)\s*\(|\barguments\b/;
+  const flagsIn = (text) => text.split('\n').filter((l) => FLAG_READ.test(l)).flatMap((l) => [...l.matchAll(/"(-[A-Za-z][A-Za-z0-9]*)"/g)].map((m) => m[1]));
+  const launchFlags = new Set();
+  // The shipped readers: each func or var whose shipped body reads the arguments. A release Launch whose value() is a
+  // plain nil reads none, so its call sites obey no flag.
+  const readers = new Set();
+  const shippedText = swift.map((f) => [f, stripDebug(readFileSync(join(root, f), 'utf8'))]);
+  for (const [, text] of shippedText) {
+    let owner = null;
+    for (const l of text.split('\n')) {
+      const d = l.match(/\b(?:func|var)\s+(\w+)/);
+      if (d) owner = d[1];
+      if (/\.arguments\b/.test(l) && owner) readers.add(owner);
+    }
+  }
+  const reads = (l) => /\.arguments\b/.test(l) || [...readers].some((r) => new RegExp(`\\b${r}\\b`).test(l));
+  for (const [f, text] of shippedText) {
+    for (const x of flagsIn(readFileSync(join(root, f), 'utf8'))) launchFlags.add(x);
+    text.split('\n').forEach((l, i) => {
+      if (reads(l)) for (const x of [...l.matchAll(/"(-[A-Za-z][A-Za-z0-9]*)"/g)].map((m) => m[1])) problems.push(`${f}:${i + 1}: the launch flag ${x} is read outside #if DEBUG, so a release build obeys it`);
+    });
+  }
   for (const f of swift) {
     counts.ios++;
     const shipped = stripDebug(readFileSync(join(root, f), 'utf8'));
@@ -162,6 +187,18 @@ if (want('ios', existsSync(join(root, 'ios')))) {
         if (/HybridKitTesting|\bFakeBackend\b|11FakeBackend/.test(s)) problems.push(`${f}: links the kit test module (HybridKitTesting), the scripted model ships`);
       }
       for (const o of opens) if (!all.some((f) => basename(f) === o.file)) problems.push(`${o.file}: opened by the code (${o.where}) but not in ${bundle}`);
+      // The app's own executable (and a debug dylib, which only a debug build has): a flag word in it is a flag that ships.
+      const exe = basename(bundle).replace(/\.app$/, '');
+      for (const f of [`${bundle}/${exe}`, `${bundle}/${exe}.debug.dylib`].filter((x) => existsSync(join(root, x)))) {
+        const s = readFileSync(join(root, f)).toString('latin1');
+        // Swift keeps a word of 15 bytes or less inside the code, not in the text table: on x86_64 its first 8 bytes sit
+        // right after a movabs opcode (48 or 49, then B8 to BF). An arm64 only build splits it into 2 byte pieces that
+        // no search finds, so the shipped Swift check above is the one that covers a device build.
+        const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        for (const x of launchFlags) {
+          if (s.includes(`\0${x}\0`) || new RegExp(`[\\x48\\x49][\\xb8-\\xbf]${esc(x.slice(0, 8))}`).test(s)) problems.push(`${f}: holds the launch flag ${x}, so a release build obeys it`);
+        }
+      }
     }
   }
 }
