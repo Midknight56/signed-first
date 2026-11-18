@@ -242,6 +242,12 @@
           "waitFor": ".sheet"
         },
         {
+          "click": ".sheet >> role=button[name=\"Yes\"]"
+        },
+        {
+          "waitFor": ".sheet >> role=button[name=\"Edit words\"]"
+        },
+        {
           "click": "role=button[name=\"Edit words\"] >> nth=0"
         }
       ]

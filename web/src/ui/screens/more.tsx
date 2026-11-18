@@ -259,8 +259,8 @@ export function WhatGoesUp() {
       <main class="content">
         <p>{t('wgu.header')}</p>
         <div class="seg" role="tablist">
-          <button role="tab" aria-selected={tab === 'req'} aria-pressed={tab === 'req'} onClick={() => setTab('req')}>{t('wgu.tab.requests')}</button>
-          <button role="tab" aria-selected={tab === 'sync'} aria-pressed={tab === 'sync'} onClick={() => setTab('sync')}>{t('wgu.tab.sync')}</button>
+          <button role="tab" aria-selected={tab === 'req'} onClick={() => setTab('req')}>{t('wgu.tab.requests')}</button>
+          <button role="tab" aria-selected={tab === 'sync'} onClick={() => setTab('sync')}>{t('wgu.tab.sync')}</button>
         </div>
         {tab === 'req' ? (
           <>
@@ -349,7 +349,11 @@ export function LedgerScreen() {
             <tbody>
               {features.map((f) => (
                 <tr class="clickable" key={f} onClick={() => runs(f)}>
-                  <td><strong>{t(FEATURE_NAME[f]!)}</strong><div class="hint">{t(MODE_LINE[f]!)}</div></td>
+                  <td>
+                    {/* The row opens on a click anywhere; the name is the button a keyboard and a screen reader reach. */}
+                    <button class="text linebtn" onClick={(e) => { e.stopPropagation(); runs(f); }}><strong>{t(FEATURE_NAME[f]!)}</strong></button>
+                    <div class="hint">{t(MODE_LINE[f]!)}</div>
+                  </td>
                   <td class="num">{count(f, 'device')}</td><td class="num">{count(f, 'cloud')}</td><td class="num">{count(f, 'app')}</td><td class="num">{waitingOf(f)}</td>
                 </tr>
               ))}
