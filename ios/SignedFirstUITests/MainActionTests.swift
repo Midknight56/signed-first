@@ -1,0 +1,47 @@
+import XCTest
+
+/// The main action of a screen is on screen when it opens, with no scroll, on the smallest iPhone.
+@MainActor
+final class MainActionTests: XCTestCase {
+  override func setUp() { continueAfterFailure = false }
+
+  func testPriceCardShowsGetItSignedAtLoad() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-seed", "-screen", "card"]
+    app.launch()
+    let button = app.buttons["Get it signed"]
+    XCTAssertTrue(button.waitForExistence(timeout: 15), "no Get it signed button")
+    sleep(2)
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = "card-at-load"
+    shot.lifetime = .keepAlways
+    add(shot)
+    let window = app.windows.firstMatch.frame
+    let bottom = app.tabBars.firstMatch.exists ? app.tabBars.firstMatch.frame.minY : window.maxY
+    let f = button.frame
+    XCTAssertTrue(f.minY >= window.minY && f.maxY <= bottom,
+                  "Get it signed spans \(f.minY) to \(f.maxY); the visible area ends at \(bottom)")
+    XCTAssertTrue(button.isHittable, "Get it signed cannot be tapped at load")
+
+    // Scrolled to the end, the last button sits above the pinned bar, not under it.
+    for _ in 0..<6 { app.swipeUp(velocity: .fast) }
+    sleep(2)
+    let no = app.buttons["Client said no"]
+    XCTAssertTrue(no.exists, "no Client said no button")
+    XCTAssertLessThanOrEqual(no.frame.maxY, button.frame.minY, "Client said no ends under the pinned Get it signed bar")
+  }
+
+  /// No unfilled word form, like "{n|draft|drafts}", reaches the screen.
+  func testNoUnfilledWordsOnHomeAndCard() {
+    for screen in ["home", "card"] {
+      let app = XCUIApplication()
+      app.launchArguments = ["-seed", "-screen", screen]
+      app.launch()
+      XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15), "\(screen): no tab bar")
+      sleep(2)
+      let raw = app.descendants(matching: .any).allElementsBoundByIndex.map(\.label).filter { $0.contains("{") }
+      XCTAssertEqual(raw, [], "\(screen): unfilled words on screen")
+      app.terminate()
+    }
+  }
+}

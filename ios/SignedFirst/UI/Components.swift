@@ -62,7 +62,7 @@ struct Chip: View {
   var body: some View {
     HStack(spacing: Tokens.space.tight) {
       if let icon { Image(systemName: icon).font(.caption2.weight(.bold)) }
-      Text(text).font(Tokens.title(13)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+      if !text.isEmpty { Text(text).font(Tokens.title(13)).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
     }
     .foregroundStyle(foreground)
     .padding(.horizontal, Tokens.pad)
@@ -161,8 +161,14 @@ struct SyncChip: View {
   var body: some View {
     let words = app.syncWords
     let icon = !app.online ? Tokens.icon.offline : (app.waitingCount > 0 ? Tokens.icon.waiting : Tokens.icon.done)
-    Chip(text: words, icon: icon, style: !app.online ? .stamp : (app.waitingCount > 0 ? .copy : .pencil))
-      .accessibilityLabel(words)
+    let style: Chip.Style = !app.online ? .stamp : (app.waitingCount > 0 ? .copy : .pencil)
+    // On a narrow top bar the words would be cut, so the chip falls back to its icon (and the count while waiting).
+    ViewThatFits(in: .horizontal) {
+      Chip(text: words, icon: icon, style: style).fixedSize()
+      Chip(text: app.online && app.waitingCount > 0 ? "\(app.waitingCount)" : "", icon: icon, style: style).fixedSize()
+    }
+    .accessibilityElement()
+    .accessibilityLabel(words)
   }
 }
 

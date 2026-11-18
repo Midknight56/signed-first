@@ -50,8 +50,12 @@ struct PriceCardScreen: View {
           if app.ratesAreStale(o) {
             Button(T("card.reviewRates")) { app.reviewNewRates(o) }.buttonStyle(.paper(.secondary))
           }
-          actions(o)
+          Button(T("card.clientNo")) { confirmDecline = true }.buttonStyle(.paper(.text, full: true))
         }
+      }
+      .safeAreaInset(edge: .bottom) {
+        // The main action stays in view on every phone, so nobody has to scroll to find it.
+        if !isRunning(run) { signBar(o) }
       }
       .navigationTitle(app.title(o))
       .navigationBarTitleDisplayMode(.inline)
@@ -282,17 +286,27 @@ struct PriceCardScreen: View {
       .buttonStyle(.plain).frame(minHeight: Tokens.touch, alignment: .leading)
   }
 
-  @ViewBuilder private func actions(_ o: OrderRecord) -> some View {
+  private func isRunning(_ run: DraftRun?) -> Bool {
+    if let run, case .running = run.phase { return true }
+    return false
+  }
+
+  /// Get it signed, pinned above the tab bar, with the reason when it cannot be used yet.
+  private func signBar(_ o: OrderRecord) -> some View {
     let blocker = app.signBlocker(o)
-    VStack(alignment: .leading, spacing: Tokens.pad) {
+    return VStack(alignment: .leading, spacing: Tokens.pad) {
       Button(T("card.getSigned")) {
         if let s = app.beginSigning(o) { nav.cover = .sign(s) }
       }
       .buttonStyle(.paper(.primary, full: true))
       .disabled(blocker != nil)
+      .accessibilityIdentifier("get-signed")
       if let blocker { Text(blocker).font(Tokens.small).foregroundStyle(Tokens.stamp).fixedSize(horizontal: false, vertical: true) }
-      Button(T("card.clientNo")) { confirmDecline = true }.buttonStyle(.paper(.text, full: true))
     }
+    .padding(.horizontal, Tokens.edge)
+    .padding(.vertical, Tokens.pad)
+    .background(Tokens.paper)
+    .overlay(alignment: .top) { Rectangle().fill(Tokens.rule).frame(height: Tokens.line.hair) }
   }
 
   private func changeAsk(_ o: OrderRecord) {

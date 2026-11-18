@@ -81,3 +81,17 @@ Notes for the lead (not done by me, by rule):
 - Internal names gate: PASS (261 files).
 
 DONE
+
+## Price card main action and count forms (17 Nov, evening)
+
+- A blind check found the main action of the price card below the fold: the first tap went to Add a line. Get it signed
+  (and the reason it cannot be used yet) now sits in a bar pinned above the tab bar. Client said no stays at the end.
+- New UI test target `SignedFirstUITests`. `testPriceCardShowsGetItSignedAtLoad` failed before the fix on an iPhone SE
+  (3rd generation) simulator (Get it signed at 1058 to 1102, visible area ended at 584) and passes after it, on the SE
+  and on the usual simulator. It also checks Client said no ends above the pinned bar.
+- The sync chip no longer cuts its words on a narrow top bar: it falls back to its icon and the waiting count. Its
+  accessibility label keeps the full words.
+- Count forms: the shared words file now has `{n|one|many}` forms. `fillWords` in the logic package fills them first,
+  then plain names, as the web does. Tests for 0, 1 and 2, and for every count form in the real file. Home showed
+  "1{n|draft|drafts}" before; `testNoUnfilledWordsOnHomeAndCard` failed with the old fill and passes now.
+- Tests: logic 53, app 36, UI 2, all green.

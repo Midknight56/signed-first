@@ -63,12 +63,29 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Signed First.app/Signed First"
         BUNDLE_LOADER: "$(TEST_HOST)"
+  SignedFirstUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: SignedFirstUITests
+    dependencies:
+      - target: SignedFirst
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        CODE_SIGNING_ALLOWED: YES
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: SignedFirst
 schemes:
   SignedFirst:
     build:
       targets:
         SignedFirst: all
         SignedFirstTests: [test]
+        SignedFirstUITests: [test]
     test:
       targets:
         - SignedFirstTests
+        - SignedFirstUITests
