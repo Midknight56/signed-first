@@ -61,6 +61,8 @@ export interface World {
   configFetchedAt: Signal<number | null>;
   router: Router;
   ledger: Ledger;
+  /** Calls back with the feature each time a cloud model answers 429 and the router may try the next (spec 3.8). */
+  onCloudStep(cb: (feature: string) => void): () => void;
   queue: CloudQueue;
   jobStore: JobStore;
   /** Set only in the real build: the Firestore copy (sync and Delete my data). */
@@ -83,9 +85,16 @@ export async function makeWorld(): Promise<World> {
   const q = new URLSearchParams(location.search);
   // The test model exists only in a dev server or a test build (vite build --mode test); a release build has none.
   const fake = (import.meta.env.DEV || import.meta.env.MODE === 'test') && q.get('fake') === '1';
-  const kv = fake ? createMemoryStore() : createIdbStore('signed-first', 'kv');
+  const store = fake ? createMemoryStore() : createIdbStore('signed-first', 'kv');
+  // Test mode only: `fail=load` makes the first read of the cache throw, so Home and Price book show their error
+  // (spec 3.4, 3.13) and "Try again" reads it for real.
+  let failLoad = fake && q.get('fail') === 'load';
+  const kv: typeof store = failLoad
+    ? { ...store, get: (k) => { if (failLoad) return Promise.reject(new Error('test: cache read failed')); return store.get(k); } }
+    : store;
   const db = new Db(kv);
   await db.load();
+  failLoad = false;
   // Test mode only: `seed=ready` opens on the ready workspace; `net=0` starts with no signal (layout checks, captures).
   if (fake && q.get('seed') === 'ready') { await db.setPrefs({ tourDone: true }); await db.loadReadyWorkspace(); }
   if (fake && q.get('seed') === 'setup') await db.setPrefs({ tourDone: true });
@@ -123,6 +132,16 @@ export async function makeWorld(): Promise<World> {
   const config = createKitConfig({ defaults: DEFAULTS, allowList: allowList as string[], modelListKeys: ['cloud_model_list', 'second_reader_model'], source });
   if (db.prefs().cloudSwitch === false) config.setUserCloudSwitch(false);
   const ledger = createLedger({ store: createKvLedgerStore(kv) });
+  // The router writes a failed rate_limited row before it steps down its model list; the card listens for it.
+  const cloudSteps = new Set<(feature: string) => void>();
+  const onCloudStep = (cb: (feature: string) => void) => { cloudSteps.add(cb); return () => { cloudSteps.delete(cb); }; };
+  const routerLedger: Ledger = {
+    ...ledger,
+    record: async (row) => {
+      if (!row.ok && row.failure === 'rate_limited' && row.source === 'cloud') for (const cb of cloudSteps) cb(row.feature);
+      return ledger.record(row);
+    },
+  };
   const routerRef: { r?: Router } = {};
   const gate = createWebGate({ init: (cb) => routerRef.r!.initializeDeviceModel(cb), languageModel });
   const gateState = signal<GateState>(gate.current());
@@ -131,7 +150,7 @@ export async function makeWorld(): Promise<World> {
   // Consent is asked by the app before every cloud call (spec 16 C2); this kit part only keeps the log of what went up.
   const sentLog = createPreview({ store: kv, ask: async () => 'not_now' });
   await sentLog.load();
-  const baseRouter = createRouter({ backend, config, gate, features: FEATURES, guard: routerGuard(), ledger, signal: sig, preview: sentLog });
+  const baseRouter = createRouter({ backend, config, gate, features: FEATURES, guard: routerGuard(), ledger: routerLedger, signal: sig, preview: sentLog });
   // Dev server and test runs only (a release build drops this): keeps the last raw answers in memory for the device proof receipt.
   const router = import.meta.env.DEV ? recordAnswers(baseRouter) : baseRouter;
   routerRef.r = router;
@@ -179,7 +198,7 @@ export async function makeWorld(): Promise<World> {
     readerQuotaOut.value = waiting.some((j) => listOf(j.feature) === 'second_reader_model');
   }));
 
-  const w: World = { fake, db, kv, signal: sig, online, gate, gateState, config, configFetchedAt, router, ledger, queue, jobStore, readerQuotaOut, sentLog, telemetry, ...(cloud ? { cloud } : {}), events: evts, backend, auth, cloudAccess, quotaOut, handlers, onJobDone };
+  const w: World = { fake, db, kv, signal: sig, online, gate, gateState, config, configFetchedAt, router, ledger, onCloudStep, queue, jobStore, readerQuotaOut, sentLog, telemetry, ...(cloud ? { cloud } : {}), events: evts, backend, auth, cloudAccess, quotaOut, handlers, onJobDone };
   void fetchConfig(w);
   queue.start();
   return w;

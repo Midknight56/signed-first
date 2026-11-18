@@ -196,3 +196,19 @@ describe('V54: storage that fails (spec 9.8)', () => {
     expect(db.journal(o.orderKey)).toBeUndefined();
   });
 });
+
+describe('the local cache could not be read (spec 3.4 and 3.13 Error)', () => {
+  it('load does not throw: it sets loadError, and Try again loads once the cache answers', async () => {
+    const good = createMemoryStore();
+    let broken = true;
+    const kv = { ...good, get: async (k: string) => { if (broken) throw new Error('read failed'); return good.get(k); } } as typeof good;
+    const d = new Db(kv, { now, offsetMinutes: () => -300 });
+    await d.load();
+    expect(d.loaded.value).toBe(false);
+    expect(d.loadError.value).toBe(true);
+    broken = false;
+    await d.load();
+    expect(d.loaded.value).toBe(true);
+    expect(d.loadError.value).toBe(false);
+  });
+});

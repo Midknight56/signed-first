@@ -1,6 +1,7 @@
 // 3.16 Contract clause, 3.17 Settings, 3.18 Models, 3.19 Account, 3.20 What goes up, 3.21 Ledger, 3.22 Delete my data, 3.23 About.
 import { useEffect, useState } from 'preact/hooks';
 import { app, t, go, TopBar, confirmSheet, openSheet, SourceChip, sourceKind, waitingCount, useView } from '../core';
+import { signOutAsk } from '../../domain/account';
 import { begin } from '../../app/track';
 import { fmtTime } from '../../domain/format';
 import { fetchConfig } from '../../app/world';
@@ -166,8 +167,10 @@ export function Account() {
     bump((x) => x + 1);
   };
   const signOut = async () => {
-    const signed = db.unsyncedSigned();
-    if (signed > 0) {
+    const ask = signOutAsk({ signed: db.unsyncedSigned(), waiting: waitingCount.value });
+    const signed = ask.n;
+    if (ask.kind === 'changes' && !(await confirmSheet(t('account.unsynced', { n: ask.n }), t('account.signOut'), t('common.stay')))) return;
+    if (ask.kind === 'signed') {
       const pick = await openSheet<string>((close) => (
         <div class="stack">
           <h2 id="sheet-title">{t('account.unsyncedSigned', { n: signed })}</h2>

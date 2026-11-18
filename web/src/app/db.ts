@@ -190,6 +190,8 @@ export interface NewLine {
 export class Db {
   readonly state = signal<State>({ items: {}, jobs: {}, orders: {}, journal: {}, clause: EMPTY_CLAUSE, prefs: {} });
   readonly loaded = signal(false);
+  /** Spec 3.4 and 3.13 Error: the local cache could not be read. Home and Price book offer "Try again" (load again). */
+  readonly loadError = signal(false);
   private listeners = new Set<(kind: 'job' | 'order' | 'item' | 'business' | 'clause', id: string) => void>();
 
   constructor(
@@ -201,11 +203,17 @@ export class Db {
 
   async load(): Promise<void> {
     const s = { ...this.state.value };
-    for (const k of KEYS) {
-      const v = await this.kv.get(k);
-      if (v !== undefined) (s as Record<string, unknown>)[k] = v;
+    try {
+      for (const k of KEYS) {
+        const v = await this.kv.get(k);
+        if (v !== undefined) (s as Record<string, unknown>)[k] = v;
+      }
+    } catch {
+      this.loadError.value = true;
+      return;
     }
     this.state.value = s;
+    this.loadError.value = false;
     this.loaded.value = true;
   }
 
