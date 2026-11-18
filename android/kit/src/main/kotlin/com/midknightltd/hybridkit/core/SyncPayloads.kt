@@ -82,17 +82,20 @@ object SyncPayloads {
     }
 
     private val UUID_RE = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+    private val ULID_RE = Regex("(?<![0-9A-Za-z])[0-9A-HJKMNP-TV-Z]{26}(?![0-9A-Za-z])")
 
     /**
      * Random ids change on every run, so each one becomes a fixed id of the same shape, numbered in order of first use
      * (00000000-0000-4000-8000-000000000001, ...). The same id stays the same everywhere, so a path and the id in its
-     * data still agree.
+     * data still agree. A ULID (26 characters, Crockford base32) becomes 00000000000000000000000001, ... the same way.
      */
     fun stableIds(text: String): String {
         val seen = linkedMapOf<String, String>()
-        return UUID_RE.replace(text) { m ->
+        val uuids = UUID_RE.replace(text) { m ->
             seen.getOrPut(m.value) { "00000000-0000-4000-8000-%012d".format(seen.size + 1) }
         }
+        val ulids = linkedMapOf<String, String>()
+        return ULID_RE.replace(uuids) { m -> ulids.getOrPut(m.value) { "%026d".format(ulids.size + 1) } }
     }
 
     /**

@@ -99,13 +99,19 @@ export function encodeValue(v: unknown, uid: string, fs: FirestoreFns): unknown 
 /**
  * Random ids change on every run, so each one becomes a fixed id of the same shape, numbered in order of first use
  * (00000000-0000-4000-8000-000000000001, ...). The same id stays the same everywhere, so a path and its data agree.
+ * A ULID (26 characters, Crockford base32) becomes 00000000000000000000000001, ... the same way.
  * Matches the Android kit's SyncPayloads.stableIds.
  */
 export function stableIds(text: string): string {
   const seen = new Map<string, string>();
-  return text.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, (m) => {
+  const uuids = text.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, (m) => {
     if (!seen.has(m)) seen.set(m, `00000000-0000-4000-8000-${String(seen.size + 1).padStart(12, '0')}`);
     return seen.get(m)!;
+  });
+  const ulids = new Map<string, string>();
+  return uuids.replace(/(?<![0-9A-Za-z])[0-9A-HJKMNP-TV-Z]{26}(?![0-9A-Za-z])/g, (m) => {
+    if (!ulids.has(m)) ulids.set(m, String(ulids.size + 1).padStart(26, '0'));
+    return ulids.get(m)!;
   });
 }
 
