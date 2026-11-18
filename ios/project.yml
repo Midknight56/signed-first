@@ -34,6 +34,14 @@ targets:
         CODE_SIGNING_ALLOWED: YES
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
+      configs:
+        # A release app is stripped: the debug map (object file paths, the empty test module's names) goes to the dSYM.
+        Release:
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+          DEPLOYMENT_POSTPROCESSING: YES
+          STRIP_INSTALLED_PRODUCT: YES
+          STRIP_STYLE: all
+          COPY_PHASE_STRIP: YES
     dependencies:
       - package: HybridKit
         product: HybridKit

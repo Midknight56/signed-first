@@ -26,7 +26,13 @@ public enum FirebaseBase {
   @MainActor
   public static func start(appCheck: AppCheckMode, remoteDefaults: [String: String]) {
     switch appCheck {
-    case .debug: AppCheck.setAppCheckProviderFactory(AppCheckDebugProviderFactory())
+    case .debug:
+      // A release build never holds the debug provider; .debug there falls to App Attest.
+      #if DEBUG
+      AppCheck.setAppCheckProviderFactory(AppCheckDebugProviderFactory())
+      #else
+      AppCheck.setAppCheckProviderFactory(AppAttestFactory())
+      #endif
     case .appAttest: AppCheck.setAppCheckProviderFactory(AppAttestFactory())
     }
     FirebaseApp.configure()
@@ -57,7 +63,7 @@ public enum FirebaseBase {
   public static func signInQuietly() async -> SignIn {
     if Auth.auth().currentUser != nil { return .signedIn }
     do {
-      _ = try await Auth.auth().signInAnonymously()
+      _ = try await oneSignIn.uid()
       lastSignInError = nil
       return .signedIn
     } catch {
@@ -69,6 +75,10 @@ public enum FirebaseBase {
   }
 
   public static var uid: String? { Auth.auth().currentUser?.uid }
+
+  /// Every anonymous sign in goes through here, so two callers at once make one user.
+  static let oneSignIn = OneSignIn(currentUid: { Auth.auth().currentUser?.uid },
+                                   signIn: { try await Auth.auth().signInAnonymously().user.uid })
 
   /// Fetch and activate Remote Config (least interval 3,600 s). True when the fetch worked; then call
   /// `KitConfig.markFetched()`.
