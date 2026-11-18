@@ -8,7 +8,7 @@ import Testing
 /// An account in memory. `refuseSigned` makes the rules refuse a signed order's first write (Firestore's permission
 /// denied, spec 9.8 V30); `failWrites` makes every write fail the way a lost connection does.
 final class MemoryAccount: SFAccount, @unchecked Sendable {
-  struct Op: Equatable { var path: String; var op: String; var firstSigned = false; var onlyKeys: [String]? = nil }
+  struct Op: Equatable { var path: String; var op: String; var firstSigned = false; var onlyKeys: [String]? = nil; var data: JSONValue? = nil }
   private let lock = NSLock()
   private var docsValue: [String: JSONValue] = [:]
   private var logValue: [Op] = []
@@ -24,7 +24,7 @@ final class MemoryAccount: SFAccount, @unchecked Sendable {
     lock.withLock {
       if failWrites { return false }
       docsValue[path] = data
-      logValue.append(Op(path: path, op: "set"))
+      logValue.append(Op(path: path, op: "set", data: data))
       return true
     }
   }
@@ -41,7 +41,9 @@ final class MemoryAccount: SFAccount, @unchecked Sendable {
         if firstSigned, case var .object(o) = d { o["signedAtServer"] = .string("server-time"); d = .object(o) }
         docsValue[path] = d
       }
-      logValue.append(Op(path: path, op: onlyKeys == nil ? "set" : "update", firstSigned: firstSigned, onlyKeys: onlyKeys?.sorted()))
+      var sent = data
+      if let onlyKeys, case let .object(o) = data { sent = .object(o.filter { onlyKeys.contains($0.key) }) }
+      logValue.append(Op(path: path, op: onlyKeys == nil ? "set" : "update", firstSigned: firstSigned, onlyKeys: onlyKeys?.sorted(), data: sent))
       return .ok
     }
   }
@@ -199,5 +201,89 @@ struct AccountSyncTests {
     #expect(await app.deleteEverywhere() == false)
     #expect(!app.jobs.isEmpty)
     #expect(acc.log.isEmpty)
+  }
+
+  // MARK: shared/fixtures/sync-payloads/ios.json
+
+  static let payloadsFile = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    .deletingLastPathComponent().appending(path: "shared/fixtures/sync-payloads/ios.json")
+
+  /// Ids and times are new each run: each id becomes 0000...NN in the order it first shows, each time a fixed one in the
+  /// same order, so the file only changes when the writes do.
+  static func steady(_ text: String) -> String {
+    var out = text
+    func swap(_ pattern: String, make: (Int) -> String) {
+      let re = try! NSRegularExpression(pattern: pattern)
+      var map: [String: String] = [:]
+      for m in re.matches(in: out, range: NSRange(out.startIndex..., in: out)) {
+        let s = String(out[Range(m.range, in: out)!])
+        if map[s] == nil { map[s] = make(map.count) }
+      }
+      for (a, b) in map { out = out.replacingOccurrences(of: a, with: b) }
+    }
+    swap("[0-9A-HJKMNP-TV-Z]{26}") { String(format: "%026ld", $0 + 1) }
+    swap("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{3})?Z") {
+      String(format: "2026-11-17T20:00:%02ld.%03ldZ", ($0 / 1000) % 60, $0 % 1000)
+    }
+    swap("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{3})?[+-][0-9]{2}:[0-9]{2}") {
+      String(format: "2026-11-17T15:00:%02ld.%03ld-05:00", ($0 / 1000) % 60, $0 % 1000)
+    }
+    return out
+  }
+
+  /// A value as the rules replay reads it: a top level time key is a timestamp, the server stamp is a server time.
+  static func payload(_ op: MemoryAccount.Op) -> Any {
+    if op.op == "erase" { return ["schemaVersion": 1, "startedAt": ["$serverTimestamp": true]] }
+    guard case let .object(o) = op.data else { return NSNull() }
+    var out: [String: Any] = [:]
+    for (k, v) in o {
+      if cloudTimeKeys.contains(k), case let .string(s) = v {
+        out[k] = ["$timestamp": s]
+      } else {
+        out[k] = FirestoreSFAccount.plain(v)
+      }
+    }
+    if op.firstSigned { out["signedAtServer"] = ["$serverTimestamp": true] }
+    return out
+  }
+
+  static func kind(_ path: String) -> String {
+    let rest = path.replacingOccurrences(of: "users/u1/", with: "")
+    if rest.hasPrefix("config/") { return String(rest.dropFirst("config/".count)) }
+    if rest.hasPrefix("priceBook/") { return "price-item" }
+    return rest.contains("/orders/") ? "order" : "job"
+  }
+
+  /// What the iPhone sends: the ready workspace, a void, then every write of Delete my data, in order.
+  /// web/tests/rules/sync-payloads.test.ts replays it on the emulator with the real rules.
+  /// After a change to what the sync writes: run with UPDATE_SYNC_PAYLOADS=1, then the rules tests, then commit.
+  @Test func theSavedPayloadsAreWhatTheSyncWritesNow() async throws {
+    let acc = MemoryAccount()
+    let app = syncedModel(acc)
+    app.setOffline(false)
+    #expect(app.loadReadyWorkspace())
+    await app.syncNow()
+    #expect(app.voidOrder(signedOrder(app), reason: "Owner changed their mind"))
+    await app.syncNow()
+    #expect(app.unsynced.isEmpty, "\(app.unsynced)")
+    #expect(await app.deleteEverywhere())
+    let writes: [[String: Any]] = acc.log.map { op in
+      var w: [String: Any] = ["kind": Self.kind(op.path), "path": op.path.replacingOccurrences(of: "users/u1/", with: "users/{uid}/"),
+                              "op": op.op == "erase" ? "set" : op.op]
+      if op.op != "delete" { w["data"] = Self.payload(op) }
+      return w
+    }
+    #expect(Set(writes.map { $0["kind"] as! String }) == ["business", "price-item", "job", "order", "clause", "erase"])
+    #expect(writes.contains { $0["kind"] as? String == "order" && $0["op"] as? String == "update" }, "the void")
+    let file: [String: Any] = ["format": "hybrid-sync-payloads/1", "app": "signed-first", "platform": "ios", "writes": writes]
+    let raw = String(decoding: try JSONSerialization.data(withJSONObject: file, options: [.prettyPrinted, .sortedKeys]), as: UTF8.self)
+    let text = Self.steady(raw) + "\n"
+    if ProcessInfo.processInfo.environment["UPDATE_SYNC_PAYLOADS"] == "1" {
+      try text.write(to: Self.payloadsFile, atomically: true, encoding: .utf8)
+      return
+    }
+    let saved = try String(contentsOf: Self.payloadsFile, encoding: .utf8)
+    #expect(try JSONValue(data: Data(saved.utf8)) == JSONValue(data: Data(text.utf8)),
+            "ios.json is not what the sync writes now: run with UPDATE_SYNC_PAYLOADS=1, then the rules tests")
   }
 }

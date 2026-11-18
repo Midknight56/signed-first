@@ -316,8 +316,10 @@ final class AppModel {
 
   // MARK: Top bar words
 
+  /// Spec B top bar: "the count is queued cloud jobs plus writes the account has not taken yet" (Android
+  /// `Core.waitingCount`: pending jobs plus the unsynced list). A signed order is in the unsynced list until it is up.
   var waitingCount: Int {
-    queued.filter { $0.state != .removed && $0.state != .done }.count + journal.filter { $0.state == .local || $0.state == .pending }.count
+    queued.filter { $0.state != .removed && $0.state != .done }.count + unsynced.count
   }
 
   /// With signal, what the account has not taken is "not saved to your account yet"; "waiting for signal" is only for no
