@@ -12,6 +12,26 @@ const allowQuoted = config.publicTextAllow ?? [];
 // Machine logs are proof, not prose: skipped. Ids the app owns (its project id) are names, not dashes.
 const skip = config.publicTextSkip ?? ['docs/receipts/'];
 const ownIds = [config.projectId, ...(config.publicTextIds ?? [])].flat().filter(Boolean);
+// A contest entry must quote the judging criteria word for word, and the rules' own words may hold a dash
+// ("non-obvious"). "publicTextQuoteSource" names the saved rules file. A quote of five or more words that holds a
+// dash is let through only when it is in that file exactly (spaces and curly apostrophes aside). Any other dash fails.
+const quoteSource = config.publicTextQuoteSource;
+const setupProblems = [];
+const squash = (s) => s.replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
+let rulesText = null;
+if (quoteSource) {
+  if (existsSync(join(root, quoteSource))) rulesText = squash(read(root, quoteSource));
+  else setupProblems.push(`kit.gates.json: publicTextQuoteSource ${quoteSource} not found`);
+}
+const DASH_IN_WORDS = /[\p{L}\p{N}]-[\p{L}\p{N}]/u;
+function dropExactQuotes(t) {
+  if (!rulesText) return t;
+  return t.replace(/"([^"]{1,400})"|“([^”]{1,400})”/g, (m, a, b) => {
+    const q = squash(a ?? b);
+    if (!DASH_IN_WORDS.test(q) || q.split(' ').length < 5 || !rulesText.includes(q)) return m;
+    return m.replace(/[^\n]/g, ' ');
+  });
+}
 
 const BANNED = [
   'sandbox', 'fake', 'fakes', 'faked', 'sample', 'samples', 'simulated', 'simulation', 'for this demo',
@@ -35,6 +55,7 @@ function clean(text, file) {
     t = t.replace(/^(\s*)[-*+] /gm, '$1  '); // list bullets
   }
   if (/\.(vtt|srt)$/i.test(file)) t = t.split(/\r?\n/).map((l) => (l.includes('-->') ? '' : l)).join('\n');
+  t = dropExactQuotes(t);
   for (const q of allowQuoted) t = t.split(`"${q}"`).join(' ').split(`'${q}'`).join(' ').split(`“${q}”`).join(' ');
   for (const id of ownIds) t = t.split(id).join(' ');
   t = t.replace(/\b\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+Z?)?\b/g, ' '); // dates and times
@@ -63,7 +84,7 @@ const list = targets.flatMap((t) => {
   return statSync(p).isDirectory() ? walk(root, t).filter((f) => /\.(md|txt|vtt|srt|json|strings|xml)$/i.test(f)) : [t];
 }).filter((f) => !skip.some((d) => f.startsWith(d)));
 
-const problems = [];
+const problems = [...setupProblems];
 for (const f of list) {
   const raw = read(root, f);
   const units = /\.json$/i.test(f)
