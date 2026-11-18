@@ -15,6 +15,7 @@
     "NOTICE"
   ],
   "publicTextAllow": [],
+  "publicTextQuoteSource": "tools/gates/contest/judging-criteria.md",
   "receipts": "docs/receipts",
   "releaseScan": ["web/dist"],
   "secretsIgnore": [

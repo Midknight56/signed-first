@@ -54,6 +54,10 @@ their docs go public.
 
 - `publicText`: files and folders to read (default `README.md` and `docs`).
 - `publicTextAllow`: quoted names let through, such as another product's setting name.
+- `publicTextQuoteSource`: the saved contest rules file (for example `tools/gates/contest/judging-criteria.md`). A
+  quote of five or more words that holds a dash passes only when it is in that file word for word, so a judging
+  criterion can be quoted exactly ("non-obvious"). The same word outside the quote, or in a quote one word off, still
+  fails. A missing file fails the gate.
 - `publicTextSkip`: folders not read (default `docs/receipts/`, machine logs).
 - `publicTextIds`: ids that are names, not dashes (the `projectId` is always one).
 
