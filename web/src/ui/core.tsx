@@ -129,6 +129,9 @@ export function SyncChip() {
   );
 }
 export const waitingCount = signal(0);
+/** The offline shell's state (web/kit/serviceWorker.ts) and its Update tap. */
+export const swState = signal<{ noShell: boolean; updateReady: boolean }>({ noShell: false, updateReady: false });
+export const swApply = { run: () => undefined as void };
 
 export type ChipKind = 'device' | 'cloud' | 'app' | 'typed';
 export function SourceChip(p: { kind: ChipKind; meta?: RunMeta | undefined }) {
