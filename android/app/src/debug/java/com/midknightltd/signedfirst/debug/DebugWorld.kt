@@ -55,10 +55,10 @@ class DebugWorld(
     today: String = "2026-11-17",
     /** The 18 or older answer already given; null asks it as a new install does. */
     adult: Boolean? = true,
+    val store: MemoryStore = MemoryStore(),
 ) {
     val engine = FakeEngine(world, answers)
     val signal = FixedSignal(online)
-    val store = MemoryStore()
     val account = LocalOnlyAccount(if (signedIn) SignInState.SignedIn("uid-test", null) else SignInState.NeedsSignal, acceptWrites = signedIn)
     val clock = StepClock()
     val env = Env(
