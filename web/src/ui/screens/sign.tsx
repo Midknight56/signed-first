@@ -184,6 +184,7 @@ export function Sign(p: { orderKey: string }) {
         {!w.online.value ? <p class="hint">{t('sign.noSignal')}</p> : null}
         {failed ? <p class="err">{t('sign.saveFailed')}</p> : null}
         <button class="primary full" disabled={!ok} onClick={sign}>{saving ? '…' : t('sign.sign')}</button>
+        {!ok && !saving ? <p class="why">{t('sign.offReason')}</p> : null}
       </div>
     </main>
   );

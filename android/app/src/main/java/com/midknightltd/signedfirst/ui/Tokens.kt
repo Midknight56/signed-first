@@ -23,6 +23,8 @@ object Tokens {
     val rule = Color(0x9DB7D5 or (0xFF shl 24))
     val ruleWash = Color(0xE4EDF7 or (0xFF shl 24))
     val refused = Color(0xF4B6C2 or (0xFF shl 24))
+    /** A disabled control, never grey: the rule blue at 55% on the paper (web --off-fill), navy words at 8.7 to 1. */
+    val offFill = Color(0xFFC7D4E0)
 
     // Spacing rules: 16 from screen edges, 12 between controls, 8 inside padding, 48 minimum touch target
     val edge = 16.dp

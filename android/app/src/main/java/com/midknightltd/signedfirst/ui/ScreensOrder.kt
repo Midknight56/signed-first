@@ -102,13 +102,13 @@ fun PriceCardScreen(
         }
 
         // Job header
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(job.name, style = Type.heading, modifier = Modifier.weight(1f))
-            Chip(text = S("job.status.draft"), style = ChipStyle.Copy)
+        // Status pill, then the job and the asked date side by side (web draft.tsx .facts).
+        StatusPill(status = "draft", text = S("job.status.draft"))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+            Text(job.name, style = Type.bodyStrong, modifier = Modifier.weight(1f).testTag("facts-job"))
+            if (order.askedOn.isNotBlank()) {
+                Text(S("card.askedOn", "date" to com.midknightltd.signedfirst.logic.fmtDate(order.askedOn)), style = Type.small, modifier = Modifier.weight(1f).testTag("facts-asked"))
+            }
         }
         val runs by core.runMeta.collectAsState()
         when (val ds = order.draftSource) {
@@ -296,10 +296,7 @@ fun PriceCardScreen(
                     Text(S("card.taxLine", "label" to order.rates.taxLabel, "pct" to com.midknightltd.signedfirst.logic.fmtPercent(order.rates.taxBp)), style = Type.small)
                     Text(Fmt.money(order.totals.taxCents, order.rates.currency), style = Type.small)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(S("card.total"), style = Type.heading)
-                    Text(if (order.totals.complete) Fmt.delta(order.totals.totalCents, order.rates.currency) else S("card.totalNotReady"), style = Type.heading)
-                }
+                TotalRow(S("card.total"), if (order.totals.complete) Fmt.delta(order.totals.totalCents, order.rates.currency) else S("card.totalNotReady"))
             }
 
             // Days added stepper

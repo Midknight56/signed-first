@@ -57,8 +57,9 @@ button.text, .btn.text { border-color: transparent; background: transparent; col
 button.danger { border-color: var(--stamp); color: var(--stamp); }
 /* A filled danger button: white words on the stamp red (5.2 to 1), never red on navy (2.52). */
 button.primary.danger, .btn.primary.danger { background: var(--stamp); border-color: var(--stamp); color: var(--on-primary); }
-button:disabled { opacity: 0.45; cursor: not-allowed; }
-button.primary:disabled { opacity: 1; background: color-mix(in srgb, var(--primary) 38%, var(--card)); color: var(--on-primary); box-shadow: none; }
+/* Disabled: no fade and no grey. The primary at lower strength on the paper, a dashed edge, words at 4.5 to 1 or more;
+   a .why line under it says why it is off. */
+button:disabled, button.primary:disabled, button.primary.danger:disabled { opacity: 1; cursor: not-allowed; background: var(--off-fill); color: var(--off-text); border: var(--line) dashed var(--off-border); box-shadow: none; text-decoration: none; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: var(--line-focus) solid var(--accent); outline-offset: var(--focus-offset); }
 .btn.linkcell { justify-content: flex-start; padding: var(--sp-s); }
 button.linebtn { justify-content: flex-start; text-align: left; text-decoration: none; color: inherit; padding: var(--sp-s); flex: 1; }

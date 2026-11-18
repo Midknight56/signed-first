@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -68,6 +69,43 @@ private val buttonShape = RoundedCornerShape(Tokens.corner)
  * Paper styled button. Primary has an ink body and a yellow copy accent bar at the bottom.
  * Height is always at least 48 dp (Tokens.touch).
  */
+/** The total under a navy rule, label left, amount right, bold (web .totalrow). */
+@Composable
+fun TotalRow(label: String, amount: String) {
+    Column(Modifier.fillMaxWidth().testTag("total-row")) {
+        Box(Modifier.fillMaxWidth().height(Tokens.outline).background(Tokens.ink))
+        Row(Modifier.fillMaxWidth().padding(top = Tokens.pad), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = Type.heading)
+            Text(amount, style = Type.heading)
+        }
+    }
+}
+
+/** A button's fill, words and edge colours. [dashed]: the edge is drawn dashed. */
+data class ButtonLook(val bg: Color, val fg: Color, val border: Color, val dashed: Boolean = false)
+
+fun paperButtonLook(kind: PaperButtonKind, enabled: Boolean, pressed: Boolean = false): ButtonLook {
+    // Disabled, every kind: the primary at lower strength on the paper, navy words, a dashed navy edge (web styles.css).
+    if (!enabled) return ButtonLook(Tokens.offFill, Tokens.ink, Tokens.ink, dashed = true)
+    val bg = when (kind) {
+        PaperButtonKind.Primary -> if (!enabled) Tokens.ruleWash else if (pressed) Tokens.inkSoft else Tokens.ink
+        PaperButtonKind.Secondary, PaperButtonKind.Danger -> if (pressed) Tokens.ruleWash else Tokens.sheet
+        PaperButtonKind.Text -> if (pressed) Tokens.ruleWash else Color.Transparent
+    }
+    val fg = when (kind) {
+        PaperButtonKind.Primary -> if (enabled) Tokens.paper else Tokens.inkSoft
+        PaperButtonKind.Danger -> Tokens.stamp
+        else -> Tokens.ink
+    }
+    val border = when (kind) {
+        PaperButtonKind.Danger -> Tokens.stamp
+        PaperButtonKind.Primary -> if (!enabled) Tokens.rule else Tokens.ink
+        PaperButtonKind.Secondary -> Tokens.ink
+        PaperButtonKind.Text -> Color.Transparent
+    }
+    return ButtonLook(bg, fg, border)
+}
+
 @Composable
 fun PaperButton(
     text: String,
@@ -85,23 +123,11 @@ fun PaperButton(
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
 
-    val bg = when (kind) {
-        PaperButtonKind.Primary -> if (!enabled) Tokens.ruleWash else if (pressed) Tokens.inkSoft else Tokens.ink
-        PaperButtonKind.Secondary, PaperButtonKind.Danger -> if (pressed) Tokens.ruleWash else Tokens.sheet
-        PaperButtonKind.Text -> if (pressed) Tokens.ruleWash else Color.Transparent
-    }
-    val fg = when (kind) {
-        PaperButtonKind.Primary -> if (enabled) Tokens.paper else Tokens.inkSoft
-        PaperButtonKind.Danger -> Tokens.stamp
-        else -> Tokens.ink
-    }
-    val borderCol = when (kind) {
-        PaperButtonKind.Danger -> Tokens.stamp
-        PaperButtonKind.Primary -> if (!enabled) Tokens.rule else Tokens.ink
-        PaperButtonKind.Secondary -> Tokens.ink
-        PaperButtonKind.Text -> Color.Transparent
-    }
-    val borderW = if (kind == PaperButtonKind.Text) 0.dp else Tokens.outline
+    val look = paperButtonLook(kind, enabled, pressed)
+    val bg = look.bg
+    val fg = look.fg
+    val borderCol = look.border
+    val borderW = if (kind == PaperButtonKind.Text && enabled) 0.dp else Tokens.outline
 
     var m = modifier
         .testTag("btn:$tag")
@@ -112,7 +138,17 @@ fun PaperButton(
     Box(
         m
             .background(bg, buttonShape)
-            .border(borderW, borderCol, buttonShape)
+            .then(if (look.dashed) Modifier.drawBehind {
+                val w = Tokens.outline.toPx()
+                val r = Tokens.corner.toPx()
+                drawRoundRect(
+                    color = borderCol,
+                    topLeft = Offset(w / 2, w / 2),
+                    size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = w, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
+                )
+            } else Modifier.border(borderW, borderCol, buttonShape))
             .drawBehind {
                 if (kind == PaperButtonKind.Primary && enabled) {
                     val barH = 3.dp.toPx()
@@ -138,6 +174,47 @@ fun PaperButton(
 }
 
 enum class ChipStyle { Solid, Outline, Copy, Pencil, Stamp, Wash }
+
+/**
+ * Status pill: an extra's state in one glance (web .pill). Contrast: navy on yellow 9.1, white on green 5.0, white on
+ * red 5.2, navy on pink 7.7.
+ */
+@Composable
+fun StatusPill(status: String, text: String, modifier: Modifier = Modifier) {
+    val (bg, fg) = when (status) {
+        "signed" -> Tokens.pencil to Tokens.sheet
+        "void" -> Tokens.stamp to Tokens.sheet
+        "declined" -> Tokens.refused to Tokens.ink
+        else -> Tokens.copy to Tokens.ink
+    }
+    Box(
+        modifier
+            .testTag("pill:$status")
+            .background(bg, RoundedCornerShape(percent = 50))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = Type.title.copy(fontSize = 13.sp, color = fg), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A suggestion the user taps to fill a field (web .chip): a rounded pill, so it never reads as another input box. */
+@Composable
+fun SuggestionPill(text: String, onClick: () -> Unit, tag: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .testTag("pill:$tag")
+            .heightIn(min = Tokens.touch)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(Tokens.copyWash)
+            .border(Tokens.outline, Tokens.copy, RoundedCornerShape(percent = 50))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(text, style = Type.bodyStrong)
+    }
+}
 
 @Composable
 fun Chip(

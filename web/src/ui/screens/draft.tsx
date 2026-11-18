@@ -95,6 +95,7 @@ export function Ask(p: { jobKey: string; fill?: string }) {
           </div>
         ) : null}
         <button class="primary full" disabled={text.trim().length < 8} onClick={() => go1(false)}>{t('ask.draft')}</button>
+        {text.trim().length < 8 ? <p class="why">{t('ask.offReason')}</p> : null}
         <button class="text" onClick={() => go1(true)}>{t('ask.byHand')}</button>
       </main>
     </div>

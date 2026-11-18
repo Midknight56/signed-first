@@ -108,15 +108,18 @@ fun SignScreen(
         SFCheckbox(checked = declared, onCheckedChange = { declared = it }, label = S("sign.notStarted"), tag = "check:declared")
         SFField(label = S("sign.name"), value = signerName, onValueChange = { signerName = it.take(80) }, limit = 80, tag = "signerName")
 
+        // The pad's label and Clear above it, then one full width Sign under it (web sign.tsx .padhead, .signdock).
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap), verticalAlignment = Alignment.CenterVertically) {
+            Text(S("sign.boxLabel"), style = Type.small, modifier = Modifier.weight(1f))
+            PaperButton(text = S("sign.clear"), onClick = { strokes = emptyList() }, kind = PaperButtonKind.Secondary, tag = "sign-clear")
+        }
         SignaturePad(
             strokes = strokes,
             onStrokesChanged = { strokes = it; failed = false },
             live = true,
             modifier = Modifier.testTag("signature-pad"),
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
-            PaperButton(text = S("sign.clear"), onClick = { strokes = emptyList() }, kind = PaperButtonKind.Secondary, tag = "sign-clear")
-            Spacer(Modifier.weight(1f))
+        run {
             PaperButton(
                 text = S("sign.sign"),
                 onClick = {
@@ -134,9 +137,11 @@ fun SignScreen(
                     onSigned(signed.id)
                 },
                 enabled = canSign,
+                fullWidth = true,
                 tag = "sign-accept",
             )
         }
+        if (!canSign && !once) ErrorLine(S("sign.offReason"))
         if (!core.online) Text(S("sign.noSignal"), style = Type.small)
         if (failed) ErrorLine(S("sign.saveFailed"))
     }
@@ -250,7 +255,7 @@ fun SignedExtraScreen(
                 "declined" -> S("job.status.declined")
                 else -> S("job.status.void")
             }
-            Chip(text = chip, style = if (order.status == "signed") ChipStyle.Pencil else ChipStyle.Stamp, tag = "extra-status")
+            StatusPill(status = order.status, text = chip)
             if (order.status != "void") {
                 Box {
                     PaperButton(text = "⋯", onClick = { menu = true }, kind = PaperButtonKind.Text, tag = "extra-more", spoken = order.displayLabel)
