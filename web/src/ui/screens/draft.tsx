@@ -1,7 +1,8 @@
 // 3.7 Ask, 3.8 Price card, 3.9 Line edit.
 import { useEffect, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
-import { app, t, go, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, Stepper, Field, parseMoney, moneyText, showToast } from '../core';
+import { app, t, go, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, Stepper, Field, parseMoney, moneyText, showToast, useSpan } from '../core';
+import { begin } from '../../app/track';
 import { fmtDelta, fmtMoney, fmtHours, fmtQty, fmtPercent, daysPhrase, fmtDate } from '../../domain/format';
 import { moneySentence, signBlocker, introOk } from '../../domain/signing';
 import { priceOrder } from '../../domain/pricing';
@@ -50,10 +51,12 @@ export function Ask(p: { jobKey: string; fill?: string }) {
   const [text, setText] = useState(p.fill ?? new URLSearchParams(location.hash.split('?')[1] ?? '').get('fill') ?? '');
   const seen = db.prefs().examplesSeen ?? 0;
   useEffect(() => { void db.setPrefs({ examplesSeen: seen + 1 }); }, []);
+  const span = useSpan('extra');
   if (!job) return null;
   const go1 = async (hand: boolean) => {
     if (!hand) app.ai.ensureDeviceModel();
     const o = await db.newDraft(job.jobKey, text.trim());
+    span?.end('success');
     go(`/card/${o.orderKey}`, true);
     if (hand) return;
     const device = app.ai.deviceReady();
@@ -196,9 +199,10 @@ function ClauseChip(p: { o: Order }) {
   return <button class="chip" onClick={open}>{t('clauseChip', { n: cl.cards.length })}</button>;
 }
 
-function detailsSheet(o: Order) {
+async function detailsSheet(o: Order) {
   const db = app.w.db;
-  return openSheet<boolean>((close) => (
+  const span = begin(app.w.telemetry, 'details_check');
+  const ok = await openSheet<boolean>((close) => (
     <div class="stack">
       <h2 id="sheet-title">{t('card.checkDetails')}</h2>
       {o.lines.map((l, i) => (
@@ -219,6 +223,8 @@ function detailsSheet(o: Order) {
       </div>
     </div>
   ));
+  span.end(ok ? 'success' : 'cancelled');
+  return ok;
 }
 
 export function PriceCard(p: { orderKey: string }) {
@@ -279,14 +285,16 @@ export function PriceCard(p: { orderKey: string }) {
     <div class="stack">
       <h2 id="sheet-title">{o.displayLabel}</h2>
       <button class="full" onClick={() => { close(); go(`/ask/${o.jobKey}?fill=${encodeURIComponent(o.ask)}`); }}>{t('card.startAgain')}</button>
-      <button class="full danger" onClick={async () => { close(); if (await confirmSheet(t('card.deleteConfirm'), t('common.delete'), t('common.keep'), true)) { await db.deleteDraft(o.orderKey); go(`/job/${o.jobKey}`, true); } }}>{t('card.deleteDraft')}</button>
+      <button class="full danger" onClick={async () => { close(); if (await confirmSheet(t('card.deleteConfirm'), t('common.delete'), t('common.keep'), true)) { await db.deleteDraft(o.orderKey); if (o.revisionOf) app.w.telemetry.log('replace_done', { outcome: 'cancelled' }); go(`/job/${o.jobKey}`, true); } }}>{t('card.deleteDraft')}</button>
     </div>
   ));
   const decline = async () => {
+    const span = begin(app.w.telemetry, 'decline');
     if (await confirmSheet(t('card.declineConfirm'), t('card.declineYes'), t('card.goBack'))) {
       await db.decline(o.orderKey);
+      span.end('success');
       go(`/extra/${o.orderKey}`, true);
-    }
+    } else span.end('cancelled');
   };
   const draftChip = o.draftSource === 'ON_DEVICE' ? 'device' : o.draftSource === 'IN_CLOUD' ? 'cloud' : o.draftSource === 'WAITING' ? null : 'typed';
   const loading = running ? (
@@ -398,6 +406,7 @@ export function LineEdit(p: { orderKey: string; lineId: string }) {
   const o = db.order(p.orderKey);
   const trades = app.ai.trades();
   const existing = o?.lines.find((l) => l.id === p.lineId);
+  const span = useSpan('line_edit');
   const [work, setWork] = useState(existing?.work ?? '');
   const [credit, setCredit] = useState(existing?.credit ?? false);
   const [trade, setTrade] = useState<Trade>(existing?.trade ?? trades[0] ?? 'carpentry');
@@ -457,6 +466,7 @@ export function LineEdit(p: { orderKey: string; lineId: string }) {
     const line = db.fillFromBook(base);
     if (existing) await db.updateLine(o.orderKey, line);
     else await db.addLine(o.orderKey, line);
+    span?.end('success');
     go(`/card/${o.orderKey}`, true);
     void app.ai.writeIntro(o.orderKey).then(() => app.ai.queueReader(o.orderKey));
   };

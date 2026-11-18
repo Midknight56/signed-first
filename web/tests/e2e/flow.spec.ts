@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { open, leaveTour, readyWorkspace, draft, drawSignature } from './helpers';
+import { open, leaveTour, readyWorkspace, draft, drawSignature, expectEventsClosed } from './helpers';
 
 test.describe('happy path', () => {
   test('tour, ready workspace, draft E1 on the device, sign, signed', async ({ page }) => {
@@ -48,6 +48,8 @@ test.describe('happy path', () => {
 
     await page.getByRole('button', { name: 'Back to the job' }).click();
     await expect(page.getByText(/^Signed \d/).first()).toBeVisible();
+    const names = await expectEventsClosed(page);
+    for (const n of ['app_open', 'setup_start', 'setup_done', 'model_gate_view', 'extra_start', 'extra_done', 'draft_start', 'draft_done', 'note_done', 'details_check_done', 'sign_start', 'sign_done']) expect(names, n).toContain(n);
   });
 
   test('a signed extra verifies and its record matches', async ({ page }) => {

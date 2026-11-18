@@ -1,5 +1,6 @@
 // The app shell: routes, the first run order (Tour, Setup, Model gate) and the preview sheet.
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { begin, type Span } from '../app/track';
 import { app, t, go, route, parts, Nav, SheetHost, openSheet, toast, sheet } from './core';
 import { Tour, Setup, ModelGate } from './screens/start';
 import { Home, JobEdit, JobView } from './screens/jobs';
@@ -16,10 +17,20 @@ const FEATURE_TITLE: Record<string, string> = {
 function PreviewBody(p: { ask: PreviewAsk; close: (v?: unknown) => void }) {
   const [words, setWords] = useState(p.ask.words);
   const [editing, setEditing] = useState(false);
+  const edit = useRef<Span | null>(null);
+  const feature = p.ask.feature === 'scope_draft' ? 'draft' : p.ask.feature === 'clause_cards' ? 'clause' : p.ask.feature === 'job_summary' ? 'job_summary' : 'second_reader';
+  useEffect(() => () => edit.current?.end('cancelled', { feature }), []);
+  const toggleEdit = () => {
+    if (!editing && !edit.current) edit.current = begin(app.w.telemetry, 'payload_edit');
+    setEditing(!editing);
+  };
   const [always, setAlways] = useState(false);
   const input = editing || words === p.ask.words ? p.ask.envelope.input : p.ask.envelope.input.replace(p.ask.words, words);
   const bytes = new TextEncoder().encode(p.ask.envelope.instructions + input).length;
-  const answer = (decision: PreviewAnswer['decision']): PreviewAnswer => ({ decision, ...(words !== p.ask.words ? { words } : {}), ...(always ? { always: true } : {}) });
+  const answer = (decision: PreviewAnswer['decision']): PreviewAnswer => {
+    edit.current?.end(decision === 'send' && words !== p.ask.words ? 'success' : 'cancelled', { feature });
+    return { decision, ...(words !== p.ask.words ? { words } : {}), ...(always ? { always: true } : {}) };
+  };
   return (
     <div class="sheetsplit">
       <div class="sbody">
@@ -44,7 +55,7 @@ function PreviewBody(p: { ask: PreviewAsk; close: (v?: unknown) => void }) {
         <label class="check"><input type="checkbox" checked={always} onChange={(e) => setAlways((e.target as HTMLInputElement).checked)} />{t('preview.always')}</label>
         <button class="primary full" disabled={words.trim().length === 0 && !!p.ask.words} onClick={() => p.close(answer('send'))}>{t('preview.send')}</button>
         <div class="row">
-          {p.ask.words ? <button class="grow" onClick={() => setEditing(!editing)}>{editing ? t('common.done') : t('preview.edit')}</button> : null}
+          {p.ask.words ? <button class="grow" onClick={toggleEdit}>{editing ? t('common.done') : t('preview.edit')}</button> : null}
           {p.ask.deviceReady ? <button class="grow" onClick={() => p.close(answer('device'))}>{t('preview.useDevice')}</button> : null}
         </div>
         <button class="text" onClick={() => p.close(answer('hand'))}>{t('preview.byHand')}</button>

@@ -1,6 +1,7 @@
 // 3.1 Tour, 3.2 Setup, 3.3 Model gate.
 import { useState } from 'preact/hooks';
-import { app, t, go, Field, parseMoney, parsePercent, TopBar } from '../core';
+import { app, t, go, Field, parseMoney, parsePercent, TopBar, useSpan, useView } from '../core';
+import { begin } from '../../app/track';
 import { TRADES, CURRENCIES, type Currency, type Trade } from '../../domain/types';
 import { WIDE, TOUR_ART } from '../../theme/theme';
 
@@ -50,6 +51,7 @@ function localeCurrency(): Currency {
 
 export function Setup() {
   const w = app.w;
+  const span = useSpan('setup');
   const [name, setName] = useState('');
   const [currency, setCurrency] = useState<Currency>(localeCurrency());
   const [rates, setRates] = useState<Record<string, string>>({});
@@ -81,6 +83,7 @@ export function Setup() {
       if (signed !== 'signed_in') { setBusy(false); return; }
       if (ready) await w.db.loadReadyWorkspace();
       else await w.db.setup({ businessName: name.trim(), currency, tradeRates, markupBp: mk!, taxLabel: taxName.trim() || 'Tax', taxBp: tx! }, starter);
+      span?.end('success', { ready_workspace: String(ready) });
       go('/gate?first=1', true);
     } catch {
       setError(true);
@@ -132,12 +135,16 @@ export function ModelGate() {
   const [failed, setFailed] = useState(false);
   const [showNeed, setShowNeed] = useState(false);
   const online = w.online.value;
+  useView('model_gate_view', { state: s.kind === 'available' ? 'ready' : s.kind === 'downloadable' ? 'can_download' : s.kind === 'downloading' ? 'downloading' : s.kind === 'error' ? 'failed' : 'missing' });
   const download = async () => {
     setFailed(false);
+    const dl = begin(w.telemetry, 'model_download');
     try {
       const r = await w.gate.get();
+      dl.end(r.kind === 'error' ? 'failed' : 'success');
       if (r.kind === 'error') setFailed(true);
     } catch {
+      dl.end('failed');
       setFailed(true);
     }
   };
