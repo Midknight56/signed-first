@@ -466,6 +466,7 @@
   "signed.viewSaved": "View saved copy",
   "sync.noSignal": "No signal",
   "sync.saved": "Saved",
+  "sync.sending": "{n} not saved to your account yet",
   "sync.waiting": "{n} waiting for signal",
   "tour.c1.body": "Type what the client asked for.",
   "tour.c1.title": "Price the extra.",

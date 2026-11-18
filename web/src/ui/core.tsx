@@ -8,6 +8,7 @@ import type { Ai } from '../app/ai';
 import type { RunMeta } from '../app/db';
 import { fmtHours } from '../domain/format';
 import { fill } from '../domain/sentences';
+import { syncLabel } from './syncLabel';
 import { NavIcon, EmptyArt, SYNC_GLYPH } from '../theme/theme';
 import { begin, type Span } from '../app/track';
 
@@ -94,7 +95,7 @@ export function showToast(text: string, ms = 4000): void {
 export function SyncChip() {
   const w = app.w;
   const waiting = waitingCount.value;
-  const label = !w.online.value ? t('sync.noSignal') : waiting > 0 ? t('sync.waiting', { n: waiting }) : t('sync.saved');
+  const label = syncLabel(w.online.value, waiting);
   const icon = !w.online.value ? SYNC_GLYPH.offline : waiting > 0 ? SYNC_GLYPH.waiting : SYNC_GLYPH.saved;
   return (
     <a class="chip btn tapchip" href="#/wgu" aria-label={label}>
