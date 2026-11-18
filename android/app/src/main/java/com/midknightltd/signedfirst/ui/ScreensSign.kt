@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.midknightltd.signedfirst.data.begin
 import com.midknightltd.signedfirst.data.Core
+import com.midknightltd.signedfirst.data.cantPrint
 import com.midknightltd.signedfirst.data.SigningSession
 import com.midknightltd.signedfirst.data.replaceDraft
 import com.midknightltd.signedfirst.data.sign
@@ -78,7 +79,10 @@ fun SignScreen(
     }
 
     val strokesOk = remember(strokes) { strokesValid(strokes) && strokesPass(strokes) }
-    val canSign = signOn(name = signerName.trim(), declared = declared, strokesOk = strokesOk) && !once
+    // V57: a character that would not print is named before signing, and Sign stays off until it is gone.
+    val nameCant = remember(signerName) { core.cantPrint(signerName) }
+    val cantPrint = (session.cantPrint + nameCant).distinct()
+    val canSign = signOn(name = signerName.trim(), declared = declared, strokesOk = strokesOk) && cantPrint.isEmpty() && !once
 
     ScreenScaffold(title = snap.displayLabel, onBack = onBack) {
         if (order == null) {
@@ -141,7 +145,8 @@ fun SignScreen(
                 tag = "sign-accept",
             )
         }
-        if (!canSign && !once) ErrorLine(S("sign.offReason"))
+        if (cantPrint.isNotEmpty()) ErrorLine(S("pdf.cantPrint") + " " + cantPrint.joinToString(" ") { c -> if (c.codePointAt(0) < 32 || c == "") "U+%04X".format(c.codePointAt(0)) else c })
+        if (!canSign && !once && cantPrint.isEmpty()) ErrorLine(S("sign.offReason"))
         if (!core.online) Text(S("sign.noSignal"), style = Type.small)
         if (failed) ErrorLine(S("sign.saveFailed"))
     }

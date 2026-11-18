@@ -79,6 +79,8 @@ data class SigningSession(
     val core: SignedCore,
     val replacesLabel: String? = null,
     val signedOffline: Boolean = false,
+    /** V57: characters of the names, works and materials that would not print; Sign stays off while any is listed. */
+    val cantPrint: List<String> = emptyList(),
 )
 
 data class ExportOrder(
@@ -833,6 +835,7 @@ fun Core.beginSigning(o: OrderRecord): SigningSession? {
         core = core,
         replacesLabel = replaces,
         signedOffline = !online,
+        cantPrint = cantPrint(core.businessName, core.jobName, core.clientName, *o.lines.flatMap { l -> listOf(l.work) + l.materials.map { it.name } }.toTypedArray()),
     )
 }
 
@@ -847,6 +850,7 @@ fun Core.sign(
     check(current.status == "draft") { "not draft" }
     check(current.draftRevision == session.draftRevision) { "draft edited" }
     check(strokesValid(strokes) && strokesPass(strokes) && signOn(name, declared = true, strokesOk = true)) { "bad strokes" }
+    check(session.cantPrint.isEmpty() && cantPrint(name).isEmpty()) { "a character cannot be printed" }
 
     val stamp = Dates.deviceStamp(date ?: Instant.ofEpochMilli(env.clock.nowMs()), zone)
     val core = session.core.copy(
@@ -1735,3 +1739,7 @@ suspend fun Core.editQueuedWords(jobId: String, words: String) {
 
 /** The words a queued job will send ("" when it holds none). */
 fun queuedWords(payload: String?): String = readQueued(payload)?.words ?: ""
+
+/** V57: the characters of these texts that would not print (control characters, and what Barlow cannot draw). */
+fun Core.cantPrint(vararg texts: String): List<String> =
+    com.midknightltd.signedfirst.logic.missingGlyphs(fontMap, texts.toList())
