@@ -11,14 +11,13 @@ import { createCloudQueue, createMemoryJobStore } from '../../kit/queue';
 import { createTelemetry } from '../../kit/telemetry';
 import { createPreview } from '../../kit/preview';
 import { getDeviceId } from '../../kit/ids';
-import type { AiBackend, CloudQueue, JobStore, Preview, KeyValueStore, KitConfig, Ledger, ModelGate, RemoteSource, Router, SchemaGuard, SignalWatcher, Telemetry } from '../../kit/interfaces';
+import type { AiBackend, CloudQueue, JobStore, Preview, KeyValueStore, KitConfig, Ledger, ModelGate, RemoteSource, Router, SignalWatcher, Telemetry } from '../../kit/interfaces';
 import type { FeatureSpec, GateState, Json, QueuePolicy } from '../../kit/types';
 import { schemaGuard } from '../domain/schemas';
 import { Db } from './db';
 import template from '../../../remoteconfig.template.json';
 import allowList from '../../../shared/rules/allow-list.json';
 import events from '../../../shared/tables/events.json';
-import { servable } from './servable';
 
 export type FeatureId = 'client_line' | 'scope_draft' | 'client_summary' | 'second_reader' | 'clause_cards' | 'job_summary';
 
@@ -46,16 +45,6 @@ export const QUEUE_POLICY: QueuePolicy = {
 };
 
 /** The model answer is checked item by item by the app (spec 5.0): the router only sees that it is an object. */
-function itemGuard(g: SchemaGuard): SchemaGuard {
-  const perItem = new Set(['scope-draft.schema.json', 'second-reader.schema.json', 'clause-cards.schema.json', 'client-fields.schema.json']);
-  return {
-    ...g,
-    modelSchema: (id) => servable(g.modelSchema(id)),
-    openApiSchema: (id) => servable(g.openApiSchema(id)),
-    check: (id, v) => (perItem.has(id) ? (typeof v === 'object' && v !== null && !Array.isArray(v) ? { ok: true, errors: [] } : g.check(id, v)) : g.check(id, v)),
-  };
-}
-
 const DEFAULTS: Record<string, string> = Object.fromEntries(
   Object.entries(template.parameters as Record<string, { defaultValue: { value: string } }>).map(([k, v]) => [k, v.defaultValue.value]),
 );
@@ -139,7 +128,7 @@ export async function makeWorld(): Promise<World> {
   // Consent is asked by the app before every cloud call (spec 16 C2); this kit part only keeps the log of what went up.
   const sentLog = createPreview({ store: kv, ask: async () => 'not_now' });
   await sentLog.load();
-  const router = createRouter({ backend, config, gate, features: FEATURES, guard: itemGuard(schemaGuard()), ledger, signal: sig, preview: sentLog });
+  const router = createRouter({ backend, config, gate, features: FEATURES, guard: schemaGuard(), ledger, signal: sig, preview: sentLog });
   routerRef.r = router;
 
   const evts: World['events'] = [];
@@ -171,7 +160,10 @@ export async function makeWorld(): Promise<World> {
     ...(refreshAuth ? { refreshAuth } : {}),
     onFinished: (job) => { if (job.status === 'done' && job.result !== null) onJobDone.forEach((cb) => cb(job.feature, job.result!, job.payload)); },
   });
-  queue.subscribe((s) => (quotaOut.value = s.waitingForCloud));
+  // Test mode: quota=1 starts with today's cloud limit used up.
+  const quotaForced = fake && q.get('quota') === '1';
+  quotaOut.value = quotaForced;
+  queue.subscribe((s) => (quotaOut.value = quotaForced || s.waitingForCloud));
 
   const w: World = { fake, db, kv, signal: sig, online, gate, gateState, config, configFetchedAt, router, ledger, queue, jobStore, sentLog, telemetry, ...(cloud ? { cloud } : {}), events: evts, backend, auth, cloudAccess, quotaOut, handlers, onJobDone };
   void fetchConfig(w);

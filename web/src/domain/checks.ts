@@ -87,15 +87,16 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
   const fail: ScopeResult = { failed: true, lines: [], dropped: 0, droppedLines: [], daysAdded: 0 };
   const obj = parse(raw);
   if (!isObj(obj) || !Array.isArray(obj.lines)) return fail;
-  // The model's hours are never used as given (step 7), so a bad value there cannot cost the line.
+  // The model's hours are never used as given (step 7), so a bad value there cannot cost the answer.
   const cleaned = { lines: obj.lines.map((l) => (isObj(l) ? Object.fromEntries(Object.entries(l).filter(([k]) => k !== 'hours' && k !== 'days')) : l)) };
-  const each = schemaGuard().checkEach('scope-draft.schema.json', cleaned, 'lines');
-  let dropped = each.dropped.length;
+  // An answer that breaks the full schema is refused as a whole; no rows are kept from it. Only then do the content checks drop rows.
+  if (!schemaGuard().check('scope-draft.schema.json', cleaned).ok) return fail;
+  let dropped = 0;
   const droppedLines: string[] = [];
   const seen = new Set<string>();
   const lines: Line[] = [];
 
-  for (const item of each.kept as RawLine[]) {
+  for (const item of obj.lines as RawLine[]) {
     if (!quoteOk(ctx.askScrubbed, item.source)) {
       dropped++;
       droppedLines.push(item.work);
@@ -170,12 +171,12 @@ const bare = (s: string) => normQuote(s).replace(/^[.,;:!?"'\s]+|[.,;:!?"'\s]+$/
 export function checkSecondReader(raw: string, ctx: ReaderContext): ReaderResult {
   const obj = parse(raw);
   if (!isObj(obj) || !Array.isArray(obj.missed)) return { failed: true, status: 'missed', missed: [], dropped: 0 };
-  const each = schemaGuard().checkEach('second-reader.schema.json', obj, 'missed');
-  let dropped = each.dropped.length;
+  if (!schemaGuard().check('second-reader.schema.json', obj).ok) return { failed: true, status: 'missed', missed: [], dropped: 0 };
+  let dropped = 0;
   const sources = new Set(ctx.lines.map((l) => bare(l.source)));
   const used = new Set(ctx.lines.map((l) => l.taskItemId).filter(Boolean));
   const missed: ReaderResult['missed'] = [];
-  for (const m of each.kept as ReaderResult['missed']) {
+  for (const m of obj.missed as ReaderResult['missed']) {
     if (!quoteOk(ctx.askScrubbed, m.quote)) {
       dropped++;
       continue;
@@ -207,11 +208,11 @@ function numberInQuote(quote: string, n: number): boolean {
 export function checkClauseCards(raw: string, clause: string): { failed: boolean; cards: ClauseCardOut[]; dropped: number } {
   const obj = parse(raw);
   if (!isObj(obj) || !Array.isArray(obj.cards)) return { failed: true, cards: [], dropped: 0 };
-  const each = schemaGuard().checkEach('clause-cards.schema.json', obj, 'cards');
-  let dropped = each.dropped.length;
+  if (!schemaGuard().check('clause-cards.schema.json', obj).ok) return { failed: true, cards: [], dropped: 0 };
+  let dropped = 0;
   const kinds = new Set<string>();
   const cards: ClauseCardOut[] = [];
-  for (const c of each.kept as ClauseCardOut[]) {
+  for (const c of obj.cards as ClauseCardOut[]) {
     const daysOk =
       c.kind === 'notice_within_days' ? c.days !== undefined && numberInQuote(c.quote, c.days) : c.days === undefined;
     const dup = c.kind !== 'other' && kinds.has(c.kind);

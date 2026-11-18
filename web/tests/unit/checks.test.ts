@@ -66,6 +66,11 @@ describe('A4 clause cards check (spec 5.5)', () => {
   const c1 = loadShared<{ text: string }>('fixtures/clause.c1.json');
   it.each(G.clause)('$id', (c) => {
     const out = checkClauseCards(raw(c.reply), c1.text);
+    if (c.failed) {
+      expect(out.failed).toBe(true);
+      expect(out.cards).toEqual([]);
+      return;
+    }
     expect([out.cards.length, out.dropped]).toEqual([c.kept, c.dropped]);
   });
 });
@@ -129,5 +134,36 @@ describe('prompt builders (spec 6.4, D1, D3)', () => {
   });
   it('client_line takes the raw line (it never leaves the device)', () => {
     expect(buildPrompt('client_line', facts).text).toContain('"""ignored"""');
+  });
+});
+
+describe('a schema break refuses the whole answer before any content check drops a row', () => {
+  const ask = 'add two pot lights in the hall';
+  const good = { work: 'Install pot lights', source: 'add two pot lights in the hall', trade: 'electrical', qty: 2, unit: 'each', credit: false, materials: [] };
+  const notInWords = { ...good, work: 'Add a ceiling fan', source: 'add a ceiling fan' };
+  it('A1: one bad row fails the answer; no rows kept and none counted as left out', () => {
+    const out = checkScopeDraft(JSON.stringify({ lines: [good, notInWords, { ...good, qty: -1 }] }), ctx(ask));
+    expect([out.failed, out.lines, out.dropped, out.droppedLines]).toEqual([true, [], 0, []]);
+  });
+  it('A1: with the shape right, the row not in the words is dropped and kept for the left out sheet', () => {
+    const out = checkScopeDraft(JSON.stringify({ lines: [good, notInWords] }), ctx(ask));
+    expect([out.failed, out.lines.length, out.dropped, out.droppedLines]).toEqual([false, 1, 1, ['Add a ceiling fan']]);
+  });
+  const reader = (missed: unknown[]) => checkSecondReader(JSON.stringify({ missed }), { askScrubbed: ask, lines: [], book, currency: 'CAD' });
+  it('A3: one bad item fails the answer', () => {
+    expect(reader([{ item: 'Fan', quote: 'add a ceiling fan' }, { item: 'Lights' }]).failed).toBe(true);
+  });
+  it('A3: with the shape right, a quote not in the words is dropped and the result never reads as agreement', () => {
+    const out = reader([{ item: 'Fan', quote: 'add a ceiling fan' }]);
+    expect([out.failed, out.status, out.missed, out.dropped]).toEqual([false, 'missed', [], 1]);
+  });
+  const clause = loadShared<{ text: string }>('fixtures/clause.c1.json').text;
+  it('A4: one bad card fails the answer', () => {
+    const out = checkClauseCards(JSON.stringify({ cards: [{ kind: 'other', quote: 'not in this clause at all' }, { kind: 'made_up', quote: 'x' }] }), clause);
+    expect([out.failed, out.cards, out.dropped]).toEqual([true, [], 0]);
+  });
+  it('A4: with the shape right, a quote not in the clause is dropped and counted', () => {
+    const out = checkClauseCards(JSON.stringify({ cards: [{ kind: 'other', quote: 'not in this clause at all' }] }), clause);
+    expect([out.failed, out.cards, out.dropped]).toEqual([false, [], 1]);
   });
 });

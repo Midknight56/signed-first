@@ -275,17 +275,15 @@
       "id": "G2",
       "ask": "add two pot lights in the hall, client supplies fixtures. also move the outlet by the door",
       "reply": "model/scope_draft/g2.json",
-      "keptWorks": [
-        "Install pot lights in the hall"
-      ],
-      "dropped": 1
+      "failed": true,
+      "why": "The reply breaks the full schema, so the whole answer is refused: no rows are kept."
     },
     {
       "id": "G3",
       "ask": "add two pot lights in the hall, client supplies fixtures. also move the outlet by the door",
       "reply": "model/scope_draft/g3.json",
-      "keptWorks": [],
-      "dropped": 2
+      "failed": true,
+      "why": "The reply breaks the full schema, so the whole answer is refused: no rows are kept."
     },
     {
       "id": "G4",
@@ -306,15 +304,8 @@
       "id": "G5b",
       "ask": "shelf one, shelf two, shelf three, shelf four, shelf five, shelf six, shelf seven, shelf eight",
       "reply": "model/scope_draft/g5b.json",
-      "keptWorks": [
-        "Shelf one",
-        "Shelf two",
-        "Shelf three",
-        "Shelf four",
-        "Shelf five",
-        "Shelf six"
-      ],
-      "dropped": 2
+      "failed": true,
+      "why": "The reply breaks the full schema, so the whole answer is refused: no rows are kept."
     },
     {
       "id": "G6",
@@ -507,8 +498,8 @@
     {
       "id": "G16",
       "reply": "model/clause_cards/g16.json",
-      "kept": 4,
-      "dropped": 3
+      "failed": true,
+      "why": "The reply breaks the full schema, so the whole answer is refused: no rows are kept."
     },
     {
       "id": "G17",
