@@ -12,8 +12,10 @@ in hybrid-kit, each with a planted fault that must fail.
 | `public_text_gate.mjs` | No dash between words and no banned word in public text. |
 | `internal_names_gate.mjs` | No internal planning names (plan file names, old working names, planning repo and lane names) in any tracked file, code included. The private kit skips `docs/` and its INTERFACE.md hand off notes with `internalNamesIgnore`. |
 | `release_gate.mjs` | The built release holds no test model and no debug token. |
-| `submit_ready.mjs` | Read only, run from the kit: for each app in `configs/submit_ready.apps.json`, the live site and privacy page, the judges preview against a build of main, debug tokens in the served bundle, the release APK signature against Firebase, secrets and the session trailer in git, and public text. Each check PASS or FAIL with its receipt. |
+| `submit_ready.mjs` | Read only, run from the kit: for each app in `configs/submit_ready.apps.json`, the live site and privacy page, the judges preview against a build of main (made in a temp worktree with a release copy of the app's env file), the app's Firebase web apiKey in the served bundle, debug tokens in the served bundle, the release APK signature against Firebase, secrets and the session trailer in git, and public text. Each check PASS or FAIL with its receipt. |
+| `../deploy_preview.mjs` | Not a gate: `node tools/deploy_preview.mjs --only "<app name>"` builds origin/main the same way and puts it on the app's judges preview channel (7 days). It refuses to deploy a build whose scripts lack the app's web apiKey from `configs/<app>/web-config.json`. The release env copy is written only where git ignores it and is deleted right after the build. |
 | `layout_gate.mjs` | Every control fits its screen at five phone sizes and one desktop size (needs `layout.routes.json`). Not run while a game is up. |
+| `a11y_gate.mjs` | The same routes at a phone and a desktop size: axe-core (pin `"axe-core": "4.14.0"` in the web folder) with the WCAG 2.0 to 2.2 A and AA rules, every control reached by Tab in page order with a visible focus ring, and each open sheet takes focus, keeps Tab inside, closes on Escape (a route with `"escape": false` has no cancel) and gives focus back to its opener. `color-contrast` is report only (`a11yReportOnly` in the routes file). `--json <file>` saves every fault. Not run while a game is up. |
 
 ## No whole gate and no browser while a game is up
 
@@ -40,7 +42,9 @@ before Playwright starts its web server). For a direct `npx playwright test`, ad
 `web/playwright.config.ts`. It runs once, not per worker; Playwright has already started its web server by then
 and stops it on the exit (tested). `layout_gate.mjs` calls it before the memory floor. In a shell: `powershell -NoProfile -ExecutionPolicy Bypass -File
 tools/gates/game_up.ps1` exits 1 while a game is up. Test: `node --test tools/gates/test/game_up.test.mjs` (a copy of
-node.exe named `KitFake-Win64-Shipping.exe` stands in for the game).
+node.exe named `KitFake-Win64-Shipping.exe` stands in for the game). Every gate on the PC sees that stand in, so
+this file runs alone, after the other test files (`npm test` at the kit root does both, and installs `web/` first
+when a clean checkout has no Playwright).
 
 ## Paths a gate skips
 
@@ -186,6 +190,28 @@ A feature reaches a screen only when its id is passed to a router call that runs
 screen calls that path. An id in a label table (`mapOf`, `listOf`, a `Map`, an object or dictionary key), a `when`
 label, a lookup such as `label(id)`, or a call that runs nothing (`willUseCloud`, `describe`, `plan`) does not count.
 On iPhone the spec must go into a run call, or into a `let` that a run call in the same function takes.
+
+### wiring_gate: consent before the cloud (rule `cloud-no-consent`)
+
+Every router run call that can go to the cloud must have the person's yes before it, on every call path. Tests:
+`tools/gates/test/consent.test.mjs`.
+
+- Which calls: web only calls that pass `consentGiven` (without it the kit router shows the preview itself). Android
+  and iPhone every call, because their routers never ask. Phone only calls are skipped: `ONLY_ON_DEVICE`,
+  `.onlyOnDevice`, `Side.DEVICE` (not `side ?: Side.DEVICE`), `device: true`, a spec `let` with one of those, or a
+  feature registered phone only (`Feature(X, Mode.ONLY_ON_DEVICE)`, web `mode: 'ONLY_ON_DEVICE'`, an iPhone spec table
+  line `case .x: defaultMode = .onlyOnDevice`).
+- What counts as the yes, earlier in the same function or in every caller up the chain: a consent call (web `ask`,
+  `confirm`, `askUp`, `preview`; Android `ask`, `askBeforeCloud`; iPhone `admit`, `needsSheet`, `askBeforeCloud`,
+  `confirm`); a function that makes one (only if every function of that name does); a read of the saved yes
+  (`consent.textFeatures`, `standingConsent`); a call inside the consent sheet's arguments (`SendSheet`,
+  `PreviewSheet`, `ConsentSheet`); an earlier router call in the same function (a retry).
+- A button's closure does not cover another button. A call that says `cloud: false` is not a cloud path.
+- A queued job's handler (`queue.register("x") { }`, `register(X_JOB)`, web `handlers.x = ...`): every
+  `enqueue("x", ...)` must have the yes before it. A job nothing puts in the queue fails.
+- App names: `consentCalls` (`{ "web": [...], "android": [...], "ios": [...] }`), `consentSheets` (a list),
+  `consentState` (a regex source) in `kit.gates.json`. One known exception: a `wiringAllow` entry with rule
+  `cloud-no-consent`, the file and a why.
 
 ## release_gate (what ships, per platform)
 

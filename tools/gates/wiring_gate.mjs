@@ -420,6 +420,224 @@ function onCallPath(p, file, pos, passers) {
   return false;
 }
 
+// ---- consent before the cloud (rule cloud-no-consent) ----
+// The consent step each platform's kit gives: web's router asks by itself (preview.confirm) unless a call says
+// consentGiven, so only those calls need an ask before them; Android's whatGoesUp.ask and iPhone's whatGoesUp.admit
+// are never called by the router, so every call that can go to the cloud needs one before it.
+// Config: "consentCalls": { "web": [...], "android": [...], "ios": [...] } adds an app's own names.
+const CONSENT_CALLS = {
+  // askUp and preview: the apps' own sheet openers (Highwater core.ts askUp, Signed First ui.preview).
+  web: ['ask', 'confirm', 'askUp', 'preview', ...(config.consentCalls?.web ?? [])],
+  // askBeforeCloud: Signed First Android and Chalk iPhone open their preview sheet through a function of that name.
+  android: ['ask', 'askBeforeCloud', ...(config.consentCalls?.android ?? [])],
+  // needsSheet: the kit's check for whether the consent sheet shows before this send (the sheet is the ask).
+  ios: ['admit', 'needsSheet', 'askBeforeCloud', 'confirm', ...(config.consentCalls?.ios ?? [])],
+};
+// Device only: the web and Android mode, Android's Side.DEVICE run argument, iPhone's .onlyOnDevice spec mode.
+// `side ?: Side.DEVICE` is the router's pick first, so it does not count.
+// A named `device: true` argument (Chalk copySpec(id, device: true)) also means phone only.
+const ON_DEVICE_ONLY = /\bONLY_ON_DEVICE\b|\.onlyOnDevice\b|(?<!\?:\s*)\bSide\.DEVICE\b|\b(?:device|deviceOnly)\s*[:=]\s*true\b/;
+const esc = (s) => s.replace(/[$.]/g, (c) => `\\${c}`);
+// The consent sheet itself: a call written inside its arguments (its Send button) runs only after the yes.
+// Config "consentSheets": an app's own sheet names.
+const CONSENT_SHEETS = new Set(['SendSheet', 'ConsentSheet', 'PreviewSheet', ...(config.consentSheets ?? [])]);
+function inSheet(code, pos) {
+  let d = 0;
+  for (let k = pos - 1; k >= 0; k--) {
+    const c = code[k];
+    if (c === ')' || c === ']' || c === '}') d++;
+    else if (c === '(' || c === '[' || c === '{') {
+      if (d > 0) { d--; continue; }
+      if (c === '(') { const m = code.slice(0, k).match(/([A-Za-z_$][\w$]*)\s*$/); if (m && CONSENT_SHEETS.has(m[1])) return true; }
+    }
+  }
+  return false;
+}
+// The queued job whose handler holds pos: queue.register("scope_draft") { job -> ... } or register("x", { ... }).
+// The router's own register(Feature(...)) takes no string first, so it does not match.
+// The job name is a string or a constant (BOOKLET_JOB). Names are read from the raw text: the scanner blanks strings in code.
+// Web: w.handlers.second_reader = (p) => ... on the same line.
+const JOB_NAME = String.raw`(?:['"]([\w-]+)['"]|([A-Za-z_][\w.]*))`;
+function queueJobAt(file, pos) {
+  const { code, text } = file;
+  const ls = lineStart(code, pos);
+  const wm = text.slice(ls, pos).match(/\bhandlers\s*(?:\.\s*(\w+)|\[\s*['"]([\w-]+)['"]\s*\])\s*=/);
+  if (wm) return wm[1] ?? wm[2];
+  let d = 0;
+  for (let k = pos - 1; k >= 0; k--) {
+    const c = code[k];
+    if (c === ')' || c === ']' || c === '}') d++;
+    else if (c === '(' || c === '[' || c === '{') {
+      if (d > 0) { d--; continue; }
+      const head = text.slice(Math.max(0, k - 120), k);
+      const m = c === '{' ? head.match(new RegExp(String.raw`\bqueue\w*\s*\??\.\s*register\w*\(\s*${JOB_NAME}\s*\)\s*$`))
+        : /\bqueue\w*\s*\??\.\s*register\w*\s*$/.test(head) ? text.slice(k).match(new RegExp(String.raw`^\(\s*${JOB_NAME}\s*,`)) : null;
+      if (m) return m[1] ?? m[2];
+    }
+  }
+  return null;
+}
+// Every place that puts the job in the queue: queue.enqueue("x", ...) or enqueue(X_JOB, ...), not in a comment.
+function enqueueSites(files, job) {
+  const out = [];
+  const re = new RegExp(String.raw`\benqueue\w*\(\s*(?:\w+\s*[:=]\s*)?(?:['"]${esc(job)}['"]|${esc(job)}\b)`, 'g');
+  for (const f of files) for (let m; (m = re.exec(f.text));) if (f.code.startsWith('enqueue', m.index)) out.push({ f, pos: m.index });
+  return out;
+}
+// Feature ids registered as phone only: Android Feature(Features.X, Mode.ONLY_ON_DEVICE, ...), web { id: 'x', mode: 'ONLY_ON_DEVICE' }.
+function deviceOnlyIds(files) {
+  const out = new Set();
+  for (const file of files) {
+    for (const m of file.code.matchAll(/\bFeature\(\s*([\w.]+)\s*,\s*Mode\.ONLY_ON_DEVICE\b/g)) out.add(m[1]);
+    for (const m of file.text.matchAll(/\bid:\s*['"]([\w-]+)['"]\s*,\s*mode:\s*['"]ONLY_ON_DEVICE['"]/g)) out.add(m[1]);
+    // iPhone spec table: `case .clientLine, .clientSummary: defaultMode = .onlyOnDevice; allowed = [.onlyOnDevice]`.
+    for (const m of file.code.matchAll(/\bcase\s+((?:\.\w+\s*,\s*)*\.\w+)\s*:([^\n]*)/g)) {
+      if (/\.onlyOnDevice\b/.test(m[2]) && !CLOUD_OVERRIDE.test(m[2])) for (const t of m[1].split(',')) out.add(t.trim());
+    }
+  }
+  return out;
+}
+// The feature a run call names: 'id', Features.X, or spec(.x) / self.spec(.x) on iPhone.
+const runFeature = (args) => {
+  const m = args.slice(1).match(/^\s*(?:['"]([\w-]+)['"]|(?:self\.)?\w+\(\s*(\.\w+)\s*\)|([\w.]+))\s*[,)]/);
+  return m ? (m[1] ?? m[2] ?? m[3]) : null;
+};
+const CLOUD_OVERRIDE = /\b(?:ONLY_IN_CLOUD|PREFER_IN_CLOUD|PREFER_ON_DEVICE|Side\.CLOUD)\b|\.(?:onlyInCloud|preferInCloud|preferOnDevice)\b/;
+// A consent call, as a member call (whatGoesUp.ask, this.ui.preview) or a plain one (askUp).
+const consentRe = (p) => new RegExp(`(?<![\\w$])(?:${CONSENT_CALLS[p].map(esc).join('|')})\\s*\\(`);
+// The person's saved yes per feature (asked once, kept): reading it before a cloud call is consent too.
+// Config "consentState": a regex source for an app's own name.
+// Highwater: consent.textFeatures. Signed First: standingConsent, hasStandingConsent.
+const SAVED_CONSENT = new RegExp(config.consentState ?? '\\bconsent\\w*\\??\\.\\s*(?:textFeatures|text_features)\\b|\\b(?:has)?[Ss]tandingConsent\\b');
+
+// Router run calls: x.router.run(...), router?.runChecked<T>(...): the receiver is named router.
+function routerCalls(file) {
+  const out = [];
+  const re = new RegExp(`\\b(\\w*[Rr]outer)\\s*(?:\\?|!)?\\.\\s*(${[...RUN_CALLS].join('|')})\\s*(?:<[^>(){};]*>)?\\s*\\(`, 'g');
+  for (let m; (m = re.exec(file.code));) {
+    const open = m.index + m[0].length - 1;
+    const close = file.match.get(open) ?? open;
+    out.push({ pos: m.index, open, close, label: `${m[1]}.${m[2]}` });
+  }
+  return out;
+}
+
+// Functions that ask: a consent call in the body (whatGoesUp.ask, preview.confirm, .admit), or a call to such a function.
+function askersOf(p, files) {
+  const base = consentRe(p);
+  const defs = files.flatMap((file) => file.hs.map((h) => ({ file, h, key: `${file.f}:${h.nameAt}` })));
+  const asks = new Set(); // definitions that ask
+  const set = new Set(); // names whose every definition asks: prompts.build must not count because some other build asks
+  for (let changed = true; changed;) {
+    changed = false;
+    const named = set.size ? new RegExp(`(?<![\\w$])(?:${[...set].map(esc).join('|')})\\s*\\(`) : null;
+    for (const d of defs) {
+      if (asks.has(d.key)) continue;
+      const body = d.file.code.slice(d.h.start, d.h.end);
+      // An asker asks, calls an asker, or reads the saved yes (Signed First clauseStep reads hasStandingConsent).
+      if (base.test(body) || (named && named.test(body)) || SAVED_CONSENT.test(body)) { asks.add(d.key); changed = true; }
+    }
+    for (const d of defs) {
+      if (set.has(d.h.name) || !asks.has(d.key)) continue;
+      if (defs.every((o) => o.h.name !== d.h.name || asks.has(o.key))) { set.add(d.h.name); changed = true; }
+    }
+  }
+  return set;
+}
+
+// Is there an ask before pos on every way in? In the same function before pos (a consent call, a call to an asker, or
+// an earlier router call, which asked or was itself checked); else every caller of the function, the same way.
+function consented(p, files, file, pos, askers, cache, seen = new Set(), depth = 0) {
+  const owner = ownerAt(file.hs, pos);
+  const from = owner ? owner.start : 0;
+  // A lambda that closed before pos (another button's onClick, an earlier launch { }) is not on this path: its text
+  // is left out. A closed if, else, try or catch block stays: an ask there guards what follows.
+  let before = '';
+  for (let k = from; k < pos; k++) {
+    const end = file.code[k] === '{' && k > from ? file.match.get(k) : undefined;
+    if (end !== undefined && end < pos) {
+      const line = file.code.slice(lineStart(file.code, k), k).trim();
+      // Button("x") { ... } and onClick = { ... } are other paths: skipped. Only control blocks stay.
+      if (!/^(?:\}?\s*(?:else|if|guard|try|catch|do|for|while|when|switch|finally)\b|\}$)/.test(line)) { k = end; continue; }
+    }
+    before += file.code[k];
+  }
+  const base = consentRe(p);
+  const named = askers.size ? new RegExp(`(?<![\\w$])(?:${[...askers].map(esc).join('|')})\\s*\\(`) : null;
+  if (base.test(before) || (named && named.test(before)) || SAVED_CONSENT.test(before) || inSheet(file.code, pos)) return { ok: true };
+  if (routerCalls({ code: before, match: new Map() }).length) return { ok: true };
+  const here = `${file.f}:${lineOf(file.text, pos)}${owner ? ` in ${owner.name}` : ''}`;
+  // A queued job's handler: the yes comes where the job is put in the queue. Every enqueue of that job must be asked.
+  const job = queueJobAt(file, pos);
+  if (job) {
+    const sites = enqueueSites(files, job);
+    if (!sites.length) return { ok: false, path: [`${here} (queued job ${job}: nothing puts it in the queue)`] };
+    for (const s of sites) {
+      const up = consented(p, files, s.f, s.pos, askers, cache, seen, depth + 1);
+      if (!up.ok) return { ok: false, path: [`${here} (queued job ${job})`, ...up.path] };
+    }
+    return { ok: true };
+  }
+  // A screen file is climbed too: its button may sit inside the consent sheet a few calls up.
+  if (!owner || depth > 8 || owner.name === 'body') return { ok: false, path: [here] };
+  const key = `${file.f}:${owner.nameAt}`;
+  if (seen.has(key)) return { ok: true };
+  seen.add(key);
+  // Callers by name, without calls inside this function itself. Two functions can share a name (AppModel.writeNote
+  // wraps AIService.writeNote): a call from inside the other one is the real caller, and the rest call the wrapper.
+  const inside = (r, t) => r.file === t.file && t.h.start <= r.pos && r.pos < t.h.end;
+  const twins = files.flatMap((f) => f.hs.filter((h) => h.name === owner.name && !(f === file && h.nameAt === owner.nameAt)).map((h) => ({ file: f, h })));
+  let callers = refs(files, owner.name, cache).filter((r) => !inside(r, { file, h: owner }));
+  const viaTwin = callers.filter((r) => twins.some((t) => inside(r, t)));
+  if (viaTwin.length) callers = viaTwin;
+  // Inside a screen, only that screen's own calls: names like run or split match half the app otherwise.
+  if (file.ui) callers = callers.filter((r) => r.file === file);
+  callers = callers.filter((r) => !/[Rr]outer\s*\??\.\s*$/.test(r.file.code.slice(Math.max(0, r.pos - 12), r.pos)));
+  if (!callers.length) return { ok: false, path: [here] };
+  // A call that says cloud: false (Highwater tryIt(cloud: false)) takes the phone branch: not a cloud path.
+  callers = callers.filter((r) => {
+    const open = r.file.code.indexOf('(', r.pos);
+    const close = r.file.match.get(open);
+    return !(open > 0 && close && /^\s*$/.test(r.file.code.slice(r.pos + owner.name.length, open)) && /\bcloud\s*[:=]\s*false\b/.test(r.file.code.slice(open, close)));
+  });
+  if (!callers.length) return { ok: true };
+  for (const r of callers) {
+    const up = consented(p, files, r.file, r.pos, askers, cache, seen, depth + 1);
+    if (!up.ok) return { ok: false, path: [here, ...up.path] };
+  }
+  return { ok: true };
+}
+
+function consentProblems(p, files, cache) {
+  const askers = askersOf(p, files);
+  const phoneOnly = deviceOnlyIds(files);
+  const out = [];
+  for (const file of files) for (const c of routerCalls(file)) {
+    const args = file.code.slice(c.open, c.close);
+    const strs = file.strings.filter((s) => s.start > c.open && s.start < c.close).map((s) => s.value);
+    if (ON_DEVICE_ONLY.test(args) || strs.includes('ONLY_ON_DEVICE')) continue;
+    // The feature is registered phone only, and this call does not ask for another mode.
+    const id = runFeature(args);
+    if (id && phoneOnly.has(id) && !CLOUD_OVERRIDE.test(args)) continue;
+    // A spec held in a name: `let spec = FeatureSpec(id: ..., mode: .onlyOnDevice)` earlier in the same function.
+    const first = args.slice(1).match(/^\s*([A-Za-z_]\w*)\s*[,)]/);
+    const owner = ownerAt(file.hs, c.pos);
+    if (first && owner) {
+      const decl = file.code.slice(owner.start, c.pos).match(new RegExp(`\\b(?:let|var|val)\\s+${first[1]}\\b[^\\n]*`));
+      if (decl && ON_DEVICE_ONLY.test(decl[0])) continue;
+    }
+    if (p === 'web' && (!/\bconsentGiven\b/.test(args) || /\bconsentGiven\s*:\s*false\b/.test(args))) continue;
+    // The cloud step is switched on only by the saved yes, inside the call (cloudOnSecondFail = ... in consent.textFeatures).
+    if (SAVED_CONSENT.test(args)) continue;
+    const r = consented(p, files, file, c.pos, askers, cache);
+    if (r.ok) continue;
+    const line = lineOf(file.text, c.pos);
+    out.push({ platform: p, rule: 'cloud-no-consent', file: file.f, line, text: c.label,
+      detail: `cloud call with no consent before it: ${file.f}:${line} ${c.label} (path with no ask: ${r.path.join(' <- ')})` });
+  }
+  return out;
+}
+
 function loadPlatform(p) {
   const all = repoFiles(root).filter((f) => ROOTS[p].some((r) => f === r || f.startsWith(`${r}/`)) && EXT[p].test(f));
   const files = all.filter((f) => !isTest(f, p)).map((f) => {
@@ -644,6 +862,7 @@ function checkPlatform(p) {
     problems.push({ platform: p, rule: 'feature-no-caller', file: feat.file, line: feat.line, text: feat.label,
       detail: `feature ${feat.label} (${feat.file}:${feat.line}): no screen reaches it. ${how}` });
   }
+  problems.push(...consentProblems(p, files, cache));
   for (const file of files) {
     if (file.ui) {
       const seenLines = new Set();

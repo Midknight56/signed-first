@@ -6,12 +6,13 @@
 //  android: the release APK or AAB ("releaseApk", else android/app/build/outputs/{apk,bundle}/release) is opened and
 //           its dex, assets and resources scanned: tokens, a Fake or Demo engine, the debug App Check provider, every
 //           shared file the code names, and default_web_client_id when the code reads it (R8 can strip it).
-//  ios:     Swift outside #if DEBUG (tests and Kit/ skipped): no debug App Check provider and no token. With
+//  ios:     Swift outside #if DEBUG (tests and Kit/ skipped): no debug App Check provider and no token; the built app
+//           holds no kit test module (HybridKitTesting, FakeBackend). With
 //           --ios-bundle <built .app folder> (the Mac form) the bundle is scanned for tokens and for each resource
 //           the code opens with forResource:withExtension:.
 // Usage: node tools/gates/release_gate.mjs [--platform web,android,ios] [--tokens-file a.txt,b.txt] [--ios-bundle dir] [built folder ...]
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, basename } from 'node:path';
+import { join, basename, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { inflateRawSync } from 'node:zlib';
 import { loadConfig, finish, walk } from './_common.mjs';
@@ -129,8 +130,14 @@ if (want('android', existsSync(join(root, androidSrc)))) {
 
 // ---- ios ----
 if (want('ios', existsSync(join(root, 'ios')))) {
-  const swift = existsSync(join(root, 'ios')) ? walk(root, 'ios').filter((f) => /\.swift$/.test(f) && !/(^|\/)(\w*Tests|Kit|Preview Content)\//.test(f)) : [];
+  // Swift and Objective-C (or C) both ship in the app: both are read.
+  const swift = existsSync(join(root, 'ios')) ? walk(root, 'ios').filter((f) => /\.(swift|m|mm|h|c)$/.test(f) && !/(^|\/)(\w*Tests|Kit|Preview Content)\//.test(f)) : [];
   const opens = [];
+  // The vendored kit ships too: its sources (not its tests) are read for the debug provider.
+  const kit = existsSync(join(root, 'ios')) ? walk(root, 'ios').filter((f) => /(^|\/)Kit\/Sources\/.*\.(swift|m|mm|h|c)$/.test(f)) : [];
+  for (const f of kit) {
+    stripDebug(readFileSync(join(root, f), 'utf8')).split('\n').forEach((l, i) => { if (DEBUG_PROVIDER.test(l)) problems.push(`${f}:${i + 1}: the debug App Check provider outside #if DEBUG`); });
+  }
   for (const f of swift) {
     counts.ios++;
     const shipped = stripDebug(readFileSync(join(root, f), 'utf8'));
@@ -138,7 +145,8 @@ if (want('ios', existsSync(join(root, 'ios')))) {
     scanBytes(f, shipped);
     for (const m of shipped.matchAll(/forResource:\s*"([^"]+)"\s*,\s*withExtension:\s*"([^"]+)"/g)) opens.push({ file: `${m[1]}.${m[2]}`, where: `${f}:${lineOf(shipped, m.index)}` });
   }
-  const bundle = flag('ios-bundle');
+  // A full path (Xcode builds into derived data) is read relative to the app folder, as the rest of the gate reads paths.
+  const bundle = flag('ios-bundle') && relative(root, resolve(root, flag('ios-bundle'))).split('\\').join('/'); // forward slashes on Windows too
   if (bundle) {
     if (!existsSync(join(root, bundle))) problems.push(`${bundle}: no such built app folder`);
     else {
@@ -148,7 +156,10 @@ if (want('ios', existsSync(join(root, 'ios')))) {
         if (st.size > 200 * 2 ** 20) continue;
         counts.ios++;
         const s = scanBytes(f, readFileSync(join(root, f)));
-        if (DEBUG_PROVIDER.test(s)) problems.push(`${f}: holds the debug App Check provider`);
+        // The Firebase SDK's own classes (FIR, GAC names) are in every Firebase app; the sources above carry this check.
+        if (DEBUG_PROVIDER.test(s.replace(/(FIR|GAC)AppCheckDebugProvider\w*/g, ''))) problems.push(`${f}: holds the debug App Check provider`);
+        // The kit's test module (the scripted model) must not ship: its Swift names carry the module name.
+        if (/HybridKitTesting|\bFakeBackend\b|11FakeBackend/.test(s)) problems.push(`${f}: links the kit test module (HybridKitTesting), the scripted model ships`);
       }
       for (const o of opens) if (!all.some((f) => basename(f) === o.file)) problems.push(`${o.file}: opened by the code (${o.where}) but not in ${bundle}`);
     }
@@ -191,8 +202,11 @@ function stripDebug(text) {
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     let m;
-    if ((m = l.match(/^\s*#if\s+(.*)$/))) {
-      const kind = /^DEBUG\b/.test(m[1].trim()) ? 'debug' : /^!\s*DEBUG\b/.test(m[1].trim()) ? 'notdebug' : 'other';
+    if ((m = l.match(/^\s*#(if|ifdef|ifndef)\s+(.*?)\s*(\/\/.*)?$/))) {
+      // Debug only: DEBUG alone, or DEBUG && more. DEBUG || more builds in release too, so it is read as shipped.
+      const cond = m[1] === 'ifdef' ? 'DEBUG' === m[2] && 'DEBUG' : m[1] === 'ifndef' ? 'DEBUG' === m[2] && '!DEBUG' : m[2];
+      const kind = typeof cond === 'string' && /^DEBUG\b/.test(cond) && !cond.includes('||') && (cond === 'DEBUG' || /^DEBUG\s*&&/.test(cond)) ? 'debug'
+        : cond === '!DEBUG' || /^!\s*DEBUG$/.test(String(cond)) ? 'notdebug' : 'other';
       const parent = blank();
       stack.push({ kind, parent, blank: parent || kind === 'debug' });
     } else if (/^\s*#(elseif|else)\b/.test(l) && stack.length) {

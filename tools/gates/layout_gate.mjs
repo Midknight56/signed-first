@@ -12,11 +12,9 @@
 // Exit: 0 pass, 1 fail, 2 setup error, 3 not run (a game is up, or free memory under the floor).
 // Headless only. Audio muted. Starts and stops its own preview server when the routes file names one.
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join, resolve, isAbsolute } from 'node:path';
-import { createRequire } from 'node:module';
-import { spawn, execFileSync } from 'node:child_process';
-import { freemem } from 'node:os';
+import { join, resolve } from 'node:path';
 import { holdIfGameUp } from './_common.mjs';
+import { waitForMemory, packagesDir, loadChromium, runStep, startServer, stopServer, slug } from './_browser.mjs';
 
 const argv = process.argv.slice(2);
 const flags = {};
@@ -47,28 +45,12 @@ async function main() {
   const outDir = resolve(root, cfg.outDir ?? 'test-results/layout');
 
   // Memory floor: a browser test starts only with this much free memory (8 GB by default).
-  const floorGb = Number(flags['min-free-gb'] ?? cfg.minFreeGb ?? 8);
-  const waitMin = Number(flags['wait-mem'] ?? 10);
-  const deadline = Date.now() + waitMin * 60_000;
-  while (freemem() / 2 ** 30 < floorGb) {
-    if (Date.now() >= deadline) {
-      console.log(`layout_gate: NOT RUN: free memory ${(freemem() / 2 ** 30).toFixed(1)} GB is under the ${floorGb} GB floor`);
-      process.exitCode = 3;
-      return;
-    }
-    console.log(`layout_gate: waiting for memory (${(freemem() / 2 ** 30).toFixed(1)} GB free, need ${floorGb} GB)`);
-    await new Promise((r) => setTimeout(r, 15_000));
-  }
+  const notRun = await waitForMemory('layout_gate', Number(flags['min-free-gb'] ?? cfg.minFreeGb ?? 8), Number(flags['wait-mem'] ?? 10));
+  if (notRun) { console.log(notRun); process.exitCode = 3; return; }
 
   // Playwright comes from the app's web folder (pinned there), or the folder the routes file names.
-  const from = process.env.LAYOUT_PLAYWRIGHT_FROM ?? cfg.playwrightFrom ?? 'web';
-  const fromDir = isAbsolute(from) ? from : join(root, from);
-  let chromium;
-  try {
-    chromium = createRequire(join(fromDir, 'package.json'))('@playwright/test').chromium;
-  } catch (e) {
-    return setupError(`@playwright/test not found from ${fromDir} (add "@playwright/test": "1.65.1" to its devDependencies and run npm install; then "npx playwright install --only-shell chromium")`);
-  }
+  const { chromium, error } = loadChromium(packagesDir(root, cfg));
+  if (error) return setupError(error);
 
   let server = null;
   const baseUrl = (cfg.serve?.url ?? cfg.baseUrl ?? '').replace(/\/$/, '');
@@ -133,38 +115,6 @@ async function main() {
     if (server) stopServer(server);
   }
 }
-
-async function runStep(page, step) {
-  if (step.click) await page.click(step.click);
-  else if (step.fill) await page.fill(step.fill[0], step.fill[1]);
-  else if (step.press) await page.keyboard.press(step.press);
-  else if (step.waitFor) await page.waitForSelector(step.waitFor, { timeout: 15_000 });
-  else if (step.wait) await page.waitForTimeout(step.wait);
-  else if (step.eval) await page.evaluate(step.eval);
-}
-
-async function startServer(command, url, cwd) {
-  const child = spawn(command, { cwd, shell: true, windowsHide: true, stdio: 'ignore' });
-  const until = Date.now() + 90_000;
-  while (Date.now() < until) {
-    if (child.exitCode !== null) throw new Error(`server command exited with ${child.exitCode}: ${command}`);
-    try { const r = await fetch(url); if (r.status < 500) return child; } catch { /* not up yet */ }
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  stopServer(child);
-  throw new Error(`server did not answer at ${url} within 90 s`);
-}
-
-function stopServer(child) {
-  if (child.exitCode !== null) return;
-  if (process.platform === 'win32') {
-    try { execFileSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* already gone */ }
-  } else {
-    child.kill('SIGTERM');
-  }
-}
-
-const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 // Runs inside the page. Returns [{ id, control, problem }].
 function measure({ rules, ignore }) {

@@ -1,4 +1,4 @@
-// submit_ready: read only. For each app, is it ready to submit? Seven checks, each PASS or FAIL with its receipt.
+// submit_ready: read only. For each app, is it ready to submit? Nine checks, each PASS or FAIL with its receipt.
 // Usage: node tools/gates/submit_ready.mjs [--apps <file>] [--only <app>]
 // The app list (paths on this PC) is configs/submit_ready.apps.json unless --apps names another file.
 // It changes nothing: it reads the live sites, the Firebase APIs, the git history, the APK and the public text.
@@ -30,6 +30,34 @@ export function checkTokens({ files, tokensKnown, hits }) {
   if (!files) return verdict(false, 'no served files read');
   return verdict(hits.length === 0, `${hits.length} of ${tokensKnown} known debug tokens in ${files} served files${hits.length ? ': ' + hits.join(', ') : ''}`);
 }
+
+/**
+ * The built or served web app carries the app's Firebase web config: its apiKey (from the kit's web-config.json) is in
+ * at least one script. Without it the app runs on the device only, with no sign in and no cloud. The key is never printed.
+ */
+export function checkConfig({ apiKey, source, files, found }) {
+  if (!apiKey) return verdict(false, `no apiKey to look for (${source ?? 'no web-config.json named'})`);
+  if (!files) return verdict(false, 'no script files read');
+  return verdict(found.length > 0, found.length
+    ? `the web apiKey from ${source} is in ${found.join(', ')}`
+    : `the web apiKey from ${source} is in none of ${files} script files: the build had no Firebase settings`);
+}
+
+/** A release copy of an env file: the debug token, test model and emulator lines and all comments are left out. */
+export function releaseEnv(text) {
+  const lines = [];
+  const kept = [];
+  const dropped = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Za-z0-9_]+)\s*=/);
+    if (!m) continue;
+    if (RELEASE_DROP.test(m[1])) { dropped.push(m[1]); continue; }
+    kept.push(m[1]);
+    lines.push(line);
+  }
+  return { text: lines.length ? lines.join('\n') + '\n' : '', kept, dropped };
+}
+export const RELEASE_DROP = /DEBUG_TOKEN|TEST_MODEL|USE_EMULATORS/;
 
 /** The release APK exists and its signing SHA-1 is registered on the Firebase Android app. */
 export function checkApk({ apk, exists, sha1, registered, error }) {
@@ -122,25 +150,71 @@ async function previewFacts(app, token) {
  * Builds origin/main's web app in a temp git worktree and returns its entry script. The worktree is removed after:
  * its links are listed and unlinked one by one first, then git removes it, then the folder if anything is left.
  */
-export function buildMain(app, run = spawnSync) {
+export function buildMain(app, run = spawnSync, onBuilt = null) {
   git(app.repo, ['fetch', '-q', 'origin', 'main']);
   const main = git(app.repo, ['rev-parse', 'origin/main']).trim();
+  const note = (s) => `${s} (origin/main ${main.slice(0, 7)})`;
+  // A fresh worktree has no ignored files, so the web build gets the app's env file (Firebase web settings) as a
+  // release copy. Without it the build has no Firebase settings and is not the app the judges should get.
+  if (!app.env?.from || !app.env?.to) return { entry: null, note: note('no env file named for the build (apps.json "env": {"from", "to"})') };
+  if (!existsSync(app.env.from)) return { entry: null, note: note(`env file ${app.env.from} not found`) };
+  const env = releaseEnv(readFileSync(app.env.from, 'utf8'));
   const tmp = mkdtempSync(join(tmpdir(), 'submit-ready-'));
   rmdirSync(tmp); // git worktree add makes the folder itself
-  const note = (s) => `${s} (origin/main ${main.slice(0, 7)})`;
   try {
     git(app.repo, ['worktree', 'add', '-q', '--detach', tmp, main]);
+    // The release copy goes only where git ignores it, and it is deleted right after the build.
+    try { git(tmp, ['check-ignore', '-q', app.env.to]); } catch {
+      return { entry: null, note: note(`${app.env.to} is not ignored by git in this repo, so no env copy is written there`) };
+    }
+    const envPath = join(tmp, app.env.to);
+    writeFileSync(envPath, env.text);
     const web = join(tmp, 'web');
-    for (const [cmd, label] of [['npm ci --no-audit --no-fund', 'npm ci'], ['npm run build', 'web build']]) {
-      const r = run(cmd, { cwd: web, shell: true, encoding: 'utf8', timeout: 900000 });
-      if (r.status !== 0) return { entry: null, note: note(`${label} failed, exit ${r.status}: ${String(r.stderr || r.stdout).trim().split('\n').slice(-1)[0]}`) };
+    const blank = Object.fromEntries([...env.dropped, ...Object.keys(process.env).filter((k) => RELEASE_DROP.test(k))].map((k) => [k, '']));
+    try {
+      for (const [cmd, label] of [['npm ci --no-audit --no-fund', 'npm ci'], ['npm run build', 'web build']]) {
+        const r = run(cmd, { cwd: web, shell: true, encoding: 'utf8', timeout: 900000, env: { ...process.env, ...blank } });
+        if (r.status !== 0) return { entry: null, note: note(`${label} failed, exit ${r.status}: ${String(r.stderr || r.stdout).trim().split('\n').slice(-1)[0]}`) };
+      }
+    } finally {
+      rmSync(envPath, { force: true });
     }
     const index = join(web, 'dist', 'index.html');
     if (!existsSync(index)) return { entry: null, note: note('the build made no web/dist/index.html') };
-    return { entry: entryOf(readFileSync(index, 'utf8')), note: note('fresh build') };
+    const out = { entry: entryOf(readFileSync(index, 'utf8')), note: note('fresh build'), main, dist: join(web, 'dist') };
+    if (onBuilt) out.after = onBuilt({ tmp, web, dist: out.dist, main });
+    delete out.dist;
+    return out;
   } finally {
     removeWorktree(app.repo, tmp);
   }
+}
+
+const KIT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/** The app's Firebase web apiKey, from the kit's configs/<kitConfig>/web-config.json. */
+export function apiKeyOf(app, kit = KIT) {
+  const source = app.kitConfig ? `configs/${app.kitConfig}/web-config.json` : null;
+  if (!source || !existsSync(join(kit, source))) return { apiKey: null, source };
+  return { apiKey: JSON.parse(readFileSync(join(kit, source), 'utf8')).apiKey ?? null, source };
+}
+
+/** Which script files in a built dist folder hold the apiKey. */
+export function distKeyFacts(dist, apiKey) {
+  const found = [];
+  let files = 0;
+  const visit = (p) => {
+    for (const e of readdirSync(p, { withFileTypes: true })) {
+      const q = join(p, e.name);
+      if (e.isDirectory()) visit(q);
+      else if (/\.(m?js|html)$/.test(e.name)) {
+        files++;
+        if (apiKey && readFileSync(q, 'utf8').includes(apiKey)) found.push(relative(dist, q).replace(/\\/g, '/'));
+      }
+    }
+  };
+  if (existsSync(dist)) visit(dist);
+  return { files, found };
 }
 
 /** Every link under a folder (symbolic links and junctions), found without following them. */
@@ -165,16 +239,18 @@ function removeWorktree(repo, tmp) {
   try { git(repo, ['worktree', 'prune']); } catch { /* nothing to prune */ }
 }
 
-async function tokenFacts(url, tokensFile) {
+async function tokenFacts(url, tokensFile, apiKey = null) {
   const tokens = existsSync(tokensFile)
     ? [...readFileSync(tokensFile, 'utf8').matchAll(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi)].map((m) => m[0].toLowerCase())
     : [];
-  if (!url) return { files: 0, tokensKnown: tokens.length, hits: [] };
+  if (!url) return { files: 0, tokensKnown: tokens.length, hits: [], keyFound: [], scripts: 0 };
   // index.html, then every assets/ file it or any script names (lazy chunks too), at most 300 files.
   const seen = new Set(['']);
   const queue = [''];
   const hits = [];
+  const keyFound = [];
   let files = 0;
+  let scripts = 0;
   while (queue.length && files < 300) {
     const path = queue.shift();
     const body = await text(`${url}/${path}`);
@@ -182,9 +258,10 @@ async function tokenFacts(url, tokensFile) {
     files++;
     const lower = body.toLowerCase();
     for (const t of tokens) if (lower.includes(t)) hits.push(`${t.slice(0, 8)}… in /${path}`);
+    if (path === '' || path.endsWith('.js')) { scripts++; if (apiKey && body.includes(apiKey)) keyFound.push(`/${path}`); }
     for (const m of body.matchAll(/assets\/[\w.-]+\.(?:js|css|json)/g)) if (!seen.has(m[0])) { seen.add(m[0]); queue.push(m[0]); }
   }
-  return { files, tokensKnown: tokens.length, hits };
+  return { files, tokensKnown: tokens.length, hits, keyFound, scripts };
 }
 
 async function apkFacts(app, token, apksigner) {
@@ -271,10 +348,13 @@ async function main() {
   for (const app of apps) {
     const pv = token ? await previewFacts(app, token) : { channelUrl: null, mainNote: 'no Firebase login token' };
     const gf = gitFacts(app);
+    const key = apiKeyOf(app);
+    const served = await tokenFacts(pv.channelUrl, tokensFile, key.apiKey);
     const checks = {
       'live site': checkSite({ url: app.url, home: await status(`${app.url}/`), privacy: await status(`${app.url}/privacy`) }),
       'preview is main': checkPreview(pv),
-      'debug tokens': checkTokens(await tokenFacts(pv.channelUrl, tokensFile)),
+      'firebase config': checkConfig({ ...key, files: served.scripts, found: served.keyFound }),
+      'debug tokens': checkTokens(served),
       'release APK': token ? checkApk(await apkFacts(app, token, cfg.apksigner)) : verdict(false, 'no Firebase login token'),
       'release scan': checkReleaseScan(releaseScanFacts(app, [tokensFile, cfg.iosTokensFile ?? join(homedir(), '.cloudflare', 'buildhybridai-ios-appcheck-debug.local.txt')])),
       'secrets in git': checkSecretsInGit(gf),
