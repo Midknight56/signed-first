@@ -1,41 +1,217 @@
-// release_gate: the built release has no test model in it and no registered App Check debug token.
-// Usage: node tools/gates/release_gate.mjs [built folder ...]   (default: "releaseScan" in kit.gates.json, else web/dist)
+// release_gate: what ships carries no registered App Check debug token, no test model, no debug App Check provider,
+// and every shared file the code opens at run time. Token values are never printed: only the file and the offset.
+//  web:     the built folder ("releaseScan", a string or a list; default web/dist): tokens and test model strings;
+//           the source: no alias of import.meta.env (it makes Vite inline every VITE_ value), and every shared file a
+//           fetch() names is in the built folder.
+//  android: the release APK or AAB ("releaseApk", else android/app/build/outputs/{apk,bundle}/release) is opened and
+//           its dex, assets and resources scanned: tokens, a Fake or Demo engine, the debug App Check provider, every
+//           shared file the code names, and default_web_client_id when the code reads it (R8 can strip it).
+//  ios:     Swift outside #if DEBUG (tests and Kit/ skipped): no debug App Check provider and no token. With
+//           --ios-bundle <built .app folder> (the Mac form) the bundle is scanned for tokens and for each resource
+//           the code opens with forResource:withExtension:.
+// Usage: node tools/gates/release_gate.mjs [--platform web,android,ios] [--tokens-file a.txt,b.txt] [--ios-bundle dir] [built folder ...]
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, basename } from 'node:path';
 import { homedir } from 'node:os';
-import { loadConfig, finish } from './_common.mjs';
+import { inflateRawSync } from 'node:zlib';
+import { loadConfig, finish, walk } from './_common.mjs';
 
 const { root, config, files, flag } = loadConfig();
-const targets = files.length ? files : config.releaseScan ?? ['web/dist'];
-// Strings that live only in the kit's test model and test runner, and survive minifying.
+// Strings that live only in the kit's test models and test runners, and survive minifying.
 const MARKERS = ['fake model: no scripted answer', 'scripted error', 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', ...(config.releaseMarkers ?? [])];
+const FAKE_CLASS = /[/.$](Fake|Demo)(Engine|Backend|World|Model|Script)(?=[;$\0.])/g;
+const DEBUG_PROVIDER = /DebugAppCheckProviderFactory|AppCheckDebugProvider(?:Factory)?\b/;
+const SHARED_EXT = /\.(json|txt|csv|md|ttf|otf)$/i;
 
-const tokensFile = flag('tokens-file') ?? process.env.APPCHECK_DEBUG_TOKENS_FILE ?? join(homedir(), '.cloudflare', 'buildhybridai-appcheck-debug.local.txt');
-const tokens = existsSync(tokensFile)
-  ? [...readFileSync(tokensFile, 'utf8').matchAll(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi)].map((m) => m[0].toLowerCase())
-  : [];
+const tokenFiles = (flag('tokens-file') ?? process.env.APPCHECK_DEBUG_TOKENS_FILE
+  ?? ['buildhybridai-appcheck-debug.local.txt', 'buildhybridai-ios-appcheck-debug.local.txt'].map((f) => join(homedir(), '.cloudflare', f)).join(',')).split(',');
+const tokens = [...new Set(tokenFiles.filter((f) => existsSync(f)).flatMap((f) =>
+  [...readFileSync(f, 'utf8').matchAll(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi)].map((m) => m[0].toLowerCase())))];
 
 const problems = [];
-let scanned = 0;
-for (const t of targets) {
-  const p = join(root, t);
-  if (!existsSync(p)) { problems.push(`${t}: not built yet (nothing to check)`); continue; }
-  const list = statSync(p).isDirectory() ? walkAll(t) : [t];
-  for (const f of list) {
-    if (!/\.(js|mjs|html|json|map|txt|css)$/i.test(f)) continue;
-    scanned++;
+const counts = { web: 0, android: 0, ios: 0, shared: 0, clientId: false };
+const asked = flag('platform')?.split(',');
+const want = (p, present) => (asked ? asked.includes(p) : present);
+
+/** Offsets of each registered token in a buffer or string, any letter case. Never the value. */
+function tokenOffsets(data) {
+  const lower = (typeof data === 'string' ? data : data.toString('latin1')).toLowerCase();
+  return tokens.map((t) => lower.indexOf(t)).filter((i) => i >= 0);
+}
+const lineOf = (text, pos) => text.slice(0, pos).split('\n').length;
+function scanBytes(label, data) {
+  for (const off of tokenOffsets(data)) problems.push(`${label}: holds a registered App Check debug token at offset ${off}`);
+  const s = typeof data === 'string' ? data : data.toString('latin1');
+  for (const m of MARKERS) if (s.includes(m)) problems.push(`${label}: holds test model code ("${m}")`);
+  return s;
+}
+function listAll(rel) {
+  const abs = join(root, rel);
+  if (!existsSync(abs)) return [];
+  if (!statSync(abs).isDirectory()) return [rel];
+  return readdirSync(abs).flatMap((e) => listAll(`${rel}/${e}`));
+}
+const sharedFiles = existsSync(join(root, 'shared')) ? listAll('shared') : [];
+/** The shared/ file a literal path names: shared/<lit>, or a shared file whose path ends with /<lit>. */
+function sharedFor(lit) {
+  const l = lit.replace(/^\.?\/+/, '').replace(/^shared\//, '');
+  if (!SHARED_EXT.test(l) || l.includes('${')) return null;
+  return sharedFiles.find((f) => f === `shared/${l}` || f.endsWith(`/${l}`)) ? l : null;
+}
+const sharedPath = (l) => sharedFiles.find((f) => f === `shared/${l}` || f.endsWith(`/${l}`));
+
+// ---- web ----
+const webTargets = files.length ? files : [].concat(config.releaseScan ?? 'web/dist');
+if (want('web', existsSync(join(root, 'web')) || config.releaseScan !== undefined || files.length > 0)) {
+  const built = [];
+  for (const t of webTargets) {
+    if (!existsSync(join(root, t))) { problems.push(`${t}: not built yet (nothing to check)`); continue; }
+    for (const f of listAll(t)) {
+      built.push(f);
+      if (!/\.(js|mjs|cjs|html|json|map|txt|css|webmanifest)$/i.test(f)) continue;
+      counts.web++;
+      scanBytes(f, readFileSync(join(root, f)));
+    }
+  }
+  const src = existsSync(join(root, 'web/src')) ? walk(root, 'web/src').filter((f) => /\.(ts|tsx|js|jsx|mjs)$/.test(f)) : [];
+  for (const f of src) {
     const text = readFileSync(join(root, f), 'utf8');
-    for (const m of MARKERS) if (text.includes(m)) problems.push(`${f}: holds test model code ("${m}")`);
-    const lower = text.toLowerCase();
-    for (const tok of tokens) if (lower.includes(tok)) problems.push(`${f}: holds a registered App Check debug token`);
+    for (const m of text.matchAll(/=\s*import\.meta\.env(?![\w$.])/g)) {
+      problems.push(`${f}:${lineOf(text, m.index)}: an alias of import.meta.env (Vite then puts every VITE_ value in the build; read import.meta.env.VITE_X directly)`);
+    }
+    for (const m of text.matchAll(/fetch\(\s*[`'"]([^`'"]+)[`'"]/g)) {
+      const l = sharedFor(m[1]);
+      if (l && !built.some((b) => b.endsWith(`/${l}`))) {
+        problems.push(`${sharedPath(l)}: read at run time (${f}:${lineOf(text, m.index)}) but not in ${webTargets.join(', ')}`);
+      }
+    }
   }
 }
 
-function walkAll(rel) {
-  // The shared walk() skips dist and build folders, which are what this gate reads.
-  const abs = join(root, rel);
-  if (!statSync(abs).isDirectory()) return [rel];
-  return readdirSync(abs).flatMap((e) => walkAll(`${rel}/${e}`));
+// ---- android ----
+const androidSrc = 'android/app/src/main';
+if (want('android', existsSync(join(root, androidSrc)))) {
+  const code = existsSync(join(root, androidSrc)) ? walk(root, androidSrc).filter((f) => /\.(kt|java)$/.test(f)).map((f) => ({ f, text: readFileSync(join(root, f), 'utf8') })) : [];
+  const archives = config.releaseApk !== undefined ? [].concat(config.releaseApk)
+    : ['android/app/build/outputs/apk/release', 'android/app/build/outputs/bundle/release'].flatMap((d) => listAll(d).filter((f) => /\.(apk|aab)$/i.test(f)));
+  if (!archives.length) problems.push('android: no release APK or AAB built (android/app/build/outputs/apk/release or bundle/release)');
+  const named = [];
+  for (const { f, text } of code) {
+    for (const m of text.matchAll(/"([^"\n$]+)"/g)) { const l = sharedFor(m[1]); if (l) named.push({ l, where: `${f}:${lineOf(text, m.index)}` }); }
+  }
+  const readsClientId = code.some((c) => c.text.includes('default_web_client_id'));
+  counts.shared += new Set(named.map((n) => n.l)).size;
+  counts.clientId = readsClientId;
+  for (const a of archives) {
+    const abs = join(root, a);
+    if (!existsSync(abs)) { problems.push(`${a}: not built yet`); continue; }
+    const name = basename(a);
+    let entries;
+    try { entries = readZip(readFileSync(abs)); } catch (e) { problems.push(`${a}: could not open (${e.message})`); continue; }
+    let clientId = false;
+    for (const e of entries) {
+      if (/\.so$/.test(e.name) || e.size > 200 * 2 ** 20) continue;
+      counts.android++;
+      const data = e.data();
+      const s = scanBytes(`${name}!${e.name}`, data);
+      if (/\.dex$/.test(e.name)) {
+        for (const m of new Set([...s.matchAll(FAKE_CLASS)].map((x) => x[1] + x[2]))) problems.push(`${name}!${e.name}: holds ${m}`);
+        if (DEBUG_PROVIDER.test(s)) problems.push(`${name}!${e.name}: holds the debug App Check provider`);
+      }
+      if (/resources\.(arsc|pb)$/.test(e.name) && (s.includes('default_web_client_id') || data.toString('utf16le').includes('default_web_client_id'))) clientId = true;
+    }
+    for (const { l, where } of named) {
+      if (!entries.some((e) => e.name.endsWith(`/${l}`))) problems.push(`${sharedPath(l)}: read at run time (${where}) but not in ${name}`);
+    }
+    if (readsClientId && !clientId) problems.push(`${name}: default_web_client_id is read by the code but not in the resources (R8 or resource shrinking removed it)`);
+  }
 }
 
-finish('release_gate', problems, `${scanned} built files`);
+// ---- ios ----
+if (want('ios', existsSync(join(root, 'ios')))) {
+  const swift = existsSync(join(root, 'ios')) ? walk(root, 'ios').filter((f) => /\.swift$/.test(f) && !/(^|\/)(\w*Tests|Kit|Preview Content)\//.test(f)) : [];
+  const opens = [];
+  for (const f of swift) {
+    counts.ios++;
+    const shipped = stripDebug(readFileSync(join(root, f), 'utf8'));
+    shipped.split('\n').forEach((l, i) => { if (DEBUG_PROVIDER.test(l)) problems.push(`${f}:${i + 1}: the debug App Check provider outside #if DEBUG`); });
+    scanBytes(f, shipped);
+    for (const m of shipped.matchAll(/forResource:\s*"([^"]+)"\s*,\s*withExtension:\s*"([^"]+)"/g)) opens.push({ file: `${m[1]}.${m[2]}`, where: `${f}:${lineOf(shipped, m.index)}` });
+  }
+  const bundle = flag('ios-bundle');
+  if (bundle) {
+    if (!existsSync(join(root, bundle))) problems.push(`${bundle}: no such built app folder`);
+    else {
+      const all = listAll(bundle);
+      for (const f of all) {
+        const st = statSync(join(root, f));
+        if (st.size > 200 * 2 ** 20) continue;
+        counts.ios++;
+        const s = scanBytes(f, readFileSync(join(root, f)));
+        if (DEBUG_PROVIDER.test(s)) problems.push(`${f}: holds the debug App Check provider`);
+      }
+      for (const o of opens) if (!all.some((f) => basename(f) === o.file)) problems.push(`${o.file}: opened by the code (${o.where}) but not in ${bundle}`);
+    }
+  }
+}
+
+/** The entries of a zip file (an APK or AAB): name, size and a reader. */
+function readZip(buf) {
+  let e = buf.length - 22;
+  const stop = Math.max(0, buf.length - 65557);
+  while (e >= stop && buf.readUInt32LE(e) !== 0x06054b50) e--;
+  if (e < stop) throw new Error('no zip end record');
+  const count = buf.readUInt16LE(e + 10);
+  let p = buf.readUInt32LE(e + 16);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error(`bad zip entry ${i}`);
+    const method = buf.readUInt16LE(p + 10);
+    const csize = buf.readUInt32LE(p + 20);
+    const size = buf.readUInt32LE(p + 24);
+    const nlen = buf.readUInt16LE(p + 28);
+    const local = buf.readUInt32LE(p + 42);
+    const name = buf.toString('utf8', p + 46, p + 46 + nlen);
+    p += 46 + nlen + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
+    out.push({ name, size, data: () => {
+      const s = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+      const raw = buf.subarray(s, s + csize);
+      return method === 0 ? raw : inflateRawSync(raw);
+    } });
+  }
+  return out;
+}
+
+/** Swift with what does not ship blanked (same length): #if DEBUG branches, #if !DEBUG's #else, #Preview blocks. */
+function stripDebug(text) {
+  const lines = text.split('\n');
+  const stack = [];
+  const blank = () => (stack.length ? stack[stack.length - 1].blank : false);
+  let preview = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    let m;
+    if ((m = l.match(/^\s*#if\s+(.*)$/))) {
+      const kind = /^DEBUG\b/.test(m[1].trim()) ? 'debug' : /^!\s*DEBUG\b/.test(m[1].trim()) ? 'notdebug' : 'other';
+      const parent = blank();
+      stack.push({ kind, parent, blank: parent || kind === 'debug' });
+    } else if (/^\s*#(elseif|else)\b/.test(l) && stack.length) {
+      const top = stack[stack.length - 1];
+      top.blank = top.parent || top.kind === 'notdebug';
+    } else if (/^\s*#endif\b/.test(l) && stack.length) {
+      stack.pop();
+    } else if (blank()) {
+      lines[i] = l.replace(/[^\r]/g, ' ');
+      continue;
+    }
+    if (/^\s*#Preview\b/.test(l) || preview > 0) {
+      preview += (l.match(/\{/g) ?? []).length - (l.match(/\}/g) ?? []).length;
+      lines[i] = l.replace(/[^\r]/g, ' ');
+      if (preview <= 0) preview = 0;
+    }
+  }
+  return lines.join('\n');
+}
+
+const seen = [...new Set(problems)];
+finish('release_gate', seen, `web ${counts.web} built files, android ${counts.android} archive entries, ios ${counts.ios} files; ${tokens.length} registered tokens checked; android: ${counts.shared} shared files the code names found in the build${counts.clientId ? ', default_web_client_id kept' : ''}`);

@@ -186,3 +186,18 @@ A feature reaches a screen only when its id is passed to a router call that runs
 screen calls that path. An id in a label table (`mapOf`, `listOf`, a `Map`, an object or dictionary key), a `when`
 label, a lookup such as `label(id)`, or a call that runs nothing (`willUseCloud`, `describe`, `plan`) does not count.
 On iPhone the spec must go into a run call, or into a `let` that a run call in the same function takes.
+
+## release_gate (what ships, per platform)
+
+`node tools/gates/release_gate.mjs [--platform web,android,ios] [--ios-bundle <built .app folder>]`. Token values come
+from both debug token files at run time and are never printed, only the file and the offset.
+
+- web: the built folder (`releaseScan`, a string or a list) has no token and no test model; the source has no alias
+  of `import.meta.env`; every shared file a `fetch()` names is in the build.
+- Android: the release APK or AAB (`releaseApk`, else `android/app/build/outputs/{apk,bundle}/release`) is opened and
+  its dex, assets and resources scanned for tokens, Fake or Demo engines and the debug App Check provider; every
+  shared file the code names is inside; `default_web_client_id` is kept when the code reads it.
+- iPhone: Swift outside `#if DEBUG` has no debug provider and no token. The Mac runs it with `--ios-bundle` on the
+  built app: tokens, and every resource opened with `forResource:withExtension:` is in the bundle.
+
+`submit_ready` runs it as the "release scan" check.

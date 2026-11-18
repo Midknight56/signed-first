@@ -63,6 +63,19 @@ export function checkPublicText({ missing, exit, output }) {
   return verdict(false, `gates exit ${exit}: ${hits.join(' / ') || lines.slice(-2).join(' / ')}`);
 }
 
+export function checkReleaseScan({ exit, output }) {
+  const lines = output.trim().split('\n').map((l) => l.trim()).filter(Boolean);
+  if (exit === 0) return verdict(true, lines.find((l) => l.startsWith('release_gate:')) ?? 'release_gate PASS');
+  return verdict(false, `release_gate exit ${exit}: ${lines.filter((l) => !l.startsWith('release_gate:')).slice(0, 6).join(' / ') || lines.join(' / ')}`);
+}
+
+/** The kit's release_gate on the app's built web folder, release APK or AAB, and the iPhone code that ships. */
+export function releaseScanFacts(app, tokensFiles) {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const r = spawnSync(process.execPath, [join(here, 'release_gate.mjs'), '--root', app.repo, '--tokens-file', tokensFiles.join(',')], { encoding: 'utf8', timeout: 300000 });
+  return { exit: r.status ?? 1, output: `${r.stdout}\n${r.stderr}` };
+}
+
 // ---------- gathering the facts (read only) ----------
 const git = (cwd, args) => execFileSync('git', ['-c', 'safe.directory=*', ...args], { cwd, encoding: 'utf8', maxBuffer: 1 << 28 });
 
@@ -263,6 +276,7 @@ async function main() {
       'preview is main': checkPreview(pv),
       'debug tokens': checkTokens(await tokenFacts(pv.channelUrl, tokensFile)),
       'release APK': token ? checkApk(await apkFacts(app, token, cfg.apksigner)) : verdict(false, 'no Firebase login token'),
+      'release scan': checkReleaseScan(releaseScanFacts(app, [tokensFile, cfg.iosTokensFile ?? join(homedir(), '.cloudflare', 'buildhybridai-ios-appcheck-debug.local.txt')])),
       'secrets in git': checkSecretsInGit(gf),
       'session trailer': checkSessions(gf),
       'public text': checkPublicText(publicTextFacts(app)),
