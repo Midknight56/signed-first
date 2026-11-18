@@ -35,6 +35,8 @@ enum class FailureKind(val word: String) {
     DEVICE_QUOTA("device_quota"),
     DEVICE_MISSING("device_missing"),
     BACKGROUND("background"),
+    /** The model or its safety filter refused the content (a SAFETY stop, a blocked prompt). Never asked again. */
+    GUARDRAIL("guardrail"),
     BAD_OUTPUT("bad_output"),
     TIMEOUT("timeout"),
     CLOUD_OFF("cloud_off"),

@@ -49,7 +49,8 @@ public enum FailureKind: String, Codable, Sendable, CaseIterable {
   case background
   /// The prompt is longer than Apple's model can read. iPhone only.
   case contextTooLong = "context_too_long"
-  /// Apple's model refused the content. iPhone only.
+  /// The model or its safety filter refused the content: Apple's model, or a cloud SAFETY stop or blocked prompt.
+  /// Never asked again.
   case guardrail
   case badOutput = "bad_output"
   case timeout
@@ -114,8 +115,20 @@ public struct FeatureSpec: Sendable, Equatable {
 /// The result of a plain code check run on a model answer.
 public enum CheckResult: Sendable, Equatable {
   case pass
-  /// `rule` is the plain sentence put back to the model on the one retry.
+  /// `rule` is the plain sentence put back to the model on the one retry. The ledger stores the rule as the reason.
   case fail(rule: String)
+  /// As `fail`, with the ledger's reason code apart from the rule (as web's check returns { reason, rule }): the
+  /// ledger stores `reason` (for example "schema"), the retry line quotes `rule`.
+  case reject(reason: String, rule: String)
+
+  /// The reason the ledger stores and the rule the retry quotes; nil for `pass`.
+  public var rejection: (reason: String, rule: String)? {
+    switch self {
+    case .pass: return nil
+    case let .fail(rule): return (rule, rule)
+    case let .reject(reason, rule): return (reason, rule)
+    }
+  }
 }
 
 /// A usable answer and where it came from.

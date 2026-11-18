@@ -8,7 +8,8 @@ import { loadConfig, repoFiles, commitMessages, read, isText, finish, decodeList
 
 const { root, config, flag } = loadConfig();
 const ignore = config.secretsIgnore ?? [];
-const files = repoFiles(root).filter((f) => !ignore.some((p) => f === p || f.startsWith(p.endsWith('/') ? p : `${p}/`)));
+const all = repoFiles(root);
+const files = all.filter((f) => !ignore.some((p) => f === p || f.startsWith(p.endsWith('/') ? p : `${p}/`)));
 const problems = [];
 const self = new Set(['tools/gates/secrets_gate.mjs', 'tools/gates/_common.mjs']);
 
@@ -60,6 +61,14 @@ for (const f of files) {
       for (const imp of FORBIDDEN_IMPORTS) if (line.includes(imp)) problems.push(`${f}:${i + 1}: uses ${imp}, which needs the paid plan`);
     }
   });
+}
+
+// A Firebase config file holds the project's API key, and an app repo goes public: it fails even in an ignored folder.
+// Only the private kit repo, which keeps its configs on purpose, sets allowFirebaseConfigs in kit.gates.json.
+if (!config.allowFirebaseConfigs) {
+  for (const f of all.filter((f) => !files.includes(f))) {
+    if (/(^|\/)(google-services\.json|GoogleService-Info\.plist)$/i.test(f)) problems.push(`${f}: a Firebase config file (an ignored folder does not excuse it)`);
+  }
 }
 
 for (const { hash, body } of commitMessages(root)) {

@@ -1,5 +1,6 @@
 package com.midknightltd.hybridkit.preview
 
+import java.security.MessageDigest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.midknightltd.hybridkit.core.Clock
@@ -101,20 +102,51 @@ class WhatGoesUp(
     private val clock: Clock = Clock.SYSTEM,
     var presenter: PreviewPresenter? = null,
 ) {
+    /**
+     * Per feature: may the person tick "do not ask again"? False (spec C 16.A7) means the yes is a receipt bound to
+     * the exact payload, and no standing yes is ever stored. The default is true for every feature (today).
+     */
+    var canRememberFor: (feature: String) -> Boolean = { true }
+
+    /** The signed in account, part of each receipt: another account is asked again. */
+    var account: () -> String? = { null }
+
+    /** False when the app declared that this feature's yes is given for each payload: the sheet shows no box. */
+    fun canRemember(feature: String): Boolean = canRememberFor(feature)
+
+    /**
+     * The receipt of a payload: SHA-256 hex of the account, the feature, the exact text and the files. A saved job
+     * carries it; the same payload sends again with its receipt, one changed character asks again.
+     */
+    fun receipt(payload: Payload): String {
+        val parts = listOf(account() ?: "", payload.feature, payload.text) +
+            payload.attachments.map { "${it.kind}\u0000${it.bytes}\u0000${it.label}" }
+        val digest = MessageDigest.getInstance("SHA-256").digest(parts.joinToString("\u0001").toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun hasReceipt(receipt: String) = prefs.getBoolean("kit.preview_receipt.$receipt")
+
     /** One sheet at a time: a second ask at the same moment waits for the first answer (an app sheet holds one ask). */
     private val sheetLock = Mutex()
 
-    fun skipFor(feature: String): Boolean = prefs.getBoolean(skipKey(feature))
-    fun setSkip(feature: String, skip: Boolean) = prefs.putBoolean(skipKey(feature), skip)
+    fun skipFor(feature: String): Boolean = canRemember(feature) && prefs.getBoolean(skipKey(feature))
+
+    /** A feature whose yes is given for each payload never stores a standing yes. */
+    fun setSkip(feature: String, skip: Boolean) = prefs.putBoolean(skipKey(feature), skip && canRemember(feature))
 
     /** [alwaysAsk] is for photos and PDF pages, which are asked about every time. */
     suspend fun ask(payload: Payload, alwaysAsk: Boolean = false): Decision {
         deny.assertClean(payload)
+        val receipt = if (canRemember(payload.feature)) null else receipt(payload)
         val decision = if (!alwaysAsk && skipFor(payload.feature)) {
+            Decision.SEND
+        } else if (!alwaysAsk && receipt != null && hasReceipt(receipt)) {
             Decision.SEND
         } else {
             sheetLock.withLock { presenter?.present(payload) ?: Decision.NOT_NOW }
         }
+        if (decision == Decision.SEND && receipt != null) prefs.putBoolean("kit.preview_receipt.$receipt", true)
         if (decision == Decision.SEND) recordSent(payload)
         return decision
     }

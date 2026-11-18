@@ -122,6 +122,13 @@ export interface Preview {
   confirm(d: PayloadDescription): Promise<PreviewDecision>;
   setDontAsk(feature: string, on: boolean): Promise<void>;
   dontAsk(feature: string): boolean;
+  /** False when the app declared that this feature's yes is given for each payload (no "do not ask again"). */
+  canRemember(feature: string): boolean;
+  /**
+   * The receipt of a payload: SHA-256 hex of the account, the feature, the exact text and the files (not the model
+   * name). A saved job carries it; the same payload sends again with its receipt, one changed character asks again.
+   */
+  receipt(d: PayloadDescription): Promise<string>;
   recordSent(d: PayloadDescription): Promise<void>;
   recordKept(bytes: number): Promise<void>;
   log(): PayloadDescription[];

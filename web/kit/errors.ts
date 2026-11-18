@@ -62,6 +62,12 @@ function quotaInfo(details: unknown[] | undefined, message: string): { window: Q
   return { window, retryAfterMs };
 }
 
+/** Finish and block reasons that mean the content was refused (@firebase/ai FinishReason, BlockReason). */
+export const REFUSAL_REASONS = new Set([
+  'SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION', 'LANGUAGE',
+  'IMAGE_SAFETY', 'IMAGE_PROHIBITED_CONTENT', 'IMAGE_RECITATION', 'OTHER',
+]);
+
 /** Maps any thrown value to a HybridError. Never throws. */
 export function classifyError(e: unknown, ctx: { online?: boolean } = {}): HybridError {
   if (e instanceof HybridError) return e;
@@ -85,6 +91,13 @@ export function classifyError(e: unknown, ctx: { online?: boolean } = {}): Hybri
     if (status === 413) return make('too_big');
     if (status >= 400 && status < 500) return make('bad_request');
     return make('other');
+  }
+
+  // A stopped or blocked answer (@firebase/ai RESPONSE_ERROR). A refusal is its own kind and is never asked again (spec
+  // C 3815, and A and B); any other stop (MALFORMED_RESPONSE and the rest) is a bad answer.
+  if (/response-error$/.test(String(err.code ?? '')) || /was blocked due to/.test(message)) {
+    const reason = /was blocked due to ([A-Z_]+)/.exec(message)?.[1];
+    return make(reason && REFUSAL_REASONS.has(reason) ? 'guardrail' : 'bad_output');
   }
 
   // Device and browser errors (Chrome's Prompt API throws DOMExceptions).

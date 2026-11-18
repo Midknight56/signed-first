@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// The exact text and files a cloud call would send, and their size, shown before the send.
@@ -92,19 +93,58 @@ public actor WhatGoesUp {
   private(set) public var log: [CloudPayload] = []
   private(set) public var bytesSent = 0
 
-  public init(store: any KeyValueStore, denyList: DenyList = DenyList()) {
+  private let canRememberFor: @Sendable (String) -> Bool
+  private let account: @Sendable () -> String?
+
+  /// `canRemember`: per feature, may the person tick "do not ask again"? False (spec C 16.A7) means the yes is a
+  /// receipt bound to the exact payload, and no standing yes is ever stored. The default is true (today).
+  /// `account`: the signed in account, part of each receipt, so another account is asked again.
+  public init(
+    store: any KeyValueStore, denyList: DenyList = DenyList(),
+    canRemember: @escaping @Sendable (String) -> Bool = { _ in true },
+    account: @escaping @Sendable () -> String? = { nil }
+  ) {
     self.store = store
     self.denyList = denyList
+    self.canRememberFor = canRemember
+    self.account = account
+  }
+
+  /// False when the app declared that this feature's yes is given for each payload: the sheet shows no box.
+  public func canRemember(feature: String) -> Bool { canRememberFor(feature) }
+
+  /// The receipt of a payload: SHA-256 hex of the account, the feature, the exact text and the files. A saved job
+  /// carries it; the same payload sends again with its receipt, one changed character asks again.
+  public func receipt(for payload: CloudPayload) -> String {
+    let files = payload.attachments.map { [$0.kind, $0.name, String($0.bytes)].joined(separator: "\u{0}") }
+    let parts = [account() ?? "", payload.feature, payload.text] + files
+    let digest = SHA256.hash(data: Data(parts.joined(separator: "\u{1}").utf8))
+    return digest.map { String(format: "%02x", $0) }.joined()
+  }
+
+  /// True when the sheet must show before this payload goes up: files always ask; a feature that can remember asks
+  /// until "do not ask again"; a feature that cannot asks for each payload it has no receipt for.
+  public func needsSheet(for payload: CloudPayload) -> Bool {
+    if !payload.attachments.isEmpty { return true }
+    if canRemember(feature: payload.feature) { return !store.bool("skipSheet.\(payload.feature)") }
+    return !store.bool("sheetReceipt.\(receipt(for: payload))")
+  }
+
+  /// The person pressed Send on this payload. For a feature that cannot remember, this keeps its receipt.
+  public func approve(_ payload: CloudPayload) {
+    if !canRemember(feature: payload.feature) { store.set(true, for: "sheetReceipt.\(receipt(for: payload))") }
   }
 
   /// True when the sheet must show before this feature's next cloud send.
   public func needsSheet(feature: String, hasFiles: Bool) -> Bool {
     // Photos and PDF pages ask every time.
-    hasFiles || !store.bool("skipSheet.\(feature)")
+    // A feature that cannot remember asks for each payload: use needsSheet(for:) with the payload.
+    hasFiles || !canRemember(feature: feature) || !store.bool("skipSheet.\(feature)")
   }
 
+  /// A feature whose yes is given for each payload never stores a standing yes.
   public func setSkipSheet(_ skip: Bool, feature: String) {
-    store.set(skip, for: "skipSheet.\(feature)")
+    store.set(skip && canRemember(feature: feature), for: "skipSheet.\(feature)")
   }
 
   /// Checks the payload against the deny list. Throws when a personal field would go up.
