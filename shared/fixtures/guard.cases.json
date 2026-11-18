@@ -407,10 +407,13 @@
       ],
       "dropped": 1,
       "droppedLines": [],
-      "timeLines": [
-        "add one day"
-      ],
-      "daysAdded": 1
+      "daysAdded": 1,
+      "leftOut": [
+        {
+          "work": "add one day",
+          "why": "time"
+        }
+      ]
     },
     {
       "id": "G17b",
@@ -421,9 +424,6 @@
       ],
       "dropped": 1,
       "droppedLines": [],
-      "timeLines": [
-        "add one day"
-      ],
       "daysAdded": 1,
       "trades": [
         "carpentry",
@@ -433,6 +433,12 @@
         "flooring",
         "demolition",
         "hvac"
+      ],
+      "leftOut": [
+        {
+          "work": "add one day",
+          "why": "time"
+        }
       ]
     },
     {
@@ -444,8 +450,48 @@
       ],
       "dropped": 0,
       "droppedLines": [],
-      "timeLines": [],
+      "daysAdded": 1,
+      "leftOut": []
+    },
+    {
+      "id": "G18",
+      "ask": "add two pot lights in the hall, client supplies fixtures, adds one day",
+      "reply": "model/scope_draft/g18.json",
+      "keptWorks": [
+        "install pot lights"
+      ],
+      "dropped": 2,
+      "droppedLines": [],
+      "leftOut": [
+        {
+          "work": "install fixtures",
+          "why": "supplies"
+        },
+        {
+          "work": "adds one day",
+          "why": "time"
+        }
+      ],
       "daysAdded": 1
+    },
+    {
+      "id": "G18b",
+      "ask": "add two pot lights in the hall, client supplies fixtures, move the outlet by the door",
+      "reply": "model/scope_draft/g18b.json",
+      "keptWorks": [
+        "Install pot lights in the hall",
+        "Move the outlet"
+      ],
+      "dropped": 1,
+      "droppedLines": [],
+      "leftOut": [
+        {
+          "work": "Install fixtures",
+          "why": "repeat",
+          "line": 1
+        }
+      ],
+      "daysAdded": 0
     }
   ],
   "reader": [

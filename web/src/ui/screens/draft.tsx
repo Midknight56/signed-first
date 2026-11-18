@@ -279,13 +279,20 @@ export function PriceCard(p: { orderKey: string }) {
       await db.reprice(o.orderKey, false);
       void next;
     }
-    if (pick) await db.applyDraft(o.orderKey, db.order(o.orderKey)!.draftRevision, { lines: [], dropped: 0, droppedLines: [], timeLines: o.timeLines ?? [], daysAdded: db.order(o.orderKey)!.daysAdded, failed: false }, o.draftSource ?? 'HAND', o.draftModel ?? null, undefined, true);
+    if (pick) await db.applyDraft(o.orderKey, db.order(o.orderKey)!.draftRevision, { lines: [], dropped: 0, droppedLines: [], leftOut: o.leftOut ?? [], daysAdded: db.order(o.orderKey)!.daysAdded, failed: false }, o.draftSource ?? 'HAND', o.draftModel ?? null, undefined, true);
   };
-  const timeLines = o.timeLines ?? [];
-  const timeSheet = () => openSheet((close) => (
+  // Lines a content check left out, one chip per reason (repeats one chip each, since each names its line).
+  const leftOut = o.leftOut ?? [];
+  const leftGroups: Array<{ title: string; works: string[] }> = [];
+  const time = leftOut.filter((x) => x.why === 'time').map((x) => x.work);
+  const supplies = leftOut.filter((x) => x.why === 'supplies').map((x) => x.work);
+  if (time.length) leftGroups.push({ title: t('card.droppedTime', { n: time.length }), works: time });
+  if (supplies.length) leftGroups.push({ title: t('card.droppedSupplies', { n: supplies.length }), works: supplies });
+  for (const x of leftOut) if (x.why === 'repeat') leftGroups.push({ title: t('card.droppedRepeat', { line: x.line ?? 1 }), works: [x.work] });
+  const leftSheet = (g: { title: string; works: string[] }) => openSheet((close) => (
     <div class="stack">
-      <h2 id="sheet-title">{t('card.droppedTime', { n: timeLines.length })}</h2>
-      {timeLines.map((x) => <p key={x}>"{x}"</p>)}
+      <h2 id="sheet-title">{g.title}</h2>
+      {g.works.map((x) => <p key={x}>"{x}"</p>)}
       <div class="row end"><button class="primary" onClick={() => close()}>{t('common.ok')}</button></div>
     </div>
   ));
@@ -348,7 +355,7 @@ export function PriceCard(p: { orderKey: string }) {
         </div>
       )) : null}
       {!running ? <button class="text" disabled={o.lines.length >= 12} onClick={() => go(`/line/${o.orderKey}/new`)}>{t('card.addLine')}</button> : null}
-      {timeLines.length ? <button class="chip" onClick={timeSheet}>{t('card.droppedTime', { n: timeLines.length })}</button> : null}
+      {leftGroups.map((g) => <button key={g.title} class="chip" onClick={() => leftSheet(g)}>{g.title}</button>)}
       {dropped.length ? <button class="chip warn" onClick={droppedSheet}>{dropped.length === 1 ? t('card.dropped', { n: 1 }) : t('card.droppedMany', { n: dropped.length })}</button> : null}
     </section>
   );

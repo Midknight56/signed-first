@@ -8,6 +8,7 @@ import { daysPhrase, fmtDelta, fmtMoney } from './format';
 import { introOk } from './signing';
 import words from '../../../shared/rules/hours-words.json';
 import timeOnly from '../../../shared/rules/time-only.json';
+import suppliesOnly from '../../../shared/rules/supplies-only.json';
 import stopwords from '../../../shared/rules/stopwords.json';
 import type { Currency, Line, Material, PriceItem, Trade, Unit } from './types';
 
@@ -39,9 +40,28 @@ export interface ScopeResult {
   lines: Line[];
   dropped: number;
   droppedLines: string[];
-  /** Lines dropped because their work was only a time ("add one day"); shown with their own words. */
-  timeLines: string[];
+  /** Lines a content check left out, shown with their own words and the reason (spec 5.2 steps 3b and 6c). */
+  leftOut: LeftOut[];
   daysAdded: number;
+}
+
+/** time: the work was only a time. repeat: its source is a material of line `line`. supplies: it only says the client supplies something. */
+export interface LeftOut { work: string; why: 'time' | 'repeat' | 'supplies'; line?: number }
+
+const CLIENT_WORDS = new Set(suppliesOnly.clientWords);
+const SUPPLY_WORDS = new Set(suppliesOnly.supplyWords);
+const tokens = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+const stem = (t: string) => (t.length > 3 && t.endsWith('s') && !t.endsWith('ss') ? t.slice(0, -1) : t);
+
+/** The words of a source that name a thing: no stopwords, numbers, client words or supply words. */
+function thingWords(source: string): Set<string> {
+  return new Set(tokens(source).filter((t) => !TIME_FILLER.has(t) && !/^\d+$/.test(t) && !CLIENT_WORDS.has(t) && !SUPPLY_WORDS.has(t)).map(stem));
+}
+
+/** True when the source says the client supplies something (a client word and a supply word). */
+export function isSuppliesStatement(source: string): boolean {
+  const t = tokens(source);
+  return t.some((x) => CLIENT_WORDS.has(x)) && t.some((x) => SUPPLY_WORDS.has(x));
 }
 
 const TIME_WORDS = new Set(timeOnly.timeWords);
@@ -98,7 +118,7 @@ function buildMaterial(m: RawLine['materials'][number], book: readonly PriceItem
 }
 
 export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
-  const fail: ScopeResult = { failed: true, lines: [], dropped: 0, droppedLines: [], timeLines: [], daysAdded: 0 };
+  const fail: ScopeResult = { failed: true, lines: [], dropped: 0, droppedLines: [], leftOut: [], daysAdded: 0 };
   const obj = parse(raw);
   if (!isObj(obj) || !Array.isArray(obj.lines)) return fail;
   // The model's hours are never used as given (step 7), so a bad value there cannot cost the answer.
@@ -107,11 +127,12 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
   if (!schemaGuard().check('scope-draft.schema.json', cleaned).ok) return fail;
   let dropped = 0;
   const droppedLines: string[] = [];
-  const timeLines: string[] = [];
+  const left: Array<LeftOut & { at: number }> = [];
+  const at: number[] = [];
   const seen = new Set<string>();
   const lines: Line[] = [];
 
-  for (const item of obj.lines as RawLine[]) {
+  for (const [index, item] of (obj.lines as RawLine[]).entries()) {
     if (!quoteOk(ctx.askScrubbed, item.source)) {
       dropped++;
       droppedLines.push(item.work);
@@ -119,7 +140,7 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
     }
     if (isTimeOnly(item.work)) {
       dropped++;
-      if (!timeLines.includes(item.work)) timeLines.push(item.work);
+      if (!left.some((x) => x.work === item.work)) left.push({ work: item.work, why: 'time', at: index });
       continue;
     }
     const key = `${normQuote(item.source)}|${normQuote(item.work)}`;
@@ -166,8 +187,28 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
       line.minutesFrom = 'book';
     }
     lines.push(line);
+    at.push(index);
   }
-  return { failed: false, lines, dropped, droppedLines, timeLines, daysAdded: daysInAsk(ctx.askScrubbed) };
+  // Step 6c: a line whose source names only a material another line already holds repeats that line; a line whose
+  // source only says the client supplies something names no work. Both are left out and shown.
+  const gone = new Set<number>();
+  const repeatOf = new Map<number, number>();
+  lines.forEach((l, i) => {
+    const words = thingWords(l.source);
+    const holder = words.size === 0 ? -1 : lines.findIndex((o, j) => j !== i && !gone.has(j) && o.materials.length > 0 &&
+      [...words].every((w) => o.materials.some((m) => thingWords(m.name).has(w))));
+    if (holder >= 0) { gone.add(i); repeatOf.set(i, holder); }
+    else if (isSuppliesStatement(l.source)) gone.add(i);
+  });
+  const kept = lines.filter((_, i) => !gone.has(i));
+  for (const i of gone) {
+    dropped++;
+    const holder = repeatOf.get(i);
+    left.push(holder === undefined ? { work: lines[i]!.work, why: 'supplies', at: at[i]! } : { work: lines[i]!.work, why: 'repeat', line: kept.indexOf(lines[holder]!) + 1, at: at[i]! });
+  }
+  kept.forEach((l, i) => (l.id = `l${i + 1}`));
+  const leftOut = left.sort((a, b) => a.at - b.at).map(({ at: _at, ...x }) => x);
+  return { failed: false, lines: kept, dropped, droppedLines, leftOut, daysAdded: daysInAsk(ctx.askScrubbed) };
 }
 
 // ---------- A3 ----------

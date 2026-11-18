@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { loadShared } from './fixtures';
 import {
   isTimeOnly,
+  isSuppliesStatement,
   checkScopeDraft, checkSecondReader, checkClauseCards, checkClientFields, checkIntro, checkSummaryIntro,
   buildJobSummary, CODE_SUMMARY_INTRO,
 } from '../../src/domain/checks';
@@ -39,7 +40,7 @@ describe('A1 guard cases (G1 to G7, V04, V05, V08, V10)', () => {
     expect(out.lines.map((l) => l.work)).toEqual(c.keptWorks);
     expect(out.dropped).toBe(c.dropped);
     if (c.droppedLines) expect(out.droppedLines).toEqual(c.droppedLines);
-    if (c.timeLines) expect((out as { timeLines?: string[] }).timeLines).toEqual(c.timeLines);
+    if (c.leftOut) expect((out as { leftOut?: unknown[] }).leftOut).toEqual(c.leftOut);
     if (c.minutes) expect(out.lines.map((l) => l.minutes)).toEqual(c.minutes);
     if (c.minutesFrom) expect(out.lines.map((l) => l.minutesFrom)).toEqual(c.minutesFrom);
     if (c.credit) expect(out.lines.map((l) => l.credit)).toEqual(c.credit);
@@ -176,4 +177,11 @@ describe('A1 time only lines (spec 5.2 step 6b, lead pick 17 Nov)', () => {
     ['add a week to the schedule', true], ['add one day of drywall patching', false], ['2 hours of labour', false],
     ['install pot lights', false], ['day rate electrician', false], ['add pot lights', false],
   ])('%s -> %s', (work, yes) => expect(isTimeOnly(work)).toBe(yes));
+});
+
+describe('A1 supplies statements (spec 5.2 step 6c, lead pick 17 Nov)', () => {
+  it.each([
+    ['client supplies fixtures', true], ['homeowner provided the tile', true], ['the customer will bring the vanity', true],
+    ['move the outlet by the door', false], ['supply and install a new sink', false], ['add two pot lights in the hall', false],
+  ])('%s -> %s', (source, yes) => expect(isSuppliesStatement(source)).toBe(yes));
 });
