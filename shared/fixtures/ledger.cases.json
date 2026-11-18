@@ -1,0 +1,212 @@
+{
+  "about": "Ledger export (spec 6.9). Web app/files.ts ledgerCsvOf and ledgerPdfModel write expectedCsv and expectedPdfText; Android must produce the same bytes and text.",
+  "cases": [
+    {
+      "name": "every status, commas, quotes, a formula guard, a credit",
+      "businessName": "Tall Thistle Renovations",
+      "job": {
+        "name": "Whitfield basement",
+        "clientName": "Dana Whitfield",
+        "currency": "CAD",
+        "contractCents": 4850000,
+        "summary": {
+          "text": "Two extras signed. One refused."
+        }
+      },
+      "orders": [
+        {
+          "number": 3,
+          "displayLabel": "Change order 3",
+          "orderKey": "k0000000000000000003",
+          "status": "draft",
+          "rates": {
+            "currency": "CAD"
+          },
+          "askedOn": "2026-11-14",
+          "lines": [
+            {
+              "work": "=SUM(A1)"
+            }
+          ],
+          "totals": {
+            "complete": false,
+            "labourCents": 0,
+            "materialsCents": 0,
+            "markupCents": 0,
+            "subtotalCents": 0,
+            "taxCents": 0,
+            "totalCents": 0
+          },
+          "daysAdded": 0
+        },
+        {
+          "number": 1,
+          "displayLabel": "Change order 1",
+          "orderKey": "k0000000000000000001",
+          "status": "signed",
+          "rates": {
+            "currency": "CAD"
+          },
+          "askedOn": "2026-11-14",
+          "lines": [
+            {
+              "work": "Pot light, install in finished ceiling"
+            },
+            {
+              "work": "Patch \"small\" holes"
+            }
+          ],
+          "totals": {
+            "complete": true,
+            "labourCents": 14400,
+            "materialsCents": 9800,
+            "markupCents": 2420,
+            "subtotalCents": 26620,
+            "taxCents": 3993,
+            "totalCents": 30613
+          },
+          "daysAdded": 1,
+          "signature": {
+            "signedAtDevice": "2026-11-15T10:04:00-05:00",
+            "recordHash": "a3f09c1e77777777777777777777777777777777777777777777777777777777"
+          }
+        },
+        {
+          "number": 2,
+          "displayLabel": "Change order 2",
+          "orderKey": "k0000000000000000002",
+          "status": "declined",
+          "rates": {
+            "currency": "CAD"
+          },
+          "askedOn": "2026-11-14",
+          "lines": [
+            {
+              "work": "Move the panel"
+            }
+          ],
+          "totals": {
+            "complete": true,
+            "labourCents": 30000,
+            "materialsCents": 0,
+            "markupCents": 3000,
+            "subtotalCents": 33000,
+            "taxCents": 4950,
+            "totalCents": 37950
+          },
+          "daysAdded": 2
+        },
+        {
+          "number": 4,
+          "displayLabel": "Change order 4",
+          "orderKey": "k0000000000000000004",
+          "status": "signed",
+          "rates": {
+            "currency": "CAD"
+          },
+          "askedOn": "2026-11-14",
+          "lines": [
+            {
+              "work": "Credit: client supplies tile"
+            }
+          ],
+          "totals": {
+            "complete": true,
+            "labourCents": 0,
+            "materialsCents": -4500,
+            "markupCents": 0,
+            "subtotalCents": -4500,
+            "taxCents": -675,
+            "totalCents": -5175
+          },
+          "daysAdded": 0,
+          "signature": {
+            "signedAtDevice": "2026-11-16T08:30:00-05:00",
+            "recordHash": "0b6e44d2cccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "number": 5,
+          "displayLabel": "Change order 5",
+          "orderKey": "k0000000000000000005",
+          "status": "void",
+          "rates": {
+            "currency": "CAD"
+          },
+          "askedOn": "2026-11-14",
+          "lines": [
+            {
+              "work": "Extra outlet"
+            }
+          ],
+          "totals": {
+            "complete": true,
+            "labourCents": 9000,
+            "materialsCents": 1200,
+            "markupCents": 1020,
+            "subtotalCents": 11220,
+            "taxCents": 1683,
+            "totalCents": 12903
+          },
+          "daysAdded": 1,
+          "signature": {
+            "signedAtDevice": "2026-11-16T09:00:00-05:00",
+            "recordHash": "ffff000011111111111111111111111111111111111111111111111111111111"
+          }
+        }
+      ],
+      "expectedCsv": "number,display_label,order_key,status,currency,asked_on,signed_at,work,labour,materials,markup,subtotal,tax,total,days,record_code\r\n1,Change order 1,k0000000000000000001,signed,CAD,2026-11-14,2026-11-15T10:04:00-05:00,\"Pot light, install in finished ceiling; Patch \"\"small\"\" holes\",144.00,98.00,24.20,266.20,39.93,306.13,1,A3F0 9C1E\r\n2,Change order 2,k0000000000000000002,declined,CAD,2026-11-14,,Move the panel,300.00,0.00,30.00,330.00,49.50,379.50,2,\r\n3,Change order 3,k0000000000000000003,draft,CAD,2026-11-14,,'=SUM(A1),0.00,0.00,0.00,0.00,0.00,0.00,0,\r\n4,Change order 4,k0000000000000000004,signed,CAD,2026-11-14,2026-11-16T08:30:00-05:00,Credit: client supplies tile,0.00,'-45.00,0.00,'-45.00,'-6.75,'-51.75,0,0B6E 44D2\r\n5,Change order 5,k0000000000000000005,void,CAD,2026-11-14,2026-11-16T09:00:00-05:00,Extra outlet,90.00,12.00,10.20,112.20,16.83,129.03,1,FFFF 0000\r\n,Signed total,,signed,CAD,,,,,,,,,254.38,1,\r\n",
+      "expectedPdfText": [
+        "Tall Thistle Renovations",
+        "Whitfield basement",
+        "Dana Whitfield",
+        "Change order",
+        "Status",
+        "Days",
+        "Total",
+        "Change order 1",
+        "Signed",
+        "1",
+        "+$306.13",
+        "Change order 2",
+        "Client said no",
+        "2",
+        "+$379.50",
+        "Change order 3",
+        "Draft",
+        "0",
+        "",
+        "Change order 4",
+        "Signed",
+        "0",
+        "-$51.75",
+        "Change order 5",
+        "Void",
+        "1",
+        "+$129.03",
+        "Signed extras +$254.38, +1 day",
+        "Now $48,754.38",
+        "Two extras signed. One refused."
+      ]
+    },
+    {
+      "name": "no orders, no client, no contract, GBP",
+      "businessName": "Birch Line Builds",
+      "job": {
+        "name": "Shed",
+        "currency": "GBP"
+      },
+      "orders": [],
+      "expectedCsv": "number,display_label,order_key,status,currency,asked_on,signed_at,work,labour,materials,markup,subtotal,tax,total,days,record_code\r\n,Signed total,,signed,,,,,,,,,,0.00,0,\r\n",
+      "expectedPdfText": [
+        "Birch Line Builds",
+        "Shed",
+        "Change order",
+        "Status",
+        "Days",
+        "Total",
+        "Signed extras £0.00, +0 days"
+      ]
+    }
+  ]
+}

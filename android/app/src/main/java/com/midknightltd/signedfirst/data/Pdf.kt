@@ -104,7 +104,7 @@ data class PdfFooter(val label: String, val orderKey: String, val hash: String?)
  * The thin renderer (web renderPdf): Letter for CAD and USD, A4 otherwise; margins 48; Barlow embedded. It lays the
  * pages out twice: the first pass only counts them, so the second can write "Page n of N" on each page (V55).
  */
-fun renderPdf(context: Context, items: List<PdfItem>, footer: PdfFooter, currency: String): ByteArray {
+fun renderPdf(context: Context, items: List<PdfItem>, footer: PdfFooter?, currency: String): ByteArray {
     val regular = runCatching { Typeface.createFromAsset(context.assets, "fonts/Barlow-Regular.ttf") }.getOrDefault(Typeface.SANS_SERIF)
     val bold = runCatching { Typeface.createFromAsset(context.assets, "fonts/Barlow-SemiBold.ttf") }.getOrDefault(Typeface.DEFAULT_BOLD)
     val count = PdfLayout(items, footer, currency, regular, bold, doc = null, total = 0).run()
@@ -117,19 +117,19 @@ fun renderPdf(context: Context, items: List<PdfItem>, footer: PdfFooter, currenc
 }
 
 /** How many pages [renderPdf] makes for these items (the first pass alone). */
-fun countPdfPages(context: Context, items: List<PdfItem>, footer: PdfFooter, currency: String): Int {
+fun countPdfPages(context: Context, items: List<PdfItem>, footer: PdfFooter?, currency: String): Int {
     val regular = runCatching { Typeface.createFromAsset(context.assets, "fonts/Barlow-Regular.ttf") }.getOrDefault(Typeface.SANS_SERIF)
     val bold = runCatching { Typeface.createFromAsset(context.assets, "fonts/Barlow-SemiBold.ttf") }.getOrDefault(Typeface.DEFAULT_BOLD)
     return PdfLayout(items, footer, currency, regular, bold, doc = null, total = 0).run()
 }
 
 /** The renderer the app uses. The PC test phone has no PDF writer, so its tests swap in a stand in here. */
-internal var pdfRenderer: (Context, List<PdfItem>, PdfFooter, String) -> ByteArray = ::renderPdf
+internal var pdfRenderer: (Context, List<PdfItem>, PdfFooter?, String) -> ByteArray = ::renderPdf
 
 /** Lays the pages out; with no document it only counts them. */
 internal class PdfLayout(
     private val items: List<PdfItem>,
-    private val footer: PdfFooter,
+    private val footer: PdfFooter?,
     currency: String,
     private val regular: Typeface,
     private val bold: Typeface,
@@ -190,9 +190,10 @@ internal class PdfLayout(
 
     private fun finishPage() {
         val c = canvas ?: return
-        val parts = listOfNotNull(footer.label, footer.orderKey, footer.hash?.let { "Record code ${recordCode(it)}" }, "Page $pageNo of $total")
+        // A ledger has no footer: only "Page n of N" (web renderPdf with footer null).
+        val parts = listOfNotNull(footer?.label, footer?.orderKey, footer?.hash?.let { "Record code ${recordCode(it)}" }, "Page $pageNo of $total")
         c.drawText(parts.joinToString("   "), m, h - m + 6, font(false, 10))
-        footer.hash?.let { c.drawText(it, m, h - m + 18, font(false, 7)) }
+        footer?.hash?.let { c.drawText(it, m, h - m + 18, font(false, 7)) }
         doc?.finishPage(page)
         canvas = null
     }
@@ -304,10 +305,13 @@ fun Core.writeOrderPdf(context: Context, o: OrderRecord): File? {
 internal var pdfUri: (Context, File) -> android.net.Uri = { c, f -> FileProvider.getUriForFile(c, "${c.packageName}.files", f) }
 
 /** The share sheet for a written PDF: FileProvider with a read grant. */
-fun pdfShareIntent(context: Context, file: File, title: String): Intent {
+fun pdfShareIntent(context: Context, file: File, title: String): Intent = shareFileIntent(context, file, "application/pdf", title)
+
+/** The share sheet for a file in the shared cache folder (a PDF or a ledger CSV): FileProvider with a read grant. */
+fun shareFileIntent(context: Context, file: File, mime: String, title: String): Intent {
     val uri = pdfUri(context, file)
     val send = Intent(Intent.ACTION_SEND).apply {
-        type = "application/pdf"
+        type = mime
         putExtra(Intent.EXTRA_STREAM, uri)
         putExtra(Intent.EXTRA_TITLE, file.name)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
