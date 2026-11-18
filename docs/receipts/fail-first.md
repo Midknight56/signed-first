@@ -23,3 +23,4 @@ Each test file was run before its code existed. The failing run is recorded here
 | 17 Nov 2026, 7:44 PM | review cases V01 to V61 that code alone proves (20) | V52: `jobSummaryWorks is not a function`; the old caller sent the oldest 20 works, not the newest 20 | 348 passed |
 | 17 Nov 2026, 7:45 PM | review cases on the device store V26 to V31, V59 (5) | V59: `Error: cannot void` after the second replacement was already saved as signed | 353 passed |
 | 17 Nov 2026, 7:48 PM | V16 second reader model (1) | `readerModelPlan is not a function`; before, no code kept A3 off the model that answered A1 | 354 passed |
+| 17 Nov 2026, 7:49 PM | V54 storage that fails (1) | the order in memory changed although the write threw | 355 passed |

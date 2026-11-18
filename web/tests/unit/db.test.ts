@@ -173,3 +173,26 @@ describe('review cases on the device store (spec 9.8)', () => {
     expect(signed.note!.text).toBe(copy.noteText);
   });
 });
+
+describe('V54: storage that fails (spec 9.8)', () => {
+  const strokes = [{ p: [0, 0, 0, 60, 40, 10, 120, 0, 20, 180, 40, 30, 240, 0, 40, 300, 40, 50, 360, 0, 60, 420, 40, 70] }];
+  it('a failed write is an error and leaves nothing changed in memory; signing keeps the draft and no journal entry', async () => {
+    const inner = createMemoryStore();
+    let full = false;
+    const store = { ...inner, async set(k: string, v: unknown) { if (full) throw new Error('QuotaExceededError'); return inner.set(k, v); } };
+    db = new Db(store, { now, offsetMinutes: () => -300 });
+    await db.load();
+    await db.loadReadyWorkspace();
+    const o = await db.newDraft(db.jobs()[0]!.jobKey, 'move the outlet by the door');
+    await db.addLine(o.orderKey, { work: 'Move the outlet', trade: 'electrical', qtyMilli: 1000, unit: 'each', credit: false, taskItemId: 't-outlet-move' });
+    const before = db.order(o.orderKey)!;
+    const journalBefore = Object.keys(db.state.value.journal).length;
+    full = true;
+    await expect(db.addLine(o.orderKey, { work: 'Second', trade: 'electrical', qtyMilli: 1000, unit: 'each', credit: false })).rejects.toThrow();
+    expect(db.order(o.orderKey)).toEqual(before);
+    await expect(db.sign(o.orderKey, db.snapshot(o.orderKey)!, { signerName: 'Dana Whitfield', strokes, aspectMilli: 3000, online: false })).rejects.toThrow();
+    expect(db.order(o.orderKey)!.status).toBe('draft');
+    expect(Object.keys(db.state.value.journal)).toHaveLength(journalBefore);
+    expect(db.journal(o.orderKey)).toBeUndefined();
+  });
+});
