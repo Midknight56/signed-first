@@ -37,6 +37,7 @@ import com.midknightltd.signedfirst.data.Core
 import com.midknightltd.signedfirst.data.SigningSession
 import com.midknightltd.signedfirst.data.replaceDraft
 import com.midknightltd.signedfirst.data.sign
+import com.midknightltd.signedfirst.data.jobNowCents
 import com.midknightltd.signedfirst.data.waitingCount
 import com.midknightltd.signedfirst.data.title
 import com.midknightltd.signedfirst.data.verify
@@ -167,74 +168,72 @@ fun SignScreen(
     }
 }
 
-// 3.11 Signed
+// 3.11 Signed (web: sign.tsx Signed)
 @Composable
 fun SignedScreen(
     core: Core,
     orderId: String,
     onDone: () -> Unit,
+    onNewExtra: (String) -> Unit = {},
 ) {
     val workspace by core.workspace.collectAsState()
     val order = workspace.orders[orderId]
 
-    ScreenScaffold(
-        title = order?.displayLabel ?: S("signed.stamp"),
-        onBack = onDone,
-        syncWords = core.syncWords(),
-        online = core.online,
-        waitingCount = core.waitingCount,
-    ) {
-        if (order == null || order.signature == null) {
+    ScreenScaffold(title = order?.displayLabel ?: S("signed.stamp"), onBack = onDone) {
+        val sig = order?.signature
+        if (order == null || sig == null) {
             ErrorLine(S("job.error"))
             return@ScreenScaffold
         }
-
+        val cur = order.rates.currency
+        val job = workspace.jobs[order.jobId]
         Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = Tokens.hero),
+            Modifier.fillMaxWidth().padding(vertical = Tokens.hero),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Tokens.edge),
         ) {
             StampBox(
                 text = S("signed.stamp"),
-                subtext = Fmt.dateText(order.signature.signedAtDevice),
+                subtext = "${Fmt.timeText(sig.signedAtDevice, sig.signedZoneOffsetMinutes)}, ${Fmt.dateText(sig.signedAtDevice)}",
             )
-            Text(
-                text = S("signed.by", "name" to order.signature.signerName),
-                style = Type.title,
-            )
-            Text(
-                text = "${Fmt.dayText(order.signature.signedAtDevice)}, ${Fmt.timeText(order.signature.signedAtDevice, order.signature.signedZoneOffsetMinutes)}",
-                style = Type.small,
-            )
-        }
-
-        PaperCard {
-            Text(S("signed.recordCode", "code" to order.signature.recordHash.take(12)), style = Type.monoSmall)
-            Text(
-                text = S("extra.verifyNote"),
-                style = Type.small.copy(color = Tokens.inkSoft),
-            )
+            Text("${Fmt.delta(order.totals.totalCents, cur)}, ${com.midknightltd.signedfirst.logic.fmtDaysDelta(order.daysAdded)}", style = Type.moneyLarge)
+            Text(S("signed.by", "name" to sig.signerName), style = Type.title)
+            Perforation()
+            Text(signedSaveLine(core, workspace, order.id), style = Type.body)
+            if (job?.contractCents != null) Text(S("signed.jobNow", "money" to Fmt.money(core.jobNowCents(job), cur)), style = Type.bodyStrong)
+            Text(S("signed.recordCode", "code" to com.midknightltd.signedfirst.logic.recordCode(sig.recordHash)), style = Type.monoSmall)
         }
 
         val context = LocalContext.current
+        var making by remember { mutableStateOf(false) }
         var pdfFailed by remember { mutableStateOf(false) }
         PaperButton(
-            text = S("signed.share"),
-            onClick = { pdfFailed = !core.shareOrderPdf(context, order) },
-            kind = PaperButtonKind.Secondary,
+            text = if (making) S("signed.makingPdf") else S("signed.share"),
+            onClick = {
+                making = true
+                pdfFailed = !core.shareOrderPdf(context, order)
+                making = false
+            },
+            enabled = !making,
             fullWidth = true,
             tag = "signed-sharePdf",
         )
         if (pdfFailed) ErrorLine(S("signed.pdfFailed"))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            PaperButton(text = S("signed.backToJob"), onClick = onDone, kind = PaperButtonKind.Text, tag = "signed-done")
+            PaperButton(text = S("signed.newExtra"), onClick = { onNewExtra(order.jobId) }, kind = PaperButtonKind.Text, tag = "signed-newExtra")
+        }
+    }
+}
 
-        PaperButton(
-            text = S("common.done"),
-            onClick = onDone,
-            fullWidth = true,
-            tag = "signed-done",
-        )
+/** Spec 3.11 save line, from this order's newest journal entry (web: sign.tsx syncLine). */
+private fun signedSaveLine(core: Core, w: com.midknightltd.signedfirst.data.Workspace, orderId: String): String {
+    val e = w.journal.values.filter { it.target.endsWith("/orders/$orderId") }.maxByOrNull { it.createdAt }
+    return when {
+        e?.state == "synced" -> S("signed.synced")
+        e?.state == "conflict" || e?.state == "failed" -> S("signed.conflict")
+        !core.online -> S("signed.offline")
+        else -> S("signed.syncing")
     }
 }
 

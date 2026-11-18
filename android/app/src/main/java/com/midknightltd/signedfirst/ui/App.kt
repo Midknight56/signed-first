@@ -148,6 +148,7 @@ fun SignedApp(
                 if (order != null) nav.resetTo(ScreenDest.JobLedger(order.jobId))
                 else nav.resetTo(ScreenDest.Home)
             },
+            onNewExtra = { jobId -> nav.replace(ScreenDest.Ask(jobId)) },
         )
         // 3.12 Signed Extra
         is ScreenDest.SignedExtra -> SignedExtraScreen(
