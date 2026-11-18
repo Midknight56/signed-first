@@ -80,6 +80,8 @@ struct RefuseWholeTests {
     let ungrounded = goodLine.replacingOccurrences(of: "add two pot lights", with: "paint the roof")
     let out = checks.scopeDraft(#"{"lines":[\#(goodLine),\#(ungrounded)]}"#, ctx())
     #expect(!out.failed && out.lines.count == 1 && out.dropped == 1)
+    // The dropped row is kept for the card's "1 line left out" sheet, never dropped silently.
+    #expect(out.droppedLines == ["Add pot lights"])
   }
 
   func readerCtx() -> Checks.ReaderContext { Checks.ReaderContext(askScrubbed: ask, lines: [], book: w1Book(), currency: .CAD) }

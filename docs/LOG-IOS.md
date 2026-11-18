@@ -96,7 +96,7 @@ DONE
   "1{n|draft|drafts}" before; `testNoUnfilledWordsOnHomeAndCard` failed with the old fill and passes now.
 - Tests: logic 53, app 36, UI 2, all green.
 
-## ios-sf-refuse: a bad model answer is refused whole (17 Nov)
+## Refuse whole lane: a bad model answer is refused whole (17 Nov)
 
 - `Checks.scopeDraft`, `secondReader` and `clauseCards` now check the whole answer with the schema. A break returns
   `failed: true`, no rows, and `rule` set to "keep to the limits: " plus the first broken field and limit, for example
