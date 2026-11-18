@@ -67,7 +67,7 @@ export function PriceBook() {
       <TopBar title={t('book.title')} />
       <main class="content">
         {db.loadError.value ? (
-          <div class="banner bad" role="alert"><p>{t('book.error')}</p><button onClick={() => void db.load()}>{t('common.tryAgain')}</button></div>
+          <div class="banner bad" role="alert"><p>{t('err.load')}</p><button onClick={() => void db.load()}>{t('common.tryAgain')}</button></div>
         ) : !db.loaded.value ? (
           [0, 1, 2].map((i) => <div class="skeleton" key={i} />)
         ) : all.length === 0 ? (
