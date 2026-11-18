@@ -22,8 +22,8 @@ needed.
 
 1. Download `signed-first.apk` on the phone. Open it from the download notice, or from **Files**, **Downloads**.
 2. Android says "For your security, your phone currently isn't allowed to install unknown apps from this source."
-   Press **Settings**, turn on **Allow from this source**, then go back. Some phone makers word this a little
-   differently.
+   Press **Settings**, turn on **Allow from this source**, then go back. If the phone shows the file list again,
+   open `signed-first.apk` again. Some phone makers word this a little differently.
 3. "Do you want to install this app?" Press **Install**.
 4. "App installed." Press **Open**.
 5. The first card reads "Price the extra." The test steps below are the same on Android.
