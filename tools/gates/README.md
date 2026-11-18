@@ -29,7 +29,9 @@ holdIfGameUp('my_gate');
 ```
 
 In an npm script, put `node ../tools/gates/game_guard.mjs e2e &&` in front of `playwright test` (it runs once,
-before Playwright starts its web server). `layout_gate.mjs` calls it before the memory floor. In a shell: `powershell -NoProfile -ExecutionPolicy Bypass -File
+before Playwright starts its web server). For a direct `npx playwright test`, add `globalSetup: '../tools/gates/playwright_guard.mjs'` to
+`web/playwright.config.ts`. It runs once, not per worker; Playwright has already started its web server by then
+and stops it on the exit (tested). `layout_gate.mjs` calls it before the memory floor. In a shell: `powershell -NoProfile -ExecutionPolicy Bypass -File
 tools/gates/game_up.ps1` exits 1 while a game is up. Test: `node --test tools/gates/test/game_up.test.mjs` (a copy of
 node.exe named `KitFake-Win64-Shipping.exe` stands in for the game).
 
