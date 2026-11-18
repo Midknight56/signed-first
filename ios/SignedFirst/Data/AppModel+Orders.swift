@@ -330,8 +330,8 @@ extension AppModel {
 
   func exportOrders(_ job: JobRecord) -> [ExportOrder] {
     orders(of: job).map { o in
-      let when: String
-      if o.status == .signed, let at = o.signature?.signedAtDevice { when = String(at.prefix(10)) } else { when = "" }
+      // The full signedAtDevice of any order with a signature, void too (web ledgerCsvOf).
+      let when = o.signature?.signedAtDevice ?? ""
       return ExportOrder(number: o.number, displayLabel: o.displayLabel, orderKey: o.orderKey, status: o.status.rawValue, currency: o.rates.currency,
                          askedOn: o.askedOn, signedAt: when, work: o.lines.map(\.work).joined(separator: "; "), totals: o.totals,
                          days: o.daysAdded, recordCode: o.signature.map { Fmt.recordCode($0.recordHash) } ?? "")
@@ -339,6 +339,28 @@ extension AppModel {
   }
 
   func ledgerCsv(_ job: JobRecord) -> String { LedgerCsv.build(exportOrders(job)) }
+
+  func ledgerPdf(_ job: JobRecord) -> PdfModel {
+    let blocks = LedgerPdf.blocks(businessName: business?.businessName ?? "", jobName: job.name, clientName: job.clientName, currency: job.currency,
+                                  contractCents: job.contractCents, summary: job.summary?.text, orders: exportOrders(job))
+    return PdfModel(pageSize: PdfModel.letter(job.currency) ? (612, 792) : (595, 842), blocks: blocks)
+  }
+
+  /// "Ledger as PDF" or "Ledger as CSV": writes ledger-{jobKey}.pdf or .csv and logs export_start, then export_done with
+  /// the format and the outcome (Android Ledger.kt exportLedger). Nil when the file could not be made.
+  func exportLedger(_ job: JobRecord, pdf: Bool) -> URL? {
+    let format = pdf ? "pdf" : "csv"
+    telemetry.log("export_start")
+    let url = FileManager.default.temporaryDirectory.appending(path: "ledger-\(job.jobKey).\(format)")
+    do {
+      if pdf { try PdfRenderer.render(ledgerPdf(job), strokes: []).write(to: url) } else { try Data(ledgerCsv(job).utf8).write(to: url) }
+      telemetry.log("export_done", ["format": .word(format), "outcome": .word("success")])
+      return url
+    } catch {
+      telemetry.log("export_done", ["format": .word(format), "outcome": .word("failed")])
+      return nil
+    }
+  }
 
   func pdfSource(_ o: OrderRecord) -> PdfSource? {
     guard let job = job(o.jobId) else { return nil }

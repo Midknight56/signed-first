@@ -21,6 +21,8 @@ fun SignedApp(
     nav: Navigator = remember(core, initialDest) {
         val tourDone = core.workspace.value.preferences?.tourDone ?: core.workspace.value.tourDone
         val start = initialDest ?: when {
+            // Not read yet: this is not a first run. Home shows the error with "Try again" (spec 3.4).
+            core.loadError.value -> ScreenDest.Home
             !tourDone -> ScreenDest.Tour
             core.business == null -> ScreenDest.Setup(false)
             else -> ScreenDest.Home

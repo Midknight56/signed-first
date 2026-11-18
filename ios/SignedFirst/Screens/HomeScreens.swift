@@ -383,27 +383,18 @@ struct ExportSheet: View {
       Text(T("job.export")).font(Tokens.title(22))
       Button(T("job.exportPdf")) { make(pdf: true) }.buttonStyle(.paper(.primary, full: true))
       Button(T("job.exportCsv")) { make(pdf: false) }.buttonStyle(.paper(.secondary, full: true))
+      Button(T("common.cancel")) { dismiss() }.buttonStyle(.paper(.secondary, full: true)).accessibilityIdentifier("export-cancel")
     }
     .padding(Tokens.edge)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(Tokens.paper)
-    .presentationDetents([.height(220)])
+    .presentationDetents([.height(280)])
     .sheet(isPresented: $share) { ShareSheet(items: items) }
   }
 
   private func make(pdf: Bool) {
-    let dir = FileManager.default.temporaryDirectory
-    let url: URL
-    do {
-      if pdf {
-        url = dir.appending(path: "ledger-\(job.jobKey).pdf")
-        try PdfRenderer.render(LedgerPdf.model(app, job), strokes: []).write(to: url)
-      } else {
-        url = dir.appending(path: "ledger-\(job.jobKey).csv")
-        try Data(app.ledgerCsv(job).utf8).write(to: url)
-      }
-      items = [url]
-      share = true
-    } catch { app.lastError = "Could not make the file." }
+    guard let url = app.exportLedger(job, pdf: pdf) else { app.lastError = "Could not make the file."; return }
+    items = [url]
+    share = true
   }
 }

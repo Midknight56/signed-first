@@ -2,7 +2,7 @@ import Foundation
 import FoundationModels
 
 /// An error the kit itself throws, already sorted.
-public struct HybridError: Error, Sendable, Equatable {
+public struct HybridError: Error, Sendable, Equatable, CustomNSError {
   public var kind: FailureKind
   public var detail: String
 
@@ -10,6 +10,14 @@ public struct HybridError: Error, Sendable, Equatable {
     self.kind = kind
     self.detail = detail
   }
+
+  // An app's test bundle links its own copy of HybridKit (through HybridKitTesting), so a HybridError planted there
+  // is a different Swift type and `as? HybridError` misses it. Both copies bridge to NSError with this domain and the
+  // kind in the user info, and the classifier reads that, so the kind arrives the same from either copy.
+  public static var errorDomain: String { "HybridKit.HybridError" }
+  public static let kindKey = "HybridKitKind"
+  public var errorCode: Int { FailureKind.allCases.firstIndex(of: kind) ?? 0 }
+  public var errorUserInfo: [String: Any] { [Self.kindKey: kind.rawValue, NSLocalizedDescriptionKey: detail] }
 }
 
 /// Sorts any error from the SDK, the network or Apple's model into one `FailureKind`.
@@ -20,6 +28,11 @@ public enum FailureClassifier {
 
   public static func classify(_ error: any Error) -> FailureKind {
     if let hybrid = error as? HybridError { return hybrid.kind }
+    let bridged = error as NSError
+    if bridged.domain == HybridError.errorDomain, let raw = bridged.userInfo[HybridError.kindKey] as? String,
+       let kind = FailureKind(rawValue: raw) {
+      return kind
+    }
     if error is CancellationError { return .timeout }
     if let kind = classifyDevice(error) { return kind }
     if let url = error as? URLError { return classifyURL(url) }

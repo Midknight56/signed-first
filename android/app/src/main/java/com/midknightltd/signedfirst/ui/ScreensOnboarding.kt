@@ -150,19 +150,14 @@ fun SetupScreen(
     val b = workspace.business
     val span = rememberSpan(core, "setup")
     var businessName by remember { mutableStateOf(b?.businessName ?: "") }
-    var currency by remember { mutableStateOf(b?.currency ?: "CAD") }
+    // Spec 3.2: currency from the device region, no rate filled in for the user, markup and tax start at 0.
+    var currency by remember { mutableStateOf(b?.currency ?: defaultCurrency(java.util.Locale.getDefault().country)) }
     val rates = remember {
-        mutableStateMapOf<String, Long>().apply {
-            b?.tradeRates?.forEach { (k, v) -> put(k, v) }
-            if (isEmpty()) {
-                put("electrical", 9500L)
-                put("carpentry", 7500L)
-            }
-        }
+        mutableStateMapOf<String, Long>().apply { b?.tradeRates?.forEach { (k, v) -> put(k, v) } }
     }
-    var markupText by remember { mutableStateOf(if ((b?.markupBp ?: 0L) > 0L) (b!!.markupBp / 100L).toString() else "15") }
+    var markupText by remember { mutableStateOf(bpText(b?.markupBp ?: 0L)) }
     var taxLabel by remember { mutableStateOf(b?.taxLabel ?: "Tax") }
-    var taxText by remember { mutableStateOf(if ((b?.taxBp ?: 0L) > 0L) (b!!.taxBp / 100L).toString() else "13") }
+    var taxText by remember { mutableStateOf(bpText(b?.taxBp ?: 0L)) }
     var starter by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -188,9 +183,9 @@ fun SetupScreen(
         )
 
         SectionTitle(S("setup.currency"))
-        // Five on one row at normal sizes; at large font sizes "CAD" no longer fits a fifth of the row, so three.
-        val perRow = if (LocalDensity.current.fontScale > 1.3f) 3 else 5
-        listOf("CAD", "USD", "GBP", "EUR", "AUD").chunked(perRow).forEach { row -> Row(
+        // Six currencies: two rows of three keep each box 48 dp or more at 320 dp wide; at large font sizes, two a row.
+        val perRow = if (LocalDensity.current.fontScale > 1.3f) 2 else 3
+        SETUP_CURRENCIES.chunked(perRow).forEach { row -> Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
         ) {
@@ -276,8 +271,8 @@ fun SetupScreen(
                     error = S("setup.error")
                     return@PaperButton
                 }
-                val markupBp = (markupText.toLongOrNull() ?: 0L) * 100L
-                val taxBp = (taxText.toLongOrNull() ?: 0L) * 100L
+                val markupBp = parsePercentBp(markupText) ?: 0L
+                val taxBp = parsePercentBp(taxText) ?: 0L
                 val rec = BusinessRecord(
                     businessName = businessName.trim(),
                     currency = currency,
@@ -294,6 +289,8 @@ fun SetupScreen(
                 onDone()
             },
             fullWidth = true,
+            // Spec 3.2: on when the name is not empty and one rate is above 0.
+            enabled = businessName.isNotBlank() && rates.values.any { it > 0L },
             tag = "setup-save",
         )
 
@@ -394,3 +391,30 @@ fun ModelGateScreen(
         )
     }
 }
+
+/** Spec 3.2: the currencies Setup offers, in the spec's order. */
+val SETUP_CURRENCIES = listOf("CAD", "USD", "GBP", "AUD", "NZD", "EUR")
+
+private val EURO_REGIONS = setOf("AT", "BE", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PT", "SI", "SK")
+
+/** Spec 3.2: CA to CAD, US to USD, GB to GBP, AU to AUD, NZ to NZD, a euro country to EUR, anything else USD (web's list). */
+fun defaultCurrency(region: String): String = when (region.uppercase()) {
+    "CA" -> "CAD"
+    "US" -> "USD"
+    "GB" -> "GBP"
+    "AU" -> "AUD"
+    "NZ" -> "NZD"
+    in EURO_REGIONS -> "EUR"
+    else -> "USD"
+}
+
+/** A percent box to basis points, as web's parsePercent: blank is 0, up to 3 digits and 2 decimals, else null. */
+fun parsePercentBp(s: String): Long? {
+    val v = s.replace("%", "").trim()
+    if (v.isEmpty()) return 0L
+    if (!Regex("""^\d{1,3}(\.\d{1,2})?$""").matches(v)) return null
+    return Math.round(v.toDouble() * 100.0)
+}
+
+/** Basis points back to the percent box: 1450 is "14.5", 0 is "0". */
+fun bpText(bp: Long): String = if (bp % 100L == 0L) (bp / 100L).toString() else java.math.BigDecimal(bp).movePointLeft(2).stripTrailingZeros().toPlainString()

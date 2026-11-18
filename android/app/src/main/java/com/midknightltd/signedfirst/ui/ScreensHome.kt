@@ -54,6 +54,7 @@ fun HomeScreen(
     onTab: (Tab) -> Unit,
 ) {
     val workspace by core.workspace.collectAsState()
+    val loadError by core.loadError.collectAsState()
     val jobs = workspace.jobs.values.filter { it.status != "deleted" }.sortedByDescending { it.createdAt }
     val b = workspace.business
 
@@ -88,6 +89,14 @@ fun HomeScreen(
             )
         },
     ) {
+        if (loadError) {
+            // Spec 3.4 Error: the saved jobs could not be read.
+            PaperCard(wash = true) {
+                ErrorLine(S("home.error"))
+                PaperButton(text = S("common.tryAgain"), onClick = { core.reload() }, kind = PaperButtonKind.Secondary, tag = "home-retry")
+            }
+            return@ScreenScaffold
+        }
         if (b != null) {
             Text(b.businessName, style = Type.small)
         }

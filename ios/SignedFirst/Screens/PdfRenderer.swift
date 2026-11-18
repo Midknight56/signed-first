@@ -85,11 +85,13 @@ enum PdfRenderer {
       if !header.isEmpty && page > 1 { drawTableHeader(header); }
     }
     func drawFooter() {
-      guard case .footer(let label, let key, let code, let hash)? = footer else { return }
       let f = font(7)
-      let line1 = "\(label)   \(key)   \(code)"
-      (line1 as NSString).draw(in: CGRect(x: margin, y: ph - margin - 24, width: w, height: Tokens.pdf.footerLine), withAttributes: attrs(f))
-      (hash as NSString).draw(in: CGRect(x: margin, y: ph - margin - 14, width: w * 0.8, height: Tokens.pdf.footerLine), withAttributes: attrs(f))
+      // A page with no footer block (the ledger) says only "Page n of N".
+      if case .footer(let label, let key, let code, let hash)? = footer {
+        let line1 = "\(label)   \(key)   \(code)"
+        (line1 as NSString).draw(in: CGRect(x: margin, y: ph - margin - 24, width: w, height: Tokens.pdf.footerLine), withAttributes: attrs(f))
+        (hash as NSString).draw(in: CGRect(x: margin, y: ph - margin - 14, width: w * 0.8, height: Tokens.pdf.footerLine), withAttributes: attrs(f))
+      }
       let pageText = T("pdf.page", ["n": page, "total": total == 0 ? page : total])
       (pageText as NSString).draw(in: CGRect(x: margin, y: ph - margin - 14, width: w, height: Tokens.pdf.footerLine), withAttributes: attrs(f, .right))
     }
@@ -180,6 +182,8 @@ enum PdfRenderer {
         }
         text(t, font(11))
       case .heading(let t): y += 6; text(t, font(11, bold: true))
+      case .text(let t, let size, let bold, let right): text(t, font(CGFloat(size), bold: bold), right ? .right : .left)
+      case .gap(let h): y += CGFloat(h)
       case .signature:
         let bw: CGFloat = 240, bh: CGFloat = 80
         need(bh + 8)
@@ -205,27 +209,6 @@ enum PdfRenderer {
       i += 1
     }
     return page
-  }
-}
-
-/// The ledger PDF: the job header, one row for each order, the signed totals and the job summary (spec 6.9).
-enum LedgerPdf {
-  @MainActor
-  static func model(_ app: AppModel, _ job: JobRecord) -> PdfModel {
-    let c = job.currency
-    var b: [PdfBlock] = [.title(left: app.business?.businessName ?? "", right: job.name)]
-    if let client = job.clientName, !client.isEmpty { b.append(.small(client)) }
-    b.append(.rule)
-    b.append(.tableHeader(["Change order", "Status", "Days", "Amount"]))
-    for o in app.orders(of: job).sorted(by: { $0.number < $1.number }) {
-      b.append(.row(work: o.displayLabel, qty: app.statusWords(o), hours: Fmt.daysPhrase(o.daysAdded), amount: Fmt.delta(o.totals.totalCents, c), indent: false))
-    }
-    let r = app.rollup(for: job)
-    b.append(.total(label: T("job.signedExtras"), amount: Fmt.delta(r.signedTotalCents, c), big: true))
-    b.append(.body("Days added: \(r.signedDays)"))
-    if let s = job.summary { b.append(.heading(T("job.jobSummary"))); b.append(.body(s.text)) }
-    b.append(.footer(label: job.name, key: job.jobKey, code: "", hash: ""))
-    return PdfModel(pageSize: PdfModel.letter(c) ? (612, 792) : (595, 842), blocks: b)
   }
 }
 

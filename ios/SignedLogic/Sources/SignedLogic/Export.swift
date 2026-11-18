@@ -8,7 +8,7 @@ public struct ExportOrder: Sendable {
   public var status: String
   public var currency: Currency
   public var askedOn: String
-  /// Local date of signing, YYYY-MM-DD, empty when not signed.
+  /// The full signedAtDevice of any order with a signature, void too; empty with none.
   public var signedAt: String
   public var work: String
   public var totals: Totals
@@ -46,7 +46,7 @@ public enum LedgerCsv {
   public static func build(_ orders: [ExportOrder]) -> String {
     func row(_ cells: [String]) -> String { cells.map(Signing.csvCell).joined(separator: ",") }
     var out = [row(header)]
-    var signed = Totals(complete: true, labourCents: 0, materialsCents: 0, markupCents: 0, subtotalCents: 0, taxCents: 0, totalCents: 0)
+    var total = 0
     var days = 0
     for o in orders.sorted(by: { $0.number < $1.number }) {
       let t = o.totals
@@ -54,18 +54,13 @@ public enum LedgerCsv {
                        decimal(t.labourCents), decimal(t.materialsCents), decimal(t.markupCents), decimal(t.subtotalCents),
                        decimal(t.taxCents), decimal(t.totalCents), String(o.days), o.recordCode]))
       if o.status == "signed" {
-        signed.labourCents += t.labourCents
-        signed.materialsCents += t.materialsCents
-        signed.markupCents += t.markupCents
-        signed.subtotalCents += t.subtotalCents
-        signed.taxCents += t.taxCents
-        signed.totalCents += t.totalCents
+        total += t.totalCents
         days += o.days
       }
     }
-    out.append(row(["", "Signed total", "", "", orders.first?.currency.rawValue ?? "", "", "", "", decimal(signed.labourCents),
-                    decimal(signed.materialsCents), decimal(signed.markupCents), decimal(signed.subtotalCents),
-                    decimal(signed.taxCents), decimal(signed.totalCents), String(days), ""]))
+    // The signed total row fills only the total and the days, as web ledgerCsvOf.
+    let currency = orders.min { $0.number < $1.number }?.currency.rawValue ?? ""
+    out.append(row(["", "Signed total", "", "signed", currency, "", "", "", "", "", "", "", "", decimal(total), String(days), ""]))
     return out.joined(separator: "\r\n") + "\r\n"
   }
 }
@@ -158,6 +153,9 @@ public enum PdfBlock: Equatable, Sendable {
   case heading(String)
   case signature
   case footer(label: String, key: String, code: String, hash: String)
+  /// One line of text in its own size, bold or not, at the left or the right.
+  case text(String, size: Double, bold: Bool, right: Bool)
+  case gap(Double)
 }
 
 public struct PdfModel: Equatable, Sendable {
@@ -181,7 +179,8 @@ public struct PdfModel: Equatable, Sendable {
       case .row(let w, let q, let h, let a, _): [w, q, h, a]
       case .total(let l, let a, _): [l, a]
       case .footer(let l, let k, let c, let h): [l, k, c, h]
-      case .rule, .signature: []
+      case .text(let t, _, _, _): [t]
+      case .rule, .signature, .gap: []
       }
     }
   }
@@ -247,4 +246,31 @@ public struct PdfModel: Equatable, Sendable {
 
   /// `change-order-{number}-{orderKey}.pdf`. The job name is not used in the path.
   public static func fileName(number: Int, orderKey: String) -> String { "change-order-\(number)-\(orderKey).pdf" }
+}
+
+/// The ledger PDF (spec 6.9), the same text as web ledgerPdfModel and Android Ledger.kt.
+public enum LedgerPdf {
+  public static func blocks(businessName: String, jobName: String, clientName: String?, currency c: Currency, contractCents: Int?,
+                            summary: String?, orders: [ExportOrder]) -> [PdfBlock] {
+    let sorted = orders.sorted { $0.number < $1.number }
+    let signed = sorted.filter { $0.status == "signed" }
+    let cents = signed.reduce(0) { $0 + $1.totals.totalCents }
+    let days = signed.reduce(0) { $0 + $1.days }
+    var b: [PdfBlock] = [.text(businessName, size: 18, bold: true, right: false), .text(jobName, size: 14, bold: true, right: false)]
+    if let clientName, !clientName.isEmpty { b.append(.text(clientName, size: 10, bold: false, right: false)) }
+    b.append(.rule)
+    b.append(.tableHeader(["Change order", "Status", "Days", "Total"]))
+    for o in sorted {
+      let status = o.status == "declined" ? "Client said no" : o.status.prefix(1).uppercased() + o.status.dropFirst()
+      b.append(.row(work: o.displayLabel, qty: status, hours: String(o.days), amount: o.totals.complete ? Fmt.delta(o.totals.totalCents, c) : "", indent: false))
+    }
+    b.append(.gap(8))
+    b.append(.text("Signed extras \(Fmt.delta(cents, c)), +\(Fmt.daysPhrase(days))", size: 12, bold: true, right: true))
+    if let contractCents { b.append(.text("Now \(Fmt.money(contractCents + cents, c))", size: 12, bold: true, right: true)) }
+    if let summary {
+      b.append(.gap(8))
+      b.append(.text(summary, size: 11, bold: false, right: false))
+    }
+    return b
+  }
 }

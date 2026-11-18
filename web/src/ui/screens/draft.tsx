@@ -13,7 +13,7 @@ import { matchItem } from '../../domain/matcher';
 import type { Line, Material, Trade, Unit } from '../../domain/types';
 import type { Order } from '../../app/db';
 
-type DraftUi = { state: 'running'; route: 'device' | 'cloud'; started: number; abort: AbortController; retrying?: boolean } | { state: 'done'; result: string };
+type DraftUi = { state: 'running'; route: 'device' | 'cloud'; started: number; abort: AbortController; retrying?: boolean; steppedDown?: boolean } | { state: 'done'; result: string };
 export const drafting = signal<Record<string, DraftUi>>({});
 const setDraft = (k: string, v: DraftUi | null) => {
   const n = { ...drafting.value };
@@ -33,6 +33,7 @@ export async function runDraft(orderKey: string, opts: { forceCloud?: boolean; q
       signal: abort.signal,
       onRoute: (r) => { const cur = drafting.value[orderKey]; if (cur?.state === 'running') setDraft(orderKey, { ...cur, route: r }); },
       onRetry: () => { const cur = drafting.value[orderKey]; if (cur?.state === 'running') setDraft(orderKey, { ...cur, retrying: true, started: Date.now() }); },
+      onStepDown: () => { const cur = drafting.value[orderKey]; if (cur?.state === 'running') setDraft(orderKey, { ...cur, steppedDown: true }); },
     });
   } catch {
     result = abort.signal.aborted ? 'cancelled' : 'failed';
@@ -317,6 +318,7 @@ export function PriceCard(p: { orderKey: string }) {
     <div class="stack" aria-live="polite">
       <p>{d.route === 'device' ? t('card.draftingDevice') : t('card.draftingCloud')} <Seconds from={d.started} /></p>
       {d.retrying ? <p class="muted" data-retrying>{t('card.tryingAgain')}</p> : null}
+      {d.steppedDown ? <p class="muted" data-stepped>{t('card.tryingAnother')}</p> : null}
       {[0, 1, 2].map((i) => <div class="skeleton" key={i} />)}
       <button onClick={() => d.abort.abort()}>{t('common.cancel')}</button>
     </div>
