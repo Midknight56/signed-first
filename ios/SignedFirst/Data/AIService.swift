@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import FoundationModels
 import HybridKit
 import SignedLogic
@@ -447,10 +448,17 @@ final class AIService {
       guard let self else { return }
       let ctx = Checks.ReaderContext(askScrubbed: ask, lines: o.lines.map { ($0.source, $0.taskItemId) }, book: self.app.bookItems, currency: job.currency)
       let checks = self.checks
+      let began = Date()
       let outcome = await self.router.run(f, prompt: built.text, check: { text in
         let r = checks.secondReader(text, ctx)
         return r.failed ? .fail(rule: r.rule ?? "Answer with only JSON that has a missed list.") : .pass
       })
+      #if DEBUG
+      if case let .failed(kind, detail) = outcome {
+        Logger(subsystem: "com.midknightltd.signedfirst", category: "model")
+          .info("second reader failed after \(Int(Date().timeIntervalSince(began) * 1000)) ms: \(String(describing: kind)) \(String(detail.prefix(400)))")
+      }
+      #endif
       self.app.readerRuns.remove(o.id)
       guard var current = self.app.order(o.id), current.draftRevision == revision else { return }
       let now = Dates.stamp()
@@ -464,7 +472,7 @@ final class AIService {
         self.app.lastChip[current.id + ".reader"] = ChipFacts(source: .inCloud, model: a.modelName, milliseconds: a.milliseconds, checksPassed: !r.failed, dropped: r.dropped)
       case .failed(let kind, _):
         self.logSent(.secondReader, text: built.text, answer: nil, model: nil, failure: kind)
-        if kind == .rateLimited { self.app.cloudQuotaSpent = true }
+        if kind == .rateLimited { self.app.readerQuotaSpent = true }
         current.secondReader = SecondReaderRecord(status: kind == .badOutput ? .failed : .unavailable, forRevision: revision, at: now)
       }
       self.app.saveOrderRaw(current)

@@ -152,7 +152,7 @@ function ReaderChip(p: { o: Order }) {
     );
   }
   let label: string;
-  if (sr.status === 'waiting') label = t('reader.waiting');
+  if (sr.status === 'waiting') label = app.w.readerQuotaOut.value ? t('cloud.quota') : t('reader.waiting');
   else if (sr.status === 'agrees' && !stale) label = t('reader.agrees');
   else if (sr.status === 'seen') label = t('reader.seen');
   else if (sr.status === 'failed') label = t('reader.failed');

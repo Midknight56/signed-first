@@ -1,6 +1,6 @@
 {
   "cloud_model_primary": "gemini-3.5-flash-lite",
-  "second_reader_model": "gemini-3.8-flash",
+  "second_reader_model": "gemini-4-hydrogen",
   "cloud_model_list": [
     "gemini-3.5-flash-lite",
     "gemini-4-hydrogen",

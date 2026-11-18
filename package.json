@@ -3,6 +3,6 @@
   "private": true,
   "scripts": {
     "rules": "firebase emulators:exec --only firestore --project demo-signed-first \"npm --prefix web run test:rules\"",
-    "layout": "npm --prefix web run build && node tools/gates/layout_gate.mjs"
+    "layout": "npm --prefix web run build:test && node tools/gates/layout_gate.mjs"
   }
 }

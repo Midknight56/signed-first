@@ -114,8 +114,9 @@ public struct Checks: Sendable {
 
   /// True when the source says the client supplies something (a client word and a supply word).
   public func isSuppliesStatement(_ source: String) -> Bool {
-    let t = Self.tokens(source)
-    return t.contains { clientWords.contains($0) } && t.contains { supplyWords.contains($0) }
+    // Every part of the source (split at , ; .) must be one: a source that also names other work stays.
+    let parts = source.split(whereSeparator: { ",;.".contains($0) }).map { Self.tokens(String($0)) }.filter { !$0.isEmpty }
+    return !parts.isEmpty && parts.allSatisfy { t in t.contains { clientWords.contains($0) } && t.contains { supplyWords.contains($0) } }
   }
 
   /// The words of a source that name a thing: no stopwords, numbers, client words or supply words.

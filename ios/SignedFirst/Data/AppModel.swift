@@ -72,6 +72,8 @@ final class AppModel {
   var sent: [SentRequest] = []
   var linkedEmail: String?
   var cloudQuotaSpent = false
+  /// The second reader's model has its own free daily limit: its 429 makes only the reader wait for the cloud.
+  var readerQuotaSpent = false
   var lastChip: [String: ChipFacts] = [:]
 
   /// With no backend passed: the real one from `HybridStart` (Firebase, or `NoModelBackend` when the bundle has no
@@ -385,3 +387,18 @@ extension Currency {
 
 /// Text trimmed the way JavaScript trims it.
 func clean(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+extension AppModel {
+  /// The reader chip's words: a reader that could not run because its model's free limit is used up waits for the cloud.
+  func readerKey(_ r: SecondReaderRecord?) -> String {
+    switch r?.status {
+    case .agrees: "reader.agrees"
+    case .failed: "reader.failed"
+    case .unavailable: readerQuotaSpent ? "cloud.quota" : "reader.unavailable"
+    case .off: "reader.off"
+    case .seen: "reader.seen"
+    case .missed: "reader.missed"
+    default: readerQuotaSpent ? "cloud.quota" : "reader.waiting"
+    }
+  }
+}

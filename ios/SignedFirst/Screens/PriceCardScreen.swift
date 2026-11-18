@@ -295,15 +295,10 @@ struct PriceCardScreen: View {
 
   @ViewBuilder private func readerChip(_ o: OrderRecord) -> some View {
     let r = o.secondReader
-    let words: String = switch r?.status {
-    case .agrees: T("reader.agrees")
-    case .missed:
-      if let m = r?.missed?.first { T("reader.missed", ["item": m.item.lowercasedFirst]) } else { T("reader.failed") }
-    case .failed: T("reader.failed")
-    case .unavailable: T("reader.unavailable")
-    case .off: T("reader.off")
-    case .seen: T("reader.seen")
-    default: T("reader.waiting")
+    let words: String = if r?.status == .missed {
+      r?.missed?.first.map { T("reader.missed", ["item": $0.item.lowercasedFirst]) } ?? T("reader.failed")
+    } else {
+      T(app.readerKey(r))
     }
     let style: Chip.Style = r?.status == .agrees ? .pencil : (r?.status == .missed ? .copy : .outline)
     Button { if r?.status == .missed { sheet = .reader } } label: { Chip(text: words, icon: app.readerRuns.contains(o.id) ? Tokens.icon.waiting : nil, style: style) }

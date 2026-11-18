@@ -60,8 +60,9 @@ function thingWords(source: string): Set<string> {
 
 /** True when the source says the client supplies something (a client word and a supply word). */
 export function isSuppliesStatement(source: string): boolean {
-  const t = tokens(source);
-  return t.some((x) => CLIENT_WORDS.has(x)) && t.some((x) => SUPPLY_WORDS.has(x));
+  // Every part of the source (split at , ; .) must be one: a source that also names other work stays.
+  const parts = source.split(/[,;.]/).map(tokens).filter((t) => t.length > 0);
+  return parts.length > 0 && parts.every((t) => t.some((x) => CLIENT_WORDS.has(x)) && t.some((x) => SUPPLY_WORDS.has(x)));
 }
 
 const TIME_WORDS = new Set(timeOnly.timeWords);
