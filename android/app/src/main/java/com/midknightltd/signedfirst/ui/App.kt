@@ -37,7 +37,9 @@ fun SignedApp(
     }
     LaunchedEffect(online) { if (online) core.onSignal() }
 
+    val sheet by core.sheet.collectAsState()
     Box(Modifier.fillMaxSize().background(Tokens.paper)) {
+        sheet?.let { PreviewSheet(core, it) }
         Column(
             Modifier
                 .fillMaxSize()

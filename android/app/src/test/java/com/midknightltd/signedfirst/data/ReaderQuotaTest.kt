@@ -36,6 +36,7 @@ class ReaderQuotaTest {
             FakeAnswer(feature = Features.SECOND_READER, error = "rate_limited", http = 429),
         ))
         w.core.start()
+        listOf(Features.SCOPE_DRAFT, Features.SECOND_READER, Features.CLAUSE_CARDS, Features.JOB_SUMMARY).forEach { f -> w.core.giveConsent(f) }
         assertTrue(w.core.loadReadyWorkspace())
         val job = w.core.workspace.value.jobs.values.first()
         val first = w.core.makeDraft(job, "add two pot lights in the hall")!!
@@ -71,6 +72,7 @@ class ReaderQuotaTest {
             FakeAnswer(feature = Features.SECOND_READER, text = raw("fixtures/model/second_reader/g12.json")),
         ))
         w.core.start()
+        listOf(Features.SCOPE_DRAFT, Features.SECOND_READER, Features.CLAUSE_CARDS, Features.JOB_SUMMARY).forEach { f -> w.core.giveConsent(f) }
         assertTrue(w.core.loadReadyWorkspace())
         val job = w.core.workspace.value.jobs.values.first()
         val o = w.core.makeDraft(job, "add two pot lights in the hall")!!
@@ -91,6 +93,7 @@ class ReaderQuotaTest {
             FakeAnswer(feature = Features.SECOND_READER, error = "forbidden", http = 403),
         ))
         w.core.start()
+        listOf(Features.SCOPE_DRAFT, Features.SECOND_READER, Features.CLAUSE_CARDS, Features.JOB_SUMMARY).forEach { f -> w.core.giveConsent(f) }
         assertTrue(w.core.loadReadyWorkspace())
         val job = w.core.workspace.value.jobs.values.first()
         val o = w.core.makeDraft(job, "add two pot lights in the hall")!!

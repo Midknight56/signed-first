@@ -16,12 +16,10 @@ import com.midknightltd.hybridkit.gate.DeviceModelControl
 import com.midknightltd.hybridkit.gate.ModelGate
 import com.midknightltd.hybridkit.ledger.HybridLedger
 import com.midknightltd.hybridkit.ledger.LedgerStore
-import com.midknightltd.hybridkit.preview.Decision
 import com.midknightltd.hybridkit.preview.DenyList
 import com.midknightltd.hybridkit.preview.DenyRule
 import com.midknightltd.hybridkit.preview.Payload
 import com.midknightltd.hybridkit.preview.PayloadLog
-import com.midknightltd.hybridkit.preview.PreviewPresenter
 import com.midknightltd.hybridkit.preview.WhatGoesUp
 import com.midknightltd.hybridkit.queue.CloudQueue
 import com.midknightltd.hybridkit.queue.ExponentialBackoff
@@ -61,7 +59,24 @@ class Env(
     val today: () -> String = { Dates.today() },
 )
 
-data class SheetRequest(val payload: Payload, val answer: CompletableDeferred<Decision>)
+/**
+ * The preview sheet's question (spec 3.11, web ui/app.tsx PreviewBody): the exact words a cloud call would send. A cloud
+ * call with no standing yes for its feature waits here; nothing goes up until the answer is "send".
+ */
+data class PreviewAsk(
+    val feature: String,
+    val instructions: String,
+    val input: String,
+    val schemaId: String,
+    /** The user's own words, which "Edit words" may change ("" when the feature sends none). */
+    val words: String,
+    val deviceReady: Boolean,
+)
+
+/** [decision] is "send", "device", "hand" or "cancel". [words] is set only when the user changed them. */
+data class PreviewAnswer(val decision: String, val words: String? = null, val always: Boolean = false)
+
+data class SheetRequest(val ask: PreviewAsk, val answer: CompletableDeferred<PreviewAnswer>)
 
 data class ChipFacts(
     val source: String,
@@ -160,12 +175,25 @@ class Core(val env: Env) {
         ),
         log = PayloadLog(env.prefs),
         clock = env.clock,
-        presenter = PreviewPresenter { payload ->
-            val req = SheetRequest(payload, CompletableDeferred())
-            sheetFlow.value = req
-            try { req.answer.await() } finally { sheetFlow.value = null }
-        },
     )
+
+    /** A standing yes for this cloud feature ("Send this kind of request without asking"). */
+    fun consent(feature: String): Boolean = ws.value.preferences?.standingConsent?.contains(feature) == true
+
+    fun giveConsent(feature: String) {
+        if (consent(feature)) return
+        save({ w ->
+            val p = w.preferences ?: Preferences(deviceId = env.deviceId)
+            w.copy(preferences = p.copy(standingConsent = (p.standingConsent + feature).distinct()))
+        })
+    }
+
+    /** Shows the preview sheet and waits for the answer. Closing the sheet any other way is "cancel". */
+    suspend fun preview(ask: PreviewAsk): PreviewAnswer {
+        val req = SheetRequest(ask, CompletableDeferred())
+        sheetFlow.value = req
+        return try { req.answer.await() } finally { if (sheetFlow.value === req) sheetFlow.value = null }
+    }
 
     val queue = CloudQueue(
         store = env.jobStore,
@@ -199,6 +227,8 @@ class Core(val env: Env) {
             save({ it.copy(preferences = p) })
         }
     }
+
+    fun cloudModels(): List<String> = stepDown()
 
     fun readerModels(): List<String> = config.models("second_reader_model").filter { it in allowList }.distinct()
 

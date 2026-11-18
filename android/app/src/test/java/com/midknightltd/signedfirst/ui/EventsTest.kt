@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import com.midknightltd.hybridkit.fake.FakeAnswer
 import com.midknightltd.signedfirst.debug.FakeDeviceControl
 import com.midknightltd.hybridkit.gate.DeviceStatus
@@ -54,6 +55,7 @@ class EventsTest {
     ).also {
         Seed.ready(it.core)
         runBlocking { it.core.start(); it.core.gate.refresh() }
+        it.core.giveConsent(Features.SECOND_READER)
     }
 
     private fun names(w: DebugWorld) = w.core.telemetry.events.value.map { it.name }
@@ -84,6 +86,26 @@ class EventsTest {
         }
         assertEquals(1, ev.count { it.name == "second_reader_queued" })
         assertEquals(0, w.core.telemetry.refused)
+    }
+
+    @Test fun editingTheWordsOnThePreviewSheetLogsPayloadEditAndSendsTheNewWords() {
+        val w = world()
+        val req = com.midknightltd.signedfirst.data.SheetRequest(
+            com.midknightltd.signedfirst.data.PreviewAsk("scope_draft", "Rules.", "Ask: add two pot lights", "scope-draft.schema.json", "add two pot lights", deviceReady = false),
+            kotlinx.coroutines.CompletableDeferred(),
+        )
+        rule.setContent { PreviewBody(w.core, req) }
+        rule.onNodeWithTag("btn:preview-edit").performClick()
+        rule.onNodeWithTag("field:previewWords").performTextReplacement("add two pot lights in the hall")
+        rule.onNodeWithTag("btn:preview-edit").performClick()
+        rule.onNodeWithTag("btn:preview-send").performScrollTo().performClick()
+        rule.waitForIdle()
+        val answer = req.answer.getCompleted()
+        assertEquals("send", answer.decision)
+        assertEquals("add two pot lights in the hall", answer.words)
+        val ev = w.core.telemetry.events.value
+        assertEquals(1, ev.count { it.name == "payload_edit_start" })
+        assertEquals(mapOf("feature" to "draft", "outcome" to "success"), ev.single { it.name == "payload_edit_done" }.params)
     }
 
     @Test fun deleteMyDataLeavesNoEvents() {

@@ -22,6 +22,8 @@ class DraftRunTest {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val w = DebugWorld(scope, answers = listOf(answer))
         w.core.start()
+        // These tests are about the draft states, not the consent step (ConsentTest): the cloud has a standing yes.
+        listOf(Features.SCOPE_DRAFT, Features.SECOND_READER, Features.CLAUSE_CARDS, Features.JOB_SUMMARY).forEach { f -> w.core.giveConsent(f) }
         assertTrue(w.core.loadReadyWorkspace())
         val job = w.core.workspace.value.jobs.values.first()
         val order = w.core.makeDraft(job, "add two pot lights in the hall")!!

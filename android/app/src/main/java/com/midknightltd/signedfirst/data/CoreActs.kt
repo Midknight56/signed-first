@@ -27,6 +27,9 @@ import com.midknightltd.signedfirst.logic.Totals
 import com.midknightltd.signedfirst.logic.buildJobSummary
 import com.midknightltd.signedfirst.logic.buildNote
 import com.midknightltd.signedfirst.logic.buildPrompt
+import com.midknightltd.signedfirst.logic.BuiltPrompt
+import com.midknightltd.signedfirst.logic.buildEnvelope
+import com.midknightltd.hybridkit.base.CloudState
 import com.midknightltd.signedfirst.logic.checkClause
 import com.midknightltd.signedfirst.logic.checkClauseCards
 import com.midknightltd.signedfirst.logic.checkClientFields
@@ -1014,24 +1017,81 @@ suspend fun Core.splitClientLine(line: String): ClientFieldsResult? {
     }
 }
 
-fun Core.draftExtra(orderId: String) {
+/**
+ * The consent step before a cloud call (spec 3.11, web app/ai.ts): with no standing yes for [feature], the preview sheet
+ * shows the exact words and nothing is sent until the answer is "send". "Always" gives the standing yes.
+ */
+internal suspend fun Core.askBeforeCloud(feature: String, built: BuiltPrompt, models: List<String>, revision: Long, words: String, deviceReady: Boolean): PreviewAnswer {
+    val env = buildEnvelope(built, models, revision)
+    val a = preview(PreviewAsk(feature, env.instructions, env.input, env.outputSchemaId, words, deviceReady))
+    if (a.decision == "send" && a.always) giveConsent(feature)
+    return a
+}
+
+/** Writes the words a cloud call sends to the What goes up log (kept on this device). */
+internal fun Core.recordCloud(feature: String, text: String) {
+    whatGoesUp.log.add(com.midknightltd.hybridkit.preview.LoggedPayload(feature, text, text.toByteArray(Charsets.UTF_8).size, env.clock.nowMs()))
+}
+
+/** The call goes to the cloud: forced there, or the router would pick the cloud. */
+private fun Core.goesToCloud(feature: String, force: Side?): Boolean =
+    force == Side.CLOUD || (force == null && router.willUseCloud(feature))
+
+fun Core.draftExtra(orderId: String, forceCloud: Boolean = false) {
     env.scope.launch {
-        val order = workspace.value.orders[orderId] ?: return@launch
+        var order = workspace.value.orders[orderId] ?: return@launch
         val job = workspace.value.jobs[order.jobId] ?: return@launch
         val b = business ?: return@launch
         val tradesWithRate = b.rates.tradeRates.filter { it.value > 0 }.keys.toList()
-        val facts = PromptFacts(ask = order.askScrubbed ?: order.ask, trades = tradesWithRate)
-        val built = buildPrompt("scope_draft", facts)
+        var words = order.askScrubbed ?: order.ask
+        fun build(w: String) = buildPrompt("scope_draft", PromptFacts(ask = w, trades = tradesWithRate))
         val span = telemetry.begin("draft")
+        val f = Features.SCOPE_DRAFT
+        var force: Side? = if (forceCloud) Side.CLOUD else null
+        var res: RunResult<String>? = null
+        var willCloud = goesToCloud(f, force)
 
-        val willCloud = router.willUseCloud(Features.SCOPE_DRAFT)
-        setDraftRun(orderId, DraftRun(DraftRun.Phase.Running(onDevice = !willCloud), order.draftRevision, env.clock.nowMs()))
+        if (willCloud && !consent(f)) {
+            // The device first, which needs no yes (web: device && !consent).
+            if (gate.isReady && !forceCloud) {
+                setDraftRun(orderId, DraftRun(DraftRun.Phase.Running(onDevice = true), order.draftRevision, env.clock.nowMs()))
+                val d = router.text(f, KitPrompt(build(words).text), force = Side.DEVICE)
+                if (d is RunResult.Ok) res = d
+            }
+            if (res == null) {
+                setDraftRun(orderId, DraftRun(DraftRun.Phase.NeedsPreview, order.draftRevision))
+                val a = askBeforeCloud(f, build(words), cloudModels(), order.draftRevision.toLong(), words, deviceReady = gate.isReady && forceCloud)
+                when (a.decision) {
+                    "send" -> {
+                        if (a.words != null && a.words != words) {
+                            words = a.words
+                            saveOrder(order.copy(askScrubbed = words), bumpRevision = false)
+                            order = workspace.value.orders[orderId] ?: order
+                        }
+                        force = Side.CLOUD
+                    }
+                    "device" -> force = Side.DEVICE
+                    else -> {
+                        // Cancel or "Do it by hand": nothing is sent; the card shows the empty lines to fill by hand.
+                        span.end("cancelled", mapOf("lines" to 0, "dropped" to 0, "tool_calls" to 0, "reason" to "cancelled"))
+                        setDraftRun(orderId, null)
+                        return@launch
+                    }
+                }
+                willCloud = force == Side.CLOUD
+            }
+        }
 
-        val res = router.text(Features.SCOPE_DRAFT, KitPrompt(built.text))
+        if (res == null) {
+            setDraftRun(orderId, DraftRun(DraftRun.Phase.Running(onDevice = !willCloud), order.draftRevision, env.clock.nowMs()))
+            val text = build(words).text
+            if (willCloud) recordCloud(f, text)
+            res = router.text(f, KitPrompt(text), force = force)
+        }
         when (res) {
             is RunResult.Ok -> {
                 val context = ScopeContext(
-                    askScrubbed = order.askScrubbed ?: order.ask,
+                    askScrubbed = words,
                     tradesWithRate = tradesWithRate,
                     book = workspace.value.book.values.map { it.item },
                     currency = order.rates.currency,
@@ -1047,7 +1107,7 @@ fun Core.draftExtra(orderId: String) {
                     // An answer that fails the check is an error, never "nothing found".
                     setDraftRun(orderId, DraftRun(DraftRun.Phase.Failed, order.draftRevision))
                 } else if (checked.lines.isEmpty()) {
-                    setDraftRun(orderId, DraftRun(DraftRun.Phase.NothingFound(canAskCloud = online && !willCloud), order.draftRevision))
+                    setDraftRun(orderId, DraftRun(DraftRun.Phase.NothingFound(canAskCloud = res.reply.side == Side.DEVICE && cloudState() == CloudState.ON && online), order.draftRevision))
                 } else {
                     var updated = order.copy(
                         lines = checked.lines,
@@ -1063,6 +1123,7 @@ fun Core.draftExtra(orderId: String) {
                     runSecondReader(orderId)
                 }
             }
+            null -> Unit
             is RunResult.Failed -> {
                 val quota = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED
                 val timeout = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.TIMEOUT
@@ -1105,7 +1166,7 @@ fun Core.draftNoteIntro(orderId: String) {
     }
 }
 
-fun Core.runSecondReader(orderId: String) {
+fun Core.runSecondReader(orderId: String, fromTap: Boolean = false) {
     env.scope.launch {
         val order = workspace.value.orders[orderId] ?: return@launch
         if (order.lines.isEmpty()) return@launch
@@ -1115,6 +1176,18 @@ fun Core.runSecondReader(orderId: String) {
             saveOrder(order.copy(secondReader = SecondReaderRecord(status = "unavailable", forRevision = order.draftRevision)), bumpRevision = false)
             return@launch
         }
+        var words = order.askScrubbed ?: order.ask
+        if (!consent(Features.SECOND_READER)) {
+            // With no standing yes the reader is off; a tap on its chip asks with the preview sheet (web queueReader).
+            if (!fromTap) {
+                saveOrder(order.copy(secondReader = SecondReaderRecord(status = "off", forRevision = order.draftRevision)), bumpRevision = false)
+                return@launch
+            }
+            val rows = order.lines.map { PromptLineRow(work = it.work, source = it.source) }
+            val a = askBeforeCloud(Features.SECOND_READER, buildPrompt("second_reader", PromptFacts(ask = words, lineRows = rows)), readerModels(), order.draftRevision.toLong(), words, deviceReady = false)
+            if (a.decision != "send") return@launch
+            if (a.words != null) words = a.words
+        }
         telemetry.log("second_reader_queued")
         if (!online) {
             val reader = SecondReaderRecord(status = "waiting", forRevision = order.draftRevision)
@@ -1122,8 +1195,9 @@ fun Core.runSecondReader(orderId: String) {
             return@launch
         }
         val lineRows = order.lines.map { PromptLineRow(work = it.work, source = it.source) }
-        val built = buildPrompt("second_reader", PromptFacts(ask = order.askScrubbed ?: order.ask, lineRows = lineRows))
+        val built = buildPrompt("second_reader", PromptFacts(ask = words, lineRows = lineRows))
         val span = telemetry.begin("second_reader")
+        recordCloud(Features.SECOND_READER, built.text)
         val res = router.text(Features.SECOND_READER, KitPrompt(built.text))
         if (res is RunResult.Failed) {
             // The reader's model has its own free daily limit: a 429 leaves only the reader waiting; drafts go on.
@@ -1163,10 +1237,22 @@ fun Core.runSecondReader(orderId: String) {
     }
 }
 
-suspend fun Core.readClause(text: String): Boolean {
+suspend fun Core.readClause(clauseText: String): Boolean {
+    var text = clauseText
+    var force: Side? = null
+    val f = Features.CLAUSE_CARDS
+    if (goesToCloud(f, null) && !consent(f)) {
+        val a = askBeforeCloud(f, buildPrompt("clause_cards", PromptFacts(clause = text)), cloudModels(), 0L, text, deviceReady = gate.isReady)
+        when (a.decision) {
+            "send" -> { if (a.words != null) text = a.words; force = Side.CLOUD }
+            "device" -> if (gate.isReady) force = Side.DEVICE else return false
+            else -> return false
+        }
+    }
     val built = buildPrompt("clause_cards", PromptFacts(clause = text))
     val span = telemetry.begin("clause")
-    val res = router.text(Features.CLAUSE_CARDS, KitPrompt(built.text))
+    if (goesToCloud(f, force)) recordCloud(f, built.text)
+    val res = router.text(f, KitPrompt(built.text), force = force)
     if (res !is RunResult.Ok) span.end("failed")
     return if (res is RunResult.Ok) {
         val checked = checkClauseCards(res.reply.text, text)
@@ -1207,8 +1293,23 @@ suspend fun Core.runJobSummary(jobId: String): Boolean {
         )
     }
     val built = buildPrompt("job_summary", PromptFacts(works = summaryOrders.map { "${it.label}: ${it.works}" }))
+    val f = Features.JOB_SUMMARY
+    var force: Side? = null
+    var byApp = false
+    if (goesToCloud(f, null) && !consent(f)) {
+        val a = askBeforeCloud(f, built, cloudModels(), 0L, built.input, deviceReady = gate.isReady)
+        when (a.decision) {
+            "send" -> force = Side.CLOUD
+            "device" -> if (gate.isReady) force = Side.DEVICE else byApp = true
+            "hand" -> byApp = true
+            else -> return false
+        }
+    }
     val span = telemetry.begin("job_summary")
-    val res = router.text(Features.JOB_SUMMARY, KitPrompt(built.text))
+    val res: RunResult<String>? = if (byApp) null else {
+        if (goesToCloud(f, force)) recordCloud(f, built.text)
+        router.text(f, KitPrompt(built.text), force = force)
+    }
     var intro = CODE_SUMMARY_INTRO
     var source = "APP"
     var model: String? = null
@@ -1231,7 +1332,7 @@ suspend fun Core.runJobSummary(jobId: String): Boolean {
         at = now(),
     )
     saveJob(job.copy(summary = rec))
-    return res is RunResult.Ok
+    return res is RunResult.Ok || byApp
 }
 
 // ---- Exports ----

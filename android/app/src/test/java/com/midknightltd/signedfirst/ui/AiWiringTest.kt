@@ -54,6 +54,7 @@ class AiWiringTest {
         Seed.ready(it.core)
         kotlinx.coroutines.runBlocking {
             it.core.start()
+            listOf(Features.SCOPE_DRAFT, Features.SECOND_READER, Features.CLAUSE_CARDS, Features.JOB_SUMMARY).forEach { f -> it.core.giveConsent(f) }
             it.core.gate.refresh()
         }
     }

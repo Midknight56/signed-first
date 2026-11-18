@@ -43,6 +43,7 @@ import com.midknightltd.signedfirst.data.beginSigning
 import com.midknightltd.signedfirst.data.decline
 import com.midknightltd.signedfirst.data.deleteDraft
 import com.midknightltd.signedfirst.data.draftExtra
+import com.midknightltd.signedfirst.data.runSecondReader
 import com.midknightltd.signedfirst.data.saveOrder
 import com.midknightltd.signedfirst.data.signBlocker
 import com.midknightltd.signedfirst.data.waitingCount
@@ -119,6 +120,14 @@ fun PriceCardScreen(
                 is DraftRun.Phase.NothingFound -> {
                     PaperCard(wash = true) {
                         Text(S("card.nothingFound"), style = Type.body)
+                        if (phase.canAskCloud) {
+                            PaperButton(
+                                text = S("card.askCloud"),
+                                onClick = { core.draftExtra(order.id, forceCloud = true) },
+                                kind = PaperButtonKind.Secondary,
+                                tag = "card-askCloud",
+                            )
+                        }
                     }
                 }
                 DraftRun.Phase.NeedsPreview -> {}
@@ -269,7 +278,8 @@ fun PriceCardScreen(
                             "unavailable" -> S("reader.unavailable") to ChipStyle.Wash
                             else -> S("reader.off") to ChipStyle.Wash
                         }
-                        Chip(text = lbl, style = st)
+                        val canRun = order.status == "draft" && order.lines.isNotEmpty() && (sr.status == "off" || sr.status == "failed")
+                        Chip(text = lbl, style = st, onClick = if (canRun) ({ core.runSecondReader(order.id, fromTap = true) }) else null, tag = "reader-chip")
                     }
                     order.clauseCheck?.let { cc ->
                         val ok = cc.all { it.met == "yes" }

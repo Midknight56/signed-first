@@ -56,11 +56,11 @@ class PrivacyTest {
     @Test fun everyEventTheAppLogsIsInTheTableSoItIsInPrivacyText() {
         val (names, calls, plain) = namesInCode()
         // Events of features the Android app does not have yet (17 Nov 2026): no model download step (AICore
-        // downloads by itself), no PDF render or share (the share buttons do nothing), no preview sheet word edit, no
+        // downloads by itself), no PDF render or share (the share buttons do nothing), no
         // Google link (the button does nothing). When one of them is built, this list must lose its events.
         val notOnAndroid = setOf(
             "model_download_start", "model_download_done", "pdf_start", "pdf_done", "pdf_share",
-            "payload_edit_start", "payload_edit_done", "link_google_start", "link_google_done",
+            "link_google_start", "link_google_done",
         )
         assertEquals(notOnAndroid, table.keys - names, "every event in the table is logged, except those of features Android does not have")
         assertTrue(calls > 0, "the app logs its events")
