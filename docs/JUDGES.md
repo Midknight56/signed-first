@@ -8,7 +8,7 @@ own price book and rates. The client signs on the glass before the work starts, 
 ## Open it
 
 - Web: `https://signed-first-mk.web.app` in Chrome on a computer. **OWED: the site is not live yet.**
-- Android: **OWED: the test build link.**
+- Android: `signed-first.apk` on an Android phone (Android 8 or newer). See **Install on Android** below. **OWED: the download link.**
 - iPhone: **OWED: the TestFlight link.** A TestFlight install may ask for an Apple account. That is TestFlight, not
   this app.
 
@@ -16,6 +16,19 @@ own price book and rates. The client signs on the glass before the work starts, 
 
 None. The app signs you in by itself with a guest account the first time it opens. No account, key or payment is
 needed.
+
+## Install on Android
+
+1. Download `signed-first.apk` on the phone. Open it from the download notice, or from **Files**, **Downloads**.
+2. Android says "For your security, your phone currently isn't allowed to install unknown apps from this source."
+   Press **Settings**, turn on **Allow from this source**, then go back. Some phone makers word this a little
+   differently.
+3. "Do you want to install this app?" Press **Install**.
+4. "App installed." Press **Open**.
+5. The first card reads "Price the extra." The test steps below are the same on Android.
+
+The cloud steps check that the app runs on a real phone with Google Play services (Firebase App Check with Play
+Integrity). They do not run on an Android emulator. Everything on the phone itself still works there.
 
 ## Test steps (web)
 
@@ -56,7 +69,7 @@ Elsewhere the app says "Cloud is not offered in your region." and drafts on the 
 
 ## Android and iPhone
 
-- Android: **OWED.** The Android code is not on GitHub yet. A phone with an on device model drafts with no signal;
+- Android: A phone with an on device model drafts with no signal;
   any other phone says "This phone has no on device model. Drafts use the cloud when you have signal."
 - iPhone: **OWED: the TestFlight link.** With Apple Intelligence on, the iPhone drafts on the device. Without it the
   app says "This iPhone does not have Apple Intelligence. Drafts use the cloud when you have signal."
