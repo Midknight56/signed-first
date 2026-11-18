@@ -120,13 +120,8 @@ class Core(val env: Env) {
 
     private val lock = Mutex()
 
-    val defaults: Map<String, String> = mapOf(
-        "cloud_model_primary" to "gemini-3.5-flash-lite",
-        "second_reader_model" to "gemini-3.8-flash",
-        "cloud_model_list" to "gemini-3.5-flash-lite,gemini-4-hydrogen,gemini-3.8-flash",
-        "cloud_enabled" to "false",
-        "android_ondevice_model_option" to "STABLE",
-    )
+    // Fallback values when Remote Config has none: read from shared/rules/model-defaults.json, never typed here.
+    val defaults: Map<String, String> = remoteDefaults()
     val allowList: Set<String> = setOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-4-hydrogen")
 
     val config = ModelConfig(env.configValue, defaults, allowList)
