@@ -519,6 +519,11 @@ final class AIService {
       current.secondReader = SecondReaderRecord(status: .waiting, forRevision: revision)
       app.saveOrderRaw(current)
       app.log("second_reader_queued")
+      // I13: the waiting reader shows in What goes up as one job, so Remove can turn it off.
+      let live = app.queued.contains { $0.feature == Feature.secondReader.rawValue && $0.orderId == current.id && $0.state != .removed && $0.state != .done }
+      if !live, let env = readerEnvelope(current) {
+        enqueue(feature: .secondReader, envelope: env, orderId: current.id, jobId: current.jobId, state: .signal)
+      }
       return
     }
     runSecondReader(current, revision: revision)

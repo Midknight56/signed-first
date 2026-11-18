@@ -256,7 +256,7 @@ struct WhatGoesUpScreen: View {
           Text(T("preview.bytes", ["n": q.envelope.bytes])).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
           FlowRow {
             Button(T("preview.edit")) {}.buttonStyle(.paper(.secondary))
-            Button(T("common.remove")) { if let i = app.queued.firstIndex(where: { $0.id == q.id }) { app.queued[i].state = .removed } }.buttonStyle(.paper(.secondary))
+            Button(T("common.remove")) { app.removeQueued(q.id) }.buttonStyle(.paper(.secondary))
           }
           Hint(T("wgu.openApp"))
         }

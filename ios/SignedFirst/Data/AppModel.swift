@@ -86,6 +86,17 @@ final class AppModel {
   var readerRuns: Set<String> = []
   /// Saved on each change, so a job and its own yes survive a restart (web and Android keep theirs on disk too).
   var queued: [QueuedRequest] = [] { didSet { saveQueue() } }
+
+  /// What goes up Remove: the job stops waiting. A removed second reader that still waits is turned off for the draft
+  /// revision, so its chip says it is off (I13; web removeWaiting, Android Core.removeWaiting).
+  func removeQueued(_ id: String) {
+    guard let i = queued.firstIndex(where: { $0.id == id }) else { return }
+    queued[i].state = .removed
+    let job = queued[i]
+    guard job.feature == Feature.secondReader.rawValue, let key = job.orderId, var o = order(key), o.secondReader?.status == .waiting else { return }
+    o.secondReader = SecondReaderRecord(status: .off, forRevision: o.draftRevision)
+    saveOrderRaw(o)
+  }
   var sent: [SentRequest] = []
   var linkedEmail: String?
   var cloudQuotaSpent = false
