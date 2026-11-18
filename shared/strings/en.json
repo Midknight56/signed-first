@@ -226,7 +226,7 @@
   "gate.missing.ios": "This iPhone does not have Apple Intelligence. Drafts use the cloud when you have signal.",
   "gate.missing.web": "This browser has no on device model. Drafts use the cloud when you have signal.",
   "gate.need": "What you need",
-  "gate.needBody": "Chrome on a desktop, version 139 or later, and 22 GB free.",
+  "gate.needBody": "Chrome 148 or later on a computer, 22 GB free, and more than 4 GB of video memory, or 16 GB of memory and 4 processor cores.",
   "gate.noSignal": "Connect to download the model.",
   "gate.off.ios": "Turn on Apple Intelligence to draft with no signal.",
   "gate.openSettings": "Open Settings",

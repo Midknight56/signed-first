@@ -22,7 +22,8 @@ needed.
 1. The tour has three cards. Press **Next**, **Next**, then **Set up**.
 2. Press **Use a ready workspace** ("A price book and one job, ready to try.").
 3. The **On device model** screen opens. It says whether your Chrome can draft on the device. What it needs: "Chrome
-   on a desktop, version 139 or later, and 22 GB free." You can open it again from **Settings**, **Models**.
+   148 or later on a computer, 22 GB free, and more than 4 GB of video memory, or 16 GB of memory and 4 processor cores." (https://developer.chrome.com/docs/ai/prompt-api)
+   You can open it again from **Settings**, **Models**.
    No Chrome flags are needed. On 17 Nov, Chrome 157 on a Windows PC, in a new profile with no flags, offered the
    model; **Download the model** on this screen fetched it in about 4 minutes.
 4. On **Home**, press **New extra**. Type: `add two pot lights in the hall, client supplies fixtures, adds one day`.
