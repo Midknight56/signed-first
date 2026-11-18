@@ -37,6 +37,8 @@ struct DraftRun: Equatable {
   var phase: Phase
   var revision: Int
   var startedAt: Date
+  /// The device ran past its time and the one retry is running: the card says it is trying once more.
+  var retrying = false
 }
 
 /// The cloud preview sheet: the exact request, before it goes up (spec 16 C2).
@@ -197,8 +199,8 @@ final class AIService {
     var models = app.config.modelList("cloud_model_list")
     switch f {
     case .secondReader:
-      if let second = app.config.string("second_reader_model") { models = [second] + models.filter { $0 != second } }
-      models = models.filter { $0 != excluding }
+      // Only its own list (web world.ts modelListKey): a reader 429 never falls to the draft models.
+      models = app.config.modelList("second_reader_model").filter { $0 != excluding }
     default: break
     }
     let defaultMode: InferenceMode
@@ -209,8 +211,16 @@ final class AIService {
     case .secondReader: defaultMode = .onlyInCloud; allowed = [.onlyInCloud]
     case .clauseCards, .jobSummary: defaultMode = .preferInCloud; allowed = [.preferInCloud, .onlyOnDevice, .onlyInCloud]
     }
-    return FeatureSpec(id: f.rawValue, mode: mode ?? defaultMode, allowedModes: allowed, cloudModels: models, instructions: instructions)
+    // A device draft past 45 s is a runaway (lead pick 18 Nov, web world.ts deviceTimeoutMs): one retry, then it fails.
+    let deviceTime: Duration = f == .scopeDraft ? draftDeviceTime : .seconds(90)
+    return FeatureSpec(id: f.rawValue, mode: mode ?? defaultMode, allowedModes: allowed, cloudModels: models, instructions: instructions,
+                       deviceTimeout: deviceTime)
   }
+
+  /// A device draft's time (45 s, lead pick 18 Nov). Tests shorten it to see the clock cut a slow answer off.
+  var draftDeviceTime: Duration = .seconds(45)
+  /// The rule put first on the one retry of a device draft that ran past its time (web ai.ts runOnceMore).
+  static let shortRule = "keep the answer short, at most 6 lines"
 
   var deviceReady: Bool { app.gate.isReady }
 
@@ -326,14 +336,21 @@ final class AIService {
     #endif
     let tools: [any FoundationModels.Tool] = useToolPath ? [PriceLineTool(recorder: recorder, counter: toolCounter)] : []
     let checks = self.checks
-    let outcome = await router.run(f, prompt: built.text, tools: tools, check: { text in
+    let check: @Sendable (String) -> CheckResult = { text in
       if useToolPath {
         if recorder.accepted.isEmpty { return .fail(rule: "Call price_line once for each piece of work.") }
         return checks.scopeDraft(recorder.json(), ctx).rule.map { .fail(rule: $0) } ?? .pass
       }
       let r = checks.scopeDraft(text, ctx)
       return r.failed ? .fail(rule: r.rule ?? "Answer with only JSON that has a lines list.") : .pass
-    })
+    }
+    var outcome = await router.run(f, prompt: built.text, tools: tools, check: check)
+    if case .failed(.timeout, _) = outcome, !cloudCall(f), !Task.isCancelled, app.order(o.id)?.draftRevision == revision {
+      // The device ran past its time: once more on the device, with the short answer rule first.
+      app.draftRuns[o.id] = DraftRun(phase: .running(onDevice: true), revision: revision, startedAt: Date(), retrying: true)
+      let again = spec(.scopeDraft, mode: .onlyOnDevice, instructions: useToolPath ? built.instructions : nil)
+      outcome = await router.run(again, prompt: HybridRouter.retryLine(Self.shortRule) + "\n\n" + built.text, tools: tools, check: check)
+    }
     if Task.isCancelled { return }
     guard var current = app.order(o.id), current.draftRevision == revision, current.status == .draft else {
       app.draftRuns[o.id] = nil // a late answer after a hand edit is dropped (spec 3.8)

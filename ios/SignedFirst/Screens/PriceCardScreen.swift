@@ -152,7 +152,7 @@ struct PriceCardScreen: View {
         let s = max(0, Int(ctx.date.timeIntervalSince(run.startedAt)))
         HStack(spacing: Tokens.pad) {
           ProgressView()
-          Text(onDevice ? T("card.draftingDevice") : T("card.draftingCloud")).font(Tokens.body).foregroundStyle(Tokens.ink)
+          Text(run.retrying ? T("card.tryingAgain") : onDevice ? T("card.draftingDevice") : T("card.draftingCloud")).font(Tokens.body).foregroundStyle(Tokens.ink)
           Text(T("card.seconds", ["n": s])).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
         }
       }
