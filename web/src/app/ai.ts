@@ -377,6 +377,14 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
       if (p.orderKey) await this.w.db.setSecondReader(p.orderKey, { status: 'unavailable', ...(p.revision !== undefined ? { forRevision: p.revision } : {}) });
       throw new HybridError('forbidden_mode', 'no allowed second reader model');
     }
+    if (feature === 'second_reader' && p.orderKey) {
+      // V25: A3 reads the accepted draft. A reader queued for older lines ends with no cloud call (the new draft queues
+      // its own), and one whose order still has an A1 to run waits for it; the queue counts no try for that wait.
+      const o = this.w.db.order(p.orderKey);
+      if (!o || o.draftRevision !== p.revision) return { text: '', model: null, ms: 0, stale: true } as Json;
+      const a1 = (await this.w.jobStore.list()).some((j) => j.feature === 'scope_draft' && (j.status === 'waiting' || j.status === 'running' || j.status === 'waiting_quota') && (j.payload as { orderKey?: string } | null)?.orderKey === p.orderKey);
+      if (a1) throw new HybridError('background', 'waits for the accepted draft');
+    }
     const span = feature === 'second_reader' ? begin(this.w.telemetry, 'second_reader') : null;
     try {
       const r = await this.w.router.run(feature, { prompt: p.prompt }, { mode: 'ONLY_IN_CLOUD', consentGiven: true, modelIndex: plan.modelIndex, stepDown: plan.stepDown });

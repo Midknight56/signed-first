@@ -151,6 +151,44 @@ class CloudQueueTest {
         scope.cancel()
     }
 
+    // V25 (spec 9.8): the reader for the device draft waits for the signal; the device goes away and the person asks
+    // again, so A1 is queued for the same order. When the signal is back, A3 waits for the accepted draft: no reader
+    // call goes up before the draft call, and only the reader of the new draft goes up.
+    @Test fun v25AQueuedReaderWaitsForTheQueuedDraftOfItsOrder() = runTest {
+        val (scope, w) = offlineWorld(device = true)
+        w.core.start()
+        w.core.gate.refresh()
+        assertTrue(w.core.loadReadyWorkspace())
+        w.core.giveConsent(Features.SECOND_READER)
+        w.core.giveConsent(Features.SCOPE_DRAFT)
+        val job = w.core.workspace.value.jobs.values.first()
+        val o = w.core.makeDraft(job, "add two pot lights in the hall")!!
+        w.core.draftExtra(o.id)
+        advanceUntilIdle()
+        val first = w.core.workspace.value.orders[o.id]!!
+        assertEquals("waiting", first.secondReader?.status)
+
+        w.device.status = DeviceStatus.UNAVAILABLE
+        w.world.deviceAvailable = false
+        w.core.gate.refresh()
+        w.core.draftExtra(o.id)
+        advanceUntilIdle()
+        w.core.queueDraft(o.id)
+        advanceUntilIdle()
+        assertEquals(2, w.core.queue.refreshCounts().waiting, "the reader and the draft both wait")
+
+        val before = w.engine.calls.size
+        w.signalBack()
+        w.core.onSignal()
+        advanceUntilIdle()
+        val order = w.engine.calls.drop(before).map { it.spec.feature }.filter { it == Features.SCOPE_DRAFT || it == Features.SECOND_READER }
+        assertEquals(listOf(Features.SCOPE_DRAFT, Features.SECOND_READER), order, "calls after the signal, in order")
+        val now = w.core.workspace.value.orders[o.id]!!
+        assertTrue(now.draftRevision != first.draftRevision, "the queued draft was accepted")
+        assertEquals(now.draftRevision, now.secondReader?.forRevision)
+        scope.cancel()
+    }
+
     @Test fun anOfflineClauseReadWaitsAndRunsWhenSignalReturns() = runTest {
         val (scope, w) = offlineWorld()
         w.core.start()
