@@ -24,3 +24,4 @@ Each test file was run before its code existed. The failing run is recorded here
 | 17 Nov 2026, 7:45 PM | review cases on the device store V26 to V31, V59 (5) | V59: `Error: cannot void` after the second replacement was already saved as signed | 353 passed |
 | 17 Nov 2026, 7:48 PM | V16 second reader model (1) | `readerModelPlan is not a function`; before, no code kept A3 off the model that answered A1 | 354 passed |
 | 17 Nov 2026, 7:49 PM | V54 storage that fails (1) | the order in memory changed although the write threw | 355 passed |
+| 17 Nov 2026, 7:56 PM | analytics events from the AI calls (spec 4.9, V62) | the app logged no event at all: `expected [] to deeply equal [ 'draft_start', 'draft_done' ]` | 364 passed |
