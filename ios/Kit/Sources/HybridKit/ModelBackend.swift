@@ -40,12 +40,15 @@ public struct ModelRequest: Sendable {
   public var instructions: String?
   public var tools: [any Tool]
   public var route: Route
+  /// The answer cap for the device part of the route (`FeatureSpec.deviceAnswerTokens`).
+  public var deviceAnswerTokens: Int?
 
-  public init(prompt: String, instructions: String? = nil, tools: [any Tool] = [], route: Route) {
+  public init(prompt: String, instructions: String? = nil, tools: [any Tool] = [], route: Route, deviceAnswerTokens: Int? = nil) {
     self.prompt = prompt
     self.instructions = instructions
     self.tools = tools
     self.route = route
+    self.deviceAnswerTokens = deviceAnswerTokens
   }
 }
 

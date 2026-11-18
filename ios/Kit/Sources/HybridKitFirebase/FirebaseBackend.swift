@@ -32,12 +32,12 @@ public final class FirebaseBackend: ModelBackend {
   }
 
   public func respond(_ request: ModelRequest) async throws -> RawAnswer {
-    let response = try await session(request).respond(to: request.prompt)
+    let response = try await session(request).respond(to: request.prompt, options: options(request))
     return RawAnswer(text: response.content, modelVersion: response.rawResponse.modelVersion)
   }
 
   public func respond<T: Generable>(_ request: ModelRequest, generating type: T.Type) async throws -> (T, RawAnswer) {
-    let response = try await session(request).respond(to: request.prompt, generating: type)
+    let response = try await session(request).respond(to: request.prompt, generating: type, options: options(request))
     let raw = RawAnswer(text: response.content.generatedContent.jsonString, modelVersion: response.rawResponse.modelVersion)
     return (response.content, raw)
   }
@@ -45,6 +45,17 @@ public final class FirebaseBackend: ModelBackend {
   public func refreshCredentials() async {
     _ = try? await AppCheck.appCheck().token(forcingRefresh: true)
     _ = try? await Auth.auth().currentUser?.getIDTokenResult(forcingRefresh: true)
+  }
+
+  /// The device answer cap. A cloud route keeps the model's own limits.
+  private func options(_ request: ModelRequest) -> any GenerationOptionsRepresentable {
+    guard let cap = request.deviceAnswerTokens else { return ResponseGenerationOptions.default }
+    let device = FirebaseAI.GenerationOptions(maximumResponseTokens: cap)
+    switch request.route {
+    case .device: return device
+    case .deviceThenCloud: return ResponseGenerationOptions.hybrid(gemini: GenerationConfig(), foundationModels: device)
+    case .cloud: return ResponseGenerationOptions.default
+    }
   }
 
   private func session(_ request: ModelRequest) -> GenerativeModelSession {
