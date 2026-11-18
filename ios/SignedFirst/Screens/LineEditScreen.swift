@@ -21,6 +21,7 @@ struct LineEditScreen: View {
   @State private var errors: [String: String] = [:]
   @State private var confirmDelete = false
   @State private var loaded = false
+  @State private var span: Span?
 
   private var order: OrderRecord? { app.order(orderId) }
   private var rated: [Trade] {
@@ -79,6 +80,7 @@ struct LineEditScreen: View {
       }
       Button(T("common.done")) { done() }.buttonStyle(.paper(.primary, full: true))
     }
+    .trackSpan("line_edit", $span)
     .navigationTitle(T("line.title"))
     .navigationBarTitleDisplayMode(.inline)
     .confirmationDialog(T("line.deleteConfirm"), isPresented: $confirmDelete, titleVisibility: .visible) {
@@ -246,6 +248,7 @@ struct LineEditScreen: View {
     }
     if app.saveOrder(o) {
       if let saved = app.order(o.id) { app.ai.scheduleIntro(saved); app.ai.queueSecondReader(saved) }
+      span?.end("success")
       pop()
     }
   }
@@ -253,7 +256,10 @@ struct LineEditScreen: View {
   private func remove() {
     guard var o = order else { return }
     o.lines.removeAll { $0.id == line.id }
-    if app.saveOrder(o) { pop() }
+    if app.saveOrder(o) {
+      span?.end("success")
+      pop()
+    }
   }
 
   private func pop() {

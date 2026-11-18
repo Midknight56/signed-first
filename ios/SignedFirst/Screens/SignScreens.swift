@@ -114,6 +114,7 @@ struct SignScreen: View {
   @State private var busy = false
   @State private var edited = false
   @State private var pointed: Signing.SignNeed?
+  @State private var span: Span?
   @FocusState private var nameFocused: Bool
 
   private var core: SignedCore { session.core }
@@ -204,6 +205,7 @@ struct SignScreen: View {
     .scrollDismissesKeyboard(.interactively)
     .background(Tokens.paper)
     .onAppear { if name.isEmpty { name = core.clientName } }
+    .trackSpan("sign", $span)
     .onChange(of: app.order(session.orderId)?.draftRevision) { _, new in
       if let new, new != session.draftRevision { pad.clear(); edited = true }
     }
@@ -217,6 +219,7 @@ struct SignScreen: View {
     defer { busy = false }
     do {
       let o = try app.sign(session, name: name, strokes: pad.logic)
+      span?.end("success", ["signal": .word(app.online ? "online" : "offline")])
       nav.cover = .signed(o.id)
     } catch SigningError.edited {
       pad.clear()
@@ -300,13 +303,11 @@ struct SignedScreen: View {
   private func share(_ o: OrderRecord) {
     pdfBusy = true
     pdfError = false
-    guard let src = app.pdfSource(o) else { pdfError = true; pdfBusy = false; return }
-    do {
-      let url = FileManager.default.temporaryDirectory.appending(path: PdfModel.fileName(number: o.number, orderKey: o.orderKey))
-      try PdfRenderer.render(PdfModel.build(src), strokes: src.strokes).write(to: url)
+    if let url = app.orderPdf(o) {
       shareURL = [url]
       sharing = true
-    } catch { pdfError = true }
+      app.log("pdf_share")
+    } else { pdfError = true }
     pdfBusy = false
   }
 }

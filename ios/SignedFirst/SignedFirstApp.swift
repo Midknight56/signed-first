@@ -79,6 +79,7 @@ struct SignedFirstApp: App {
           .environment(nav)
           .tint(Tokens.ink)
           .preferredColorScheme(.light)
+          .onAppear { app.appOpened() }
       }
     }
   }

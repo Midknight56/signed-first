@@ -81,10 +81,13 @@ final class LocalStore {
     records = next
   }
 
+  /// Delete my data: the file and any damaged copy of it go.
   func clear() throws {
     loadError = nil
-    try write([:])
     records = [:]
+    for file in [url, url.appendingPathExtension("damaged")] where FileManager.default.fileExists(atPath: file.path) {
+      try FileManager.default.removeItem(at: file)
+    }
   }
 
   private func write(_ next: [String: JSONValue]) throws {

@@ -46,6 +46,12 @@ final class AppModel {
   let backend: any ModelBackend
   /// The event ring (spec 4.9), kept on this device.
   let telemetry = Telemetry()
+  let events: EventTable
+  /// Delete my data clears the ring and nothing is logged after it in this run (spec 4.9).
+  var eventsStopped = false
+  var appOpenLogged = false
+  /// Open replace_start spans, by the new draft's id.
+  @ObservationIgnored var replaceSpans: [String: Span] = [:]
   #if DEBUG
   /// The scripted model of a screen run or a test, when this model has one.
   var fake: FakeBackend? { backend as? FakeBackend }
@@ -53,6 +59,8 @@ final class AppModel {
   let remote = RemoteValues()
   let ledgerStore = MemoryLedgerStore()
   let defaults: UserDefaults
+  /// PDFs and CSVs made for the share sheet. Delete my data removes the folder.
+  let shareFolder: URL
   let sharedURL: URL
   var ai: AIService!
   var clock: @Sendable () -> Date = { Date() }
@@ -100,6 +108,7 @@ final class AppModel {
     guards = (try? SchemaGuard.folder(url.appending(path: "schemas"))) ?? [:]
     store = LocalStore(file: "workspace.json", folder: folder, guards: guards)
     self.defaults = defaults
+    shareFolder = folder?.appending(path: "share") ?? FileManager.default.temporaryDirectory.appending(path: "share")
     let model = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url.appending(path: "rules/model-defaults.json")))) as? [String: Any] ?? [:]
     let kitDefaults: [String: String] = [
       "cloud_model_primary": model["cloud_model_primary"] as? String ?? "",
@@ -111,6 +120,7 @@ final class AppModel {
     self.backend = chosen
     // A real backend reads the live Remote Config; a passed or scripted one reads the values a test or a debug run sets.
     let source: any ConfigSource = chosen is FirebaseBackend ? RemoteConfigSource() : remote
+    events = EventTable(url: sharedURL.appending(path: "tables/events.json"))
     config = KitConfig(defaults: kitDefaults, allowList: Set(rules.allowList), source: source, store: UserDefaultsStore(defaults, prefix: "signedfirst."))
     let be = self.backend
     gate = ModelGate(read: { be.deviceAvailability() })
@@ -223,6 +233,14 @@ final class AppModel {
     prefs.adultConfirmed = yes
     prefs.useCloud = yes
     config.setUserCloudSwitch(yes)
+    savePrefs()
+  }
+
+  /// The Use the cloud switch in Settings.
+  func setCloud(_ on: Bool) {
+    log("cloud_switch", ["on": .word(on ? "true" : "false")])
+    prefs.useCloud = on
+    config.setUserCloudSwitch(on)
     savePrefs()
   }
 
@@ -410,7 +428,10 @@ final class AppModel {
 
   /// Delete my data, local part (spec 4.8): every record, the preferences and the flags.
   func eraseLocal() {
+    telemetry.clear()
+    eventsStopped = true
     try? store.clear()
+    try? FileManager.default.removeItem(at: shareFolder)
     for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("signedfirst.") { defaults.removeObject(forKey: key) }
     business = nil
     book = []
@@ -421,8 +442,8 @@ final class AppModel {
     queued = []
     sent = []
     draftRuns = [:]
+    // Nothing is written back: the fresh preferences are saved with the next change, or at the next start.
     prefs = Preferences(deviceId: Ids.make())
-    savePrefs()
   }
 }
 

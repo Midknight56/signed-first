@@ -101,9 +101,7 @@ struct ModelsScreen: View {
 
   private func setCloud(_ on: Bool) {
     if on && app.prefs.adultConfirmed != true { asking = true; return }
-    app.prefs.useCloud = on
-    app.config.setUserCloudSwitch(on)
-    app.savePrefs()
+    app.setCloud(on)
   }
 }
 
@@ -159,10 +157,12 @@ struct AccountScreen: View {
   private func link() {
     linking = true
     error = false
+    let span = app.begin("link_google")
     Task {
       try? await Task.sleep(for: .milliseconds(500))
       linking = false
       error = true
+      span.end("failed")
     }
   }
 
@@ -171,10 +171,8 @@ struct AccountScreen: View {
   }
 
   private func export() {
-    let dir = FileManager.default.temporaryDirectory.appending(path: "saved-records.json")
-    let docs = app.journal.map(\.documentJson).joined(separator: "\n")
-    try? Data(docs.utf8).write(to: dir)
-    exportURL = [dir]
+    guard let url = app.exportRecords() else { return }
+    exportURL = [url]
     sharing = true
   }
 }
@@ -195,6 +193,7 @@ struct WhatGoesUpScreen: View {
       if tab == 0 { requests } else { sync }
     }
     .navigationTitle(T("wgu.title"))
+    .logView("what_goes_up_view")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
     .sheet(item: $open) { s in
@@ -326,6 +325,7 @@ struct LedgerScreen: View {
       Text(T("ledger.failed", ["n": failed])).font(Tokens.body).foregroundStyle(Tokens.ink)
     }
     .navigationTitle(T("ledger.title"))
+    .logView("ledger_view")
     .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
     .task { await load() }
     .sheet(item: Binding(get: { showRuns.map { RunsKey(id: $0) } }, set: { showRuns = $0?.id })) { k in
@@ -381,7 +381,10 @@ struct DeleteScreen: View {
       PaperCard(wash: true) { Text(T("delete.body")).font(Tokens.body).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true) }
       if !app.online { ErrorLine(T("delete.noSignal")) }
       if deleting { HStack { ProgressView(); Text(T("delete.deleting", ["n": app.jobs.count + app.orders.count + app.book.count])).font(Tokens.body) } }
-      Button(T("delete.go")) { second = true }.buttonStyle(.paper(.danger, full: true)).disabled(!app.online || deleting)
+      Button(T("delete.go")) {
+        second = true
+        app.log("delete_data_start")
+      }.buttonStyle(.paper(.danger, full: true)).disabled(!app.online || deleting)
       Button(T("delete.keep")) { nav.settings = [] }.buttonStyle(.paper(.secondary, full: true))
     }
     .navigationTitle(T("delete.title"))
@@ -406,11 +409,7 @@ struct AboutScreen: View {
 
   private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1" }
 
-  private var events: [String] {
-    guard let data = try? Data(contentsOf: app.sharedURL.appending(path: "tables/events.json")),
-          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
-    return obj.keys.sorted()
-  }
+  private var events: [String] { app.events.names.sorted() }
 
   var body: some View {
     Screen {
@@ -420,7 +419,7 @@ struct AboutScreen: View {
         PaperCard { Text(T("about.note\(n)")).font(Tokens.body).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true) }
       }
       SectionTitle(T("about.counts"))
-      Hint(T("about.eventCount", ["n": events.count]))
+      Hint(T("about.eventCount", ["n": app.telemetry.ring.count]))
       Text(events.joined(separator: ", ")).font(.system(.caption, design: .monospaced)).foregroundStyle(Tokens.inkSoft).fixedSize(horizontal: false, vertical: true)
       SectionTitle(T("about.licences"))
       Text(T("about.licence.app")).font(Tokens.body).foregroundStyle(Tokens.ink)

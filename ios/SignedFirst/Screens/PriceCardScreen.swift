@@ -44,6 +44,7 @@ struct PriceCardScreen: View {
   @State private var introText = ""
   @State private var introError = false
   @State private var confirmDecline = false
+  @State private var declineSpan: Span?
   @State private var confirmDelete = false
 
   var body: some View {
@@ -74,7 +75,7 @@ struct PriceCardScreen: View {
           if app.ratesAreStale(o) {
             Button(T("card.reviewRates")) { app.reviewNewRates(o) }.buttonStyle(.paper(.secondary))
           }
-          Button(T("card.clientNo")) { confirmDecline = true }.buttonStyle(.paper(.text, full: true))
+          Button(T("card.clientNo")) { declineSpan = app.begin("decline"); confirmDecline = true }.buttonStyle(.paper(.text, full: true))
         }
       }
       .safeAreaInset(edge: .bottom) {
@@ -96,12 +97,14 @@ struct PriceCardScreen: View {
       .sheet(item: $sheet) { s in sheetView(s, o, job) }
       .confirmationDialog(T("card.declineConfirm"), isPresented: $confirmDecline, titleVisibility: .visible) {
         Button(T("card.declineYes"), role: .destructive) {
+          declineSpan?.end("success")
           app.decline(o)
           nav.home.removeLast()
           nav.home.append(.extra(o.id))
         }
         Button(T("card.goBack"), role: .cancel) {}
       }
+      .onChange(of: confirmDecline) { _, open in if !open { declineSpan?.end("cancelled") } }
       .confirmationDialog(T("card.deleteConfirm"), isPresented: $confirmDelete, titleVisibility: .visible) {
         Button(T("common.delete"), role: .destructive) { app.deleteDraft(o); nav.home.removeLast() }
         Button(T("common.keep"), role: .cancel) {}
@@ -506,6 +509,7 @@ struct DetailsSheet: View {
   @Environment(\.dismiss) private var dismiss
   var order: OrderRecord
   var job: JobRecord
+  @State private var span: Span?
 
   var body: some View {
     NavigationStack {
@@ -523,11 +527,12 @@ struct DetailsSheet: View {
           }
         }
         detail(T("card.days"), Fmt.daysPhrase(order.daysAdded))
-        Button(T("card.detailsRight")) { app.approveDetails(order); dismiss() }.buttonStyle(.paper(.primary, full: true))
+        Button(T("card.detailsRight")) { app.approveDetails(order); span?.end("success"); dismiss() }.buttonStyle(.paper(.primary, full: true))
       }
       .navigationTitle(T("card.checkDetails"))
       .navigationBarTitleDisplayMode(.inline)
     }
+    .trackSpan("details_check", $span)
     .presentationDetents([.large])
   }
 
@@ -701,6 +706,7 @@ struct PriceCheckSheet: View {
 
 /// The cloud preview sheet (spec 16 C2): the exact words, before they go up.
 struct PreviewSheet: View {
+  @Environment(AppModel.self) private var app
   @Environment(\.dismiss) private var dismiss
   var envelope: RequestEnvelope
   var askText: String
@@ -712,6 +718,7 @@ struct PreviewSheet: View {
   @State private var editing = false
   @State private var edited = ""
   @State private var always = false
+  @State private var editSpan: Span?
 
   var body: some View {
     NavigationStack {
@@ -726,15 +733,23 @@ struct PreviewSheet: View {
         group(T("preview.shape"), envelope.outputSchemaId)
         Text(T("preview.bytes", ["n": envelope.bytes])).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
         Toggle(T("preview.always"), isOn: $always).tint(Tokens.pencil).frame(minHeight: Tokens.touch)
-        Button(T("preview.send")) { onSend(editing ? edited : nil, always) }.buttonStyle(.paper(.primary, full: true))
+        Button(T("preview.send")) {
+          editSpan?.end("success", ["feature": .word("draft")])
+          onSend(editing ? edited : nil, always)
+        }.buttonStyle(.paper(.primary, full: true))
         if feature == .scopeDraft {
-          Button(T("preview.edit")) { edited = askText; editing = true }.buttonStyle(.paper(.secondary, full: true)).disabled(editing)
+          Button(T("preview.edit")) {
+            edited = askText
+            editing = true
+            editSpan = app.begin("payload_edit")
+          }.buttonStyle(.paper(.secondary, full: true)).disabled(editing)
         }
         Button(hasDevice ? T("preview.useDevice") : T("preview.byHand")) { hasDevice ? onDevice() : onHand() }.buttonStyle(.paper(.secondary, full: true))
       }
       .navigationBarTitleDisplayMode(.inline)
     }
     .presentationDetents([.large])
+    .onDisappear { editSpan?.end("cancelled", ["feature": .word("draft")]) }
   }
 
   private func group(_ title: String, _ text: String) -> some View {
