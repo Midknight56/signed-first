@@ -475,6 +475,7 @@ fun SFCounter(
     max: Long = 60L,
     step: Long = 1L,
     modifier: Modifier = Modifier,
+    tag: String = "counter",
 ) {
     Row(
         modifier.fillMaxWidth(),
@@ -492,7 +493,7 @@ fun SFCounter(
                 onClick = { if (value - step >= min) onValueChange(value - step) },
                 kind = PaperButtonKind.Secondary,
                 enabled = value - step >= min,
-                tag = "counter-minus",
+                tag = "$tag-minus",
                 spoken = "$label -$step",
             )
             PaperButton(
@@ -500,7 +501,7 @@ fun SFCounter(
                 onClick = { if (value + step <= max) onValueChange(value + step) },
                 kind = PaperButtonKind.Secondary,
                 enabled = value + step <= max,
-                tag = "counter-plus",
+                tag = "$tag-plus",
                 spoken = "$label +$step",
             )
         }
