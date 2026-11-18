@@ -1,32 +1,88 @@
 package com.midknightltd.signedfirst
 
+import android.app.Instrumentation
+import android.os.Bundle
+import android.util.Log
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.midknightltd.signedfirst.data.Features
-import com.midknightltd.hybridkit.proof.BatchProof
-import com.midknightltd.hybridkit.proof.BatchProofPhone
+import com.midknightltd.hybridkit.core.Side
+import com.midknightltd.signedfirst.data.DraftProof
+import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Spec 9.7 Android step 4: every ask in shared/fixtures/asks.json, three runs each, through the app's real router
- * (kit BatchProofPhone). Build and run: see android/kit/proof.gradle. One CSV row per call.
+ * Spec 9.7 Android step 4: all eight asks of shared/fixtures/asks.json, three runs each, drafted the way the app drafts:
+ * the app's own scope_draft prompt, its own check on each answer and its one retry (data/DraftProof). One CSV row per
+ * run with the check result and the time. Build and run: android/kit/proof.gradle. Instrumentation arguments:
+ * - `side`: `device` (default: every call pinned to the on device model, never the cloud) or `any` (the feature's mode).
+ * - `only`: these row ids, comma separated. `limit`: the first N rows.
+ * - `fake`: `1` answers each ask with its recorded answer (shared/fixtures/model/scope_draft/e1.json to e8.json) and
+ *   sends nothing, to prove the batch on an emulator with no model.
+ * Output: each row in logcat (tag BatchProof), the CSV at the end of the am instrument output, and
+ * /sdcard/Android/data/<app id>/files/proof/signed-first-asks.csv.
  */
 @RunWith(AndroidJUnit4::class)
 class BatchProofTest {
     @Test fun batch() = runBlocking {
         val inst = InstrumentationRegistry.getInstrumentation()
+        val args = InstrumentationRegistry.getArguments()
+        fun asset(path: String) = inst.context.assets.open(path).use { it.readBytes().toString(Charsets.UTF_8) }
+        val setup = DraftProof.setup(asset("workspace.w1.json"))
+        val all = DraftProof.repeat(DraftProof.asks(asset("asks.json")), 3)
+        val only = args.getString("only")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+        var rows = if (only != null) all.filter { it.id in only } else all
+        args.getString("limit")?.toIntOrNull()?.let { rows = rows.take(it) }
+        val fake = args.getString("fake") == "1"
+        val anySide = args.getString("side") == "any"
+        val mode = if (fake) "FAKE" else if (anySide) "ANY" else "DEVICE"
+
         ActivityScenario.launch(MainActivity::class.java).use {
             val app = inst.targetContext.applicationContext as SignedFirstApp
             var core = app.core
             while (core == null) { delay(200); core = app.core }
-            val asks = inst.context.assets.open("asks.json").use { it.readBytes().toString(Charsets.UTF_8) }
-            val rows = BatchProof.repeat(BatchProof.rowsFromJson(asks, Features.SCOPE_DRAFT, "ask"), 3)
-            BatchProofPhone.run(inst, InstrumentationRegistry.getArguments(), core.router, core.gate, rows, "signed-first-asks")
+            val call: suspend (String, String?) -> DraftProof.Answer = if (fake) {
+                { prompt, _ ->
+                    val ask = rows.first { DraftProof.prompt(it.ask, setup) == prompt }
+                    val id = ask.id.substringBefore("-r").lowercase()
+                    val raw = Json.parseToJsonElement(asset("model/scope_draft/$id.json")).jsonObject.getValue("raw").jsonPrimitive.content
+                    DraftProof.Answer(true, "FAKE", "recorded $id", 0, raw, "")
+                }
+            } else {
+                // The gate reads the model state when the app starts; give it time before the first device call.
+                val readyBy = System.currentTimeMillis() + 30_000
+                while (!core.gate.isReady && System.currentTimeMillis() < readyBy) delay(500)
+                DraftProof.routerCall(core.router, if (anySide) null else Side.DEVICE)
+            }
+            status(inst, "BatchProof signed-first-asks: ${rows.size} rows, mode $mode, model ready ${core.gate.isReady}\n")
+            val results = DraftProof.run(rows, setup, mode, core.router.retryLine, call) { r ->
+                Log.i(TAG, DraftProof.csvLine(r))
+                status(inst, DraftProof.csvLine(r) + "\n")
+            }
+            val csv = DraftProof.csv(results)
+            val dir = File(inst.targetContext.getExternalFilesDir(null), "proof").also { it.mkdirs() }
+            val file = File(dir, "signed-first-asks.csv").also { it.writeText(csv) }
+            val pass = results.count { it.checkPass }
+            val passAfterRetry = results.count { it.checkPass || it.retryCheckPass == true }
+            status(inst, "BatchProof signed-first-asks: ${results.size} rows, ${results.count { it.ok }} answered, " +
+                "$pass passed the check, $passAfterRetry after the retry, ${results.count { it.itemsMatch }} kept the expected lines. File $file\n$csv")
+            Log.i(TAG, "end rows=${results.size} pass=$pass retryPass=$passAfterRetry file=$file")
+            // The recorded answers are known good, so a fake run that does not pass every row is a broken batch.
+            if (fake) assertEquals("every recorded answer passes", results.size, results.count { it.checkPass && it.itemsMatch })
         }
         Unit
     }
+
+    private fun status(instrumentation: Instrumentation, text: String) {
+        instrumentation.sendStatus(2, Bundle().apply { putString(Instrumentation.REPORT_KEY_STREAMRESULT, text) })
+    }
+
+    private companion object { const val TAG = "BatchProof" }
 }
