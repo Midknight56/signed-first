@@ -4,6 +4,7 @@ import com.midknightltd.signedfirst.debug.DebugWorld
 import com.midknightltd.signedfirst.logic.Line
 import com.midknightltd.signedfirst.logic.Stroke
 import com.midknightltd.signedfirst.logic.TestShared
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -55,5 +56,26 @@ class SignedRecordRowsTest {
         assertEquals(hashBefore, after.signature!!.recordHash)
         assertEquals(coreBefore, after.signedCoreJson)
         assertTrue(core.verify(after), "the record still verifies")
+    }
+
+    // V29 (line 3290): signed with no signal, the app closed and opened again: the signed record and its PDF are there,
+    // and the journal still holds the sign entry to send.
+    @Test fun v29SignedOfflineThenReopenedTheSignedRecordAndPdfAreThere() = runTest {
+        val first = DebugWorld(backgroundScope, online = false)
+        val signed = signedOrder(first.core)
+        assertEquals("signed", signed.status)
+        advanceUntilIdle()
+
+        val again = DebugWorld(backgroundScope, online = false, store = first.store)
+        again.core.start()
+        advanceUntilIdle()
+        val back = assertNotNull(again.core.workspace.value.order(signed.id), "the signed order is there after reopening")
+        assertEquals("signed", back.status)
+        assertEquals(signed.signature!!.recordHash, back.signature!!.recordHash)
+        assertTrue(again.core.verify(back))
+        assertEquals(first.core.pdfSource(signed), again.core.pdfSource(back), "the same PDF")
+        val entry = again.core.workspace.value.journal.values.filter { it.kind == "sign" && it.target.endsWith("/${signed.id}") }
+        assertEquals(1, entry.size, "one sign entry kept")
+        assertTrue(entry.single().state != "synced" && entry.single().state != "conflict", "not sent yet: ${entry.single().state}")
     }
 }
