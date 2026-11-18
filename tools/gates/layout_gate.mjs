@@ -9,13 +9,14 @@
 // Routes: `layout.routes.json` at the app root (the app lane fills it). See tools/gates/README.md.
 // Usage: node tools/gates/layout_gate.mjs [--root <app>] [--routes <file>] [--only <route name>]
 //        [--min-free-gb 8] [--wait-mem <minutes, default 10>]
-// Exit: 0 pass, 1 fail, 2 setup error, 3 not run (free memory under the floor).
+// Exit: 0 pass, 1 fail, 2 setup error, 3 not run (a game is up, or free memory under the floor).
 // Headless only. Audio muted. Starts and stops its own preview server when the routes file names one.
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve, isAbsolute } from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn, execFileSync } from 'node:child_process';
 import { freemem } from 'node:os';
+import { holdIfGameUp } from './_common.mjs';
 
 const argv = process.argv.slice(2);
 const flags = {};
@@ -37,6 +38,7 @@ const DEFAULT_SIZES = [
 const RULES = { padding: 8, edge: 16, gap: 12 };
 
 async function main() {
+  holdIfGameUp('layout_gate'); // no browser while he games
   if (!existsSync(routesFile)) return setupError(`no routes file at ${routesFile} (the app lane fills layout.routes.json)`);
   const cfg = JSON.parse(readFileSync(routesFile, 'utf8'));
   const routes = (cfg.routes ?? []).filter((r) => !flags.only || r.name === flags.only);

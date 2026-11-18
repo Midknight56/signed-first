@@ -146,6 +146,27 @@ extension AppModel {
   // MARK: The can sign gate (spec 6.7)
 
   /// The reason "Get it signed" is off, or nil when it is on. The first failure wins.
+  /// Where a tap on the greyed Get it signed takes the person: the place that still needs them. Nil when the wait is
+  /// the app's (the note is still being written).
+  enum SignFix: Equatable { case addLine, line(id: String, need: String), details }
+
+  func signFix(_ o: OrderRecord) -> SignFix? {
+    guard o.status == .draft, job(o.jobId) != nil else { return nil }
+    if o.lines.isEmpty { return .addLine }
+    for l in o.lines {
+      if l.needs.contains("hours") || (l.minutes ?? 0) > Pricing.maxLineMinutes { return .line(id: l.id, need: "hours") }
+      for need in ["trade", "credit"] where l.needs.contains(need) { return .line(id: l.id, need: need) }
+      if l.needs.contains(where: { $0.hasPrefix("price:") }) { return .line(id: l.id, need: "price") }
+      if l.needs.contains("confirm") { return .line(id: l.id, need: "confirm") }
+      let rate = o.rates.tradeRates[l.trade.rawValue] ?? 0
+      let labour = (l.minutes ?? 0) >= 1 && rate >= 1 && rate <= 99_999
+      let priced = l.bundledUnitCents > 0 || l.materials.contains { !$0.clientSupplies && $0.unitPriceCents != nil }
+      if !labour && !priced { return .line(id: l.id, need: "hours") }
+    }
+    if o.totals.complete, o.detailsApprovedRevision != o.draftRevision { return .details }
+    return nil
+  }
+
   func signBlocker(_ o: OrderRecord) -> String? {
     guard o.status == .draft, let job = job(o.jobId) else { return T("block.note") }
     if o.lines.isEmpty { return T("block.addLine") }

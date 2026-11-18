@@ -1,7 +1,8 @@
 // Shared parts of the gates: config, file lists, and the pass or fail line.
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { join, relative, resolve, sep, dirname } from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 /** Reads `kit.gates.json` at the app root (or the folder given by --root). */
 export function loadConfig(argv = process.argv.slice(2)) {
@@ -80,3 +81,17 @@ export function finish(name, problems, okLine, { soft = false } = {}) {
 
 /** Decodes a base64 JSON list (keeps trace words out of plain text in public repos). */
 export const decodeList = (b64) => JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
+
+/** Stops a whole gate or a browser run while a game or full screen app is open (game_up.ps1 beside this file).
+ *  Prints "<name>: NOT RUN: game up" and the game lines, then exits 3, like the memory floor. A check that cannot
+ *  run also stops with 3: a guard that fails open is no guard. Not Windows: nothing to check, returns. */
+export function holdIfGameUp(name) {
+  if (process.platform !== 'win32') return;
+  const script = join(dirname(fileURLToPath(import.meta.url)), 'game_up.ps1');
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script], { encoding: 'utf8', windowsHide: true });
+  if (r.status === 0) return;
+  const lines = String(r.stdout ?? '').trim();
+  console.log(r.status === 1 ? `${name}: NOT RUN: game up` : `${name}: NOT RUN: game check failed (exit ${r.status ?? r.error?.code})`);
+  if (lines) console.log(lines);
+  process.exit(3);
+}

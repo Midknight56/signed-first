@@ -31,6 +31,18 @@ final class MainActionTests: XCTestCase {
     XCTAssertLessThanOrEqual(no.frame.maxY, button.frame.minY, "Client said no ends under the pinned Get it signed bar")
   }
 
+  /// A greyed Get it signed says what is missing and a tap opens that place: here the details to check.
+  func testGreyedGetItSignedOpensTheDetailsToCheck() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-seed", "-screen", "card"]
+    app.launch()
+    let reason = app.buttons["sign-fix"]
+    XCTAssertTrue(reason.waitForExistence(timeout: 15), "the greyed button gives no reason to tap")
+    XCTAssertTrue(reason.label.contains("Check the details first"), "reason reads: \(reason.label)")
+    app.buttons["get-signed"].tap()
+    XCTAssertTrue(app.buttons["These details are right"].waitForExistence(timeout: 5), "a tap on the greyed button did not open the details")
+  }
+
   /// No unfilled word form, like "{n|draft|drafts}", reaches the screen.
   func testNoUnfilledWordsOnHomeAndCard() {
     for screen in ["home", "card"] {
