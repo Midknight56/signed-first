@@ -100,6 +100,7 @@
   "card.draftingDevice": "Drafting on this device",
   "card.dropped": "{n} {n|line|lines} left out. {n|It was|They were} not in your words.",
   "card.droppedMany": "{n} {n|line|lines} left out. {n|It was|They were} not in your words.",
+  "card.droppedTime": "{n} {n|line|lines} left out. {n|It was|They were} a time, not work. Days added holds {n|it|them}.",
   "card.empty": "No lines yet.",
   "card.failed": "The draft did not work.",
   "card.forClient": "For the client",

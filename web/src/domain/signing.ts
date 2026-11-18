@@ -65,14 +65,18 @@ export function orderTitle(o: TitleFacts, others: readonly TitleFacts[]): string
 
 export const CODE_INTRO = 'The work below is the agreed change.';
 
-export function moneySentence(totalCents: number, currency: Currency): string {
+/** While any line still needs something, the note says this instead of a price (spec 5.3, lead pick 17 Nov). */
+export const NOT_READY_SENTENCE = 'The price is not ready yet.';
+
+export function moneySentence(totalCents: number, currency: Currency, complete = true): string {
+  if (!complete) return NOT_READY_SENTENCE;
   if (totalCents > 0) return `This change adds ${fmtMoney(totalCents, currency)} to the price.`;
   if (totalCents < 0) return `This change reduces the price by ${fmtMoney(-totalCents, currency)}.`;
   return 'This change does not change the price.';
 }
 
-export function buildNote(intro: string, totalCents: number, days: number, currency: Currency): string {
-  return `${intro.trim()} ${moneySentence(totalCents, currency)} Days added: ${daysPhrase(days)}.`;
+export function buildNote(intro: string, totalCents: number, days: number, currency: Currency, complete = true): string {
+  return `${intro.trim()} ${moneySentence(totalCents, currency, complete)} Days added: ${daysPhrase(days)}.`;
 }
 
 const INTRO_BAD = /[0-9$£€<>*#_`\r\n]|\[phone\]|\[email\]|\[address\]|\p{Cc}/u;

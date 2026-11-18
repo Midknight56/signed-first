@@ -5,7 +5,8 @@
 // Run from web/: node tests/real/device.mjs <profile dir> <picture folder>
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { holdIfGameUp } from './game-guard.mjs';
 
@@ -61,9 +62,20 @@ try {
   await page.getByRole('button', { name: 'New extra' }).first().click();
   await page.getByPlaceholder('What did the client ask for?').fill('add two pot lights in the hall, client supplies fixtures, adds one day');
   await page.getByRole('button', { name: 'Draft the extra' }).click();
+  // Receipt: the raw model answers of this run, so a failure has its exact fixture. Local only (.receipts is in .gitignore).
+  const saveAnswers = async (tag) => {
+    const answers = await page.evaluate(() => globalThis.__modelAnswers ?? []).catch(() => []);
+    const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '.receipts');
+    mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `device-${new Date().toISOString().replace(/[:.]/g, '-')}-${tag}.json`);
+    writeFileSync(file, JSON.stringify({ ask: 'add two pot lights in the hall, client supplies fixtures, adds one day', answers }, null, 2));
+    log('raw answers:', answers.length, file);
+  };
   try {
     await page.getByTestId('total').filter({ hasText: /Total \+\$/ }).waitFor({ timeout: 180000 });
+    await saveAnswers('pass');
   } catch (e) {
+    await saveAnswers('fail');
     await page.screenshot({ path: path.join(outDir, 'fail.png'), fullPage: true });
     log('console:', JSON.stringify(errs.slice(-12)));
     throw e;

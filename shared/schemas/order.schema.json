@@ -81,6 +81,14 @@
         "maxLength": 200
       }
     },
+    "timeLines": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "string",
+        "maxLength": 200
+      }
+    },
     "draftRevision": {
       "type": "integer",
       "minimum": 0,

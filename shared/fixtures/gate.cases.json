@@ -226,6 +226,14 @@
       "days": 3,
       "currency": "CAD",
       "out": "One item is swapped for another. This change does not change the price. Days added: 3 days."
+    },
+    {
+      "intro": "The work below is the agreed change.",
+      "totalCents": 37260,
+      "days": 1,
+      "currency": "CAD",
+      "out": "The work below is the agreed change. The price is not ready yet. Days added: 1 day.",
+      "complete": false
     }
   ],
   "introCheck": [
