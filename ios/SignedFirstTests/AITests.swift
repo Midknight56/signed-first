@@ -136,4 +136,29 @@ struct AITests {
     #expect(got.lines.count == 1 && got.lines[0].taskItemId == "t-outlet-move" && got.lines[0].minutes == 60)
     #expect(app.ai.toolCounter.value == 1)
   }
+
+  @Test func aDraftWithOneBadRowIsRefusedWholeThenTheRetryAnswerIsUsed() async throws {
+    let app = readyModel()
+    let ask = "add two pot lights in the hall, client supplies fixtures, adds one day"
+    let drafts = fixtureJSON("guard.cases.json")["drafts"] as! [[String: Any]]
+    let good = fixtureJSON(drafts.first { $0["ask"] as? String == ask }!["reply"] as! String)["raw"] as! String
+    var answer = try #require(Checks.parse(good) as? [String: Any])
+    var rows = try #require(answer["lines"] as? [[String: Any]])
+    rows[0]["qty"] = -1
+    answer["lines"] = rows
+    let bad = String(decoding: try JSONSerialization.data(withJSONObject: answer), as: UTF8.self)
+    app.fake!.push(.answer(bad, source: .onDevice), .answer(good, source: .onDevice))
+    let o = newDraft(app, ask: ask)
+    app.ai.draft(orderId: o.id)
+    await wait(app) { app.order(o.id)?.lines.isEmpty == false && app.draftRuns[o.id] == nil }
+    // The bad answer kept no rows: the totals are the second answer's.
+    #expect(app.order(o.id)?.totals.totalCents == 37260)
+    // The draft's own two calls come first; the note and the second reader ask more after it.
+    let prompts = app.fake!.requests.map(\.prompt)
+    #expect(prompts.count >= 2 && !prompts[0].hasPrefix("Your last answer"))
+    #expect(prompts[1].hasPrefix("Your last answer broke this rule: keep to the limits: lines[0].qty"))
+    // The run is marked retried: the ledger holds the rule of the refused first answer on the good run.
+    let entry = try #require(await app.ledgerStore.entries().last { $0.feature == "scope_draft" })
+    #expect(entry.ok && entry.rejectReason?.hasPrefix("keep to the limits: lines[0].qty") == true)
+  }
 }

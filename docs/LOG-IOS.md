@@ -95,3 +95,42 @@ DONE
   then plain names, as the web does. Tests for 0, 1 and 2, and for every count form in the real file. Home showed
   "1{n|draft|drafts}" before; `testNoUnfilledWordsOnHomeAndCard` failed with the old fill and passes now.
 - Tests: logic 53, app 36, UI 2, all green.
+
+## ios-sf-refuse: a bad model answer is refused whole (17 Nov)
+
+- `Checks.scopeDraft`, `secondReader` and `clauseCards` now check the whole answer with the schema. A break returns
+  `failed: true`, no rows, and `rule` set to "keep to the limits: " plus the first broken field and limit, for example
+  "keep to the limits: lines more than 6 items" or "keep to the limits: lines[1].qty must be above 0.0".
+- The scope draft step that removes `hours` and `days` before the check stays.
+- `AnswerSchema.checkEach` and `KitAnswerSchema.checkEach` are removed (nothing else used them). New method
+  `firstIssue(schema, value)` returns the first issue in plain words, or nil.
+- `AIService` passes `rule` into `.fail(rule:)` for all three, so the router's retry line names the broken field. The
+  tool path of the scope draft also runs the whole check on the recorded lines, so it retries the same way.
+- Drops that stay (not schema breaks, so still counted): a quote that is not in the note (scope draft source, second
+  reader quote, clause card quote), a repeated line or card kind, a clause card whose days do not match its quote, a
+  line whose material cannot be built, and rows past the keep limits after the duplicates are removed.
+
+### Tests
+
+- Red on the old code (new tests, old `Checks.swift` with only the `rule` field added): `scopeDraftWithOneBadRowFailsWhole`,
+  `scopeDraftWithTooManyLinesFailsWhole`, `secondReaderWithOneBadRowFailsWhole`, `clauseCardsWithOneBadRowFailsWhole`.
+- Green after the change: `swift test` 61 tests; app tests 37; UI tests 2.
+- Logic tests are in `ios/SignedLogic/Tests/SignedLogicTests/RefuseWholeTests.swift` (they read the real schema files).
+  Grounding tests there prove the quote drops stay.
+- App test `aDraftWithOneBadRowIsRefusedWholeThenTheRetryAnswerIsUsed` (`AITests.swift`): first answer has one bad row,
+  second is good. The order uses the second answer (total 37260), the second request starts with the retry line naming
+  `lines[0].qty`, and the ledger entry of the run carries that rule (the router's retried mark).
+- `ChecksTests` now accepts a refused answer for a shared case written for the old drop of rows.
+- Theme check PASS. Gates PASS (internal_names 452 files, model 124, public_text 4, secrets 443).
+
+### For the lead
+
+- `web/src/domain/checks.ts` on origin/main (2b58397) still calls `schemaGuard().checkEach` and drops rows in all three
+  checks (lines 92, 173, 210). Kit `web/kit/schemaGuard.ts` has the `checkEach` method. Not touched here.
+- Shared fixtures that expect dropped rows for a schema break (not edited): `guard.cases.json` guard cases G2 (a line
+  missing `work`), G3 (a line with qty 0 or below), G5b (more than 6 lines), and clause case G16 (a card with days below
+  1). On iPhone these now give a refused answer, not kept rows and a dropped count. Web and Android still match the old numbers.
+- Rule texts are built from the Swift schema checker's words ("must be above 0.0"), so they may read differently on
+  other platforms.
+
+DONE

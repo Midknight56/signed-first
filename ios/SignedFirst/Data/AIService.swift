@@ -14,19 +14,11 @@ struct KitAnswerSchema: AnswerSchema {
     return g.isValid(json)
   }
 
-  func checkEach(_ schema: String, _ object: [String: Any], key: String) -> (kept: [[String: Any]], dropped: [Int]) {
-    guard let g = guards[schema], let root = g.schema.objectValue, let props = root["properties"]?.objectValue,
-          let itemSchema = props[key]?.objectValue?["items"], let list = object[key] as? [Any] else {
-      return ([], Array(0..<((object[key] as? [Any])?.count ?? 0)))
-    }
-    var kept: [[String: Any]] = []
-    var dropped: [Int] = []
-    for (i, item) in list.enumerated() {
-      guard let json = try? JSONValue(any: item) else { dropped.append(i); continue }
-      let (ok, _) = g.partition([json], itemSchema: itemSchema)
-      if ok.isEmpty { dropped.append(i) } else if let d = item as? [String: Any] { kept.append(d) } else { dropped.append(i) }
-    }
-    return (kept, dropped)
+  func firstIssue(_ schema: String, _ value: Any) -> String? {
+    guard let g = guards[schema], let json = try? JSONValue(any: value) else { return "the answer is not valid JSON" }
+    guard let issue = g.validate(json).first else { return nil }
+    let field = issue.path.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+    return field.isEmpty ? issue.message : "\(field) \(issue.message)"
   }
 }
 
@@ -313,8 +305,12 @@ final class AIService {
     let tools: [any FoundationModels.Tool] = useToolPath ? [PriceLineTool(recorder: recorder, counter: toolCounter)] : []
     let checks = self.checks
     let outcome = await router.run(f, prompt: built.text, tools: tools, check: { text in
-      if useToolPath { return recorder.accepted.isEmpty ? .fail(rule: "Call price_line once for each piece of work.") : .pass }
-      return checks.scopeDraft(text, ctx).failed ? .fail(rule: "Answer with only JSON that has a lines list.") : .pass
+      if useToolPath {
+        if recorder.accepted.isEmpty { return .fail(rule: "Call price_line once for each piece of work.") }
+        return checks.scopeDraft(recorder.json(), ctx).rule.map { .fail(rule: $0) } ?? .pass
+      }
+      let r = checks.scopeDraft(text, ctx)
+      return r.failed ? .fail(rule: r.rule ?? "Answer with only JSON that has a lines list.") : .pass
     })
     if Task.isCancelled { return }
     guard var current = app.order(o.id), current.draftRevision == revision, current.status == .draft else {
@@ -445,7 +441,10 @@ final class AIService {
       guard let self else { return }
       let ctx = Checks.ReaderContext(askScrubbed: ask, lines: o.lines.map { ($0.source, $0.taskItemId) }, book: self.app.bookItems, currency: job.currency)
       let checks = self.checks
-      let outcome = await self.router.run(f, prompt: built.text, check: { checks.secondReader($0, ctx).failed ? .fail(rule: "Answer with only JSON that has a missed list.") : .pass })
+      let outcome = await self.router.run(f, prompt: built.text, check: { text in
+        let r = checks.secondReader(text, ctx)
+        return r.failed ? .fail(rule: r.rule ?? "Answer with only JSON that has a missed list.") : .pass
+      })
       self.app.readerRuns.remove(o.id)
       guard var current = self.app.order(o.id), current.draftRevision == revision else { return }
       let now = Dates.stamp()
@@ -489,7 +488,10 @@ final class AIService {
     Task { [weak self] in
       guard let self else { return }
       let checks = self.checks
-      let outcome = await self.router.run(f, prompt: built.text, check: { checks.clauseCards($0, clause: text).failed ? .fail(rule: "Answer with only JSON that has a cards list.") : .pass })
+      let outcome = await self.router.run(f, prompt: built.text, check: { answer in
+        let r = checks.clauseCards(answer, clause: text)
+        return r.failed ? .fail(rule: r.rule ?? "Answer with only JSON that has a cards list.") : .pass
+      })
       switch outcome {
       case .answer(let a):
         let r = checks.clauseCards(a.value, clause: text)

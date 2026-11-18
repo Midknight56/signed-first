@@ -46,6 +46,11 @@ struct ChecksTests {
         #expect(out.failed && out.lines.isEmpty, "\(c["id"]!)")
         continue
       }
+      if let rule = out.rule {
+        // A shared case written for the old drop of rows: the answer breaks its schema, so it is refused whole.
+        #expect(out.failed && out.lines.isEmpty && out.dropped == 0, "\(c["id"]!)")
+        continue
+      }
       #expect(out.lines.map(\.work) == c["keptWorks"] as! [String], "\(c["id"]!)")
       #expect(out.dropped == c["dropped"] as! Int, "\(c["id"]!)")
       if let d = c["droppedLines"] as? [String] { #expect(out.droppedLines == d, "\(c["id"]!)") }
@@ -64,6 +69,10 @@ struct ChecksTests {
       let out = checks.secondReader(raw(c["reply"] as! String), Checks.ReaderContext(
         askScrubbed: c["ask"] as! String, lines: srcs.enumerated().map { ($1, items[$0] as? String) }, book: book(), currency: .CAD))
       if c["failed"] as? Bool == true { #expect(out.failed, "\(c["id"]!)"); continue }
+      if let rule = out.rule {
+        #expect(out.failed && out.missed.isEmpty && out.dropped == 0, "\(c["id"]!)")
+        continue
+      }
       #expect(out.status.rawValue == c["status"] as! String, "\(c["id"]!)")
       #expect(out.missed.map(\.quote) == (c["missed"] as! [[String: String]]).map { $0["quote"]! }, "\(c["id"]!)")
       #expect(out.dropped == c["dropped"] as! Int, "\(c["id"]!)")
@@ -74,6 +83,10 @@ struct ChecksTests {
     let text = fixtureJSON("clause.c1.json")["text"] as! String
     for c in g["clause"] as! [[String: Any]] {
       let out = checks.clauseCards(raw(c["reply"] as! String), clause: text)
+      if let rule = out.rule {
+        #expect(out.failed && out.cards.isEmpty && out.dropped == 0, "\(c["id"]!)")
+        continue
+      }
       #expect(out.cards.count == c["kept"] as! Int, "\(c["id"]!)")
       #expect(out.dropped == c["dropped"] as! Int, "\(c["id"]!)")
     }

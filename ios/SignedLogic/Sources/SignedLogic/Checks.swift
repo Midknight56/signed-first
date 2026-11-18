@@ -5,9 +5,9 @@ import Foundation
 public protocol AnswerSchema: Sendable {
   /// True when the whole value passes the named schema file.
   func check(_ schema: String, _ value: Any) -> Bool
-  /// The items of `object[key]` that pass the schema's item shape, and the indexes of the ones that do not. The
-  /// array's own limits do not fail the answer: one bad or extra item never sinks the others.
-  func checkEach(_ schema: String, _ object: [String: Any], key: String) -> (kept: [[String: Any]], dropped: [Int])
+  /// Nil when the whole value passes the named schema file. Otherwise the first broken field and limit in plain
+  /// words, such as "lines more than 8 items". An answer that breaks its schema is refused whole.
+  func firstIssue(_ schema: String, _ value: Any) -> String?
 }
 
 /// Plain code checks on every model answer (spec 5.1 to 5.6). The model never sets a price.
@@ -64,6 +64,8 @@ public struct Checks: Sendable {
 
   public struct ScopeResult: Equatable, Sendable {
     public var failed: Bool
+    /// The rule the answer broke when `failed` is true because of its schema. The retry line names it.
+    public var rule: String?
     public var lines: [Line]
     public var dropped: Int
     public var droppedLines: [String]
@@ -79,6 +81,11 @@ public struct Checks: Sendable {
       total += digits.flatMap(Int.init) ?? (word.flatMap { numberWords[$0] } ?? 1)
     }
     return min(Self.maxDays, total)
+  }
+
+  /// The rule text for an answer that breaks its schema, or nil when the whole answer passes.
+  private func schemaRule(_ file: String, _ object: [String: Any]) -> String? {
+    schema.firstIssue(file, object).map { "keep to the limits: \($0)" }
   }
 
   private func buildMaterial(_ m: [String: Any], book: [PriceItem], currency: Currency) -> Material? {
@@ -97,7 +104,7 @@ public struct Checks: Sendable {
   }
 
   public func scopeDraft(_ raw: String, _ ctx: ScopeContext) -> ScopeResult {
-    let fail = ScopeResult(failed: true, lines: [], dropped: 0, droppedLines: [], daysAdded: 0)
+    let fail = ScopeResult(failed: true, rule: nil, lines: [], dropped: 0, droppedLines: [], daysAdded: 0)
     guard let obj = Self.parse(raw) as? [String: Any], let rawLines = obj["lines"] as? [Any] else { return fail }
     // The model's hours are never used as given (step 7), so a bad value there cannot cost the line.
     let cleaned: [String: Any] = ["lines": rawLines.map { l -> Any in
@@ -106,13 +113,15 @@ public struct Checks: Sendable {
       d.removeValue(forKey: "days")
       return d
     }]
-    let each = schema.checkEach("scope-draft.schema.json", cleaned, key: "lines")
-    var dropped = each.dropped.count
+    if let rule = schemaRule("scope-draft.schema.json", cleaned) {
+      return ScopeResult(failed: true, rule: rule, lines: [], dropped: 0, droppedLines: [], daysAdded: 0)
+    }
+    var dropped = 0
     var droppedLines: [String] = []
     var seen = Set<String>()
     var lines: [Line] = []
 
-    for item in each.kept {
+    for case let item as [String: Any] in rawLines {
       guard let work = item["work"] as? String, let source = item["source"] as? String,
             let trade = (item["trade"] as? String).flatMap(Trade.init), let unit = (item["unit"] as? String).flatMap(Unit.init),
             let credit = item["credit"] as? Bool, let qty = (item["qty"] as? NSNumber)?.doubleValue else {
@@ -161,7 +170,7 @@ public struct Checks: Sendable {
       }
       lines.append(line)
     }
-    return ScopeResult(failed: false, lines: lines, dropped: dropped, droppedLines: droppedLines, daysAdded: daysInAsk(ctx.askScrubbed))
+    return ScopeResult(failed: false, rule: nil, lines: lines, dropped: dropped, droppedLines: droppedLines, daysAdded: daysInAsk(ctx.askScrubbed))
   }
 
   // MARK: A3
@@ -191,6 +200,7 @@ public struct Checks: Sendable {
     public var status: Status
     public var missed: [Missed]
     public var dropped: Int
+    public var rule: String? = nil
   }
 
   private static func bare(_ s: String) -> String { Scrub.trimEdges(Scrub.normQuote(s)) }
@@ -199,12 +209,14 @@ public struct Checks: Sendable {
     guard let obj = Self.parse(raw) as? [String: Any], obj["missed"] is [Any] else {
       return ReaderResult(failed: true, status: .missed, missed: [], dropped: 0)
     }
-    let each = schema.checkEach("second-reader.schema.json", obj, key: "missed")
-    var dropped = each.dropped.count
+    if let rule = schemaRule("second-reader.schema.json", obj) {
+      return ReaderResult(failed: true, status: .missed, missed: [], dropped: 0, rule: rule)
+    }
+    var dropped = 0
     let sources = Set(ctx.lines.map { Self.bare($0.source) })
     let used = Set(ctx.lines.compactMap(\.taskItemId))
     var missed: [Missed] = []
-    for m in each.kept {
+    for case let m as [String: Any] in (obj["missed"] as? [Any]) ?? [] {
       guard let item = m["item"] as? String, let quote = m["quote"] as? String else { continue }
       if !Self.quoteOk(ctx.askScrubbed, quote) {
         dropped += 1
@@ -224,6 +236,7 @@ public struct Checks: Sendable {
     public var failed: Bool
     public var cards: [ClauseCard]
     public var dropped: Int
+    public var rule: String? = nil
   }
 
   private func numberInQuote(_ quote: String, _ n: Int) -> Bool {
@@ -236,11 +249,13 @@ public struct Checks: Sendable {
     guard let obj = Self.parse(raw) as? [String: Any], obj["cards"] is [Any] else {
       return ClauseCardsResult(failed: true, cards: [], dropped: 0)
     }
-    let each = schema.checkEach("clause-cards.schema.json", obj, key: "cards")
-    var dropped = each.dropped.count
+    if let rule = schemaRule("clause-cards.schema.json", obj) {
+      return ClauseCardsResult(failed: true, cards: [], dropped: 0, rule: rule)
+    }
+    var dropped = 0
     var kinds = Set<ClauseKind>()
     var cards: [ClauseCard] = []
-    for c in each.kept {
+    for case let c as [String: Any] in (obj["cards"] as? [Any]) ?? [] {
       guard let kind = (c["kind"] as? String).flatMap(ClauseKind.init), let quote = c["quote"] as? String else {
         dropped += 1
         continue
