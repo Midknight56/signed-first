@@ -12,7 +12,7 @@ import type { World, FeatureId } from './world';
 import type { Job, Order, RunMeta } from './db';
 
 export type CloudFeature = 'scope_draft' | 'second_reader' | 'clause_cards' | 'job_summary';
-export type DraftOpts = { forceCloud?: boolean; quote?: string; signal?: AbortSignal; onRoute?: (r: 'device' | 'cloud') => void; onRetry?: () => void };
+export type DraftOpts = { forceCloud?: boolean; quote?: string; signal?: AbortSignal; onRoute?: (r: 'device' | 'cloud') => void; onRetry?: () => void; onStepDown?: () => void };
 export type DraftResult = 'applied' | 'nothing' | 'failed' | 'quota' | 'hand' | 'queued' | 'cancelled' | 'stale' | 'noPath';
 
 export interface PreviewAsk {
@@ -197,6 +197,8 @@ export class Ai {
       always = true;
     }
     opts.onRoute?.('cloud');
+    // Spec 3.8 quota: a 429 on one cloud model, then the router tries the next; the card says so.
+    const off = this.w.onCloudStep((feature) => { if (feature === 'scope_draft') opts.onStepDown?.(); });
     try {
       const at = db.order(orderKey)!.draftRevision;
       const r = await this.runOnceMore('scope_draft', build(words).text, { mode: device ? 'PREFER_ON_DEVICE' : 'ONLY_IN_CLOUD', consentGiven: true, ...(opts.signal ? { signal: opts.signal } : {}) }, opts.onRetry);
@@ -207,6 +209,8 @@ export class Ai {
       if (err.kind === 'rate_limited') { this.w.quotaOut.value = true; return 'quota'; }
       if (err.kind === 'app_check' || err.kind === 'unauthenticated') this.w.cloudAccess.value = 'failed';
       return 'failed';
+    } finally {
+      off();
     }
   }
 
