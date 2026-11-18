@@ -410,6 +410,7 @@
   "reader.startNew": "Start a new extra for it",
   "reader.unavailable": "Second reader unavailable",
   "reader.waiting": "Second reader: waiting for signal",
+  "settings.privacy": "Privacy",
   "settings.about": "About",
   "settings.account": "Account",
   "settings.book": "Price book",

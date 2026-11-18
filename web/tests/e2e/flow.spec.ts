@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { open, leaveTour, readyWorkspace, draft, drawSignature, expectEventsClosed } from './helpers';
 
@@ -59,6 +60,20 @@ test.describe('happy path', () => {
     await page.getByRole('button', { name: 'Verify' }).click();
     await expect(page.getByText('Record matches.')).toBeVisible();
     await expect(page.getByText('It does not prove who signed.', { exact: false })).toBeVisible();
+  });
+});
+
+test.describe('privacy', () => {
+  test('Settings has a Privacy row that opens the policy page, with every event name, no sign in', async ({ page, context }) => {
+    await readyWorkspace(page);
+    await page.evaluate(() => { location.hash = '/settings'; });
+    const [policy] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'Privacy', exact: true }).click()]);
+    await policy.waitForLoadState();
+    expect(new URL(policy.url()).pathname).toBe('/privacy');
+    await expect(policy.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible();
+    const html = await policy.content();
+    const events = JSON.parse(readFileSync(new URL('../../../shared/tables/events.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+    expect(Object.keys(events).filter((n) => !html.includes(`<code>${n}</code>`))).toEqual([]);
   });
 });
 

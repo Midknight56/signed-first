@@ -86,7 +86,10 @@ export function Settings() {
     <div class="main">
       <TopBar title={t('settings.title')} />
       <main class="content">
-        <div class="list">{items.map(([href, key]) => <a class="rowcard btn center" key={href} href={`#${href}`}>{t(key)}</a>)}</div>
+        <div class="list">
+          {items.map(([href, key]) => <a class="rowcard btn center" key={href} href={`#${href}`}>{t(key)}</a>)}
+          <a class="rowcard btn center" href="/privacy" target="_blank" rel="noopener">{t('settings.privacy')}</a>
+        </div>
       </main>
     </div>
   );

@@ -5,6 +5,7 @@ import com.midknightltd.signedfirst.data.googleIdToken
 import com.midknightltd.signedfirst.data.LinkOutcome
 import com.midknightltd.hybridkit.base.SignInState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.AlertDialog
@@ -87,8 +88,24 @@ fun SettingsScreen(
                 }
             }
         }
+
+        // The policy page the web build makes from PRIVACY.md, opened in the browser.
+        val uri = LocalUriHandler.current
+        PaperCard(onClick = { uri.openUri(PRIVACY_URL) }, modifier = Modifier.testTag("settings-privacy")) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(S("settings.privacy"), style = Type.bodyStrong)
+                Text("›", style = Type.title.copy(color = Tokens.inkSoft))
+            }
+        }
     }
 }
+
+/** The hosted policy page (firebase.json /privacy). */
+const val PRIVACY_URL = "https://signed-first-mk.web.app/privacy"
 
 // 3.18 Models
 @Composable
