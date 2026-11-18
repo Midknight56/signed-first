@@ -115,6 +115,8 @@ final class AppModel {
   }
   var sent: [SentRequest] = []
   var linkedEmail: String?
+  /// Link Google: Firebase in the app, a fake in tests, nil with no config.
+  var linker: (any GoogleLinker)?
   var cloudQuotaSpent = false
   /// The second reader's model has its own free daily limit: its 429 makes only the reader wait for the cloud.
   var readerQuotaSpent = false
@@ -173,6 +175,7 @@ final class AppModel {
     #endif
     if chosen is FirebaseBackend {
       localCache = FirebaseLocalCache()
+      linker = FirebaseGoogleLinker()
       Task { [weak self] in
         await self?.retryInstallationDelete()
         guard await HybridStart.connect() else { return }

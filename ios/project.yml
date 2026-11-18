@@ -5,6 +5,9 @@ options:
 packages:
   HybridKit:
     path: Kit
+  GoogleSignIn:
+    url: https://github.com/google/GoogleSignIn-iOS
+    exactVersion: 10.1.0
   SignedLogic:
     path: SignedLogic
 targets:
@@ -47,6 +50,8 @@ targets:
         product: HybridKit
       - package: HybridKit
         product: HybridKitFirebase
+      - package: GoogleSignIn
+        product: GoogleSignIn
       # Only debug code imports the testing product (inside #if DEBUG); a release build has no scripted model.
       - package: HybridKit
         product: HybridKitTesting
@@ -55,6 +60,9 @@ targets:
     postBuildScripts:
       - name: Copy the Firebase config into the built app
         script: sh "$SRCROOT/Kit/tools/copy-firebase-config.sh" signed-first
+        basedOnDependencyAnalysis: false
+      - name: Google sign in return address from the copied config
+        script: sh "$SRCROOT/tools/google-url-scheme.sh"
         basedOnDependencyAnalysis: false
   SignedFirstTests:
     type: bundle.unit-test
