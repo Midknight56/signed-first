@@ -315,9 +315,8 @@ public actor CloudQueue {
   /// Runs every job that is due now. Returns the ids that finished.
   @discardableResult
   public func runDue() async throws -> [String] {
-    guard signal.isOnline, cloudSwitch.isCloudOn else { return [] }
-    var finished: [String] = []
     let now = clock.now()
+    // Held before the signal and cloud checks, so the app can show the job as uncertain offline too (lane A).
     if policy.holdLapsed {
       for var job in try await store.all() where job.status == .running && (job.claimUntil ?? .distantPast) <= now {
         job.status = .failed
@@ -328,6 +327,8 @@ public actor CloudQueue {
         try await store.save(job)
       }
     }
+    guard signal.isOnline, cloudSwitch.isCloudOn else { return [] }
+    var finished: [String] = []
     let due = try await store.all().filter { job in
       let stale = !policy.holdLapsed && job.status == .running && (job.claimUntil ?? .distantPast) <= now
       let hasYes = job.isApproved || hasStandingYes(job.feature)
@@ -369,7 +370,9 @@ public actor CloudQueue {
       return true
     } catch {
       guard try await stillOurs(job.id, claimUntil: claimUntil) else { return false }
-      try await fail(&job, kind: FailureClassifier.classify(error), retryAfter: FailureClassifier.retryAfter(error), listCount: list.count)
+      let kind = FailureClassifier.tooBigForQuota(
+        FailureClassifier.classify(error), limit: FailureClassifier.inputTokenLimit(error), bytes: job.bytes)
+      try await fail(&job, kind: kind, retryAfter: FailureClassifier.retryAfter(error), listCount: list.count)
       try await store.save(job)
       return false
     }

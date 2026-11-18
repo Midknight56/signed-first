@@ -233,7 +233,9 @@ public final class HybridRouter: Sendable {
       do {
         return .success(try await Self.withTimeout(limit) { try await call(request) })
       } catch {
-        var kind = FailureClassifier.classify(error)
+        var kind = FailureClassifier.tooBigForQuota(
+          FailureClassifier.classify(error), limit: FailureClassifier.inputTokenLimit(error),
+          bytes: route.cloudModel != nil ? prompt.utf8.count : 0)
         let detail = String(describing: error)
 
         if kind == .serverBusy {

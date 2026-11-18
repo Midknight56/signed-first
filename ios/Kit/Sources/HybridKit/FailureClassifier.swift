@@ -55,6 +55,34 @@ public enum FailureClassifier {
   /// (the proof run: 401 "Firebase App Check token is invalid.").
   static let retryIn = try! NSRegularExpression(pattern: #"retry in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?"#, options: .caseInsensitive)
 
+  static let tokenQuotaInBody = try! NSRegularExpression(
+    pattern: #""quotaId"\s*:\s*"[^"]*InputTokensPer[^"]*"[^\]]*?"quotaValue"\s*:\s*"(\d+)""#)
+  static let tokenQuotaInMessage = try! NSRegularExpression(pattern: #"metric:\s*\S*input_token_count,\s*limit:\s*(\d+)"#)
+
+  /// The input tokens per minute quota a 429 names: the raw body's `quotaId` and `quotaValue`, or the message's metric
+  /// ("generate_content_free_tier_input_token_count, limit: 250000"). Nil for any other error.
+  public static func inputTokenLimit(_ error: any Error) -> Int? {
+    let ns = error as NSError
+    let text = "\(ns.localizedDescription) \(ns.userInfo) \(error)"
+    let range = NSRange(text.startIndex..., in: text)
+    for pattern in [tokenQuotaInBody, tokenQuotaInMessage] {
+      if let m = pattern.firstMatch(in: text, range: range), let r = Range(m.range(at: 1), in: text),
+         let value = Int(text[r]), value > 0 {
+        return value
+      }
+    }
+    return nil
+  }
+
+  /// Spec C R15. On the free tier a single prompt over the input tokens per minute quota (250,000) gets a 429, never
+  /// the context window 400 (receipt in INTERFACE.md). Retrying cannot help when this payload alone could pass the
+  /// limit, so it is `.tooLarge` (fail at once, manual path). bytes / 3 >= limit is generous: real text runs about 6
+  /// bytes a token. A smaller payload on the same quota stays `.rateLimited`: several calls added up inside the minute.
+  public static func tooBigForQuota(_ kind: FailureKind, limit: Int?, bytes: Int) -> FailureKind {
+    guard kind == .rateLimited, let limit, Double(bytes) / 3 >= Double(limit) else { return kind }
+    return .tooLarge
+  }
+
   /// The wait a 429 asks for, read from its words ("Please retry in 11h24m11.89s.") when the error carries no
   /// RetryInfo. Nil when it names none.
   public static func retryAfter(_ error: any Error) -> TimeInterval? {

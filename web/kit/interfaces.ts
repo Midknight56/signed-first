@@ -227,6 +227,8 @@ export interface QueueStatus {
   uncertain: number;
   /** Jobs stopped by sign in or App Check after the one refresh: the app asks the person to sign in again. */
   blocked: number;
+  /** Jobs whose draft was edited or confirmed before the answer came back: listed apart, never applied (spec C). */
+  superseded: number;
   /** Jobs whose private payload is on another device. */
   elsewhere: number;
   nextTryAt: number | null;
@@ -235,13 +237,15 @@ export interface QueueStatus {
 }
 
 export interface CloudQueue {
-  enqueue(kind: string, feature: string, payload: Json, o: { private?: boolean; bytes: number; approved?: boolean }): Promise<Job>;
+  enqueue(kind: string, feature: string, payload: Json, o: { private?: boolean; bytes: number; approved?: boolean; sourceVersion?: string }): Promise<Job>;
   start(): void;
   stop(): void;
   tick(): Promise<void>;
   runNow(id: string): Promise<void>;
   remove(id: string): Promise<void>;
   edit(id: string, payload: Json, bytes: number): Promise<void>;
+  /** The person edited or confirmed the draft by hand: the job stops for good and is listed as superseded. */
+  supersede(id: string): Promise<void>;
   status(): Promise<QueueStatus>;
   subscribe(cb: (s: QueueStatus) => void): () => void;
 }
