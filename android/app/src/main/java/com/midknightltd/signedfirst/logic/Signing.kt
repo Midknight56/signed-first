@@ -81,14 +81,17 @@ fun orderTitle(o: TitleFacts, others: List<TitleFacts>): String {
 
 const val CODE_INTRO = "The work below is the agreed change."
 
-fun moneySentence(totalCents: Long, currency: Currency): String {
+const val NOT_READY_SENTENCE = "The price is not ready yet."
+
+fun moneySentence(totalCents: Long, currency: Currency, complete: Boolean = true): String {
+    if (!complete) return NOT_READY_SENTENCE
     if (totalCents > 0L) return "This change adds ${fmtMoney(totalCents, currency)} to the price."
     if (totalCents < 0L) return "This change reduces the price by ${fmtMoney(-totalCents, currency)}."
     return "This change does not change the price."
 }
 
-fun buildNote(intro: String, totalCents: Long, days: Long, currency: Currency): String {
-    return "${intro.trim()} ${moneySentence(totalCents, currency)} Days added: ${daysPhrase(days)}."
+fun buildNote(intro: String, totalCents: Long, days: Long, currency: Currency, complete: Boolean = true): String {
+    return "${intro.trim()} ${moneySentence(totalCents, currency, complete)} Days added: ${daysPhrase(days)}."
 }
 
 private val INTRO_BAD = Regex("""[0-9$£€<>*#_`\r\n]|\[phone\]|\[email\]|\[address\]|\p{Cc}""")

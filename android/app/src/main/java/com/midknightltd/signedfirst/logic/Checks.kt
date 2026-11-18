@@ -51,6 +51,7 @@ data class ScopeResult(
     val lines: List<Line>,
     val dropped: Int,
     val droppedLines: List<String>,
+    val timeLines: List<String> = emptyList(),
     val daysAdded: Long,
 )
 
@@ -180,8 +181,24 @@ private fun buildMaterial(m: JsonObject, book: List<PriceItem>, currency: Curren
     )
 }
 
+private val TIME_WORDS by lazy {
+    Shared.json("rules/time-only.json")["timeWords"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet()
+}
+private val TIME_FILLER by lazy {
+    val filler = Shared.json("rules/time-only.json")["fillerWords"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
+    val numbers = Shared.json("rules/hours-words.json")["numberWords"]?.jsonObject?.keys ?: emptySet()
+    val stop = kotlinx.serialization.json.Json.parseToJsonElement(Shared.text("rules/stopwords.json")).jsonArray.map { it.jsonPrimitive.content }
+    (filler + numbers + stop).toSet()
+}
+
+fun isTimeOnly(work: String): Boolean {
+    val toks = work.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+    if (!toks.any { it in TIME_WORDS }) return false
+    return toks.all { it in TIME_WORDS || it in TIME_FILLER || it.all { c -> c.isDigit() } }
+}
+
 fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
-    val fail = ScopeResult(failed = true, lines = emptyList(), dropped = 0, droppedLines = emptyList(), daysAdded = 0L)
+    val fail = ScopeResult(failed = true, lines = emptyList(), dropped = 0, droppedLines = emptyList(), timeLines = emptyList(), daysAdded = 0L)
     val parsed = parseJson(raw) as? JsonObject ?: return fail
     val rawLines = parsed["lines"] as? JsonArray ?: return fail
 
@@ -199,6 +216,7 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
 
     var dropped = 0
     val droppedLines = mutableListOf<String>()
+    val timeLines = mutableListOf<String>()
     val seen = mutableSetOf<String>()
     val lines = mutableListOf<Line>()
 
@@ -214,6 +232,11 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
         if (!quoteOk(ctx.askScrubbed, source)) {
             dropped++
             droppedLines.add(work)
+            continue
+        }
+        if (isTimeOnly(work)) {
+            dropped++
+            if (work !in timeLines) timeLines.add(work)
             continue
         }
         val key = "${normQuote(source)}|${normQuote(work)}"
@@ -281,6 +304,7 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
         lines = lines,
         dropped = dropped,
         droppedLines = droppedLines,
+        timeLines = timeLines,
         daysAdded = daysInAsk(ctx.askScrubbed),
     )
 }

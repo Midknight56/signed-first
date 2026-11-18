@@ -91,6 +91,11 @@ class ChecksTest {
                 assertEquals(expectedDroppedLines, out.droppedLines, "guard $id droppedLines")
             }
 
+            val expectedTimeLines = c["timeLines"]?.jsonArray?.map { it.jsonPrimitive.content }
+            if (expectedTimeLines != null) {
+                assertEquals(expectedTimeLines, out.timeLines, "guard $id timeLines")
+            }
+
             val expectedMinutes = c["minutes"]?.jsonArray?.map { it.jsonPrimitive.long }
             if (expectedMinutes != null) {
                 assertEquals(expectedMinutes, out.lines.map { it.minutes }, "guard $id minutes")

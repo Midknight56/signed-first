@@ -628,7 +628,8 @@ fun Core.recalc(o: OrderRecord): OrderRecord {
         next = next.copy(note = null)
     } else {
         val note = next.note ?: NoteRecord(intro = CODE_INTRO, introSource = "APP", text = "")
-        val built = buildNote(note.intro, next.totals.totalCents, next.daysAdded, next.rates.currency)
+        val complete = next.lines.none { it.needs.isNotEmpty() }
+        val built = buildNote(note.intro, next.totals.totalCents, next.daysAdded, next.rates.currency, complete = complete)
         next = next.copy(note = note.copy(text = built))
     }
     val c = workspace.value.clause
