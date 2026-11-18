@@ -16,7 +16,7 @@
   ],
   "publicTextAllow": [],
   "receipts": "docs/receipts",
-  "releaseScan": "web/dist",
+  "releaseScan": ["web/dist"],
   "secretsIgnore": [
     "tools/gates/"
   ],
