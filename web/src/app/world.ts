@@ -13,7 +13,7 @@ import { createPreview } from '../../kit/preview';
 import { getDeviceId } from '../../kit/ids';
 import type { AiBackend, CloudQueue, JobStore, Preview, KeyValueStore, KitConfig, Ledger, ModelGate, RemoteSource, Router, SignalWatcher, Telemetry } from '../../kit/interfaces';
 import type { FeatureSpec, GateState, Json, QueuePolicy } from '../../kit/types';
-import { schemaGuard } from '../domain/schemas';
+import { schemaGuard, routerGuard } from '../domain/schemas';
 import { Db } from './db';
 import template from '../../../remoteconfig.template.json';
 import allowList from '../../../shared/rules/allow-list.json';
@@ -131,7 +131,7 @@ export async function makeWorld(): Promise<World> {
   // Consent is asked by the app before every cloud call (spec 16 C2); this kit part only keeps the log of what went up.
   const sentLog = createPreview({ store: kv, ask: async () => 'not_now' });
   await sentLog.load();
-  const baseRouter = createRouter({ backend, config, gate, features: FEATURES, guard: schemaGuard(), ledger, signal: sig, preview: sentLog });
+  const baseRouter = createRouter({ backend, config, gate, features: FEATURES, guard: routerGuard(), ledger, signal: sig, preview: sentLog });
   // Dev server and test runs only (a release build drops this): keeps the last raw answers in memory for the device proof receipt.
   const router = import.meta.env.DEV ? recordAnswers(baseRouter) : baseRouter;
   routerRef.r = router;
@@ -215,7 +215,7 @@ export function guardCounts(t: Telemetry, strict: boolean): Telemetry {
   };
 }
 
-export interface RawAnswer { feature: string; source: string; model: string | null; text: string }
+export interface RawAnswer { feature: string; source: string; model: string | null; text: string; error?: string }
 
 /** Keeps the last 20 raw model answers on globalThis.__modelAnswers, in memory only. Never sent, never stored. */
 export function recordAnswers(r: Router): Router {
@@ -228,8 +228,14 @@ export function recordAnswers(r: Router): Router {
     }
     return res;
   };
+  // A call that threw: its kind and message (no input, no answer), so a failed run says why.
+  const fail = (feature: string, e: unknown, mode: unknown) => {
+    const kind = (e as { kind?: unknown })?.kind;
+    log.push({ feature, source: String(mode ?? ''), model: null, text: '', error: `${typeof kind === 'string' ? kind : 'error'}: ${String((e as Error)?.message ?? e).slice(0, 500)}` });
+    if (log.length > 20) log.splice(0, log.length - 20);
+  };
   return {
-    run<T>(f: string, i: Parameters<Router['run']>[1], o?: Parameters<Router['run']>[2]) { return r.run<T>(f, i, o).then((res) => keep(f, res)); },
+    run<T>(f: string, i: Parameters<Router['run']>[1], o?: Parameters<Router['run']>[2]) { return r.run<T>(f, i, o).then((res) => keep(f, res), (e) => { fail(f, e, o?.mode); throw e; }); },
     runChecked<T>(f: string, i: Parameters<Router['runChecked']>[1], o?: Parameters<Router['runChecked']>[2]) { return r.runChecked<T>(f, i, o as never).then((res) => keep(f, res as never) as typeof res); },
     willUseCloud: (f, i, o) => r.willUseCloud(f, i, o),
     describe: (f, i, o) => r.describe(f, i, o),

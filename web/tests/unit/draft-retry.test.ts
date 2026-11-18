@@ -1,0 +1,62 @@
+// The on-device draft flake (device proof 3 of 6 on the dev build, 18 Nov): Chrome's model sometimes wrote a line with
+// "hours": 0 or "qty": 0, the router refused the whole answer, and an offline judge saw "The draft did not work".
+// Spec Signed First, plain code check step 2: the model's hours and days are removed before the schema check, and an
+// answer that breaks the schema gets one retry on the same side with retryLine, then fails.
+import { it, expect, afterEach, vi } from 'vitest';
+
+const GOOD = { work: 'add two pot lights in the hall', source: 'add two pot lights in the hall', trade: 'electrical', qty: 2, unit: 'each', credit: false, materials: [{ name: 'fixtures', qty: 2, unit: 'each', clientSupplies: true }] };
+const ASK = 'add two pot lights in the hall, client supplies fixtures, adds one day';
+
+afterEach(() => vi.resetModules());
+
+async function offlineWorld(answers: Array<object | string>) {
+  (globalThis as { location?: unknown }).location = { search: '?fake=1&seed=ready&device=available&net=0', hash: '' };
+  const { makeWorld } = await import('../../src/app/world');
+  const { Ai } = await import('../../src/app/ai');
+  const w = await makeWorld();
+  const prompts: string[] = [];
+  const queue = answers.map((a) => JSON.stringify(a));
+  const answer = async (input: { prompt: string }) => {
+    prompts.push(input.prompt);
+    const next = queue.shift() ?? '{"lines":[]}';
+    // Chrome's model running past its output budget (seen on the device proof, 18 Nov).
+    if (next === '"RUNAWAY"') { const e = new Error('The response exceeded output limits and was truncated.'); e.name = 'QuotaExceededError'; throw e; }
+    return { text: next, source: 'device' as const };
+  };
+  (w.backend as unknown as { model: unknown }).model = () => ({ generate: answer, stream: async (input: { prompt: string }, onChunk: (t: string) => void) => { const r = await answer(input); onChunk(r.text); return r; } });
+  const ai = new Ai(w, { preview: async () => ({ decision: 'cancel' }) });
+  const o = await w.db.newDraft(w.db.jobs()[0]!.jobKey, ASK);
+  return { w, ai, o, prompts };
+}
+
+it('a device answer with "hours": 0 drafts: the model\'s hours are never used, so they cannot cost the answer', async () => {
+  const { w, ai, o, prompts } = await offlineWorld([{ lines: [{ ...GOOD, hours: 0 }] }]);
+  expect(await ai.draft(o.orderKey)).toBe('applied');
+  expect(prompts).toHaveLength(1);
+  expect(w.db.order(o.orderKey)!.lines.length).toBe(1);
+});
+
+it('a device answer with "qty": 0 is refused, and one retry on the device names the broken rule; the good retry drafts', async () => {
+  const { w, ai, o, prompts } = await offlineWorld([{ lines: [GOOD, { ...GOOD, work: 'patch the ceiling', qty: 0 }] }, { lines: [GOOD] }]);
+  expect(await ai.draft(o.orderKey)).toBe('applied');
+  expect(prompts).toHaveLength(2);
+  expect(prompts[1]!.startsWith('Your last answer broke this rule:')).toBe(true);
+  expect(prompts[1]).toContain('qty');
+  expect(w.db.order(o.orderKey)!.lines.length).toBe(1);
+});
+
+it('two refused device answers: the draft fails after exactly one retry, and nothing went to the cloud', async () => {
+  const bad = { lines: [{ ...GOOD, qty: 0 }] };
+  const { w, ai, o, prompts } = await offlineWorld([bad, bad, bad]);
+  expect(await ai.draft(o.orderKey)).toBe('failed');
+  expect(prompts).toHaveLength(2);
+  expect(w.sentLog.log()).toEqual([]);
+});
+
+it('a device answer that runs past its output budget gets one retry on the device, and the good retry drafts', async () => {
+  const { w, ai, o, prompts } = await offlineWorld(['RUNAWAY', { lines: [GOOD] }]);
+  expect(await ai.draft(o.orderKey)).toBe('applied');
+  expect(prompts).toHaveLength(2);
+  expect(prompts[1]!.startsWith('Your last answer broke this rule:')).toBe(true);
+  expect(w.db.order(o.orderKey)!.lines.length).toBe(1);
+});

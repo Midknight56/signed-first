@@ -1,5 +1,5 @@
 // Plain code checks on every model answer (spec 5.1 to 5.6). The model never sets a price.
-import { schemaGuard } from './schemas';
+import { schemaGuard, withoutModelTime } from './schemas';
 import { matchItem } from './matcher';
 import { normQuote, quotePasses } from './scrub';
 import { hasCreditPhrase, statedMinutes } from './hours';
@@ -123,7 +123,7 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
   const obj = parse(raw);
   if (!isObj(obj) || !Array.isArray(obj.lines)) return fail;
   // The model's hours are never used as given (step 7), so a bad value there cannot cost the answer.
-  const cleaned = { lines: obj.lines.map((l) => (isObj(l) ? Object.fromEntries(Object.entries(l).filter(([k]) => k !== 'hours' && k !== 'days')) : l)) };
+  const cleaned = withoutModelTime({ lines: obj.lines });
   // An answer that breaks the full schema is refused as a whole; no rows are kept from it. Only then do the content checks drop rows.
   if (!schemaGuard().check('scope-draft.schema.json', cleaned).ok) return fail;
   let dropped = 0;

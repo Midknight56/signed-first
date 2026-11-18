@@ -3,6 +3,7 @@ import { HybridError, classifyError } from '../../kit/errors';
 import type { Json } from '../../kit/types';
 import { buildEnvelope, buildPrompt, envelopeBytes, jobSummaryWorks, readerModelPlan, type RequestEnvelope } from '../domain/prompts';
 import { scrub } from '../domain/scrub';
+import { schemaGuard } from '../domain/schemas';
 import { checkClauseCards, checkClientFields, checkIntro, checkScopeDraft, checkSecondReader, checkSummaryIntro, buildJobSummary, CODE_SUMMARY_INTRO, type ClientFields } from '../domain/checks';
 import { CODE_INTRO } from '../domain/signing';
 import { TRADES, type Trade } from '../domain/types';
@@ -148,7 +149,7 @@ export class Ai {
     const runDevice = async (): Promise<'applied' | 'nothing' | 'failed' | 'stale'> => {
       opts.onRoute?.('device');
       try {
-        const r = await this.w.router.run('scope_draft', { prompt: build(words).text }, { mode: 'ONLY_ON_DEVICE', ...(opts.signal ? { signal: opts.signal } : {}) });
+        const r = await this.runOnceMore('scope_draft', build(words).text, { mode: 'ONLY_ON_DEVICE', ...(opts.signal ? { signal: opts.signal } : {}) });
         return apply(r.text, r, db.order(orderKey)!.draftRevision);
       } catch (e) {
         if (opts.signal?.aborted) throw e;
@@ -183,7 +184,7 @@ export class Ai {
     opts.onRoute?.('cloud');
     try {
       const at = db.order(orderKey)!.draftRevision;
-      const r = await this.w.router.run('scope_draft', { prompt: build(words).text }, { mode: device ? 'PREFER_ON_DEVICE' : 'ONLY_IN_CLOUD', consentGiven: true, ...(opts.signal ? { signal: opts.signal } : {}) });
+      const r = await this.runOnceMore('scope_draft', build(words).text, { mode: device ? 'PREFER_ON_DEVICE' : 'ONLY_IN_CLOUD', consentGiven: true, ...(opts.signal ? { signal: opts.signal } : {}) });
       return apply(r.text, r, at);
     } catch (e) {
       if (opts.signal?.aborted) throw e;
@@ -191,6 +192,24 @@ export class Ai {
       if (err.kind === 'rate_limited') { this.w.quotaOut.value = true; return 'quota'; }
       if (err.kind === 'app_check' || err.kind === 'unauthenticated') this.w.cloudAccess.value = 'failed';
       return 'failed';
+    }
+  }
+
+  /** One call; an answer that breaks the schema gets one retry on the same side with the broken rule named first,
+   *  then fails (spec, plain code check step 2). A device answer cut off at its output budget gets the same one retry.
+   *  Any other error is thrown as it was. */
+  private async runOnceMore(feature: FeatureId, prompt: string, o: Parameters<World['router']['run']>[2] & object) {
+    try {
+      return await this.w.router.run(feature, { prompt }, o);
+    } catch (e) {
+      // Chrome's model can run past its output budget (QuotaExceededError, too_big); that is random, so it gets the same one retry.
+      const runaway = e instanceof HybridError && e.kind === 'too_big' && e.source !== 'cloud';
+      if (!(e instanceof HybridError) || (e.kind !== 'bad_output' && !runaway) || o.signal?.aborted) throw e;
+      const rule = runaway ? 'keep the answer short, at most 6 lines' : e.message.includes(': ') ? e.message.slice(e.message.indexOf(': ') + 2) : e.message;
+      const side = e.source === 'cloud' ? 'ONLY_IN_CLOUD' : 'ONLY_ON_DEVICE';
+      return this.w.router.run(feature, { prompt: `${schemaGuard().retryLine(rule)}
+
+${prompt}` }, { ...o, mode: side, consentGiven: true });
     }
   }
 
