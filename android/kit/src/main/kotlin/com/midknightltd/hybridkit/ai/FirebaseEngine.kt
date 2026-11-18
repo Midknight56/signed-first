@@ -86,8 +86,10 @@ class FirebaseEngine(
 
     private fun KitPrompt.toContent(): Content {
         val img = image
+        val doc = pdf
         return content {
             if (img != null) image(img)
+            if (doc != null) inlineData(doc, "application/pdf")
             text(this@toContent.text)
         }
     }

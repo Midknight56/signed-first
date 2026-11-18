@@ -19,9 +19,11 @@ data class InstanceSpec(
 )
 
 /** One prompt. The same string goes to the device and to the cloud. Android's device model takes at most one Bitmap. */
-class KitPrompt(val text: String, val image: Bitmap? = null, val imageBytes: Int = 0) {
+class KitPrompt(val text: String, val image: Bitmap? = null, val imageBytes: Int = 0, val pdf: ByteArray? = null) {
     val textBytes: Int get() = text.toByteArray(Charsets.UTF_8).size
-    fun plus(line: String): KitPrompt = KitPrompt(text + "\n\n" + line, image, imageBytes)
+    /** Bytes of what goes up besides the text: the image as the app counted it, and the PDF as sent. */
+    val fileBytes: Int get() = imageBytes + (pdf?.size ?: 0)
+    fun plus(line: String): KitPrompt = KitPrompt(text + "\n\n" + line, image, imageBytes, pdf)
 }
 
 /**

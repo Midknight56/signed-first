@@ -44,7 +44,20 @@ class TelemetryTest {
     }
 
     @Test fun bucketsAndCountsMatchWeb() {
-        assertEquals(listOf("lt1s", "1to5s", "5to20s", "20to60s", "20to60s", "gt60s"), listOf(999L, 1000L, 5000L, 20000L, 60000L, 60001L).map(::msBucket))
+        val five = listOf("lt1s", "1to5s", "5to20s", "20to60s", "gt60s")
+        assertEquals(listOf("lt1s", "1to5s", "1to5s", "5to20s", "20to60s", "20to60s", "gt60s"),
+            listOf(999L, 1000L, 4999L, 5000L, 20000L, 60000L, 60001L).map { msBucket(it, five) })
+        val four = listOf("lt2s", "2to10s", "10to30s", "gt30s")
+        assertEquals(listOf("lt2s", "2to10s", "10to30s", "10to30s", "gt30s"),
+            listOf(1999L, 2000L, 10000L, 30000L, 30001L).map { msBucket(it, four) })
         assertEquals(listOf(0, 3, 999), listOf(-4, 2.6, 1500).map(::capCount))
+    }
+
+    @Test fun bucketsComeFromTheTable() {
+        val table = parseEventsTable("""{"a_end": {"ms": ["lt2s", "2to10s", "10to30s", "gt30s"]}, "b_end": {"ms_bucket": ["lt1s", "gt1s"]}}""")
+        assertEquals(listOf("lt2s", "2to10s", "10to30s", "gt30s"), table.buckets("a_end", "ms"))
+        assertEquals("gt1s", msBucket(1500, table.buckets("b_end", "ms_bucket")))
+        assertEquals("lt1s", msBucket(999, table.buckets("b_end", "ms_bucket")))
+        kotlin.test.assertFailsWith<IllegalArgumentException> { msBucket(5, listOf("fast", "slow")) }
     }
 }

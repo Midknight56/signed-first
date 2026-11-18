@@ -270,6 +270,16 @@ class HybridRouterTest {
         assertEquals("gemini-a", records.single().cloudModel)
     }
 
+    @Test fun aPdfGoesUpWithThePromptAndItsBytesAreCounted() = runTest {
+        world.deviceAvailable = false
+        gate.ready = false
+        val router = router().apply { register(feature("f", Mode.ONLY_IN_CLOUD)) }
+        fake.script(FakeAnswer("f", text = "ok"))
+        router.text("f", KitPrompt("abc", pdf = ByteArray(1000)))
+        assertEquals(1003, records.single().payloadBytes)
+        assertEquals(1000, fake.calls.single().pdfBytes)
+    }
+
     // An answer that breaks the full schema is refused as a whole: one retry with the rule, then the app's plain path.
     private val guard = com.midknightltd.hybridkit.guard.SchemaGuard(
         com.midknightltd.hybridkit.guard.DirSchemaSource(java.io.File(javaClass.classLoader!!.getResource("schemas/enums.json")!!.toURI()).parentFile),

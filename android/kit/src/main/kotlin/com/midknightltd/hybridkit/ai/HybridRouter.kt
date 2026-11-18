@@ -161,7 +161,7 @@ class HybridRouter(
                 emit(chunk)
             }
             emitRecord(RunRecord(f.id, side, true, null, null, model.takeIf { side == Side.CLOUD }, clock.nowMs() - started,
-                if (side == Side.CLOUD) prompt.textBytes + prompt.imageBytes else 0, 1))
+                if (side == Side.CLOUD) prompt.textBytes + prompt.fileBytes else 0, 1))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -360,7 +360,7 @@ class HybridRouter(
                     val reply = withTimeout(timeoutFor(f, mode)) { call(spec) }
                     val cloudModel = model.takeIf { reply.side == Side.CLOUD }
                     val ms = clock.nowMs() - started
-                    val bytes = if (reply.side == Side.CLOUD) prompt.textBytes + prompt.imageBytes else 0
+                    val bytes = if (reply.side == Side.CLOUD) prompt.textBytes + prompt.fileBytes else 0
                     emitRecord(RunRecord(f.id, reply.side, true, null, null, cloudModel, ms, bytes, attempts))
                     return RunResult.Ok(
                         ModelReply(reply.value, reply.text, reply.side, cloudModel, ms, reply.deviceModelName, attempts),

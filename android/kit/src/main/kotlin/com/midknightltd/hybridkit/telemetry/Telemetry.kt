@@ -35,14 +35,29 @@ data class LoggedEvent(val name: String, val params: Map<String, Any>)
 /** Thrown in debug builds and tests when an event or value is not in the table, or a count is out of range. */
 class TelemetryRefused(why: String) : IllegalArgumentException("telemetry: $why")
 
-/** Web msBucket (web/kit/telemetry.ts): a duration as one of five buckets, never the time itself. */
-fun msBucket(ms: Long): String = when {
-    ms < 1000 -> "lt1s"
-    ms < 5000 -> "1to5s"
-    ms < 20000 -> "5to20s"
-    ms <= 60000 -> "20to60s"
-    else -> "gt60s"
+/**
+ * A duration as one of the app's own buckets, read from its events table, never the time itself. Each app's table
+ * names its buckets ("lt1s", "1to5s", "20to60s", "gt60s"; or "lt2s", "2to10s", "10to30s", "gt30s"), so the
+ * edges come from the names: "ltN" is under N seconds, "AtoB" is under B seconds, and "gtN" is more than N seconds,
+ * so exactly N seconds goes to the bucket below "gtN".
+ */
+fun msBucket(ms: Long, buckets: List<String>): String {
+    require(buckets.isNotEmpty()) { "no buckets" }
+    val top = buckets.last()
+    val gtEdge = Regex("""^gt(\d+)s$""").find(top)?.groupValues?.get(1)?.toLong()?.times(1000)
+    for ((i, b) in buckets.withIndex()) {
+        if (b == top && gtEdge != null) break
+        val edge = Regex("""^(?:lt|\d+to)(\d+)s$""").find(b)?.groupValues?.get(1)?.toLong()?.times(1000)
+            ?: throw IllegalArgumentException("bucket name not understood: $b")
+        val lastBelowTop = gtEdge != null && i == buckets.size - 2 && edge == gtEdge
+        if (ms < edge || (lastBelowTop && ms == edge)) return b
+    }
+    return top
 }
+
+/** The buckets the table lists for [event]'s [param] (for example "ms" or "ms_bucket"). */
+fun EventsTable.buckets(event: String, param: String): List<String> =
+    (this[event]?.get(param) as? ParamRule.OneOf)?.values ?: throw IllegalArgumentException("no buckets for $event.$param")
 
 /** Web capCount: a whole number 0 to 999. */
 fun capCount(n: Number): Int = Math.round(n.toDouble()).toInt().coerceIn(0, 999)
@@ -53,7 +68,7 @@ fun capCount(n: Number): Int = Math.round(n.toDouble()).toInt().coerceIn(0, 999)
  * events are kept in memory on this device only. Nothing sends or saves them. [clear] empties the list (Delete my
  * data).
  */
-class Telemetry(private val table: EventsTable, private val strict: Boolean, private val max: Int = 500) {
+class Telemetry(val table: EventsTable, private val strict: Boolean, private val max: Int = 500) {
     private val list = MutableStateFlow<List<LoggedEvent>>(emptyList())
     var refused = 0
         private set
