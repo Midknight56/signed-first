@@ -35,6 +35,7 @@ extension AppModel {
     let keys = items.filter { Self.syncOrder.contains($0.kind) }.map { "\($0.kind)/\($0.id)" }
     guard !keys.isEmpty else { return }
     saveUnsynced(unsynced.union(keys))
+    syncRetryRound = 0
     if account != nil, online { Task { await syncNow() } }
   }
 
@@ -113,6 +114,21 @@ extension AppModel {
     }
     syncProblems = problems
     if !done.isEmpty { saveUnsynced(unsynced.subtracting(done)) }
+    retryLater(left: !unsynced.subtracting(problems.keys).isEmpty)
+  }
+
+  /// Tries the sync again after the next wait in `syncRetryDelays` while writes are left and the phone is online.
+  /// A record that fails its schema is not counted: sending it again would not help. A conflict leaves the list.
+  private func retryLater(left: Bool) {
+    guard left, online else { syncRetryRound = 0; return }
+    guard syncRetryTask == nil, syncRetryRound < syncRetryDelays.count else { return }
+    let wait = syncRetryDelays[syncRetryRound]
+    syncRetryRound += 1
+    syncRetryTask = Task { [weak self] in
+      try? await Task.sleep(for: wait)
+      self?.syncRetryTask = nil
+      await self?.syncNow()
+    }
   }
 
   /// One record to the account. A signed order's first write lets the server stamp signedAtServer; once it is up, a

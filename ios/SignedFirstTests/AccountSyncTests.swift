@@ -142,6 +142,35 @@ struct AccountSyncTests {
     #expect(app.unsynced.isEmpty)
   }
 
+  /// A write the account did not take is tried again by itself while online (Android 25eeca3); it ends after the
+  /// last wait.
+  @Test func aFailedWriteIsTriedAgainByItselfWhileOnline() async throws {
+    let acc = MemoryAccount()
+    acc.failWrites = true
+    let app = syncedModel(acc)
+    app.syncRetryDelays = [.milliseconds(50), .milliseconds(50)]
+    app.setOffline(false)
+    #expect(app.loadReadyWorkspace())
+    await app.syncNow()
+    #expect(!app.unsynced.isEmpty)
+    acc.failWrites = false
+    for _ in 0..<100 where !app.unsynced.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(app.unsynced.isEmpty, "it went up by itself, with no edit and no signal change: \(app.unsynced)")
+  }
+
+  @Test func theRetriesEndAfterTheLastWait() async throws {
+    let acc = MemoryAccount()
+    acc.failWrites = true
+    let app = syncedModel(acc)
+    app.syncRetryDelays = [.milliseconds(20), .milliseconds(20)]
+    app.setOffline(false)
+    #expect(app.loadReadyWorkspace())
+    await app.syncNow()
+    try await Task.sleep(for: .milliseconds(400))
+    #expect(app.syncRetryRound == 2)
+    #expect(app.syncRetryTask == nil, "no third wait")
+  }
+
   @Test func withNoSignalNothingGoesUp() async {
     let acc = MemoryAccount()
     let app = syncedModel(acc)

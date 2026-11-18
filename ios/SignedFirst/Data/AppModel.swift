@@ -86,6 +86,13 @@ final class AppModel {
   var accountUid: String?
   /// Sync runs one after another on this chain.
   @ObservationIgnored var syncTask: Task<Void, Never>?
+  /// The waits before a write the account did not take is tried again while online. These steps are ours, not spec B's
+  /// (spec 6.8 step 8 only says a retry uses the same operation id): Android `Core.syncRetryDelaysMs`, from its
+  /// emulator run of 18 Nov, where refused writes waited for a restart. A fixed list, so it ends; a new edit or the
+  /// signal coming back starts it again. Tests make them short.
+  @ObservationIgnored var syncRetryDelays: [Duration] = [.seconds(5), .seconds(15), .seconds(60), .seconds(300)]
+  @ObservationIgnored var syncRetryRound = 0
+  @ObservationIgnored var syncRetryTask: Task<Void, Never>?
   var gateState: ModelGate.State
   var online = true
   var cloudFetched = false
@@ -294,6 +301,7 @@ final class AppModel {
 
   func signalChanged(_ on: Bool) {
     online = signal.isOnline
+    syncRetryRound = 0
     Task {
       await retryInstallationDelete()
       await ai.runQueue()
