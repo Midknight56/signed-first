@@ -301,7 +301,7 @@ In `docs/ios-screens/`. Looked at each one: no token, nothing clipped.
 
 Theme check PASS. Gates PASS (internal_names 613 files, model 123, public_text 5, secrets 601 with 3 known debug tokens).
 
-## ios-sf-real: the left out rules from main (17 Nov)
+## The left out rules from main (17 Nov)
 
 Ported the two web commits fa421f5 (time only lines, the note while the price is not ready) and 55c25fa (one left out
 list: repeat lines and client supplies lines) to the iPhone. Nothing in `ios/Kit`, `shared/`, `web/` or `android/` changed.
