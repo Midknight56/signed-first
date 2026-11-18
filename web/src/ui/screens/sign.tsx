@@ -174,13 +174,16 @@ export function Sign(p: { orderKey: string }) {
         <input value={name} maxLength={80} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
       </label>
       {glyphs.length ? <p class="err">{t('pdf.cantPrint')} {glyphs.join(' ')}</p> : null}
-      <SignatureBox strokes={strokes} onChange={setStrokes} />
-      <div class="row between">
+      <div class="padhead">
+        <span class="legal">{t('sign.boxLabel')}</span>
         <button onClick={() => setStrokes([])}>{t('sign.clear')}</button>
-        <button class="primary" disabled={!ok} onClick={sign}>{saving ? '…' : t('sign.sign')}</button>
       </div>
-      {!w.online.value ? <p class="hint">{t('sign.noSignal')}</p> : null}
-      {failed ? <p class="err">{t('sign.saveFailed')}</p> : null}
+      <SignatureBox strokes={strokes} onChange={setStrokes} />
+      <div class="signdock">
+        {!w.online.value ? <p class="hint">{t('sign.noSignal')}</p> : null}
+        {failed ? <p class="err">{t('sign.saveFailed')}</p> : null}
+        <button class="primary full" disabled={!ok} onClick={sign}>{saving ? '…' : t('sign.sign')}</button>
+      </div>
     </main>
   );
 }
