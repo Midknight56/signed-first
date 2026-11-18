@@ -228,22 +228,18 @@ fun PriceCardScreen(
                 is SignFix.OnLine -> ({ onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = fix.id)) })
                 SignFix.Details, null -> null
             }
-            Box(Modifier.fillMaxWidth()) {
-                PaperButton(
-                    text = S("card.getSigned"),
-                    onClick = {},
-                    enabled = false,
-                    fullWidth = true,
-                    tag = "card-handToClient",
-                )
-                if (go != null) {
-                    Box(Modifier.matchParentSize().testTag("sign-fix-button").clickable(onClick = go))
-                }
-            }
+            PaperButton(
+                text = S("card.getSigned"),
+                onClick = { go?.invoke() },
+                enabled = false,
+                tapWhenGreyed = go != null,
+                fullWidth = true,
+                tag = "card-handToClient",
+            )
             val reason = S(blocker, "n" to 1)
             if (go != null) {
                 Box(Modifier.fillMaxWidth().heightIn(min = Tokens.touch).testTag("sign-fix").clickable(onClick = go), contentAlignment = Alignment.CenterStart) {
-                    ErrorLine(reason)
+                    ErrorLine(reason, Modifier.padding(horizontal = Tokens.pad))
                 }
             } else {
                 ErrorLine(reason, Modifier.testTag("sign-reason"))

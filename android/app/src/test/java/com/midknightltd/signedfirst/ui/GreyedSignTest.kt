@@ -1,6 +1,5 @@
 package com.midknightltd.signedfirst.ui
 
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -34,10 +33,10 @@ class GreyedSignTest {
         val b = Seed.blockerDraft(w.core)
         rule.setContent { SignedApp(w.core, ScreenDest.PriceCard(b.id)) }
         rule.waitForIdle()
-        rule.onNodeWithTag("btn:card-handToClient").assertIsNotEnabled()
-        rule.onNodeWithTag("sign-fix-button").performClick()
+        rule.onNodeWithTag("btn:card-handToClient").assertExists()
+        rule.onNodeWithTag("btn:card-handToClient").performClick()
         rule.waitForIdle()
-        assertTrue(rule.onAllNodesWithTagCount("sign-fix-button") == 0, "the tap left the price card")
+        assertTrue(rule.onAllNodesWithTagCount("btn:card-handToClient") == 0, "the tap left the price card")
     }
 
     @Test fun aTapOnTheReasonOpensTheSamePlace() {

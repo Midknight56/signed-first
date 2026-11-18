@@ -76,6 +76,8 @@ fun PaperButton(
     enabled: Boolean = true,
     fullWidth: Boolean = false,
     tag: String = text,
+    /** A greyed button still takes the tap, to point at what it is waiting for. */
+    tapWhenGreyed: Boolean = false,
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -118,7 +120,7 @@ fun PaperButton(
                     )
                 }
             }
-            .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = source, indication = null, enabled = enabled || tapWhenGreyed, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
