@@ -44,6 +44,8 @@ it('a job queued after its own Send is approved and runs with no standing yes', 
   expect((await job()).approved).toBe(true);
   net(true);
   await w.queue.tick();
+  // The saved job store answers after tick returns: give the run up to one second to start.
+  for (let i = 0; i < 100 && (await job())?.status === 'waiting'; i++) await new Promise((r) => setTimeout(r, 10));
   const j = await job();
   expect(j === undefined || j.status !== 'waiting' || j.attempts > 0).toBe(true);
 });
