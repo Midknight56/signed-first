@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -68,6 +69,18 @@ private val buttonShape = RoundedCornerShape(Tokens.corner)
  * Paper styled button. Primary has an ink body and a yellow copy accent bar at the bottom.
  * Height is always at least 48 dp (Tokens.touch).
  */
+/** The total under a navy rule, label left, amount right, bold (web .totalrow). */
+@Composable
+fun TotalRow(label: String, amount: String) {
+    Column(Modifier.fillMaxWidth().testTag("total-row")) {
+        Box(Modifier.fillMaxWidth().height(Tokens.outline).background(Tokens.ink))
+        Row(Modifier.fillMaxWidth().padding(top = Tokens.pad), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = Type.heading)
+            Text(amount, style = Type.heading)
+        }
+    }
+}
+
 /** A button's fill, words and edge colours. [dashed]: the edge is drawn dashed. */
 data class ButtonLook(val bg: Color, val fg: Color, val border: Color, val dashed: Boolean = false)
 
@@ -161,6 +174,47 @@ fun PaperButton(
 }
 
 enum class ChipStyle { Solid, Outline, Copy, Pencil, Stamp, Wash }
+
+/**
+ * Status pill: an extra's state in one glance (web .pill). Contrast: navy on yellow 9.1, white on green 5.0, white on
+ * red 5.2, navy on pink 7.7.
+ */
+@Composable
+fun StatusPill(status: String, text: String, modifier: Modifier = Modifier) {
+    val (bg, fg) = when (status) {
+        "signed" -> Tokens.pencil to Tokens.sheet
+        "void" -> Tokens.stamp to Tokens.sheet
+        "declined" -> Tokens.refused to Tokens.ink
+        else -> Tokens.copy to Tokens.ink
+    }
+    Box(
+        modifier
+            .testTag("pill:$status")
+            .background(bg, RoundedCornerShape(percent = 50))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = Type.title.copy(fontSize = 13.sp, color = fg), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A suggestion the user taps to fill a field (web .chip): a rounded pill, so it never reads as another input box. */
+@Composable
+fun SuggestionPill(text: String, onClick: () -> Unit, tag: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .testTag("pill:$tag")
+            .heightIn(min = Tokens.touch)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(Tokens.copyWash)
+            .border(Tokens.outline, Tokens.copy, RoundedCornerShape(percent = 50))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(text, style = Type.bodyStrong)
+    }
+}
 
 @Composable
 fun Chip(

@@ -524,13 +524,7 @@ fun JobLedgerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(o.displayLabel, style = Type.heading)
-                        val chipStyle = when (o.status) {
-                            "signed" -> ChipStyle.Pencil
-                            "declined" -> ChipStyle.Stamp
-                            "void" -> ChipStyle.Wash
-                            else -> ChipStyle.Copy
-                        }
-                        Chip(text = orderChipLabel(o), style = chipStyle)
+                        StatusPill(status = o.status, text = orderChipLabel(o))
                     }
 
                     Text(
@@ -600,12 +594,8 @@ fun AskScreen(
             tag = "askInput",
         )
 
-        PaperCard(onClick = { askText = S("ask.example1") }) {
-            Text(S("ask.example1"), style = Type.small)
-        }
-        PaperCard(onClick = { askText = S("ask.example2") }) {
-            Text(S("ask.example2"), style = Type.small)
-        }
+        SuggestionPill(S("ask.example1"), onClick = { askText = S("ask.example1") }, tag = "example1")
+        SuggestionPill(S("ask.example2"), onClick = { askText = S("ask.example2") }, tag = "example2")
 
         if (error != null) {
             ErrorLine(error!!)
