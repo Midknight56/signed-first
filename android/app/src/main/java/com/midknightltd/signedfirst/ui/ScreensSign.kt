@@ -1,5 +1,7 @@
 package com.midknightltd.signedfirst.ui
 
+import androidx.compose.ui.platform.LocalContext
+import com.midknightltd.signedfirst.data.shareOrderPdf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -206,13 +208,16 @@ fun SignedScreen(
             )
         }
 
+        val context = LocalContext.current
+        var pdfFailed by remember { mutableStateOf(false) }
         PaperButton(
             text = S("signed.share"),
-            onClick = { /* share intent */ },
+            onClick = { pdfFailed = !core.shareOrderPdf(context, order) },
             kind = PaperButtonKind.Secondary,
             fullWidth = true,
             tag = "signed-sharePdf",
         )
+        if (pdfFailed) ErrorLine(S("signed.pdfFailed"))
 
         PaperButton(
             text = S("common.done"),
@@ -284,13 +289,16 @@ fun SignedExtraScreen(
                     Text(S("signed.by", "name" to sig.signerName), style = Type.small)
                 }
 
+                val context = LocalContext.current
+                var pdfFailed by remember { mutableStateOf(false) }
                 PaperButton(
                     text = S("signed.share"),
-                    onClick = { /* share pdf */ },
+                    onClick = { pdfFailed = !core.shareOrderPdf(context, order) },
                     kind = PaperButtonKind.Secondary,
                     fullWidth = true,
                     tag = "extra-sharePdf",
                 )
+                if (pdfFailed) ErrorLine(S("signed.pdfFailed"))
 
                 Row(
                     Modifier.fillMaxWidth(),

@@ -173,6 +173,8 @@ data class PdfSource(
     val strokes: List<Stroke>,
     val signedAtText: String,
     val recordHash: String,
+    val signerName: String = "",
+    val approvalText: String = "",
 )
 
 data class SetupForm(
@@ -1511,7 +1513,7 @@ fun Core.pdfSource(o: OrderRecord): PdfSource? {
                 daysAdded = core.daysAdded,
                 noteText = core.noteText,
             )
-            return PdfSource(kind = kind, core = like, strokes = o.signature.strokes, signedAtText = at, recordHash = o.signature.recordHash)
+            return PdfSource(kind = kind, core = like, strokes = o.signature.strokes, signedAtText = at, recordHash = o.signature.recordHash, signerName = core.signerName, approvalText = core.approvalText)
         }
     }
 
@@ -1533,11 +1535,18 @@ fun Core.pdfSource(o: OrderRecord): PdfSource? {
 
     return when (o.status) {
         "declined" -> {
-            val at = o.declinedAtDevice?.let { "${fmtTime(it, 0L)}, ${fmtDate(it)}" } ?: ""
+            val at = o.declinedAtDevice?.let { "${fmtTime(it, isoOffsetMinutes(it))}, ${fmtDate(it)}" } ?: ""
             PdfSource(kind = PdfKind.Refused(at), core = like, strokes = emptyList(), signedAtText = "", recordHash = "")
         }
         else -> PdfSource(kind = PdfKind.Draft, core = like, strokes = emptyList(), signedAtText = "", recordHash = "")
     }
+}
+
+/** The zone offset written at the end of a device time ("+05:30", "-04:00"), in minutes (web offsetOf). */
+internal fun isoOffsetMinutes(iso: String): Long {
+    val m = Regex("""([+-])(\d{2}):(\d{2})$""").find(iso) ?: return 0L
+    val v = m.groupValues[2].toLong() * 60 + m.groupValues[3].toLong()
+    return if (m.groupValues[1] == "-") -v else v
 }
 
 val Core.waitingCount: Int get() = queue.counts.value.pending + workspace.value.unsynced.size
