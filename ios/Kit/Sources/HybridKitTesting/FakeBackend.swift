@@ -1,3 +1,5 @@
+#if DEBUG
+// Test code only: a release build compiles this module empty, so the scripted model never ships.
 import Foundation
 import FoundationModels
 import HybridKit
@@ -171,3 +173,4 @@ public final class FakeSignal: SignalSource, CloudSwitch, @unchecked Sendable {
     lock.unlock()
   }
 }
+#endif

@@ -95,7 +95,7 @@ public final class HybridRouter: Sendable {
       return .failure(cloudOK ? listSpent : noDevice)
     case .preferInCloud:
       if cloudOK, let name = cloudName { return .success(.cloud(name)) }
-      if deviceReady { return .success(.device) }
+      if deviceReady && feature.deviceAfterCloud { return .success(.device) }
       return .failure(cloudOK ? listSpent : noCloud)
     }
   }
@@ -241,7 +241,7 @@ public final class HybridRouter: Sendable {
           index += 1
           busyTries = 0
           if index < feature.cloudModels.count { continue }
-          if feature.mode == .preferInCloud, pin != .cloud, gate.isReady {
+          if feature.mode == .preferInCloud, feature.deviceAfterCloud, pin != .cloud, gate.isReady {
             pin = .device
             continue
           }
@@ -266,7 +266,7 @@ public final class HybridRouter: Sendable {
           return .failure(HybridError(kind, detail))
 
         case .offline where feature.mode == .preferInCloud && pin != .cloud && route.cloudModel != nil:
-          if gate.isReady {
+          if gate.isReady && feature.deviceAfterCloud {
             pin = .device
             continue
           }

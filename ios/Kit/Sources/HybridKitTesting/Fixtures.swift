@@ -1,3 +1,5 @@
+#if DEBUG
+// Test code only: a release build compiles this module empty, so the scripted model never ships.
 import Foundation
 import HybridKit
 
@@ -37,3 +39,4 @@ public enum Fixtures {
     return failures
   }
 }
+#endif
