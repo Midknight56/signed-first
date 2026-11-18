@@ -1,0 +1,61 @@
+# Testing Signed First
+
+DRAFT, 17 Nov 2026. Lines marked **OWED** are not true yet. Every other line was read from the code on `main`.
+
+Signed First is for renovation contractors. The client asks for an extra. You type it. The app prices it from your
+own price book and rates. The client signs on the glass before the work starts, even with no signal.
+
+## Open it
+
+- Web: `https://signed-first-mk.web.app` in Chrome on a computer. **OWED: the site is not live yet.**
+- Android: **OWED: the test build link.**
+- iPhone: **OWED: the TestFlight link.** A TestFlight install may ask for an Apple account. That is TestFlight, not
+  this app.
+
+## Logins
+
+None. The app signs you in by itself with a guest account the first time it opens. No account, key or payment is
+needed.
+
+## Test steps (web)
+
+1. The tour has three cards. Press **Next**, **Next**, then **Set up**.
+2. Press **Use a ready workspace** ("A price book and one job, ready to try.").
+3. The **On device model** screen opens. It says whether your Chrome can draft on the device. What it needs: "Chrome
+   on a desktop, version 139 or later, and 22 GB free." You can open it again from **Settings**, **Models**.
+   No Chrome flags are needed. On 17 Nov, Chrome 157 on a Windows PC, in a new profile with no flags, offered the
+   model; **Download the model** on this screen fetched it in about 4 minutes.
+4. On **Home**, press **New extra**. Type: `add two pot lights in the hall, client supplies fixtures, adds one day`.
+   Press **Draft the extra**.
+5. The price card shows each line, the labour, materials, markup and tax, the **Total**, and **Days added**. Code
+   works out every number from the price book; the model only drafts the lines. On 17 Nov this note priced at
+   **Total +$372.60** with **Days added 1**, both in the cloud and on the device with the network off.
+6. Press **Check the details**, read the sheet, and press **These details are right**. Press **Get it signed**.
+7. Tick **The work has not started.** Sign with the mouse. Press **Sign**. Then press **Share the PDF**.
+8. To see the device path with no signal: turn the network off and repeat step 4 (only if your Chrome has the model).
+
+## What each AI path shows
+
+| Path | When | What you see |
+| --- | --- | --- |
+| On the device | Chrome with the model ready | The card says "Drafting on this device". Each answer carries the chip **On this device**. |
+| In the cloud | No model, and signal | The card says "Drafting in the cloud". The chip says **In the cloud**. **Settings**, **What goes up** shows the exact words sent. |
+| By the app or by you | No model and no signal, or a line you typed | The chips say **By the app** or **Typed by you**. |
+| Second reader | A second cloud model checks the draft (cloud only) | "No missing work found", "Also asked: ..." with **Add it**, or "Second reader: waiting for signal". |
+| Free limit used up | The day's free cloud requests are gone | "Waiting for the cloud. Today's free limit is used up." The app goes on, on the device or by hand. |
+
+The cloud is offered in the United States, Canada, Australia, New Zealand and Jamaica, for people 18 or older.
+Elsewhere the app says "Cloud is not offered in your region." and drafts on the device or by hand.
+
+## More
+
+- **Ledger** (bottom bar, or **Settings**, **Ledger**): each model call and which side answered it.
+- A job's menu: **Ledger as CSV** and **Ledger as PDF**.
+- **Settings**, **Delete my data**: removes your test data.
+
+## Android and iPhone
+
+- Android: **OWED.** The Android code is not on GitHub yet. A phone with an on device model drafts with no signal;
+  any other phone says "This phone has no on device model. Drafts use the cloud when you have signal."
+- iPhone: **OWED: the TestFlight link.** With Apple Intelligence on, the iPhone drafts on the device. Without it the
+  app says "This iPhone does not have Apple Intelligence. Drafts use the cloud when you have signal."
