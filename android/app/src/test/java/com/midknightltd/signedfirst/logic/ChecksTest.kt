@@ -6,6 +6,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.long
 import org.junit.BeforeClass
 import org.junit.Test
@@ -170,10 +171,13 @@ class ChecksTest {
         for (c in clauseCases) {
             val id = c.getValue("id").jsonPrimitive.content
             val replyPath = c.getValue("reply").jsonPrimitive.content
+            val out = checkClauseCards(raw(replyPath), c1Text)
+            if (c["failed"]?.jsonPrimitive?.booleanOrNull == true) {
+                assertTrue(out.failed && out.cards.isEmpty(), "clause $id should be refused whole")
+                continue
+            }
             val expectedKept = c.getValue("kept").jsonPrimitive.long.toInt()
             val expectedDropped = c.getValue("dropped").jsonPrimitive.long.toInt()
-
-            val out = checkClauseCards(raw(replyPath), c1Text)
             assertEquals(listOf(expectedKept, expectedDropped), listOf(out.cards.size, out.dropped), "clause $id")
         }
     }
@@ -241,5 +245,44 @@ class ChecksTest {
         assertTrue(t.codePointCount(0, t.length) <= 900)
         assertTrue(t.contains("reduce the price by $400.00"))
         assertTrue(t.endsWith("See the ledger export for every change."))
+    }
+
+    // A schema break refuses the whole answer before any content check drops a row (the same cases as web A1, A3, A4).
+    private val orderAsk = "add two pot lights in the hall"
+    private val goodRow = """{"work":"Install pot lights","source":"add two pot lights in the hall","trade":"electrical","qty":2,"unit":"each","credit":false,"materials":[]}"""
+    private val notInWordsRow = """{"work":"Add a ceiling fan","source":"add a ceiling fan","trade":"electrical","qty":2,"unit":"each","credit":false,"materials":[]}"""
+    private val badRow = goodRow.replace("\"qty\":2", "\"qty\":-1")
+
+    @Test fun a1OneBadRowRefusesTheWholeDraft() {
+        val out = checkScopeDraft("""{"lines":[$goodRow,$notInWordsRow,$badRow]}""", ctx(orderAsk))
+        assertEquals(listOf<Any>(true, 0, 0, emptyList<String>()), listOf(out.failed, out.lines.size, out.dropped, out.droppedLines))
+    }
+
+    @Test fun a1WithTheShapeRightARowNotInTheWordsIsDroppedAndShown() {
+        val out = checkScopeDraft("""{"lines":[$goodRow,$notInWordsRow]}""", ctx(orderAsk))
+        assertEquals(listOf<Any>(false, 1, 1, listOf("Add a ceiling fan")), listOf(out.failed, out.lines.size, out.dropped, out.droppedLines))
+    }
+
+    private fun reader(missed: String) = checkSecondReader("""{"missed":$missed}""", ReaderContext(orderAsk, emptyList(), book, "CAD"))
+
+    @Test fun a3OneBadItemRefusesTheReader() {
+        assertTrue(reader("""[{"item":"Fan","quote":"add a ceiling fan"},{"item":"Lights"}]""").failed)
+    }
+
+    @Test fun a3WithTheShapeRightAQuoteNotInTheWordsIsDroppedAndNeverAgrees() {
+        val out = reader("""[{"item":"Fan","quote":"add a ceiling fan"}]""")
+        assertEquals(listOf<Any>(false, "missed", 0, 1), listOf(out.failed, out.status, out.missed.size, out.dropped))
+    }
+
+    @Test fun a4OneBadCardRefusesTheCards() {
+        val clause = TestShared.fixture("clause.c1.json").getValue("text").jsonPrimitive.content
+        val out = checkClauseCards("""{"cards":[{"kind":"other","quote":"not in this clause at all"},{"kind":"made_up","quote":"x"}]}""", clause)
+        assertEquals(listOf<Any>(true, 0, 0), listOf(out.failed, out.cards.size, out.dropped))
+    }
+
+    @Test fun a4WithTheShapeRightAQuoteNotInTheClauseIsDropped() {
+        val clause = TestShared.fixture("clause.c1.json").getValue("text").jsonPrimitive.content
+        val out = checkClauseCards("""{"cards":[{"kind":"other","quote":"not in this clause at all"}]}""", clause)
+        assertEquals(listOf<Any>(false, 0, 1), listOf(out.failed, out.cards.size, out.dropped))
     }
 }

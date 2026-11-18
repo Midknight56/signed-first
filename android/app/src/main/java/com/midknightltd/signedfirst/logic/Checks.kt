@@ -193,14 +193,16 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
         }
     })
     val cleaned = JsonObject(mapOf("lines" to cleanedLines))
-    val each = guard.checkItems("scope-draft.schema.json", cleaned, "lines")
+    // An answer that breaks the full schema is refused as a whole; no rows are kept from it.
+    // Only then do the content checks drop rows, and each drop is shown.
+    if (!guard.check("scope-draft.schema.json", cleaned).ok) return fail
 
-    var dropped = each.dropped.size
+    var dropped = 0
     val droppedLines = mutableListOf<String>()
     val seen = mutableSetOf<String>()
     val lines = mutableListOf<Line>()
 
-    for (itemElem in each.kept) {
+    for (itemElem in cleanedLines) {
         val item = itemElem as? JsonObject ?: continue
         val work = item["work"]?.jsonPrimitive?.content ?: ""
         val source = item["source"]?.jsonPrimitive?.content ?: ""
@@ -288,14 +290,14 @@ fun checkSecondReader(raw: String, ctx: ReaderContext): ReaderResult {
     val parsed = parseJson(raw) as? JsonObject ?: return fail
     if (parsed["missed"] !is JsonArray) return fail
 
-    val each = guard.checkItems("second-reader.schema.json", parsed, "missed")
-    var dropped = each.dropped.size
+    if (!guard.check("second-reader.schema.json", parsed).ok) return fail
+    var dropped = 0
 
     val sources = ctx.lines.map { bare(it.source) }.toSet()
     val used = ctx.lines.mapNotNull { it.taskItemId }.toSet()
     val missed = mutableListOf<MissedItem>()
 
-    for (itemElem in each.kept) {
+    for (itemElem in (parsed["missed"] as JsonArray)) {
         val itemObj = itemElem as? JsonObject ?: continue
         val itemStr = itemObj["item"]?.jsonPrimitive?.content ?: ""
         val quoteStr = itemObj["quote"]?.jsonPrimitive?.content ?: ""
@@ -335,13 +337,13 @@ fun checkClauseCards(raw: String, clause: String): ClauseCardsResult {
     val parsed = parseJson(raw) as? JsonObject ?: return fail
     if (parsed["cards"] !is JsonArray) return fail
 
-    val each = guard.checkItems("clause-cards.schema.json", parsed, "cards")
-    var dropped = each.dropped.size
+    if (!guard.check("clause-cards.schema.json", parsed).ok) return fail
+    var dropped = 0
 
     val kinds = mutableSetOf<String>()
     val cards = mutableListOf<ClauseCardOut>()
 
-    for (itemElem in each.kept) {
+    for (itemElem in (parsed["cards"] as JsonArray)) {
         val itemObj = itemElem as? JsonObject ?: continue
         val kind = itemObj["kind"]?.jsonPrimitive?.content ?: ""
         val quote = itemObj["quote"]?.jsonPrimitive?.content ?: ""
