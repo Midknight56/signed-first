@@ -148,10 +148,12 @@ struct AccountSyncTests {
     let acc = MemoryAccount()
     acc.failWrites = true
     let app = syncedModel(acc)
-    app.syncRetryDelays = [.milliseconds(50), .milliseconds(50)]
+    app.syncRetryDelays = [.milliseconds(300), .milliseconds(300)]
     app.setOffline(false)
     #expect(app.loadReadyWorkspace())
     await app.syncNow()
+    // The save above starts its own sync; let it fail too, so only the retry can send the write after this.
+    try await Task.sleep(for: .milliseconds(100))
     #expect(!app.unsynced.isEmpty)
     acc.failWrites = false
     for _ in 0..<100 where !app.unsynced.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
@@ -251,10 +253,13 @@ struct AccountSyncTests {
       for (a, b) in map { out = out.replacingOccurrences(of: a, with: b) }
     }
     swap("[0-9A-HJKMNP-TV-Z]{26}") { String(format: "%026ld", $0 + 1) }
-    swap("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{3})?Z") {
+    // Firestore style ids (20 letters and digits) and the record hashes made from them.
+    swap("\\b[A-Za-z0-9]{20}\\b") { String(format: "id%018ld", $0 + 1) }
+    swap("\\b[0-9a-f]{64}\\b") { String(format: "%064ld", $0 + 1) }
+    swap("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{3})?Z") {
       String(format: "2026-11-17T20:00:%02ld.%03ldZ", ($0 / 1000) % 60, $0 % 1000)
     }
-    swap("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{3})?[+-][0-9]{2}:[0-9]{2}") {
+    swap("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{3})?[+-][0-9]{2}:[0-9]{2}") {
       String(format: "2026-11-17T15:00:%02ld.%03ld-05:00", ($0 / 1000) % 60, $0 % 1000)
     }
     return out
@@ -296,11 +301,25 @@ struct AccountSyncTests {
     await app.syncNow()
     #expect(app.unsynced.isEmpty, "\(app.unsynced)")
     #expect(await app.deleteEverywhere())
-    let writes: [[String: Any]] = acc.log.map { op in
+    let sent: [[String: Any]] = acc.log.map { op in
       var w: [String: Any] = ["kind": Self.kind(op.path), "path": op.path.replacingOccurrences(of: "users/u1/", with: "users/{uid}/"),
                               "op": op.op == "erase" ? "set" : op.op]
       if op.op != "delete" { w["data"] = Self.payload(op) }
       return w
+    }
+    // Sibling writes (two orders of one job) go up sorted by their random ids, so their order changes run to run. The
+    // rules do not care about it: each run of the same kind and op is sorted by its text, so the file only changes
+    // when the writes do.
+    var writes: [[String: Any]] = []
+    var asks: [String: String] = [:]
+    for w in sent { if let p = w["path"] as? String, let a = (w["data"] as? [String: Any])?["ask"] as? String { asks[p] = a } }
+    // A delete has no data: it sorts by the text the record had.
+    func text(_ w: [String: Any]) -> String { asks[w["path"] as? String ?? ""] ?? "" }
+    for w in sent {
+      var i = writes.count
+      while i > 0, writes[i - 1]["kind"] as? String == w["kind"] as? String, writes[i - 1]["op"] as? String == w["op"] as? String,
+            text(writes[i - 1]) > text(w) { i -= 1 }
+      writes.insert(w, at: i)
     }
     #expect(Set(writes.map { $0["kind"] as! String }) == ["business", "price-item", "job", "order", "clause", "erase"])
     #expect(writes.contains { $0["kind"] as? String == "order" && $0["op"] as? String == "update" }, "the void")
