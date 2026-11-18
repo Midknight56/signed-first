@@ -22,8 +22,8 @@ needed.
 
 1. Download `signed-first.apk` on the phone. Open it from the download notice, or from **Files**, **Downloads**.
 2. Android says "For your security, your phone currently isn't allowed to install unknown apps from this source."
-   Press **Settings**, turn on **Allow from this source**, then go back. Some phone makers word this a little
-   differently.
+   Press **Settings**, turn on **Allow from this source**, then go back. If the phone shows the file list again,
+   open `signed-first.apk` again. Some phone makers word this a little differently.
 3. "Do you want to install this app?" Press **Install**.
 4. "App installed." Press **Open**.
 5. The first card reads "Price the extra." The test steps below are the same on Android.
@@ -45,8 +45,9 @@ Integrity). They do not run on an Android emulator. Everything on the phone itse
    **Continue**. On a phone the screen says "This browser has no on device model. Drafts use the cloud when you
    have signal." Press **Continue**.
 4. On **Home**, press **New extra**. Type: `add two pot lights in the hall, client supplies fixtures, adds one day`.
-   Press **Draft the extra**. When the cloud drafts it, a box called **Words for the cloud** shows the exact words
-   that will be sent. Press **Send these words**.
+   Press **Draft the extra**. The first time, the app asks "For adults using this for work. Are you 18 or older?"
+   Press **Yes**. When the cloud drafts it, a box called **Words for the cloud** shows the exact words that will be
+   sent. Press **Send these words**.
 5. The price card shows each line, the labour, materials, markup and tax, the **Total**, and **Days added**. Code
    works out every number from the price book; the model only drafts the lines. On 17 Nov this note priced at
    **Total +$372.60** with **Days added 1**, both in the cloud and on the device with the network off.
