@@ -31,3 +31,40 @@ public func deleteDeviceData(
   do { try await cache?.clearLocalCache() } catch { failures.append(error) }
   if let first = failures.first { throw first }
 }
+
+/// A yes or no kept in UserDefaults, so it survives the app closing. Its key starts "hybridkit-pending.", outside the
+/// kit store's "hybridkit." prefix, so the same delete's `UserDefaultsStore.clearAll()` does not wipe it.
+public struct PendingFlag: @unchecked Sendable {
+  private let defaults: UserDefaults
+  private let key: String
+
+  public init(_ name: String, defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+    self.key = "hybridkit-pending." + name
+  }
+
+  public var isSet: Bool {
+    get { defaults.bool(forKey: key) }
+    nonmutating set { if newValue { defaults.set(true, forKey: key) } else { defaults.removeObject(forKey: key) } }
+  }
+}
+
+/// A local cache clear plus a step that needs the network (deleting the Firebase Installations id). The local part
+/// decides success. The network step is tried after it; a failure goes to `onFail` (log it, try again later), so a
+/// delete with no signal still reports done.
+public struct LocalCacheWithLaterStep: LocalCache {
+  let local: any LocalCache
+  let later: @Sendable () async throws -> Void
+  let onFail: @Sendable (any Error) -> Void
+
+  public init(local: any LocalCache, later: @escaping @Sendable () async throws -> Void, onFail: @escaping @Sendable (any Error) -> Void) {
+    self.local = local
+    self.later = later
+    self.onFail = onFail
+  }
+
+  public func clearLocalCache() async throws {
+    try await local.clearLocalCache()
+    do { try await later() } catch { onFail(error) }
+  }
+}

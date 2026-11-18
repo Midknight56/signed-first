@@ -54,15 +54,27 @@ public enum FirebaseBase {
   }
 
   /// "Delete my data": stops Firestore, deletes its offline cache on this iPhone (records the person synced and then
-  /// turned sync off for stay there otherwise), starts a fresh instance with the same settings, then deletes this
-  /// install's Firebase Installations id. Not verified on a device from the kit's side: the Mac checks these names
-  /// against the 12.19.3 SDK source.
+  /// turned sync off for stay there otherwise), and starts a fresh instance with the same settings. The kit's
+  /// Firestore stores read `Firestore.firestore()` on each use, so they write through the fresh one.
   public static func clearLocalCache() async throws {
     let db = Firestore.firestore()
     try await db.terminate()
     try await db.clearPersistence()
     Firestore.firestore().settings = firestoreSettings()
+  }
+
+  /// Deletes this install's Firebase Installations id. Needs the network: `FirebaseLocalCache` tries it after the
+  /// local delete, and a failure is kept in `installationsDeletePending` for the app to try again when signal returns.
+  public static func deleteInstallation() async throws {
     try await Installations.installations().delete()
+    installationsDeletePending = false
+  }
+
+  /// True after a delete whose Installations step failed (no signal). Call `deleteInstallation()` again when online,
+  /// for example at the next start. Kept in UserDefaults, so it survives the app closing before signal returns.
+  public static var installationsDeletePending: Bool {
+    get { PendingFlag("installationsDelete").isSet }
+    set { PendingFlag("installationsDelete").isSet = newValue }
   }
 
   public enum SignIn: String, Sendable {
@@ -116,8 +128,20 @@ public struct RemoteConfigSource: ConfigSource {
   }
 }
 
-/// Hands `FirebaseBase.clearLocalCache` to `deleteDeviceData(cache:)`.
+/// Hands `FirebaseBase.clearLocalCache` to `deleteDeviceData(cache:)`, then tries `deleteInstallation()`. With no
+/// signal that step fails quietly: the local delete still reports done, and `installationsDeletePending` is set.
 public struct FirebaseLocalCache: LocalCache {
+  private struct FirestoreCache: LocalCache {
+    func clearLocalCache() async throws { try await FirebaseBase.clearLocalCache() }
+  }
+
   public init() {}
-  public func clearLocalCache() async throws { try await FirebaseBase.clearLocalCache() }
+
+  public func clearLocalCache() async throws {
+    try await LocalCacheWithLaterStep(
+      local: FirestoreCache(),
+      later: { try await FirebaseBase.deleteInstallation() },
+      onFail: { _ in FirebaseBase.installationsDeletePending = true }
+    ).clearLocalCache()
+  }
 }
