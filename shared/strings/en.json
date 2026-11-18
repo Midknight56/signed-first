@@ -359,6 +359,7 @@
   "models.region": "Cloud in your region: {state}",
   "models.state.downloading": "Downloading",
   "models.state.missing": "Not on this device",
+  "models.standing": "Sent without asking",
   "models.state.ready": "Ready",
   "models.switch": "Use the cloud",
   "models.today": "Cloud today: waiting",

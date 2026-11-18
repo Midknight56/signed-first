@@ -108,6 +108,8 @@ export async function makeWorld(): Promise<World> {
   // Test mode only: `seed=ready` opens on the ready workspace; `net=0` starts with no signal (layout checks, captures).
   if (fake && q.get('seed') === 'ready') { await db.setPrefs({ tourDone: true }); await db.loadReadyWorkspace(); }
   if (fake && q.get('seed') === 'setup') await db.setPrefs({ tourDone: true });
+  // Test mode only: `consent=scope_draft,clause_cards` starts with those standing yeses (and the age answer).
+  if (fake && q.get('consent')) await db.setPrefs({ adult: true, consent: Object.fromEntries(q.get('consent')!.split(',').map((f) => [f, true])) });
   const sig = fake && q.get('net') === '0' ? createManualSignal(false) : createSignalWatcher();
   const online = signal(sig.online());
   sig.subscribe((v) => (online.value = v));

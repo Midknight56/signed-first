@@ -78,6 +78,16 @@ export class Ai {
     return this.w.db.prefs().consent?.[f] === true;
   }
 
+  /** The standing yeses, in the spec's order, for the off switches in Settings, Models (spec line 3803). */
+  standingYeses(): CloudFeature[] {
+    return (['scope_draft', 'second_reader', 'clause_cards', 'job_summary'] as const).filter((f) => this.consent(f));
+  }
+
+  /** Settings, Models: the off switch. Queued jobs that relied on this yes wait (the kit reads it at each run). */
+  async takeBackConsent(f: CloudFeature): Promise<void> {
+    await this.w.db.setPrefs({ consent: { ...this.w.db.prefs().consent, [f]: false } });
+  }
+
   private async giveConsent(f: CloudFeature): Promise<void> {
     await this.w.db.setPrefs({ consent: { ...this.w.db.prefs().consent, [f]: true } });
   }
