@@ -46,7 +46,9 @@ public final class HybridRouter: Sendable {
 
   enum Pin: Equatable { case device, cloud }
 
-  static let deviceFailures: Set<FailureKind> = [.contextTooLong, .deviceMissing, .deviceBusy, .deviceQuota, .guardrail]
+  /// Device failures that may try the cloud. Not `.guardrail`: a refusal opens manual work and is never sent on to
+  /// get past it (spec C 3815, and A and B).
+  static let deviceFailures: Set<FailureKind> = [.contextTooLong, .deviceMissing, .deviceBusy, .deviceQuota]
 
   // MARK: Planning
 
@@ -147,6 +149,7 @@ public final class HybridRouter: Sendable {
     var retried = false
     var triedCloudAfterDevice = false
     var lastRule: String?
+    var lastReason: String?
 
     while true {
       let result = await attempt(feature, prompt: attemptPrompt, tools: tools, pin: pin, call: call)
@@ -154,7 +157,7 @@ public final class HybridRouter: Sendable {
       switch result {
       case let .failure(error):
         await ledger.record(LedgerEntry(
-          feature: feature.id, source: nil, ok: false, rejectReason: lastRule, failure: error.kind,
+          feature: feature.id, source: nil, ok: false, rejectReason: lastReason, failure: error.kind,
           milliseconds: ms, at: clock.now()
         ))
         // A retry that cannot run still leaves only the answer that broke a rule, which is never shown.
@@ -163,11 +166,11 @@ public final class HybridRouter: Sendable {
 
       case let .success((value, raw)):
         let source = AnswerSource.from(modelVersion: raw.modelVersion)
-        switch check(value) {
-        case .pass:
+        let verdict = check(value)
+        guard let rejection = verdict.rejection else {
           let bytes = source == .inCloud ? attemptPrompt.utf8.count : 0
           await ledger.record(LedgerEntry(
-            feature: feature.id, source: source, ok: true, rejectReason: lastRule,
+            feature: feature.id, source: source, ok: true, rejectReason: lastReason,
             modelName: source == .inCloud ? raw.modelVersion : nil,
             milliseconds: ms, bytesUp: bytes, at: clock.now()
           ))
@@ -176,29 +179,29 @@ public final class HybridRouter: Sendable {
             modelName: source == .inCloud ? raw.modelVersion : nil,
             milliseconds: ms, toolCalls: (toolCounter?.value ?? 0) - toolsBefore, retried: retried
           ))
-
-        case let .fail(rule):
-          lastRule = rule
-          if !retried {
-            // Ask the same side once more with the broken rule named.
-            retried = true
-            pin = source == .onDevice ? .device : .cloud
-            attemptPrompt = Self.retryLine(rule) + "\n\n" + prompt
-            continue
-          }
-          if feature.mode == .preferOnDevice, source == .onDevice, !triedCloudAfterDevice,
-             signal.isOnline, cloudSwitch.isCloudOn, !feature.cloudModels.isEmpty {
-            triedCloudAfterDevice = true
-            pin = .cloud
-            attemptPrompt = prompt
-            continue
-          }
-          await ledger.record(LedgerEntry(
-            feature: feature.id, source: nil, ok: false, rejectReason: rule, failure: .badOutput,
-            milliseconds: ms, at: clock.now()
-          ))
-          return .failed(.badOutput, detail: rule)
         }
+        let (reason, rule) = rejection
+        lastRule = rule
+        lastReason = reason
+        if !retried {
+          // Ask the same side once more with the broken rule named.
+          retried = true
+          pin = source == .onDevice ? .device : .cloud
+          attemptPrompt = Self.retryLine(rule) + "\n\n" + prompt
+          continue
+        }
+        if feature.mode == .preferOnDevice, source == .onDevice, !triedCloudAfterDevice,
+           signal.isOnline, cloudSwitch.isCloudOn, !feature.cloudModels.isEmpty {
+          triedCloudAfterDevice = true
+          pin = .cloud
+          attemptPrompt = prompt
+          continue
+        }
+        await ledger.record(LedgerEntry(
+          feature: feature.id, source: nil, ok: false, rejectReason: reason, failure: .badOutput,
+          milliseconds: ms, at: clock.now()
+        ))
+        return .failed(.badOutput, detail: rule)
       }
     }
   }

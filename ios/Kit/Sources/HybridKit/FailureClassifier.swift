@@ -34,6 +34,7 @@ public enum FailureClassifier {
       return kind
     }
     if error is CancellationError { return .timeout }
+    if let kind = classifyStopped(error) { return kind }
     if let kind = classifyDevice(error) { return kind }
     if let url = error as? URLError { return classifyURL(url) }
 
@@ -114,6 +115,32 @@ public enum FailureClassifier {
       return .deviceMissing
     }
     if ns.domain == "com.apple.UnifiedAssetFramework" { return .deviceMissing }
+    return nil
+  }
+
+  /// Finish reasons that mean the content was refused (firebase-ios-sdk 12.19.3 `FinishReason` raw values). Spec C
+  /// 3815, and A and B: a safety refusal opens manual work with no repeat.
+  public static let refusalReasons: Set<String> = [
+    "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION", "LANGUAGE",
+    "IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT", "IMAGE_RECITATION",
+  ]
+
+  /// Firebase AI Logic's `GenerateContentError.promptBlocked(response:)` is a refusal, and
+  /// `.responseStoppedEarly(reason:response:)` is one when its reason's `rawValue` is a refusal reason; any other stop
+  /// (MAX_TOKENS and the rest) is a bad answer. Read by the case and field names, without naming the SDK's types.
+  static func classifyStopped(_ error: any Error) -> FailureKind? {
+    for child in Mirror(reflecting: error).children {
+      switch child.label {
+      case "promptBlocked":
+        return .guardrail
+      case "responseStoppedEarly":
+        let reason = Mirror(reflecting: child.value).children.first { $0.label == "reason" }?.value
+        let raw = reason.flatMap { r in Mirror(reflecting: r).children.first { $0.label == "rawValue" }?.value as? String }
+        return raw.map { refusalReasons.contains($0) } == true ? .guardrail : .badOutput
+      default:
+        continue
+      }
+    }
     return nil
   }
 

@@ -7,7 +7,31 @@ import type { CallInput, PayloadDescription, PayloadKind, PreviewDecision } from
 const LOG_MAX = 50;
 const utf8Bytes = (s: string) => new TextEncoder().encode(s).length;
 
-export function createPreview(o: { store: KeyValueStore; ask: (d: PayloadDescription) => Promise<PreviewDecision> }): Preview {
+async function sha256Hex(s: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function createPreview(o: {
+  store: KeyValueStore;
+  ask: (d: PayloadDescription) => Promise<PreviewDecision>;
+  /**
+   * Per feature: may the person tick "do not ask again"? False (spec C 16.A7) means the yes is a receipt bound to the
+   * exact payload, and no standing yes is ever stored. Missing means true for every feature (today's behaviour).
+   */
+  canRemember?: (feature: string) => boolean;
+  /** The signed in account, part of each receipt: another account is asked again. */
+  account?: () => string | null;
+}): Preview {
+  const canRemember = (feature: string) => o.canRemember?.(feature) ?? true;
+  const receipts = new Set<string>();
+  const receiptOf = (d: PayloadDescription) =>
+    sha256Hex(JSON.stringify([o.account?.() ?? '', d.feature, d.kind, d.text, d.attachments.map((a) => [a.mimeType, a.bytes, a.label ?? ''])]));
+  async function hasReceipt(r: string) {
+    if (receipts.has(r)) return true;
+    try { if ((await o.store.get<boolean>(`preview_receipt:${r}`)) === true) { receipts.add(r); return true; } } catch { /* asked again */ }
+    return false;
+  }
   let dontAskSet = new Set<string>();
   let log: PayloadDescription[] = [];
   let totals = { sentBytes: 0, keptBytes: 0 };
@@ -24,6 +48,7 @@ export function createPreview(o: { store: KeyValueStore; ask: (d: PayloadDescrip
     const l = (await o.store.get<PayloadDescription[]>('preview_log')) ?? [];
     const t = (await o.store.get<typeof totals>('preview_totals')) ?? { sentBytes: 0, keptBytes: 0 };
     for (const [f, on] of pendingDontAsk) { if (on) d.add(f); else d.delete(f); }
+    for (const f of [...d]) if (!canRemember(f)) d.delete(f);
     dontAskSet = d;
     log = [...pendingLog, ...l].slice(0, LOG_MAX);
     totals = { sentBytes: t.sentBytes + pendingSent, keptBytes: t.keptBytes + pendingKept };
@@ -42,16 +67,29 @@ export function createPreview(o: { store: KeyValueStore; ask: (d: PayloadDescrip
     describe(feature: string, kind: PayloadKind, input: CallInput, modelName: string | null): PayloadDescription {
       const attachments = (input.attachments ?? []).map((a) => ({ mimeType: a.mimeType, bytes: a.bytes, ...(a.label ? { label: a.label } : {}) }));
       const bytes = utf8Bytes(input.prompt) + attachments.reduce((n, a) => n + a.bytes, 0);
-      return { feature, kind, text: input.prompt, attachments, bytes, modelName };
+      return { feature, kind, text: input.prompt, attachments, bytes, modelName, ...(canRemember(feature) ? {} : { canRemember: false }) };
     },
     async confirm(d) {
-      if (d.kind === 'text' && dontAskSet.has(d.feature)) return 'send';
+      const remember = canRemember(d.feature);
+      if (remember && d.kind === 'text' && dontAskSet.has(d.feature)) return 'send';
+      const r = remember ? null : await receiptOf(d);
+      if (r && (await hasReceipt(r))) return 'send';
       // One sheet at a time: a second ask at the same moment waits for the first answer (an app sheet holds one ask).
-      const turn = sheetQueue.then(() => o.ask(d));
+      const shown = remember || d.canRemember === false ? d : { ...d, canRemember: false };
+      const turn = sheetQueue.then(() => o.ask(shown));
       sheetQueue = turn.then(() => undefined, () => undefined);
-      return turn;
+      const decision = await turn;
+      if (r && decision === 'send') {
+        receipts.add(r);
+        try { await o.store.set(`preview_receipt:${r}`, true); } catch { /* kept for this session */ }
+      }
+      return decision;
     },
+    canRemember,
+    receipt: receiptOf,
     async setDontAsk(feature, on) {
+      // A feature whose yes is given for each payload never stores a standing yes.
+      if (on && !canRemember(feature)) on = false;
       if (on) dontAskSet.add(feature);
       else dontAskSet.delete(feature);
       if (!loaded) pendingDontAsk.push([feature, on]);

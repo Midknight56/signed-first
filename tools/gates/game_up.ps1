@@ -3,6 +3,8 @@
 # exit 3 "NOT RUN: game up" while a game is open. From signed-first tools/dev/game_up.ps1 (eaa9f12); here a game
 # build name counts even with no window. -Ignore takes process names to leave out (only for a control test).
 param([string[]]$Ignore = @())
+# With -File a list comes in as one string 'a,b': split it.
+$Ignore = @($Ignore | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $ErrorActionPreference = 'SilentlyContinue'
 Add-Type @'
 using System;

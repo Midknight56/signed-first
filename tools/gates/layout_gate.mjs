@@ -53,10 +53,11 @@ async function main() {
   if (error) return setupError(error);
 
   let server = null;
-  const baseUrl = (cfg.serve?.url ?? cfg.baseUrl ?? '').replace(/\/$/, '');
+  let baseUrl = (cfg.serve?.url ?? cfg.baseUrl ?? '').replace(/\/$/, '');
   if (!baseUrl) return setupError('the routes file needs "baseUrl" or "serve": {"command", "url"}');
   try {
     if (cfg.serve?.command) server = await startServer(cfg.serve.command, baseUrl, resolve(root, cfg.serve.cwd ?? '.'), Number(cfg.notFoundMs ?? 15_000));
+    if (server) baseUrl = server.url.replace(/\/$/, '');
     const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
     const problems = [];
     let screens = 0;

@@ -92,6 +92,9 @@ fun interface CloudSwitch {
 }
 
 /** The result of a call whose answer must pass a plain code check before it is shown. */
+/** A failed check: [reason] is the ledger's code (spec: schema, empty, quote, digits, ...); [rule] goes in the retry line. */
+data class Reject(val reason: String, val rule: String)
+
 data class Checked<T>(
     /** The accepted model value, or null when the app must use its plain code path. */
     val value: T?,
@@ -195,6 +198,18 @@ class HybridRouter(
         call: suspend (KitPrompt, Side?) -> RunResult<T>,
         check: (T) -> String?,
         cloudOnSecondFail: Boolean = false,
+    ): Checked<T> = checkedWithReason(featureId, prompt, call, { v -> check(v)?.let { Reject(it, it) } }, cloudOnSecondFail)
+
+    /**
+     * As [checked], but [check] names the ledger's reason code apart from the rule the retry line quotes (as web's
+     * check returns { reason, rule }). The ledger stores [Reject.reason]; the retry line says [Reject.rule].
+     */
+    suspend fun <T> checkedWithReason(
+        featureId: String,
+        prompt: KitPrompt,
+        call: suspend (KitPrompt, Side?) -> RunResult<T>,
+        check: (T) -> Reject?,
+        cloudOnSecondFail: Boolean = false,
     ): Checked<T> {
         val f = feature(featureId)
         val rejects = mutableListOf<String>()
@@ -211,14 +226,14 @@ class HybridRouter(
                     null to null
                 }
                 is RunResult.Ok -> {
-                    val rule = check(result.reply.value)
-                    if (rule != null) {
-                        rejects += rule
-                        record?.let { emitRecord(it.copy(ok = false, rejectReason = rule)) }
+                    val reject = check(result.reply.value)
+                    if (reject != null) {
+                        rejects += reject.rule
+                        record?.let { emitRecord(it.copy(ok = false, rejectReason = reject.reason)) }
                     } else {
                         record?.let { emitRecord(it) }
                     }
-                    result.reply to rule
+                    result.reply to reject?.rule
                 }
             }
         }

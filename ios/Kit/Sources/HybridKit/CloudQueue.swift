@@ -11,6 +11,9 @@ public struct CloudJob: Codable, Sendable, Equatable, Identifiable {
     case done
     case failed
     case removed
+    /// Sign in or App Check still refused after the one refresh (V48). It does not run by itself and steps no model;
+    /// the app shows it and "Try now" runs it again once access is back.
+    case blocked
   }
 
   public var id: String
@@ -229,14 +232,20 @@ public actor CloudQueue {
   ) async throws -> CloudJob {
     let now = clock.now()
     if let target, var live = try await store.all().first(where: { $0.target == target && $0.isLive }) {
-      if live.status != .running {
-        live.payload = payload
-        live.payloadRef = payloadRef
-        live.bytes = payload.utf8.count
-        live.approved = approved ? true : nil
-        live.updatedAt = now
-        try await store.save(live)
+      live.payload = payload
+      live.payloadRef = payloadRef
+      live.bytes = payload.utf8.count
+      live.approved = approved ? true : nil
+      live.updatedAt = now
+      if live.status == .running {
+        // A call already running is for the old words: its claim ends here, so its answer is dropped and the new
+        // words run next (V46). Before, the new words were not saved at all while a call ran.
+        live.status = .waiting
+        live.claimedBy = nil
+        live.claimUntil = nil
+        live.nextTryAt = now
       }
+      try await store.save(live)
       return live
     }
     let job = CloudJob(
@@ -257,7 +266,7 @@ public actor CloudQueue {
   /// "Run now": clears the wait so the next pass runs it.
   public func runNow(id: String) async throws {
     guard var job = try await store.all().first(where: { $0.id == id }) else { return }
-    if job.status == .failed || job.status == .waitingQuota { job.status = .waiting }
+    if job.status == .failed || job.status == .waitingQuota || job.status == .blocked { job.status = .waiting }
     job.nextTryAt = clock.now()
     job.updatedAt = clock.now()
     try await store.save(job)
@@ -275,6 +284,11 @@ public actor CloudQueue {
     var counts: [String: Int] = [:]
     for job in try await store.all() where job.isLive { counts[job.feature, default: 0] += 1 }
     return counts
+  }
+
+  /// Jobs stopped by sign in or App Check after the one refresh: the app asks the person to sign in again.
+  public func blockedCount() async throws -> Int {
+    try await store.all().filter { $0.status == .blocked }.count
   }
 
   /// True when at least one job waits only for quota: the app shows "waiting for the cloud".
@@ -316,7 +330,9 @@ public actor CloudQueue {
     var job = try await store.all().first(where: { $0.id == original.id }) ?? original
     let model = list[min(job.modelIndex, list.count - 1)]
     do {
-      job.result = try await callWithRetries(handler, job, model)
+      let result = try await callWithRetries(handler, job, model)
+      guard try await stillOurs(job.id, claimUntil: claimUntil) else { return false }
+      job.result = result
       job.status = .done
       job.quotaHits = 0
       job.lastError = nil
@@ -326,10 +342,20 @@ public actor CloudQueue {
       try await store.save(job)
       return true
     } catch {
+      guard try await stillOurs(job.id, claimUntil: claimUntil) else { return false }
       try await fail(&job, kind: FailureClassifier.classify(error), retryAfter: FailureClassifier.retryAfter(error), listCount: list.count)
       try await store.save(job)
       return false
     }
+  }
+
+  /// An answer counts only while this run still holds the job: still running, claimed by this device, with this
+  /// claim's time. A lapsed claim another device took (V45), a Remove or a new send on the same target (V46) drop it.
+  private func stillOurs(_ id: String, claimUntil: Date) async throws -> Bool {
+    guard let current = try await store.all().first(where: { $0.id == id }),
+          current.status == .running, current.claimedBy == deviceId, let until = current.claimUntil else { return false }
+    // A file store may round the date a little; two claims are seconds apart.
+    return abs(until.timeIntervalSince(claimUntil)) < 0.01
   }
 
   /// One try: 500 and 503 wait and retry inside it; a 401 or 403 refreshes the credentials once and retries once.
@@ -366,7 +392,12 @@ public actor CloudQueue {
       job.status = .waiting
       job.nextTryAt = now
       return
-    case .appCheck, .unauthenticated, .forbidden, .tooLarge, .badRequest:
+    case .appCheck, .unauthenticated:
+      // Still refused after the one refresh: no access, not a bad job. No try counted, no model step (V48).
+      job.status = .blocked
+      job.lastError = kind
+      return
+    case .forbidden, .tooLarge, .badRequest:
       job.status = .failed
       job.lastError = kind
       return

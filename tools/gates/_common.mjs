@@ -86,10 +86,19 @@ export const decodeList = (b64) => JSON.parse(Buffer.from(b64, 'base64').toStrin
 /** Stops a whole gate or a browser run while a game or full screen app is open (game_up.ps1 beside this file).
  *  Prints "<name>: NOT RUN: game up" and the game lines, then exits 3, like the memory floor. A check that cannot
  *  run also stops with 3: a guard that fails open is no guard. Not Windows: nothing to check, returns. */
+/** The GAME_GUARD_IGNORE names the guard takes: only the kit's own stand-in games, whose names start with KitFake. */
+export function guardIgnoreNames(value) {
+  return String(value ?? '').split(',').map((x) => x.trim()).filter((x) => /^KitFake[\w-]*$/.test(x));
+}
+
 export function holdIfGameUp(name) {
   if (process.platform !== 'win32') return;
   const script = join(dirname(fileURLToPath(import.meta.url)), 'game_up.ps1');
-  const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script], { encoding: 'utf8', windowsHide: true });
+  // Tests only: GAME_GUARD_IGNORE names the kit's own stand-in game (game_up.test.mjs) to leave out while other gate
+  // tests run beside it. Only names that start with KitFake are taken, so no setting can hide a real game.
+  const ignore = guardIgnoreNames(process.env.GAME_GUARD_IGNORE);
+  const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...(ignore.length ? ['-Ignore', ignore.join(',')] : [])];
+  const r = spawnSync('powershell.exe', args, { encoding: 'utf8', windowsHide: true });
   if (r.status === 0) return;
   const lines = String(r.stdout ?? '').trim();
   // The owner's ruling, 17 Nov 9:20 PM: runs may go on while he games (windows on the side monitor), with

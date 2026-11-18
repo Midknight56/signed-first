@@ -22,6 +22,15 @@ struct SyncChipWordsTests {
     #expect(app.syncWords == "\(n) waiting for signal")
   }
 
+  /// Spec B top bar: the count is queued cloud jobs plus writes the account has not taken yet (the unsynced list).
+  @Test func theCountIsQueuedJobsPlusWritesNotTaken() {
+    let app = readyModel()
+    app.setOffline(false)
+    let jobs = app.queued.filter { $0.state != .removed && $0.state != .done }.count
+    #expect(!app.unsynced.isEmpty)
+    #expect(app.waitingCount == jobs + app.unsynced.count)
+  }
+
   @Test func nothingWaitingSaysSavedOrNoSignal() {
     let on = makeModel()
     on.setOffline(false)

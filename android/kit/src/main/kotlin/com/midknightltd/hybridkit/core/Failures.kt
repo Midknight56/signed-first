@@ -25,6 +25,20 @@ object Failures {
     const val GENAI_AICORE_INCOMPATIBLE = -101
     val GENAI_STRUCTURED = setOf(-104, -105, -106)
 
+    /**
+     * Finish reasons that mean the content was refused (firebase-ai 18.2.0 FinishReason): spec C 3815, and A and B,
+     * open manual work with no repeat. MAX_TOKENS, MALFORMED_RESPONSE and the rest stay BAD_OUTPUT.
+     */
+    val REFUSAL_REASONS = setOf(
+        "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION", "LANGUAGE",
+        "IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT", "IMAGE_RECITATION",
+    )
+
+    /** ResponseStoppedException's words: "Content generation stopped. Reason: SAFETY". */
+    private val stoppedIn = Regex("""Content generation stopped\. Reason: ([A-Z_]+)""")
+
+    fun stoppedReason(text: String): String? = stoppedIn.find(text)?.groupValues?.get(1)
+
     private val statusInText = Regex("""(?:"code"\s*:\s*|HTTP\s*|status\s*[:=]?\s*)(\d{3})""", RegexOption.IGNORE_CASE)
 
     fun classify(error: Throwable): KitFailure {
@@ -64,6 +78,8 @@ object Failures {
                 chain.any { it is TimeoutCancellationException || it is SocketTimeoutException } -> FailureKind.TIMEOUT
             chain.any { it is UnknownHostException || it is ConnectException } -> FailureKind.OFFLINE
             names.any { it == "FirebaseAIOnDeviceNotAvailableException" } -> FailureKind.DEVICE_MISSING
+            names.any { it == "PromptBlockedException" || it == "ContentBlockedException" } ||
+                stoppedReason(text) in REFUSAL_REASONS -> FailureKind.GUARDRAIL
             names.any { it == "SerializationException" || it == "ResponseStoppedException" } -> FailureKind.BAD_OUTPUT
             chain.any { it is IOException } -> FailureKind.OFFLINE
             else -> FailureKind.OTHER

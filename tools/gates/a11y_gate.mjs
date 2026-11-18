@@ -93,7 +93,7 @@ async function main() {
   } catch {
     return setupError(`axe-core not found from ${from} (add "axe-core": "4.14.0" to its devDependencies and run npm install)`);
   }
-  const baseUrl = (cfg.serve?.url ?? cfg.baseUrl ?? '').replace(/\/$/, '');
+  let baseUrl = (cfg.serve?.url ?? cfg.baseUrl ?? '').replace(/\/$/, '');
   if (!baseUrl) return setupError('the routes file needs "baseUrl" or "serve": {"command", "url"}');
 
   let server = null;
@@ -101,6 +101,7 @@ async function main() {
   let gaveUp = null;
   try {
     if (cfg.serve?.command) server = await startServer(cfg.serve.command, baseUrl, resolve(root, cfg.serve.cwd ?? '.'), Number(cfg.notFoundMs ?? 15_000));
+    if (server) baseUrl = server.url.replace(/\/$/, '');
     const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
     // Same as layout_gate: a screen gets screenTimeoutMs in all (page.evaluate has no limit of its own), a "still on"
     // line prints every stallMs while one is slow, and when the first giveUpAfter screens all fail the gate stops.

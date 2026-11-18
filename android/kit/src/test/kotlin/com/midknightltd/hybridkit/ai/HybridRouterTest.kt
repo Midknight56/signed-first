@@ -130,6 +130,21 @@ class HybridRouterTest {
         assertEquals(1, records.size)
     }
 
+    /** Spec C 3815: a refusal is not repeated to get past it. A device guardrail makes no cloud call. */
+    @Test fun aDeviceGuardrailNeverGoesToTheCloud() = runTest {
+        val router = router().apply { register(feature("f", Mode.PREFER_ON_DEVICE)) }
+        fake.script(
+            FakeAnswer("f", onSide = "ON_DEVICE", error = "guardrail"),
+            FakeAnswer("f", onSide = "IN_CLOUD", text = "from the cloud"),
+        )
+        val result = router.text("f", KitPrompt("x"))
+        assertEquals(FailureKind.GUARDRAIL, (result as RunResult.Failed).failure.kind)
+        assertEquals(1, fake.calls.size)
+        val checked = router.checked("f", KitPrompt("x"), call = { p, side -> router.text("f", p, side) }, check = { null }, cloudOnSecondFail = true)
+        assertEquals(Side.APP, checked.side)
+        assertEquals(2, fake.calls.size)
+    }
+
     @Test fun whenEveryModelIsOutPreferInCloudAsksTheDevice() = runTest {
         val router = router().apply { register(feature("f", Mode.PREFER_IN_CLOUD)) }
         fake.script(
@@ -234,6 +249,38 @@ class HybridRouterTest {
         val second = fake.calls[1]
         assertTrue(second.prompt.endsWith("Your last answer broke this rule: every row needs a name. Follow every rule."))
         assertEquals(Mode.ONLY_ON_DEVICE, second.spec.mode)
+    }
+
+    /** A safety refusal is never asked again: one call, then the app's own path with the guardrail kind. */
+    @Test fun checkedNeverRetriesAGuardrail() = runTest {
+        val router = router().apply { register(feature("f", Mode.PREFER_IN_CLOUD)) }
+        fake.script(FakeAnswer("f", error = "guardrail", times = 1), FakeAnswer("f", text = "good"))
+        val result = router.checked("f", KitPrompt("Line: tv"), call = { p, side -> router.text("f", p, side) }, check = { null })
+        assertEquals(null, result.value)
+        assertEquals(Side.APP, result.side)
+        assertEquals(FailureKind.GUARDRAIL, result.failure?.kind)
+        assertEquals(1, fake.calls.size)
+    }
+
+    @Test fun aRejectStoresItsReasonCodeAndTheRetryQuotesItsRule() = runTest {
+        val router = router().apply { register(feature("f", Mode.ONLY_ON_DEVICE)) }
+        fake.script(FakeAnswer("f", text = "bad"))
+        val result = router.checkedWithReason(
+            "f", KitPrompt("Line: tv"),
+            call = { p, side -> router.text("f", p, side) },
+            check = { Reject("schema", "every row needs a name") },
+        )
+        assertNull(result.value)
+        assertEquals(listOf("schema", "schema"), records.map { it.rejectReason }, "the ledger stores the code")
+        assertTrue(fake.calls[1].prompt.endsWith("Your last answer broke this rule: every row needs a name. Follow every rule."))
+        assertEquals(listOf("every row needs a name", "every row needs a name"), result.rejects)
+    }
+
+    @Test fun aPlainCheckStillStoresItsRuleAsTheReason() = runTest {
+        val router = router().apply { register(feature("f", Mode.ONLY_ON_DEVICE)) }
+        fake.script(FakeAnswer("f", text = "bad"))
+        router.checked("f", KitPrompt("Line: tv"), call = { p, side -> router.text("f", p, side) }, check = { "no empty name" })
+        assertEquals(listOf("no empty name", "no empty name"), records.map { it.rejectReason })
     }
 
     @Test fun checkedAsksTheCloudOnceThenHandsToTheApp() = runTest {
