@@ -339,6 +339,26 @@ class Core(val env: Env) {
     private val READER_KEYS = setOf("secondReader", "clauseCheck", "updatedAt")
     private val VOID_KEYS = setOf("status", "voidReason", "voidedAtDevice", "replacedBy", "updatedAt")
 
+    /**
+     * The waits before a refused write is tried again while online (the emulator run of 18 Nov: 20 first writes refused,
+     * nothing sent until a restart). A fixed list, so it ends; a new edit or the signal coming back starts it again.
+     */
+    var syncRetryDelaysMs: List<Long> = listOf(5_000L, 15_000L, 60_000L, 300_000L)
+    private var retryRound = 0
+    private var retryJob: kotlinx.coroutines.Job? = null
+
+    private fun retryLater(left: Boolean) {
+        if (!left || !online) { retryRound = 0; return }
+        if (retryJob?.isActive == true) return
+        val wait = syncRetryDelaysMs.getOrNull(retryRound) ?: return
+        retryRound++
+        retryJob = env.scope.launch {
+            kotlinx.coroutines.delay(wait)
+            retryJob = null
+            syncNow()
+        }
+    }
+
     suspend fun syncNow() = lock.withLock {
         if (!online) return@withLock
         val signed = env.account.ensure(true) as? SignInState.SignedIn ?: return@withLock
@@ -375,6 +395,8 @@ class Core(val env: Env) {
             runCatching { env.store.saveWorkspace(next) }
             ws.value = next
         }
+        // A write the account refused (not one that failed its schema check, which a retry cannot mend) goes again later.
+        retryLater((ws.value.unsynced - problems.keys).isNotEmpty())
     }
 
     /**
