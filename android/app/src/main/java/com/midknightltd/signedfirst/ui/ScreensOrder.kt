@@ -46,6 +46,8 @@ import com.midknightltd.signedfirst.data.draftExtra
 import com.midknightltd.signedfirst.data.queueDraft
 import com.midknightltd.signedfirst.data.runSecondReader
 import com.midknightltd.signedfirst.data.saveOrder
+import com.midknightltd.signedfirst.data.confirmPrice
+import com.midknightltd.signedfirst.data.recalc
 import com.midknightltd.signedfirst.data.signBlocker
 import com.midknightltd.signedfirst.data.waitingCount
 import com.midknightltd.signedfirst.data.title
@@ -68,6 +70,11 @@ fun PriceCardScreen(
     val draftRun = draftRuns[orderId]
     var activeLeftGroup by remember { mutableStateOf<LeftOutGroup?>(null) }
     val readerQuota by core.readerQuotaSpent.collectAsState()
+    // Spec 3.8 sheets: each one asks before it changes anything.
+    var askDecline by remember { mutableStateOf<com.midknightltd.signedfirst.data.Span?>(null) }
+    var askDelete by remember { mutableStateOf(false) }
+    var askPrice by remember { mutableStateOf<com.midknightltd.signedfirst.data.PriceBookRecord?>(null) }
+    var askDropped by remember { mutableStateOf(false) }
 
     ScreenScaffold(
         title = order?.let { core.title(it) } ?: S("feature.draft"),
@@ -150,7 +157,15 @@ fun PriceCardScreen(
         } else if (order.lines.isNotEmpty()) {
             order.lines.forEach { line ->
                 val cur = order.rates.currency
-                PaperCard(onClick = { onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = line.id)) }) {
+                PaperCard(onClick = {
+                    // A "Check price" line asks about its first unconfirmed price book item; else Line edit.
+                    val unconfirmed = if ("confirm" in line.needs) {
+                        (listOfNotNull(line.taskItemId) + line.materials.mapNotNull { it.itemId })
+                            .mapNotNull { workspace.book[it] }.firstOrNull { !it.confirmed }
+                    } else null
+                    if (unconfirmed != null) askPrice = unconfirmed
+                    else onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = line.id))
+                }) {
                     // Spec 3.8 item 2, as web draws it: the work and its sub rows on the left, the line total or one
                     // needs chip on the right.
                     Row(
@@ -185,6 +200,16 @@ fun PriceCardScreen(
             fullWidth = true,
             tag = "card-addLine",
         )
+
+        val dropped = order.droppedLines.orEmpty()
+        if (dropped.isNotEmpty()) {
+            Chip(
+                text = if (dropped.size == 1) S("card.dropped", "n" to 1) else S("card.droppedMany", "n" to dropped.size),
+                style = ChipStyle.Stamp,
+                onClick = { askDropped = true },
+                tag = "card-dropped",
+            )
+        }
 
         val left = order.leftOut.orEmpty()
         val leftGroups = mutableListOf<LeftOutGroup>()
@@ -354,25 +379,65 @@ fun PriceCardScreen(
         ) {
             PaperButton(
                 text = S("card.clientNo"),
-                onClick = {
-                    val span = core.telemetry.begin("decline")
-                    core.decline(order)
-                    span.end("success")
-                    onNavigate(ScreenDest.SignedExtra(order.id))
-                },
+                onClick = { askDecline = core.telemetry.begin("decline") },
                 kind = PaperButtonKind.Secondary,
                 modifier = Modifier.weight(1f),
                 tag = "card-decline",
             )
             PaperButton(
                 text = S("card.deleteDraft"),
-                onClick = {
-                    core.deleteDraft(order)
-                    onBack()
-                },
+                onClick = { askDelete = true },
                 kind = PaperButtonKind.Danger,
                 modifier = Modifier.weight(1f),
                 tag = "card-deleteDraft",
+            )
+        }
+        PaperButton(
+            text = S("card.startAgain"),
+            onClick = { onNavigate(ScreenDest.Ask(jobId = order.jobId, prefill = order.ask)) },
+            kind = PaperButtonKind.Text,
+            tag = "card-startAgain",
+        )
+
+        askDecline?.let { span ->
+            ConfirmDialog(
+                text = S("card.declineConfirm"), yes = S("card.declineYes"), no = S("card.goBack"),
+                onYes = { askDecline = null; core.decline(order); span.end("success"); onNavigate(ScreenDest.SignedExtra(order.id)) },
+                onNo = { askDecline = null; span.end("cancelled") },
+            )
+        }
+        if (askDelete) {
+            ConfirmDialog(
+                text = S("card.deleteConfirm"), yes = S("common.delete"), no = S("common.keep"), danger = true,
+                onYes = { askDelete = false; core.deleteDraft(order); onBack() },
+                onNo = { askDelete = false },
+            )
+        }
+        askPrice?.let { item ->
+            ConfirmDialog(
+                text = S("card.confirmPrice", "money" to Fmt.money(item.unitPriceCents, item.currency)), detail = item.name,
+                yes = S("common.yes"), no = S("card.changeIt"),
+                onYes = { askPrice = null; core.confirmPrice(item.id) },
+                onNo = { askPrice = null; onNavigate(ScreenDest.PriceItemEdit(itemId = item.id)) },
+                onDismiss = { askPrice = null },
+            )
+        }
+        if (askDropped) {
+            ConfirmDialog(
+                text = if (dropped.size == 1) S("card.dropped", "n" to 1) else S("card.droppedMany", "n" to dropped.size),
+                detail = dropped.joinToString("\n") { "\"$it\"" },
+                yes = S("card.addAnyway"), no = S("card.leaveOut"),
+                onYes = {
+                    askDropped = false
+                    // Each dropped line becomes a hand line on the first trade with a rate (web: draft.tsx droppedSheet).
+                    val trade = order.rates.tradeRates.filterValues { it > 0L }.keys.firstOrNull()
+                    val added = if (trade == null) emptyList() else dropped.mapIndexed { i, work ->
+                        Line(id = "h${System.currentTimeMillis()}_$i", work = work.take(120), trade = trade, qtyMilli = 1000L, unit = "each")
+                    }
+                    core.saveOrder(core.recalc(order.copy(lines = order.lines + added, droppedLines = emptyList())))
+                },
+                onNo = { askDropped = false; core.saveOrder(order.copy(droppedLines = emptyList()), bumpRevision = false) },
+                onDismiss = { askDropped = false },
             )
         }
 
@@ -581,4 +646,31 @@ fun needWords(need: String): String = when (need) {
     "credit" -> S("card.needs.credit")
     "confirm" -> S("card.needs.confirm")
     else -> S("card.needs.price")
+}
+
+/** A sheet that asks one thing: the question, an optional detail, then "no" and "yes" (web: confirmSheet). */
+@Composable
+fun ConfirmDialog(
+    text: String,
+    yes: String,
+    no: String,
+    onYes: () -> Unit,
+    onNo: () -> Unit,
+    detail: String? = null,
+    danger: Boolean = false,
+    onDismiss: () -> Unit = onNo,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text, style = Type.title) },
+        text = detail?.let { { Text(it, style = Type.body) } },
+        confirmButton = {
+            PaperButton(text = yes, onClick = onYes, kind = if (danger) PaperButtonKind.Danger else PaperButtonKind.Primary, tag = "confirm-yes")
+        },
+        dismissButton = {
+            PaperButton(text = no, onClick = onNo, kind = PaperButtonKind.Secondary, tag = "confirm-no")
+        },
+        containerColor = Tokens.paper,
+        shape = RoundedCornerShape(Tokens.corner),
+    )
 }
