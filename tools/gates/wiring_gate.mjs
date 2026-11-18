@@ -260,7 +260,7 @@ function headers(code, lang, match) {
   const add = (name, nameAt, paren, kind) => {
     if (!name || KEYWORDS.has(name) || !match.has(paren)) return;
     const b = bodyAfter(code, match.get(paren), kind, match, indentAt(code, nameAt));
-    if (b) out.push({ name, nameAt, start: b[0], end: b[1] });
+    if (b) out.push({ name, nameAt, paren, start: b[0], end: b[1] });
   };
   const run = (re, kind) => {
     const rd = new RegExp(re.source, 'gd'); // d: the index of the name group
@@ -322,6 +322,102 @@ function callArg(code, s, e, lang, callees = []) {
   const m = code.slice(0, j + 1).match(/([A-Za-z_$][\w$]*)$/);
   if (!m || KEYWORDS.has(m[1]) || callees.includes(m[1])) return false;
   return true;
+}
+
+// The call whose argument list holds pos: { name, member (called as x.name), open }.
+function calleeAt(code, pos) {
+  let d = 0;
+  let k = pos - 1;
+  for (; k >= 0; k--) {
+    const c = code[k];
+    if (c === ')' || c === ']' || c === '}') d++;
+    else if (c === '(' || c === '[' || c === '{') { if (d === 0) break; d--; }
+  }
+  if (k < 0 || code[k] !== '(') return null;
+  let j = k - 1;
+  while (j >= 0 && /\s/.test(code[j])) j--;
+  if (code[j] === '>') { let g = 0; for (; j >= 0; j--) { if (code[j] === '>') g++; else if (code[j] === '<' && --g === 0) { j--; break; } } }
+  while (j >= 0 && /\s/.test(code[j])) j--;
+  const m = code.slice(0, j + 1).match(/([A-Za-z_$][\w$]*)$/);
+  if (!m) return { name: null, member: false, open: k };
+  const before = code.slice(0, j + 1 - m[1].length).trimEnd();
+  return { name: m[1], member: /(\?\.|\.)$/.test(before), open: k };
+}
+
+// Router calls that run the model. willUseCloud, describe, plan and register take an id but run nothing.
+const RUN_CALLS = new Set(['run', 'runChecked', 'text', 'obj', 'objChecked', 'checked', 'stream']);
+
+function paramNames(code, h, match) {
+  if (h.paren === undefined || !match.has(h.paren)) return [];
+  const inner = code.slice(h.paren + 1, match.get(h.paren));
+  const parts = [];
+  let d = 0;
+  let cur = '';
+  for (const c of inner) {
+    if ('([{<'.includes(c)) d++;
+    else if (')]}>'.includes(c)) d--;
+    if (c === ',' && d === 0) { parts.push(cur); cur = ''; } else cur += c;
+  }
+  parts.push(cur);
+  const names = [];
+  for (const part of parts) {
+    const head = part.split(/[:=]/)[0].replace(/\b(val|var|vararg|readonly|public|private|protected|inout)\b/g, ' ').trim();
+    const ids = head.match(/[A-Za-z_$][\w$]*/g);
+    if (ids) names.push(ids[ids.length - 1]); // Swift: `_ id` or `for id` -> id
+  }
+  return names.filter((n) => n !== '_' && !KEYWORDS.has(n));
+}
+
+// Functions that pass one of their own parameters, as an argument, to a router run call or to another such function.
+function passersOf(files) {
+  const fns = [];
+  for (const file of files) for (const h of file.hs) fns.push({ file, h, params: paramNames(file.code, h, file.match) });
+  const set = new Set();
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const { file, h, params } of fns) {
+      if (set.has(h.name)) continue;
+      const body = file.code.slice(h.start, h.end);
+      const hit = params.some((n) => {
+        const re = new RegExp(`(?<![\\w$.])${n.replace(/\$/g, '\\$')}(?![\\w$])`, 'g');
+        for (let m; (m = re.exec(body));) {
+          const at = h.start + m.index;
+          const c = calleeAt(file.code, at);
+          if (c && c.name && ((c.member && RUN_CALLS.has(c.name)) || set.has(c.name))) return true;
+        }
+        return false;
+      });
+      if (hit) { set.add(h.name); changed = true; }
+    }
+  }
+  return set;
+}
+
+// A site counts only on a call path: the id goes straight into a router run call or a passer (web, android); on iOS
+// the spec goes into a run call, or into a `let` whose name a run call in the same function takes.
+function onCallPath(p, file, pos, passers) {
+  if (p !== 'ios') {
+    const c = calleeAt(file.code, pos);
+    return !!(c && c.name && ((c.member && RUN_CALLS.has(c.name)) || passers.has(c.name)));
+  }
+  for (let k = pos; ;) {
+    const c = calleeAt(file.code, k);
+    if (!c) break;
+    if (c.name && ((c.member && RUN_CALLS.has(c.name)) || passers.has(c.name))) return true;
+    k = c.open;
+  }
+  const ls = lineStart(file.code, pos);
+  const lm = file.code.slice(ls, pos).match(/\b(?:let|var)\s+([A-Za-z_]\w*)\s*(?::[^=]+)?=\s*(?:try\s+|await\s+)*[\w.]*$/);
+  const owner = ownerAt(file.hs, pos);
+  if (lm && owner) {
+    const re = new RegExp(`(?<![\\w.])${lm[1]}(?![\\w])`, 'g');
+    const body = file.code.slice(pos, owner.end);
+    for (let m; (m = re.exec(body));) {
+      const c = calleeAt(file.code, pos + m.index);
+      if (c && c.name && ((c.member && RUN_CALLS.has(c.name)) || passers.has(c.name))) return true;
+    }
+  }
+  return false;
 }
 
 function loadPlatform(p) {
@@ -394,7 +490,7 @@ function iosFeatures(files) {
     for (let m; (m = re.exec(file.code));) {
       const at = skipWs(file, m.index + m[0].indexOf('id:') + 3);
       const str = strAt(file, at);
-      if (str) { get(`"${str.value}"`, file, at).sites.push({ file, pos: at }); continue; }
+      if (str) { get(`"${str.value}"`, file, at).sites.push({ file, pos: m.index }); continue; }
       const idm = file.code.slice(at, at + 60).match(/^([A-Za-z_]\w*)(\.rawValue)?/);
       const h = ownerAt(file.hs, m.index);
       if (!idm || !h || helpers.some((x) => x.h === h)) continue;
@@ -537,8 +633,9 @@ function checkPlatform(p) {
   if (!files.length) return { p, files: 0, problems, warns, feats: 0, skipped };
   const cache = new Map();
   const feats = p === 'ios' ? iosFeatures(files) : features(p, files);
+  const passers = passersOf(files);
   for (const feat of feats) {
-    const sites = feat.sites ?? sitesOf(p, files, feat);
+    const sites = (feat.sites ?? sitesOf(p, files, feat)).filter((s) => onCallPath(p, s.file, s.pos, passers));
     const traced = sites.map((s) => trace(files, s, cache));
     if (traced.some((t) => t.ui)) continue;
     const how = sites.length

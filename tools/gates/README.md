@@ -173,3 +173,11 @@ records the foreground window every 250 ms and on every change. `--prove --metho
 Results on 17 Nov with a game up: headless 0 focus changes in 60 s and the model answered offline; every windowed way
 logged one short foreground change when its window was made. So device proofs run headless. Scripts import
 `startSideChrome` and attach Playwright with `connectOverCDP`.
+
+### wiring_gate counts only a call path
+
+A feature reaches a screen only when its id is passed to a router call that runs the model (`run`, `runChecked`,
+`text`, `obj`, `objChecked`, `checked`, `stream`), or to an app function that passes that parameter on to one, and a
+screen calls that path. An id in a label table (`mapOf`, `listOf`, a `Map`, an object or dictionary key), a `when`
+label, a lookup such as `label(id)`, or a call that runs nothing (`willUseCloud`, `describe`, `plan`) does not count.
+On iPhone the spec must go into a run call, or into a `let` that a run call in the same function takes.
