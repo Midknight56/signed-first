@@ -261,6 +261,9 @@ class Core(val env: Env) {
         models = { stepDown() },
         deviceId = env.deviceId,
         clock = env.clock,
+        // A job sends with its own Send (approved at enqueue) or the standing yes ticked on the sheet, read at each
+        // run (spec 16 C2: standingConsent per feature; any of the four may have one).
+        hasStandingYes = { consent(it) },
     )
 
     init {

@@ -164,6 +164,10 @@ describe('cloud jobs and runs', () => {
     await assertSucceeds(setDoc(doc(me(), p('cloudJobs/c1')), cloudJob));
     await assertFails(setDoc(doc(me(), p('cloudJobs/c2')), { ...cloudJob, clientName: 'Dana Whitfield' }));
     await assertFails(setDoc(doc(me(), p('cloudJobs/c3')), { ...cloudJob, feature: 'client_line' }));
+    // Kit 882ee5a writes approved only when true (the person pressed Send for that job).
+    await assertSucceeds(setDoc(doc(me(), p('cloudJobs/c4')), { ...cloudJob, approved: true }));
+    await assertFails(setDoc(doc(me(), p('cloudJobs/c5')), { ...cloudJob, approved: 'yes' }));
+    await assertFails(setDoc(doc(me(), p('cloudJobs/c6')), { ...cloudJob, approved: false }));
   });
 
   it('a run record is written once and never changed', async () => {

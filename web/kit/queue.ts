@@ -52,6 +52,12 @@ export function createCloudQueue(o: {
   handlers: Record<string, JobHandler>;
   signal: SignalWatcher;
   isCloudOn: () => boolean;
+  /**
+   * Read at each run: is there a standing yes to send this feature to the cloud now (for example "do not ask again"
+   * on the What goes up sheet)? A job runs only when the person approved it with Send, or this says yes. A yes
+   * withdrawn or deleted after the job was queued stops it; the job waits, untouched, until a yes comes back.
+   */
+  hasStandingYes: (feature: string) => boolean;
   /** Length of the cloud model list for a feature. */
   modelCount: (feature: string) => number;
   /** Refresh App Check and sign in after a 401 or 403. */
@@ -72,6 +78,7 @@ export function createCloudQueue(o: {
   const unsubs: Array<() => void> = [];
 
   const payloadIsHere = (j: Job) => !j.payloadRef || j.deviceId === o.deviceId;
+  const hasYes = (j: Job) => j.approved === true || o.hasStandingYes(j.feature);
   const due = (j: Job, t: number) =>
     ((j.status === 'waiting' || j.status === 'waiting_quota') && (j.nextTryAt === null || j.nextTryAt <= t)) ||
     (j.status === 'running' && j.claimUntil !== null && j.claimUntil < t);
@@ -177,7 +184,7 @@ export function createCloudQueue(o: {
     busy = true;
     try {
       const jobs = (await o.store.list())
-        .filter((j) => (onlyId ? j.id === onlyId : true) && payloadIsHere(j) && due(j, t))
+        .filter((j) => (onlyId ? j.id === onlyId : true) && payloadIsHere(j) && due(j, t) && hasYes(j))
         .sort((a, b) => a.createdAt - b.createdAt);
       for (const j of jobs) {
         const claimed = await o.store.claim(j.id, o.deviceId, t, p.leaseMs);
@@ -198,7 +205,8 @@ export function createCloudQueue(o: {
     void o.store.list().then((jobs) => {
       if (unsubs.length === 0) return;
       const t = now();
-      const times = jobs.filter((j) => ACTIVE.has(j.status) && payloadIsHere(j)).map((j) =>
+      // A job with no yes sets no timer (it would fire at once, forever); a new yes runs it at the next tick.
+      const times = jobs.filter((j) => ACTIVE.has(j.status) && payloadIsHere(j) && hasYes(j)).map((j) =>
         j.status === 'running' ? j.claimUntil ?? t : j.nextTryAt ?? t);
       if (times.length === 0) return;
       const next = Math.max(Math.min(...times), lastCallAt + p.minGapMs);
@@ -233,7 +241,7 @@ export function createCloudQueue(o: {
       const job: Job = {
         id, kind, feature, status: 'waiting', attempts: 0, modelIndex: 0, quotaHits: 0, nextTryAt: null,
         claimedBy: null, claimUntil: null, deviceId: o.deviceId, payload: opt.private ? null : payload, payloadRef,
-        bytes: opt.bytes, lastError: null, result: null, createdAt: t, updatedAt: t,
+        bytes: opt.bytes, ...(opt.approved ? { approved: true } : {}), lastError: null, result: null, createdAt: t, updatedAt: t,
       };
       await o.store.add(job);
       schedule();

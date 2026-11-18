@@ -29,7 +29,7 @@ class DeviceDataTest {
         prefs.putString("kit.payload_log.damaged", "[{")
         prefs.putString("kit.device_option", "PREVIEW")
         val ledgerFile = File(Files.createTempDirectory("kit-ledger").toFile(), "ledger.json")
-        return Triple(prefs, ledgerFile, CloudQueue(jobs, StepBackoff(), { listOf("gemini-a") }, "phone-1", clock))
+        return Triple(prefs, ledgerFile, CloudQueue(jobs, StepBackoff(), { listOf("gemini-a") }, "phone-1", clock, hasStandingYes = { true }))
     }
 
     @Test fun deleteDeviceDataEmptiesEveryKitStore() = runTest {
@@ -75,7 +75,7 @@ class DeviceDataTest {
             override suspend fun claim(id: String, deviceId: String, nowMs: Long, leaseMs: Long) = m.claim(id, deviceId, nowMs, leaseMs)
             override fun observe() = m.observe()
         }
-        val q = CloudQueue(own, StepBackoff(), { listOf("gemini-a") }, "phone-1", clock)
+        val q = CloudQueue(own, StepBackoff(), { listOf("gemini-a") }, "phone-1", clock, hasStandingYes = { true })
         assertFailsWith<UnsupportedOperationException> { deleteDeviceData(stores = emptyList(), queue = q) }
     }
 }

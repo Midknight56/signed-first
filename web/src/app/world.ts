@@ -187,6 +187,9 @@ export async function makeWorld(): Promise<World> {
     payloads: kv,
     deviceId: await getDeviceId(kv),
     policy: QUEUE_POLICY,
+    // A job sends with its own Send (approved at enqueue) or the standing yes ticked on the sheet, read at each run
+    // (spec 16 C2: standingConsent per feature; any of the four may have one).
+    hasStandingYes: (feature) => db.prefs().consent?.[feature as keyof NonNullable<ReturnType<typeof db.prefs>['consent']>] === true,
     handlers: Object.fromEntries(FEATURES.map((f) => [f.id, async (job) => {
       const h = handlers[f.id as FeatureId];
       if (!h) throw new Error('no handler');

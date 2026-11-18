@@ -111,6 +111,7 @@ service cloud.firestore {
         && d.status in ['waiting', 'running', 'done', 'failed', 'removed', 'blocked', 'cancelled']
         && isInt(d.attempts, 0, 8)
         && isInt(d.modelIndex, 0, 4)
+        && (!('approved' in d) || d.approved == true)
         && isKey(d.originDeviceId)
         && isKey(d.logicalRunId)
         && isInt(d.revision, 0, 1000000)
