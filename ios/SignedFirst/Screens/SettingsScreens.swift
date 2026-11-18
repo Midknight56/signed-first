@@ -16,25 +16,29 @@ struct SettingsScreen: View {
       link(.ledger, "settings.ledger", Tokens.icon.ledger)
       link(.delete, "settings.delete", Tokens.icon.delete)
       link(.about, "settings.about", Tokens.icon.about)
+      // The policy page the web build makes from PRIVACY.md, opened in the browser (as Android).
+      if let url = Privacy.url { Link(destination: url) { row(T("settings.privacy"), Tokens.icon.privacy) }.buttonStyle(.plain) }
     }
     .navigationTitle(T("settings.title"))
     .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
   }
 
   private func link(_ r: SettingsRoute, _ key: String, _ icon: String) -> some View {
-    NavigationLink(value: r) {
-      HStack(spacing: Tokens.gap) {
-        Image(systemName: icon).frame(width: Tokens.size.settingsIcon).foregroundStyle(Tokens.ink)
-        Text(T(key)).font(Tokens.body).foregroundStyle(Tokens.ink)
-        Spacer()
-        Image(systemName: Tokens.icon.next).font(.footnote).foregroundStyle(Tokens.inkSoft)
-      }
-      .padding(Tokens.gap)
-      .frame(minHeight: Tokens.touch)
-      .background(Tokens.sheet)
-      .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: Tokens.line.rule))
+    NavigationLink(value: r) { row(T(key), icon) }
+      .buttonStyle(.plain)
+  }
+
+  private func row(_ title: String, _ icon: String) -> some View {
+    HStack(spacing: Tokens.gap) {
+      Image(systemName: icon).frame(width: Tokens.size.settingsIcon).foregroundStyle(Tokens.ink)
+      Text(title).font(Tokens.body).foregroundStyle(Tokens.ink)
+      Spacer()
+      Image(systemName: Tokens.icon.next).font(.footnote).foregroundStyle(Tokens.inkSoft)
     }
-    .buttonStyle(.plain)
+    .padding(Tokens.gap)
+    .frame(minHeight: Tokens.touch)
+    .background(Tokens.sheet)
+    .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: Tokens.line.rule))
   }
 }
 

@@ -134,6 +134,7 @@ enum Tokens {
     static let ledger = "chart.bar.doc.horizontal"
     static let delete = "trash"
     static let about = "info.circle"
+    static let privacy = "hand.raised"
     static let tabHome = "house"
     static let tabSettings = "gearshape"
     static let problem = "exclamationmark.circle"
