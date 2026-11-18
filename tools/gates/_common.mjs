@@ -3,6 +3,7 @@ import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep, dirname } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { freemem } from 'node:os';
 
 /** Reads `kit.gates.json` at the app root (or the folder given by --root). */
 export function loadConfig(argv = process.argv.slice(2)) {
@@ -91,6 +92,21 @@ export function holdIfGameUp(name) {
   const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script], { encoding: 'utf8', windowsHide: true });
   if (r.status === 0) return;
   const lines = String(r.stdout ?? '').trim();
+  // The owner's ruling, 17 Nov 9:20 PM: runs may go on while he games (windows on the side monitor), with
+  // GAME_GUARD_ALLOW=1 set by the lead. Only the exact value 1 allows. The free memory floor still holds
+  // (8 GB, GAME_GUARD_MIN_FREE_GB to change it), and a check that failed still stops.
+  if (r.status === 1 && process.env.GAME_GUARD_ALLOW === '1') {
+    const floorGb = Number(process.env.GAME_GUARD_MIN_FREE_GB ?? 8);
+    const freeGb = freemem() / 2 ** 30;
+    if (freeGb >= floorGb) {
+      console.log(`${name}: game up, allowed by owner 17 Nov (${freeGb.toFixed(1)} GB free)`);
+      if (lines) console.log(lines);
+      return;
+    }
+    console.log(`${name}: NOT RUN: game up and free memory ${freeGb.toFixed(1)} GB is under the ${floorGb} GB floor`);
+    if (lines) console.log(lines);
+    process.exit(3);
+  }
   console.log(r.status === 1 ? `${name}: NOT RUN: game up` : `${name}: NOT RUN: game check failed (exit ${r.status ?? r.error?.code})`);
   if (lines) console.log(lines);
   process.exit(3);

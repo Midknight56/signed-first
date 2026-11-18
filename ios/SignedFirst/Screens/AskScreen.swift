@@ -11,9 +11,18 @@ struct AskScreen: View {
   var prefill: String
   @State private var text = ""
   @State private var showExamples = false
+  @State private var pointed = false
   @FocusState private var focused: Bool
 
   private var ready: Bool { clean(text).count >= 8 }
+
+  /// What the greyed Draft the extra still needs: the words come first, so the person knows what to type.
+  private var need: String? {
+    if ready { return nil }
+    return clean(text).isEmpty
+      ? "Say what the client asked for first." // words-ok: no key
+      : "Add a few more words first." // words-ok: no key
+  }
 
   var body: some View {
     let job = app.job(jobId)
@@ -29,7 +38,9 @@ struct AskScreen: View {
         .frame(minHeight: Tokens.size.textBox, alignment: .topLeading)
         .background(Tokens.sheet)
         .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: Tokens.line.rule))
+        .needOutline(pointed ? need.map { NeedMark(id: "ask-text-needed", words: $0) } : nil)
         .onChange(of: text) { _, new in if new.count > 600 { text = String(new.prefix(600)) } }
+        .onChange(of: ready) { _, now in if now { pointed = false } }
         .accessibilityLabel(T("ask.placeholder"))
       HStack {
         Hint(T("ask.hint"))
@@ -44,9 +55,9 @@ struct AskScreen: View {
           }
         }
       }
-      Button(T("ask.draft")) { draft() }.buttonStyle(.paper(.primary, full: true)).disabled(!ready)
       Button(T("ask.byHand")) { byHand() }.buttonStyle(.paper(.text, full: true))
     }
+    .safeAreaInset(edge: .bottom) { draftBar }
     .navigationTitle(T("ask.title"))
     .navigationBarTitleDisplayMode(.inline)
     .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
@@ -59,6 +70,26 @@ struct AskScreen: View {
         app.savePrefs()
       }
     }
+  }
+
+  /// Draft the extra, pinned above the keyboard and the tab bar so the button and the reason it is greyed stay in view.
+  private var draftBar: some View {
+    VStack(alignment: .leading, spacing: Tokens.pad) {
+      Button(T("ask.draft")) { draft() }.buttonStyle(.paper(.primary, full: true)).disabled(!ready)
+        .accessibilityIdentifier("ask-draft")
+        .greyTap(need == nil ? nil : { point() })
+      if let need { GreyReason(words: need, id: "ask-fix", onTap: { point() }) }
+    }
+    .padding(.horizontal, Tokens.edge)
+    .padding(.vertical, Tokens.pad)
+    .background(Tokens.paper)
+    .overlay(alignment: .top) { Rectangle().fill(Tokens.rule).frame(height: Tokens.line.hair) }
+  }
+
+  /// Opens the place the greyed button needs: the box, with the keyboard up and an outline.
+  private func point() {
+    pointed = true
+    focused = true
   }
 
   private func draft() {

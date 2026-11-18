@@ -181,6 +181,19 @@ struct SigningTests {
     }
   }
 
+  /// A greyed Sign names the first thing still missing, in screen order, and is nil exactly when Sign is on.
+  @Test func greyedSignNamesWhatIsMissing() {
+    #expect(Signing.signNeed(name: "", declared: false, strokesOk: false) == .declared)
+    #expect(Signing.signNeed(name: "Dana", declared: false, strokesOk: true) == .declared)
+    #expect(Signing.signNeed(name: "  ", declared: true, strokesOk: false) == .name)
+    #expect(Signing.signNeed(name: "Dana", declared: true, strokesOk: false) == .signature)
+    #expect(Signing.signNeed(name: "Dana", declared: true, strokesOk: true) == nil)
+    for c in g["signOn"] as! [Row] {
+      let need = Signing.signNeed(name: c["name"] as! String, declared: c["declared"] as! Bool, strokesOk: c["strokesPass"] as! Bool)
+      #expect((need == nil) == (c["on"] as! Bool), "\(c)")
+    }
+  }
+
   @Test func strokeListsAreChecked() {
     for c in g["strokeChecks"] as! [Row] {
       let s: [Stroke] = decode(c["strokes"]!)

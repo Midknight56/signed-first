@@ -113,11 +113,35 @@ struct SignScreen: View {
   @State private var error: String?
   @State private var busy = false
   @State private var edited = false
+  @State private var pointed: Signing.SignNeed?
+  @FocusState private var nameFocused: Bool
 
   private var core: SignedCore { session.core }
   private var canSign: Bool { Signing.signOn(name: name, declared: declared, strokesOk: pad.passes) }
+  private var need: Signing.SignNeed? { Signing.signNeed(name: name, declared: declared, strokesOk: pad.passes) }
+
+  private func needWords(_ n: Signing.SignNeed) -> String {
+    switch n {
+    case .declared: "Tick the box first." // words-ok: no key
+    case .name: "Type your name first." // words-ok: no key
+    case .signature: "Draw your signature first." // words-ok: no key
+    }
+  }
+
+  /// The mark on a place, while a tap on the greyed Sign has pointed there and the place is still empty.
+  private func mark(_ n: Signing.SignNeed) -> NeedMark? {
+    pointed == n && need == n ? NeedMark(id: "sign-needed-\(n)", words: needWords(n)) : nil
+  }
+
+  /// Scrolls to the place the greyed Sign needs and outlines it. The name also takes the keyboard.
+  private func point(_ n: Signing.SignNeed, _ proxy: ScrollViewProxy) {
+    pointed = n
+    withAnimation { proxy.scrollTo(n, anchor: .center) }
+    if n == .name { nameFocused = true }
+  }
 
   var body: some View {
+    ScrollViewReader { proxy in
     ScrollView {
       VStack(alignment: .leading, spacing: Tokens.gap) {
         HStack {
@@ -152,14 +176,25 @@ struct SignScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(declared ? [.isButton, .isSelected] : .isButton)
-        Field(label: T("sign.name"), text: $name, limit: 80)
+        .accessibilityIdentifier("sign-declared")
+        .needOutline(mark(.declared))
+        .id(Signing.SignNeed.declared)
+        Field(label: T("sign.name"), text: $name, limit: 80, need: mark(.name), focus: $nameFocused)
+          .id(Signing.SignNeed.name)
         SignaturePad(model: pad)
+          .needOutline(mark(.signature), radius: 0)
+          .id(Signing.SignNeed.signature)
         HStack(spacing: Tokens.gap) {
           Button(T("sign.clear")) { pad.clear() }.buttonStyle(.paper(.secondary))
           Spacer()
-          Button { sign() } label: { if busy { ProgressView().tint(Tokens.paper) } else { Text(T("sign.sign")) } }
-            .buttonStyle(.paper(.primary)).disabled(!canSign || busy)
+          Button { sign() } label: {
+            if busy { HStack { ProgressView().tint(Tokens.inkSoft); Text("Signing") /* words-ok: no key */ } } else { Text(T("sign.sign")) }
+          }
+          .buttonStyle(.paper(.primary)).disabled(!canSign || busy)
+          .accessibilityIdentifier("sign-go")
+          .greyTap(need.map { n in { point(n, proxy) } })
         }
+        if let need { GreyReason(words: needWords(need), id: "sign-fix", onTap: { point(need, proxy) }) }
         if !app.online { Text(T("sign.noSignal")).font(Tokens.small).foregroundStyle(Tokens.inkSoft) }
         if let error { ErrorLine(error) }
       }
@@ -173,6 +208,7 @@ struct SignScreen: View {
       if let new, new != session.draftRevision { pad.clear(); edited = true }
     }
     .alert(T("sign.edited"), isPresented: $edited) { Button(T("common.ok")) { nav.cover = nil } }
+    }
   }
 
   private func sign() {
@@ -198,7 +234,7 @@ struct SignedScreen: View {
   var orderId: String
   @State private var stamped = false
   @State private var torn = false
-  @State private var pdfBusy = false
+  @State private var pdfBusy = Launch.pdfHeld
   @State private var pdfError = false
   @State private var shareURL: [URL] = []
   @State private var sharing = false
@@ -235,7 +271,7 @@ struct SignedScreen: View {
           Text(saveLine(o)).font(Tokens.body).foregroundStyle(Tokens.inkSoft).multilineTextAlignment(.center)
           Text(T("signed.jobNow", ["money": Fmt.money(app.jobNowCents(job), job.currency)])).font(Tokens.money(22)).foregroundStyle(Tokens.ink)
           Text(T("signed.recordCode", ["code": Fmt.recordCode(sig.recordHash)])).font(.system(.body, design: .monospaced)).foregroundStyle(Tokens.ink)
-          Button { share(o) } label: { if pdfBusy { HStack { ProgressView().tint(Tokens.paper); Text(T("signed.makingPdf")) } } else { Text(T("signed.share")) } }
+          Button { share(o) } label: { if pdfBusy { HStack { ProgressView().tint(Tokens.inkSoft); Text(T("signed.makingPdf")) } } else { Text(T("signed.share")) } }
             .buttonStyle(.paper(.primary, full: true)).disabled(pdfBusy)
           if pdfError { ErrorLine(T("signed.pdfFailed")) }
           Button(T("signed.backToJob")) { nav.cover = nil; nav.home = [.job(job.id)] }.buttonStyle(.paper(.text, full: true))

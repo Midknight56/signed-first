@@ -1,0 +1,113 @@
+package com.midknightltd.signedfirst.logic
+
+import kotlinx.serialization.Serializable
+
+// The can sign gate, the stroke test, titles, the note and ledger cells (spec 6.7, 6.6, 5.3, 6.9).
+
+@Serializable
+data class Stroke(
+    val p: List<Long>,
+)
+
+val STROKE_CAPS = mapOf(
+    "strokes" to 100,
+    "pointsPerStroke" to 1000,
+    "pointsTotal" to 10000,
+    "maxT" to 600000L,
+)
+
+fun strokesValid(strokes: List<Stroke>): Boolean {
+    if (strokes.isEmpty() || strokes.size > 100) return false
+    var lastT = -1L
+    var total = 0
+    for (s in strokes) {
+        val p = s.p
+        if (p.size < 3 || p.size % 3 != 0) return false
+        val points = p.size / 3
+        if (points > 1000) return false
+        total += points
+        for (i in p.indices step 3) {
+            val x = p[i]
+            val y = p[i + 1]
+            val t = p[i + 2]
+            if (x < 0L || x > 1000L || y < 0L || y > 1000L || t < 0L || t > 600000L || t < lastT) return false
+            lastT = t
+        }
+    }
+    return total <= 10000
+}
+
+fun strokesPass(strokes: List<Stroke>): Boolean {
+    if (strokes.isEmpty()) return false
+    var n = 0
+    var minX = Long.MAX_VALUE
+    var maxX = Long.MIN_VALUE
+    for (s in strokes) {
+        var i = 0
+        while (i + 2 < s.p.size) {
+            n++
+            val x = s.p[i]
+            minX = kotlin.math.min(minX, x)
+            maxX = kotlin.math.max(maxX, x)
+            i += 3
+        }
+    }
+    return n >= 8 && (maxX - minX) >= 100L
+}
+
+fun signOn(name: String, declared: Boolean, strokesOk: Boolean): Boolean {
+    return name.trim().isNotEmpty() && declared && strokesOk
+}
+
+@Serializable
+data class TitleFacts(
+    val number: Long,
+    val orderKey: String,
+    val status: String? = null,
+    val displayLabel: String? = null,
+)
+
+fun draftLabel(number: Long, orderKey: String, clash: Boolean): String {
+    return if (clash) "Change order $number (${orderKey.takeLast(6).uppercase()})" else "Change order $number"
+}
+
+fun orderTitle(o: TitleFacts, others: List<TitleFacts>): String {
+    if (!o.status.isNullOrEmpty() && o.status != "draft" && !o.displayLabel.isNullOrEmpty()) {
+        return o.displayLabel
+    }
+    val clash = others.any { it.number == o.number && it.orderKey != o.orderKey }
+    return draftLabel(o.number, o.orderKey, clash)
+}
+
+const val CODE_INTRO = "The work below is the agreed change."
+
+fun moneySentence(totalCents: Long, currency: Currency): String {
+    if (totalCents > 0L) return "This change adds ${fmtMoney(totalCents, currency)} to the price."
+    if (totalCents < 0L) return "This change reduces the price by ${fmtMoney(-totalCents, currency)}."
+    return "This change does not change the price."
+}
+
+fun buildNote(intro: String, totalCents: Long, days: Long, currency: Currency): String {
+    return "${intro.trim()} ${moneySentence(totalCents, currency)} Days added: ${daysPhrase(days)}."
+}
+
+private val INTRO_BAD = Regex("""[0-9$£€<>*#_`\r\n]|\[phone\]|\[email\]|\[address\]|\p{Cc}""")
+
+fun introOk(text: String): Boolean {
+    val t = text.trim()
+    val n = t.codePointCount(0, t.length)
+    return n in 1..240 && !INTRO_BAD.containsMatchIn(t)
+}
+
+private val CSV_SPECIAL = Regex("""[",\r\n]""")
+
+/** RFC 4180 quoting with a guard against formula cells (V56). */
+fun csvCell(value: String): String {
+    var v = value
+    val trimmed = v.trimStart()
+    val first = trimmed.firstOrNull()
+    if (first == '=' || first == '+' || first == '-' || first == '@') {
+        v = "'$v"
+    }
+    return if (CSV_SPECIAL.containsMatchIn(v)) "\"${v.replace("\"", "\"\"")}\"" else v
+}

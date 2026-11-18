@@ -1,0 +1,422 @@
+package com.midknightltd.signedfirst.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.midknightltd.signedfirst.data.Core
+import com.midknightltd.signedfirst.data.Ids
+import com.midknightltd.signedfirst.data.OrderRecord
+import com.midknightltd.signedfirst.data.approveDetails
+import com.midknightltd.signedfirst.data.beginSigning
+import com.midknightltd.signedfirst.data.decline
+import com.midknightltd.signedfirst.data.deleteDraft
+import com.midknightltd.signedfirst.data.saveOrder
+import com.midknightltd.signedfirst.data.signBlocker
+import com.midknightltd.signedfirst.data.waitingCount
+import com.midknightltd.signedfirst.data.title
+import com.midknightltd.signedfirst.logic.Line
+import com.midknightltd.signedfirst.logic.Material
+import com.midknightltd.signedfirst.logic.MAX_LINE_MINUTES
+
+// 3.8 Price card
+@Composable
+fun PriceCardScreen(
+    core: Core,
+    orderId: String,
+    onNavigate: (ScreenDest) -> Unit,
+    onBack: () -> Unit,
+) {
+    val workspace by core.workspace.collectAsState()
+    val order = workspace.orders[orderId]
+    val job = order?.let { workspace.jobs[it.jobId] }
+
+    ScreenScaffold(
+        title = order?.let { core.title(it) } ?: S("feature.draft"),
+        onBack = onBack,
+        syncWords = core.syncWords(),
+        online = core.online,
+        waitingCount = core.waitingCount,
+    ) {
+        if (order == null || job == null) {
+            ErrorLine(S("job.error"))
+            return@ScreenScaffold
+        }
+
+        // Job header
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(job.name, style = Type.heading)
+            Chip(text = S("job.status.draft"), style = ChipStyle.Copy)
+        }
+
+        // Lines
+        if (order.lines.isEmpty()) {
+            PaperCard {
+                Text(S("card.empty"), style = Type.body)
+            }
+        } else {
+            order.lines.forEach { line ->
+                val lineCents = line.calc?.lineCents ?: 0L
+                PaperCard(onClick = { onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = line.id)) }) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(line.work, style = Type.bodyStrong, modifier = Modifier.weight(1f))
+                        Text(Fmt.delta(lineCents, order.rates.currency), style = Type.label)
+                    }
+
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        val qty = "${line.qtyMilli / 1000L} ${line.unit}"
+                        Text("${tradeWord(line.trade)} • $qty", style = Type.small)
+                        if (line.minutes != null && line.minutes > 0L) {
+                            Text("${line.minutes}m", style = Type.small)
+                        }
+                    }
+
+                    if (line.needs.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Tokens.tight)) {
+                            line.needs.forEach { need ->
+                                Chip(text = need, style = ChipStyle.Stamp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        PaperButton(
+            text = S("card.addLine"),
+            onClick = { onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = null)) },
+            kind = PaperButtonKind.Secondary,
+            fullWidth = true,
+            tag = "card-addLine",
+        )
+
+        // Totals
+        if (order.lines.isNotEmpty()) {
+            PaperCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(S("card.labour"), style = Type.small)
+                    Text(Fmt.money(order.totals.labourCents, order.rates.currency), style = Type.small)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(S("card.materials"), style = Type.small)
+                    Text(Fmt.money(order.totals.materialsCents, order.rates.currency), style = Type.small)
+                }
+                if (order.totals.markupCents > 0L) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(S("card.markup", "pct" to "${order.rates.markupBp / 100.0}".removeSuffix(".0") + "%"), style = Type.small)
+                        Text(Fmt.money(order.totals.markupCents, order.rates.currency), style = Type.small)
+                    }
+                }
+                Perforation()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(S("card.subtotal"), style = Type.body)
+                    Text(Fmt.money(order.totals.subtotalCents, order.rates.currency), style = Type.body)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(order.rates.taxLabel, style = Type.small)
+                    Text(Fmt.money(order.totals.taxCents, order.rates.currency), style = Type.small)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(S("card.total"), style = Type.heading)
+                    Text(Fmt.delta(order.totals.totalCents, order.rates.currency), style = Type.heading)
+                }
+            }
+
+            // Days added stepper
+            SFCounter(
+                label = S("card.days"),
+                value = order.daysAdded,
+                onValueChange = { d -> core.saveOrder(order.copy(daysAdded = d)) },
+                min = 0L,
+                max = 60L,
+            )
+
+            // Client Note preview
+            if (order.note != null) {
+                PaperCard(wash = true) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(S("card.forClient"), style = Type.label)
+                        SourceChip(source = order.note.introSource)
+                    }
+                    Text(order.note.text, style = Type.body)
+                }
+            }
+
+            // Checks strip
+            if (order.secondReader != null || order.clauseCheck != null) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Tokens.pad),
+                ) {
+                    order.secondReader?.let { sr ->
+                        val (lbl, st) = when (sr.status) {
+                            "agrees" -> S("reader.agrees") to ChipStyle.Pencil
+                            "missed" -> S("reader.missed") to ChipStyle.Stamp
+                            "waiting" -> S("reader.waiting") to ChipStyle.Copy
+                            else -> S("reader.off") to ChipStyle.Wash
+                        }
+                        Chip(text = lbl, style = st)
+                    }
+                    order.clauseCheck?.let { cc ->
+                        val ok = cc.all { it.met == "yes" }
+                        val lbl = if (ok) S("clause.match") else S("clause.read")
+                        Chip(text = lbl, style = if (ok) ChipStyle.Pencil else ChipStyle.Copy)
+                    }
+                }
+            }
+        }
+
+        // Blocker / Approval / Signing action
+        val blocker = core.signBlocker(order)
+        if (blocker == "block.details") {
+            PaperButton(
+                text = S("card.detailsRight"),
+                onClick = { core.approveDetails(order) },
+                fullWidth = true,
+                tag = "card-approveDetails",
+            )
+        } else if (blocker != null) {
+            val blockerMsg = S(blocker, "n" to 1)
+            PaperCard(wash = true) {
+                ErrorLine(blockerMsg)
+            }
+        } else {
+            PaperButton(
+                text = S("card.getSigned"),
+                onClick = {
+                    val session = core.beginSigning(order)
+                    if (session != null) {
+                        onNavigate(ScreenDest.Sign(session))
+                    }
+                },
+                fullWidth = true,
+                tag = "card-handToClient",
+            )
+        }
+
+        // Actions: Decline or delete
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
+        ) {
+            PaperButton(
+                text = S("card.clientNo"),
+                onClick = {
+                    core.decline(order)
+                    onNavigate(ScreenDest.SignedExtra(order.id))
+                },
+                kind = PaperButtonKind.Secondary,
+                modifier = Modifier.weight(1f),
+                tag = "card-decline",
+            )
+            PaperButton(
+                text = S("card.deleteDraft"),
+                onClick = {
+                    core.deleteDraft(order)
+                    onBack()
+                },
+                kind = PaperButtonKind.Danger,
+                modifier = Modifier.weight(1f),
+                tag = "card-deleteDraft",
+            )
+        }
+    }
+}
+
+// 3.9 Line edit
+@Composable
+fun LineEditScreen(
+    core: Core,
+    orderId: String,
+    lineId: String?,
+    onDone: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val workspace by core.workspace.collectAsState()
+    val order = workspace.orders[orderId]
+    val existing = lineId?.let { lid -> order?.lines?.firstOrNull { it.id == lid } }
+
+    var work by remember { mutableStateOf(existing?.work ?: "") }
+    var trade by remember { mutableStateOf(existing?.trade ?: "carpentry") }
+    var qtyText by remember { mutableStateOf(existing?.let { "${it.qtyMilli / 1000L}" } ?: "1") }
+    var unit by remember { mutableStateOf(existing?.unit ?: "each") }
+    var hoursText by remember { mutableStateOf(existing?.minutes?.let { "${it / 60L}" } ?: "") }
+    var bundledPriceText by remember { mutableStateOf(existing?.bundledUnitCents?.let { Fmt.centsText(it) } ?: "") }
+    var credit by remember { mutableStateOf(existing?.credit ?: false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    ScreenScaffold(
+        title = if (existing == null) S("line.title") else S("line.title"),
+        onBack = onBack,
+        syncWords = core.syncWords(),
+        online = core.online,
+        waitingCount = core.waitingCount,
+    ) {
+        if (order == null) {
+            ErrorLine(S("job.error"))
+            return@ScreenScaffold
+        }
+
+        SFField(
+            label = S("line.work"),
+            value = work,
+            onValueChange = { work = it },
+            limit = 120,
+            tag = "work",
+        )
+
+        SectionTitle(S("line.trade"))
+        TradePicker(trade, { trade = it })
+
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
+        ) {
+            SFField(
+                label = S("line.qty"),
+                value = qtyText,
+                onValueChange = { qtyText = it },
+                placeholder = "1",
+                limit = 6,
+                modifier = Modifier.weight(1f),
+                tag = "quantity",
+            )
+            SFField(
+                label = S("line.unit"),
+                value = unit,
+                onValueChange = { unit = it },
+                limit = 12,
+                modifier = Modifier.weight(1f),
+                tag = "unit",
+            )
+        }
+
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
+        ) {
+            SFField(
+                label = S("line.hours"),
+                value = hoursText,
+                onValueChange = { hoursText = it },
+                placeholder = "0",
+                limit = 4,
+                modifier = Modifier.weight(1f),
+                tag = "hours",
+            )
+            SFField(
+                label = S("line.priceOne"),
+                value = bundledPriceText,
+                onValueChange = { bundledPriceText = it },
+                placeholder = "0.00",
+                limit = 10,
+                modifier = Modifier.weight(1f),
+                tag = "price",
+            )
+        }
+
+        SwitchRow(
+            label = S("card.details.addTake"),
+            checked = credit,
+            onCheckedChange = { credit = it },
+            tag = "credit",
+        )
+
+        if (error != null) {
+            ErrorLine(error!!)
+        }
+
+        PaperButton(
+            text = S("common.save"),
+            onClick = {
+                if (work.trim().isEmpty()) {
+                    error = S("line.err.work")
+                    return@PaperButton
+                }
+                val qty = (qtyText.toLongOrNull() ?: 1L) * 1000L
+                val hours = hoursText.toLongOrNull()
+                val minutes = hours?.let { (it * 60L).coerceIn(0L, MAX_LINE_MINUTES) }
+                val bundledCents = Fmt.parseCents(bundledPriceText) ?: 0L
+
+                val nextLine = Line(
+                    id = existing?.id ?: Ids.make(),
+                    work = work.trim(),
+                    source = work.trim(),
+                    trade = trade,
+                    qtyMilli = qty.coerceIn(1000L, 9_999_000L),
+                    unit = unit.trim().ifEmpty { "each" },
+                    minutes = minutes,
+                    minutesFrom = if (minutes != null) "typed" else null,
+                    bundledUnitCents = bundledCents,
+                    credit = credit,
+                )
+
+                val updatedLines = if (existing == null) {
+                    order.lines + nextLine
+                } else {
+                    order.lines.map { if (it.id == nextLine.id) nextLine else it }
+                }
+
+                core.saveOrder(order.copy(lines = updatedLines))
+                onDone()
+            },
+            fullWidth = true,
+            tag = "line-save",
+        )
+
+        if (existing != null) {
+            PaperButton(
+                text = S("line.delete"),
+                onClick = {
+                    val updatedLines = order.lines.filter { it.id != existing.id }
+                    core.saveOrder(order.copy(lines = updatedLines))
+                    onDone()
+                },
+                kind = PaperButtonKind.Danger,
+                fullWidth = true,
+                tag = "line-delete",
+            )
+        }
+    }
+}

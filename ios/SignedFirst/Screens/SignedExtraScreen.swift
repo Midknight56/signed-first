@@ -9,8 +9,7 @@ struct SignedExtraScreen: View {
   var orderId: String
   @State private var verified: Bool?
   @State private var voiding = false
-  @State private var voidReason = ""
-  @State private var pdfBusy = false
+  @State private var pdfBusy = Launch.pdfHeld
   @State private var pdfError = false
   @State private var shareURL: [URL] = []
   @State private var sharing = false
@@ -46,7 +45,7 @@ struct SignedExtraScreen: View {
           PaperCard { SignaturePad(model: PadModel(), live: false, strokes: sig.strokes) }
         }
         checks(o)
-        Button { share(o) } label: { if pdfBusy { HStack { ProgressView(); Text(T("signed.makingPdf")) } } else { Text(T("signed.share")) } }
+        Button { share(o) } label: { if pdfBusy { HStack { ProgressView().tint(Tokens.inkSoft); Text(T("signed.makingPdf")) } } else { Text(T("signed.share")) } }
           .buttonStyle(.paper(.primary, full: true)).disabled(pdfBusy)
         if pdfError { ErrorLine(T("signed.pdfFailed")) }
         if o.status == .declined {
@@ -74,16 +73,7 @@ struct SignedExtraScreen: View {
           }
         }
       }
-      .sheet(isPresented: $voiding) {
-        VStack(alignment: .leading, spacing: Tokens.gap) {
-          Text(T("extra.void")).font(Tokens.title(22))
-          Field(label: T("extra.why"), text: $voidReason, limit: 120)
-          Button(T("extra.voidIt")) { if app.voidOrder(o, reason: voidReason) { voiding = false } }
-            .buttonStyle(.paper(.danger, full: true)).disabled(clean(voidReason).isEmpty)
-          Button(T("extra.keepIt")) { voiding = false }.buttonStyle(.paper(.secondary, full: true))
-        }
-        .padding(Tokens.edge).frame(maxWidth: .infinity, alignment: .leading).background(Tokens.paper).presentationDetents([.medium])
-      }
+      .sheet(isPresented: $voiding) { VoidSheet(order: o, voiding: $voiding) }
       .sheet(isPresented: $sharing) { ShareSheet(items: shareURL) }
     } else {
       Screen { ErrorLine(T("extra.error")) }
@@ -164,5 +154,34 @@ struct SignedExtraScreen: View {
       sharing = true
     } catch { pdfError = true }
     pdfBusy = false
+  }
+}
+
+/// Void this extra: a reason is required. A greyed Void it says so, and a tap on it opens the Why field.
+struct VoidSheet: View {
+  @Environment(AppModel.self) private var app
+  var order: OrderRecord
+  @Binding var voiding: Bool
+  @State private var reason = ""
+  @State private var pointed = false
+  @FocusState private var focused: Bool
+
+  private let whyFirst = "Say why first." // words-ok: no key
+
+  var body: some View {
+    let missing = clean(reason).isEmpty
+    let point = { pointed = true; focused = true }
+    VStack(alignment: .leading, spacing: Tokens.gap) {
+      Text(T("extra.void")).font(Tokens.title(22))
+      Field(label: T("extra.why"), text: $reason, limit: 120,
+            need: pointed && missing ? NeedMark(id: "void-why-needed", words: whyFirst) : nil, focus: $focused)
+      Button(T("extra.voidIt")) { if app.voidOrder(order, reason: reason) { voiding = false } }
+        .buttonStyle(.paper(.danger, full: true)).disabled(missing)
+        .accessibilityIdentifier("void-it")
+        .greyTap(missing ? point : nil)
+      if missing { GreyReason(words: whyFirst, id: "void-fix", onTap: point) }
+      Button(T("extra.keepIt")) { voiding = false }.buttonStyle(.paper(.secondary, full: true))
+    }
+    .padding(Tokens.edge).frame(maxWidth: .infinity, alignment: .leading).background(Tokens.paper).presentationDetents([.medium])
   }
 }

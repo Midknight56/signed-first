@@ -21,6 +21,12 @@ no window; a Steam, Epic, Xbox or Riot game folder; a window that covers a whole
 `_common.mjs` runs it and stops with exit 3 and `<name>: NOT RUN: game up`, the same code as the memory floor. A check
 that cannot run also stops with 3. On a Mac or Linux it does nothing.
 
+The owner's override (his words, 17 Nov 2026, 9:20 PM: "ok keep them working, they can open a window on the other
+monitor"): with `GAME_GUARD_ALLOW=1` in the environment, a game up no longer stops the run. It prints
+`<name>: game up, allowed by owner 17 Nov` and goes on. It still stops with exit 3 when free memory is under 8 GB
+(`GAME_GUARD_MIN_FREE_GB` changes the floor), and a check that cannot run still stops. Only the exact value `1`
+allows. A window the run opens goes on the side monitor.
+
 Call it first in every whole gate (a script that runs all suites) and every script that opens a browser:
 
 ```js

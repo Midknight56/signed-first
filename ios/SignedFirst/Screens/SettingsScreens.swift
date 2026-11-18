@@ -126,8 +126,10 @@ struct AccountScreen: View {
       } else {
         PaperCard { Text(T("account.anon")).font(Tokens.body).foregroundStyle(Tokens.ink) }
         Button { link() } label: {
-          if linking { HStack { ProgressView().tint(Tokens.paper); Text(T("account.linking")) } } else { Text(app.online ? T("account.link") : T("account.noSignal")) }
+          if linking { HStack { ProgressView().tint(Tokens.inkSoft); Text(T("account.linking")) } } else { Text(T("account.link")) }
         }.buttonStyle(.paper(.primary, full: true)).disabled(!app.online || linking)
+        // Signal is outside the app, so there is no place to open: the line names it right under the button.
+        if !app.online && !linking { GreyReason(words: T("account.noSignal"), id: "link-fix", onTap: nil) }
         if error { ErrorLine(T("account.error")) }
       }
     }

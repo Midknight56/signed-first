@@ -58,6 +58,17 @@ public enum Signing {
     !Text.trim(name).isEmpty && declared && strokesOk
   }
 
+  /// What a greyed Sign still needs from the person, first in the order the screen shows them: the box, the name, the
+  /// signature. Nil when `signOn` is true.
+  public enum SignNeed: Hashable, Sendable { case declared, name, signature }
+
+  public static func signNeed(name: String, declared: Bool, strokesOk: Bool) -> SignNeed? {
+    if !declared { return .declared }
+    if Text.trim(name).isEmpty { return .name }
+    if !strokesOk { return .signature }
+    return nil
+  }
+
   public static func draftLabel(number: Int, orderKey: String, clash: Bool) -> String {
     clash ? "Change order \(number) (\(String(orderKey.suffix(6)).uppercased()))" : "Change order \(number)"
   }

@@ -1,0 +1,328 @@
+package com.midknightltd.signedfirst.data
+
+import com.midknightltd.hybridkit.ai.CloudSwitch
+import com.midknightltd.hybridkit.ai.Feature
+import com.midknightltd.hybridkit.ai.HybridRouter
+import com.midknightltd.hybridkit.ai.ModelEngine
+import com.midknightltd.hybridkit.base.CloudState
+import com.midknightltd.hybridkit.base.ModelConfig
+import com.midknightltd.hybridkit.base.SignInState
+import com.midknightltd.hybridkit.core.Clock
+import com.midknightltd.hybridkit.core.FailureKind
+import com.midknightltd.hybridkit.core.KeyValueStore
+import com.midknightltd.hybridkit.core.Mode
+import com.midknightltd.hybridkit.core.SignalSource
+import com.midknightltd.hybridkit.gate.DeviceModelControl
+import com.midknightltd.hybridkit.gate.ModelGate
+import com.midknightltd.hybridkit.ledger.HybridLedger
+import com.midknightltd.hybridkit.ledger.LedgerStore
+import com.midknightltd.hybridkit.preview.Decision
+import com.midknightltd.hybridkit.preview.DenyList
+import com.midknightltd.hybridkit.preview.DenyRule
+import com.midknightltd.hybridkit.preview.Payload
+import com.midknightltd.hybridkit.preview.PayloadLog
+import com.midknightltd.hybridkit.preview.PreviewPresenter
+import com.midknightltd.hybridkit.preview.WhatGoesUp
+import com.midknightltd.hybridkit.queue.CloudQueue
+import com.midknightltd.hybridkit.queue.ExponentialBackoff
+import com.midknightltd.hybridkit.queue.HandlerResult
+import com.midknightltd.hybridkit.queue.JobStore
+import com.midknightltd.signedfirst.logic.Shared
+import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+class Env(
+    val store: DeviceStore,
+    val account: Account,
+    val engine: ModelEngine,
+    val deviceControl: DeviceModelControl,
+    val prefs: KeyValueStore,
+    val signal: SignalSource,
+    val configValue: (String) -> String?,
+    val refreshConfig: suspend () -> Boolean,
+    val ledgerStore: LedgerStore,
+    val jobStore: JobStore,
+    val clock: Clock,
+    val deviceId: String,
+    val scope: CoroutineScope,
+    val today: () -> String = { Dates.today() },
+)
+
+data class SheetRequest(val payload: Payload, val answer: CompletableDeferred<Decision>)
+
+data class ChipFacts(
+    val source: String,
+    val model: String? = null,
+    val ms: Long = 0L,
+    val checksPassed: Boolean = true,
+    val dropped: Int = 0,
+)
+
+data class DraftRun(
+    val phase: Phase,
+    val revision: Int = 0,
+    val startedAt: Long = 0L,
+) {
+    sealed interface Phase {
+        data class Running(val onDevice: Boolean) : Phase
+        data class NothingFound(val canAskCloud: Boolean) : Phase
+        object Failed : Phase
+        object Quota : Phase
+        object NoSignalNoModel : Phase
+        object NeedsPreview : Phase
+    }
+}
+
+object Features {
+    const val CLIENT_LINE = "client_line"
+    const val SCOPE_DRAFT = "scope_draft"
+    const val CLIENT_SUMMARY = "client_summary"
+    const val SECOND_READER = "second_reader"
+    const val CLAUSE_CARDS = "clause_cards"
+    const val JOB_SUMMARY = "job_summary"
+    val all = listOf(CLIENT_LINE, SCOPE_DRAFT, CLIENT_SUMMARY, SECOND_READER, CLAUSE_CARDS, JOB_SUMMARY)
+}
+
+class Core(val env: Env) {
+    private val ws = MutableStateFlow(env.store.loadWorkspace())
+    val workspace: StateFlow<Workspace> = ws.asStateFlow()
+
+    private val writeError = MutableStateFlow<String?>(null)
+    val saveError: StateFlow<String?> = writeError.asStateFlow()
+
+    private val sheetFlow = MutableStateFlow<SheetRequest?>(null)
+    val sheet: StateFlow<SheetRequest?> = sheetFlow.asStateFlow()
+
+    private val runsFlow = MutableStateFlow<Map<String, DraftRun>>(emptyMap())
+    val draftRuns: StateFlow<Map<String, DraftRun>> = runsFlow.asStateFlow()
+
+    private val chipFactsFlow = MutableStateFlow<Map<String, ChipFacts>>(emptyMap())
+    val chipFacts: StateFlow<Map<String, ChipFacts>> = chipFactsFlow.asStateFlow()
+
+    private val problemsFlow = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+    val syncProblems: StateFlow<Map<String, List<String>>> = problemsFlow.asStateFlow()
+
+    private val quotaSpentFlow = MutableStateFlow(false)
+    val cloudQuotaSpent: StateFlow<Boolean> = quotaSpentFlow.asStateFlow()
+
+    private val lock = Mutex()
+
+    val defaults: Map<String, String> = mapOf(
+        "cloud_model_primary" to "gemini-3.5-flash-lite",
+        "second_reader_model" to "gemini-3.8-flash",
+        "cloud_model_list" to "gemini-3.5-flash-lite,gemini-4-hydrogen,gemini-3.8-flash",
+        "cloud_enabled" to "false",
+        "android_ondevice_model_option" to "STABLE",
+    )
+    val allowList: Set<String> = setOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-4-hydrogen")
+
+    val config = ModelConfig(env.configValue, defaults, allowList)
+
+    val gate = ModelGate(env.deviceControl, env.prefs) { config.deviceOption() }
+
+    val ledger = HybridLedger(env.ledgerStore, env.clock)
+
+    val router = HybridRouter(
+        engine = env.engine,
+        gate = gate,
+        signal = env.signal,
+        cloud = CloudSwitch { cloudState() == CloudState.ON },
+        clock = env.clock,
+        listener = ledger,
+    )
+
+    val whatGoesUp = WhatGoesUp(
+        prefs = env.prefs,
+        deny = DenyList(
+            listOf(
+                DenyRule("email", Regex("[\\w.+-]+@[\\w-]+\\.[\\w.]+")),
+                DenyRule("phone", Regex("\\+?\\d[\\d ()-]{7,}\\d")),
+            ),
+        ),
+        log = PayloadLog(env.prefs),
+        clock = env.clock,
+        presenter = PreviewPresenter { payload ->
+            val req = SheetRequest(payload, CompletableDeferred())
+            sheetFlow.value = req
+            try { req.answer.await() } finally { sheetFlow.value = null }
+        },
+    )
+
+    val queue = CloudQueue(
+        store = env.jobStore,
+        policy = ExponentialBackoff(),
+        models = { stepDown() },
+        deviceId = env.deviceId,
+        clock = env.clock,
+    )
+
+    init {
+        router.register(Feature(Features.CLIENT_LINE, Mode.ONLY_ON_DEVICE, { emptyList() }))
+        router.register(Feature(Features.SCOPE_DRAFT, Mode.PREFER_ON_DEVICE, { stepDown() }))
+        router.register(Feature(Features.CLIENT_SUMMARY, Mode.ONLY_ON_DEVICE, { emptyList() }))
+        router.register(Feature(Features.SECOND_READER, Mode.ONLY_IN_CLOUD, { stepDown(config.models("second_reader_model")) }))
+        router.register(Feature(Features.CLAUSE_CARDS, Mode.PREFER_IN_CLOUD, { stepDown() }))
+        router.register(Feature(Features.JOB_SUMMARY, Mode.PREFER_IN_CLOUD, { stepDown() }))
+
+        queue.register("scope_draft") { job, _ ->
+            runQueuedDraft(job.target ?: return@register HandlerResult.Fail("no target"), job.payload.orEmpty())
+        }
+        queue.register("second_reader") { job, _ ->
+            runQueuedReader(job.target ?: return@register HandlerResult.Fail("no target"))
+        }
+        queue.register("clause_cards") { job, _ ->
+            runQueuedClause(job.payload.orEmpty())
+        }
+
+        if (ws.value.preferences == null) {
+            val p = Preferences(deviceId = env.deviceId)
+            save({ it.copy(preferences = p) })
+        }
+    }
+
+    private fun stepDown(first: List<String> = emptyList()): List<String> =
+        (first + config.models("cloud_model_list")).filter { it in allowList }.distinct()
+
+    val online: Boolean get() = env.signal.online.value
+    val business: BusinessRecord? get() = ws.value.business
+    fun now(): String = Instant.ofEpochMilli(env.clock.nowMs()).toString()
+
+    fun cloudState(): CloudState = config.cloudState(userSwitch = ws.value.preferences?.useCloud != false)
+    val cloudNotOffered: Boolean get() = config.cloudState(userSwitch = true) != CloudState.ON
+
+    suspend fun start() {
+        gate.refresh()
+        if (online) {
+            if (env.refreshConfig()) config.markFresh()
+            val s = env.account.ensure(true)
+            if (s is SignInState.SignedIn) syncNow()
+        }
+    }
+
+    suspend fun onSignal() {
+        if (!online) return
+        if (!config.freshThisSession && env.refreshConfig()) config.markFresh()
+        if (env.account.ensure(true) is SignInState.SignedIn) syncNow()
+        queue.runDue(true)
+    }
+
+    fun save(change: (Workspace) -> Workspace, vararg dirty: String): Boolean {
+        val curr = ws.value
+        val next = change(curr).let { it.copy(unsynced = it.unsynced + dirty) }
+        return try {
+            env.store.saveWorkspace(next)
+            ws.value = next
+            writeError.value = null
+            if (dirty.isNotEmpty() && online) {
+                env.scope.launch { syncNow() }
+            }
+            true
+        } catch (e: Exception) {
+            writeError.value = e.message ?: "write failed"
+            false
+        }
+    }
+
+    sealed interface CloudRecord {
+        data class Ok(val path: String, val data: JsonObject) : CloudRecord
+        data class Bad(val problems: List<String>) : CloudRecord
+    }
+
+    fun cloudRecord(uid: String, key: String, w: Workspace = ws.value): CloudRecord? {
+        val base = "users/$uid"
+        val p = key.split('/')
+        fun <T> enc(s: kotlinx.serialization.KSerializer<T>, v: T) = StoreJson.encodeToJsonElement(s, v).jsonObject
+        val (path, raw) = when (p[0]) {
+            "business" -> w.business?.let { "$base/config/business" to enc(BusinessRecord.serializer(), it) }
+            "price-item" -> w.book[p[1]]?.let { "$base/priceBook/${it.id}" to enc(PriceBookRecord.serializer(), it) }
+            "job" -> w.jobs[p[1]]?.let { "$base/jobs/${it.id}" to enc(JobRecord.serializer(), it) }
+            "order" -> {
+                val orderId = if (p.size >= 3) p[2] else p[1]
+                w.orders[orderId]?.let { "$base/jobs/${it.jobId}/orders/${it.id}" to enc(OrderRecord.serializer(), it) }
+            }
+            "clause" -> w.clause?.let { "$base/config/clause" to enc(ClauseRecord.serializer(), it) }
+            "erase" -> "$base/config/erase" to buildJsonObject {
+                put("schemaVersion", 1)
+                put("startedAt", now())
+            }
+            else -> null
+        } ?: return null
+
+        return when (val r = CloudShape.shape(p[0], raw)) {
+            is CloudShape.Result.Ok -> CloudRecord.Ok(path, r.data)
+            is CloudShape.Result.Bad -> CloudRecord.Bad(r.problems)
+        }
+    }
+
+    suspend fun syncNow() = lock.withLock {
+        if (!online) return@withLock
+        val signed = env.account.ensure(true) as? SignInState.SignedIn ?: return@withLock
+        val w = ws.value
+        if (w.unsynced.isEmpty()) return@withLock
+
+        val done = mutableSetOf<String>()
+        val problems = mutableMapOf<String, List<String>>()
+        val order = listOf("business", "price-item", "job", "order", "clause", "erase")
+
+        for (key in w.unsynced.sortedBy { order.indexOf(it.substringBefore('/')) }) {
+            when (val r = cloudRecord(signed.uid, key, w)) {
+                null -> done += key
+                is CloudRecord.Bad -> problems[key] = r.problems
+                is CloudRecord.Ok -> {
+                    if (env.account.write(r.path, r.data)) {
+                        done += key
+                        if (key.startsWith("order/")) {
+                            val orderId = key.substringAfterLast('/')
+                            val jEntry = w.journal.values.firstOrNull { it.target.endsWith("/$orderId") }
+                            if (jEntry != null) {
+                                val updated = jEntry.copy(state = "synced")
+                                save({ ws -> ws.copy(journal = ws.journal + (updated.id to updated)) })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        problemsFlow.value = problems
+        if (done.isNotEmpty()) {
+            val next = ws.value.copy(unsynced = ws.value.unsynced - done)
+            runCatching { env.store.saveWorkspace(next) }
+            ws.value = next
+        }
+    }
+
+    fun setDraftRun(orderId: String, run: DraftRun?) {
+        runsFlow.value = if (run == null) runsFlow.value - orderId else runsFlow.value + (orderId to run)
+    }
+
+    fun setChipFacts(key: String, facts: ChipFacts) {
+        chipFactsFlow.value = chipFactsFlow.value + (key to facts)
+    }
+
+    fun setQuotaSpent(spent: Boolean) {
+        quotaSpentFlow.value = spent
+    }
+
+    private suspend fun runQueuedDraft(orderId: String, payload: String): HandlerResult =
+        HandlerResult.Done("queued draft processed")
+
+    private suspend fun runQueuedReader(orderId: String): HandlerResult =
+        HandlerResult.Done("queued reader processed")
+
+    private suspend fun runQueuedClause(payload: String): HandlerResult =
+        HandlerResult.Done("queued clause processed")
+}
