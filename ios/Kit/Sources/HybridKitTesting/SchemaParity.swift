@@ -20,6 +20,31 @@ public enum SchemaParity {
     return found
   }
 
+  /// Words that become a bound in the schema the cloud model gets. The cloud model refused a bounded schema with HTTP
+  /// 400 "The specified schema produces a constraint that has too many states for serving" (17 Nov 2026), so a type
+  /// that can reach the cloud carries none; the app checks each bound after the answer against its shared schema, and
+  /// may write a bound into the guide's description ("at most 8 items") so the model still knows it.
+  public static let bounds: Set<String> = ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minItems", "maxItems", "minLength", "maxLength"]
+
+  /// Every bound in a `@Generable` type's schema, each with its path. Empty means the type is safe to send to the cloud.
+  public static func boundsInGuide<T: Generable>(_ type: T.Type) throws -> [String] {
+    let native = try JSONValue(data: JSONEncoder().encode(T.generationSchema))
+    var found: [String] = []
+    func walk(_ v: JSONValue, _ path: String) {
+      switch v {
+      case let .object(o):
+        for (k, sub) in o.sorted(by: { $0.key < $1.key }) {
+          if bounds.contains(k) { found.append("\(path.isEmpty ? "(root)" : path): \(k)") } else { walk(sub, path.isEmpty ? k : "\(path)/\(k)") }
+        }
+      case let .array(a):
+        for (i, sub) in a.enumerated() { walk(sub, "\(path)/\(i)") }
+      default: break
+      }
+    }
+    walk(native, "")
+    return found
+  }
+
   static func normalize(_ schema: JSONValue, root: JSONValue, resolve: (String) -> JSONValue?, depth: Int = 0) -> JSONValue {
     guard depth < 32, case var .object(s) = schema else { return schema }
     if let ref = s["$ref"]?.stringValue {

@@ -39,6 +39,23 @@ public enum FailureClassifier {
 
   /// The same table as the web kit's `classifyError`. A 401 or 403 is App Check only when the message names it
   /// (the proof run: 401 "Firebase App Check token is invalid.").
+  static let retryIn = try! NSRegularExpression(pattern: #"retry in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?"#, options: .caseInsensitive)
+
+  /// The wait a 429 asks for, read from its words ("Please retry in 11h24m11.89s.") when the error carries no
+  /// RetryInfo. Nil when it names none.
+  public static func retryAfter(_ error: any Error) -> TimeInterval? {
+    let ns = error as NSError
+    let text = "\(ns.localizedDescription) \(ns.userInfo) \(error)"
+    guard let m = retryIn.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+    func part(_ i: Int) -> Double? {
+      guard let r = Range(m.range(at: i), in: text) else { return nil }
+      return Double(text[r])
+    }
+    let h = part(1), mins = part(2), secs = part(3)
+    if h == nil && mins == nil && secs == nil { return nil }
+    return ((h ?? 0) * 60 + (mins ?? 0)) * 60 + (secs ?? 0)
+  }
+
   public static func classifyHTTP(_ status: Int, message: String = "") -> FailureKind {
     let namesAppCheck = message.range(of: "app check", options: .caseInsensitive) != nil
       || message.range(of: "appcheck", options: .caseInsensitive) != nil

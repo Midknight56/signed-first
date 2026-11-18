@@ -296,7 +296,7 @@ public actor CloudQueue {
       try await store.save(job)
       return true
     } catch {
-      try await fail(&job, kind: FailureClassifier.classify(error), listCount: list.count)
+      try await fail(&job, kind: FailureClassifier.classify(error), retryAfter: FailureClassifier.retryAfter(error), listCount: list.count)
       try await store.save(job)
       return false
     }
@@ -324,7 +324,7 @@ public actor CloudQueue {
     }
   }
 
-  private func fail(_ job: inout CloudJob, kind: FailureKind, listCount: Int) async throws {
+  private func fail(_ job: inout CloudJob, kind: FailureKind, retryAfter: TimeInterval? = nil, listCount: Int) async throws {
     let now = clock.now()
     job.claimedBy = nil
     job.claimUntil = nil
@@ -346,12 +346,19 @@ public actor CloudQueue {
 
     job.attempts += 1
     job.lastError = kind
+    var asked: TimeInterval?
     if kind == .rateLimited {
-      job.quotaHits += 1
+      // A wait longer than the backoff cap means this model is spent now: step down at once. Another model does not
+      // inherit this model's wait; a shorter wait is kept.
+      let cap = policy.wait(policy.maxAttempts ?? 32).seconds
+      let spentNow = (retryAfter ?? 0) > cap
+      let before = job.modelIndex
+      job.quotaHits = spentNow ? max(job.quotaHits + 1, policy.rateLimitsPerStep) : job.quotaHits + 1
       if job.quotaHits >= policy.rateLimitsPerStep {
         job.quotaHits = 0
         job.modelIndex += 1
       }
+      if !(spentNow && job.modelIndex != before) { asked = retryAfter }
     } else {
       job.quotaHits = 0
     }
@@ -371,7 +378,7 @@ public actor CloudQueue {
     }
     job.status = .waiting
     let jitter = policy.jitterSeconds * random()
-    job.nextTryAt = now.addingTimeInterval(policy.wait(job.attempts).seconds + jitter)
+    job.nextTryAt = now.addingTimeInterval(max(policy.wait(job.attempts).seconds + jitter, asked ?? 0))
   }
 
   static func topOfNextHour(after date: Date) -> Date {
