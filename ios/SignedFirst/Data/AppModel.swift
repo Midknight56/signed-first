@@ -205,14 +205,27 @@ final class AppModel {
   /// The What goes up sheet a model run waits on (the screen that started the run shows it).
   struct PreviewAsk: Identifiable {
     enum Decision: Equatable { case send(edited: String?, always: Bool), device, hand, cancel }
-    let id = UUID()
+    var id = UUID()
     let feature: Feature
     let envelope: RequestEnvelope
     let words: String
     let answer: (Decision) -> Void
   }
 
-  var previewAsk: PreviewAsk?
+  /// Questions wait in line: the sheet shows the first, and each gets exactly one answer, so no run is left waiting.
+  private(set) var previewAsks: [PreviewAsk] = []
+  var previewAsk: PreviewAsk? { previewAsks.first }
+
+  func askPreview(feature: Feature, envelope: RequestEnvelope, words: String) async -> PreviewAsk.Decision {
+    await withCheckedContinuation { c in
+      let id = UUID()
+      previewAsks.append(PreviewAsk(id: id, feature: feature, envelope: envelope, words: words) { [weak self] d in
+        guard let self, self.previewAsks.contains(where: { $0.id == id }) else { return }
+        self.previewAsks.removeAll { $0.id == id }
+        c.resume(returning: d)
+      })
+    }
+  }
 
   /// The 18 or older question is up (the root view shows it).
   var asksAge = false
