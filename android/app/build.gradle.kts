@@ -39,8 +39,25 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // The release key lives outside git (the secrets folder); the build reads its note file. With no note file, a
+    // release build is made unsigned, so a fresh clone still builds.
+    val signingNote = file((findProperty("signedfirst.signing") as String?) ?: "${System.getProperty("user.home")}/.cloudflare/signed-first-release.local.txt")
+    val signingValues = if (signingNote.exists()) signingNote.readLines().filter { "=" in it && !it.startsWith("#") }
+        .associate { it.substringBefore("=").trim() to it.substringAfter("=").trim() } else emptyMap()
+    if (signingValues.isNotEmpty()) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(signingValues.getValue("KEYSTORE_PATH"))
+                storePassword = signingValues.getValue("KEYSTORE_PASSWORD")
+                keyAlias = signingValues.getValue("KEY_ALIAS")
+                keyPassword = signingValues.getValue("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (signingValues.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
