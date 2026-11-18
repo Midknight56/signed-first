@@ -59,7 +59,7 @@ class PrivacyTest {
         // downloads by itself), no PDF render or share (the share buttons do nothing), no
         // Google link (the button does nothing). When one of them is built, this list must lose its events.
         val notOnAndroid = setOf(
-            "model_download_start", "model_download_done", "pdf_start", "pdf_done", "pdf_share",
+            "pdf_start", "pdf_done", "pdf_share",
             "link_google_start", "link_google_done",
         )
         assertEquals(notOnAndroid, table.keys - names, "every event in the table is logged, except those of features Android does not have")

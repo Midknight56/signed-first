@@ -23,10 +23,16 @@ import kotlinx.coroutines.flow.flow
 
 class FakeDeviceControl(var status: DeviceStatus = DeviceStatus.UNAVAILABLE, var name: String? = "nano-v4-full") : DeviceModelControl {
     var downloadPercents: List<Int> = listOf(25, 60, 100)
+    /** When set, the download stops after its progress with this failure. */
+    var downloadFailure: com.midknightltd.hybridkit.core.KitFailure? = null
+    /** When set, the download waits here after its progress, so a test can read the screen mid download. */
+    var holdAfterProgress: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     override suspend fun status(option: DeviceOption): DeviceStatus = if (option == DeviceOption.STABLE || option == DeviceOption.PREVIEW) status else DeviceStatus.UNAVAILABLE
     override fun download(option: DeviceOption): Flow<DownloadEvent> = flow {
         emit(DownloadEvent.Started(100))
         for (p in downloadPercents) emit(DownloadEvent.Progress(p.toLong()))
+        holdAfterProgress?.await()
+        downloadFailure?.let { emit(DownloadEvent.Failed(it)); return@flow }
         status = DeviceStatus.AVAILABLE
         emit(DownloadEvent.Completed)
     }

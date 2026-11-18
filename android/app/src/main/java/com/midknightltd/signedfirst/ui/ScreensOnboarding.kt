@@ -1,5 +1,10 @@
 package com.midknightltd.signedfirst.ui
 
+import com.midknightltd.signedfirst.data.begin
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import com.midknightltd.hybridkit.gate.GateState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -310,30 +315,70 @@ fun ModelGateScreen(
     core: Core,
     onContinue: () -> Unit,
 ) {
-    val gateReady = core.gate.isReady
-    LogView(core, "model_gate_view", mapOf("state" to if (gateReady) "ready" else "missing"))
+    val state by core.gate.state.collectAsState()
+    val online by core.env.signal.online.collectAsState()
+    var failed by remember { mutableStateOf(false) }
+    // Logged once, with the state the screen opened in (web useView).
+    val viewState = remember {
+        when (core.gate.state.value) {
+            is GateState.Ready -> "ready"
+            is GateState.CanDownload -> "can_download"
+            is GateState.Downloading -> "downloading"
+            is GateState.DownloadFailed -> "failed"
+            else -> "missing"
+        }
+    }
+    LogView(core, "model_gate_view", mapOf("state" to viewState))
+    // Only a tap starts the download (the SDK never starts it by itself).
+    val download: () -> Unit = {
+        failed = false
+        val span = core.telemetry.begin("model_download")
+        core.env.scope.launch {
+            val end = runCatching { core.gate.download() }.getOrNull()
+            val ok = end is GateState.Ready
+            span.end(if (ok) "success" else "failed")
+            if (!ok) failed = true
+        }
+    }
     ScreenScaffold(
         title = S("gate.title"),
         onBack = onContinue,
     ) {
         PaperCard {
             Text(S("gate.title"), style = Type.title)
-            val msg = if (gateReady) {
-                S("gate.ready")
-            } else {
-                S("gate.missing.android")
+            val s = state
+            when {
+                failed || s is GateState.DownloadFailed -> {
+                    Text(S("gate.failed"), style = Type.body)
+                    PaperButton(text = S("common.tryAgain"), onClick = download, enabled = online, tag = "gate-retryDownload")
+                }
+                s is GateState.Ready -> Text(S("gate.ready"), style = Type.body, modifier = Modifier.testTag("gate-ready"))
+                s is GateState.CanDownload -> {
+                    Text(S("gate.canDownload.android"), style = Type.body)
+                    PaperButton(text = S("gate.download"), onClick = download, enabled = online, fullWidth = true, tag = "gate-download")
+                    if (!online) Hint(S("gate.noSignal"))
+                }
+                s is GateState.Downloading -> {
+                    val pct = s.percent ?: 0
+                    Box(
+                        Modifier.fillMaxWidth().height(Tokens.dot).background(Tokens.ruleWash, RoundedCornerShape(Tokens.corner))
+                            .testTag("gate-progress").semantics { progressBarRangeInfo = ProgressBarRangeInfo(pct / 100f, 0f..1f) },
+                    ) {
+                        Box(Modifier.fillMaxWidth(pct / 100f).height(Tokens.dot).background(Tokens.ink, RoundedCornerShape(Tokens.corner)))
+                    }
+                    Text("$pct%", style = Type.bodyStrong)
+                    Text(S("gate.downloading"), style = Type.body)
+                }
+                else -> {
+                    Text(S("gate.missing.android"), style = Type.body)
+                    PaperButton(
+                        text = S("common.tryAgain"),
+                        onClick = { core.env.scope.launch { core.gate.refresh() } },
+                        kind = PaperButtonKind.Secondary,
+                        tag = "gate-tryAgain",
+                    )
+                }
             }
-            Text(msg, style = Type.body)
-        }
-
-        if (!gateReady) {
-            PaperButton(
-                text = S("common.tryAgain"),
-                onClick = { core.env.scope.launch { core.gate.refresh() } },
-                kind = PaperButtonKind.Secondary,
-                fullWidth = true,
-                tag = "gate-tryAgain",
-            )
         }
 
         PaperButton(
