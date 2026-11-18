@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -62,6 +63,7 @@ fun PriceCardScreen(
     val job = order?.let { workspace.jobs[it.jobId] }
     val draftRuns by core.draftRuns.collectAsState()
     val draftRun = draftRuns[orderId]
+    var activeLeftGroup by remember { mutableStateOf<LeftOutGroup?>(null) }
 
     ScreenScaffold(
         title = order?.let { core.title(it) } ?: S("feature.draft"),
@@ -169,6 +171,30 @@ fun PriceCardScreen(
             tag = "card-addLine",
         )
 
+        val left = order.leftOut.orEmpty()
+        val leftGroups = mutableListOf<LeftOutGroup>()
+        val timeWorks = left.filter { it.why == "time" }.map { it.work }
+        val suppliesWorks = left.filter { it.why == "supplies" }.map { it.work }
+        if (timeWorks.isNotEmpty()) {
+            leftGroups.add(LeftOutGroup(S("card.droppedTime", "n" to timeWorks.size), timeWorks))
+        }
+        if (suppliesWorks.isNotEmpty()) {
+            leftGroups.add(LeftOutGroup(S("card.droppedSupplies", "n" to suppliesWorks.size), suppliesWorks))
+        }
+        for (x in left) {
+            if (x.why == "repeat") {
+                leftGroups.add(LeftOutGroup(S("card.droppedRepeat", "line" to (x.line ?: 1)), listOf(x.work)))
+            }
+        }
+        leftGroups.forEach { g ->
+            PaperButton(
+                text = g.title,
+                onClick = { activeLeftGroup = g },
+                kind = PaperButtonKind.Secondary,
+                fullWidth = true,
+            )
+        }
+
         // Totals
         if (order.lines.isNotEmpty()) {
             PaperCard {
@@ -197,7 +223,7 @@ fun PriceCardScreen(
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(S("card.total"), style = Type.heading)
-                    Text(Fmt.delta(order.totals.totalCents, order.rates.currency), style = Type.heading)
+                    Text(if (order.totals.complete) Fmt.delta(order.totals.totalCents, order.rates.currency) else S("card.totalNotReady"), style = Type.heading)
                 }
             }
 
@@ -324,8 +350,34 @@ fun PriceCardScreen(
                 tag = "card-deleteDraft",
             )
         }
+
+        if (activeLeftGroup != null) {
+            val g = activeLeftGroup!!
+            AlertDialog(
+                onDismissRequest = { activeLeftGroup = null },
+                title = { Text(g.title, style = Type.title) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+                        g.works.forEach { w ->
+                            PaperCard { Text("\"$w\"", style = Type.body) }
+                        }
+                    }
+                },
+                confirmButton = {
+                    PaperButton(
+                        text = S("common.ok"),
+                        onClick = { activeLeftGroup = null },
+                        tag = "left-out-ok",
+                    )
+                },
+                containerColor = Tokens.paper,
+                shape = RoundedCornerShape(Tokens.corner),
+            )
+        }
     }
 }
+
+data class LeftOutGroup(val title: String, val works: List<String>)
 
 // 3.9 Line edit
 @Composable

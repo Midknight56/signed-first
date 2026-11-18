@@ -388,7 +388,7 @@ fun Core.loadReadyWorkspace(): Boolean {
             note = NoteRecord(
                 intro = oRaw["noteIntro"]?.jsonPrimitive?.content ?: CODE_INTRO,
                 introSource = "APP",
-                text = buildNote(oRaw["noteIntro"]?.jsonPrimitive?.content ?: CODE_INTRO, totals.totalCents, 0L, currency),
+                text = buildNote(oRaw["noteIntro"]?.jsonPrimitive?.content ?: CODE_INTRO, totals.totalCents, 0L, currency, complete = totals.complete),
             ),
             createdAt = now,
             updatedAt = now,
@@ -1040,6 +1040,7 @@ fun Core.draftExtra(orderId: String) {
                         lines = checked.lines,
                         daysAdded = checked.daysAdded,
                         droppedLines = checked.droppedLines.takeIf { it.isNotEmpty() },
+                        leftOut = checked.leftOut.take(6).takeIf { it.isNotEmpty() },
                         draftSource = if (res.reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD",
                         draftModel = if (res.reply.side == Side.DEVICE) res.reply.deviceModelName else res.reply.cloudModel,
                     )
@@ -1077,7 +1078,7 @@ fun Core.draftNoteIntro(orderId: String) {
                     intro = checked.text,
                     introSource = "ON_DEVICE",
                     model = res.reply.deviceModelName,
-                    text = buildNote(checked.text, order.totals.totalCents, order.daysAdded, order.rates.currency),
+                    text = buildNote(checked.text, order.totals.totalCents, order.daysAdded, order.rates.currency, complete = order.totals.complete),
                 )
                 saveOrder(order.copy(note = updatedNote), bumpRevision = false)
             }

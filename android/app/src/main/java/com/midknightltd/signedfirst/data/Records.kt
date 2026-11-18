@@ -2,6 +2,7 @@ package com.midknightltd.signedfirst.data
 
 import com.midknightltd.signedfirst.logic.ClauseCard
 import com.midknightltd.signedfirst.logic.Currency
+import com.midknightltd.signedfirst.logic.LeftOut
 import com.midknightltd.signedfirst.logic.Line
 import com.midknightltd.signedfirst.logic.PriceItem
 import com.midknightltd.signedfirst.logic.Rates
@@ -157,6 +158,7 @@ data class OrderRecord(
     val draftSource: String? = null, // "ON_DEVICE", "IN_CLOUD", "HAND", "WAITING"
     val draftModel: String? = null,
     val droppedLines: List<String>? = null,
+    val leftOut: List<LeftOut>? = null,
     val draftRevision: Int = 0,
     val detailsApprovedRevision: Int = -1,
     val lines: List<Line> = emptyList(),

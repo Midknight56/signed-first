@@ -46,6 +46,7 @@ data class ScopeContext(
     val currency: Currency = "CAD",
 )
 
+@Serializable
 data class LeftOut(
     val work: String,
     val why: String, // "time", "repeat", "supplies"
