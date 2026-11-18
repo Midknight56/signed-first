@@ -221,8 +221,9 @@ private fun thingWords(source: String): Set<String> {
 }
 
 fun isSuppliesStatement(source: String): Boolean {
-    val t = splitTokens(source)
-    return t.any { it in CLIENT_WORDS } && t.any { it in SUPPLY_WORDS }
+    // Every part of the source (split at , ; .) must be one: a source that also names other work stays (G18c).
+    val parts = source.split(Regex("[,;.]")).map { splitTokens(it) }.filter { it.isNotEmpty() }
+    return parts.isNotEmpty() && parts.all { t -> t.any { it in CLIENT_WORDS } && t.any { it in SUPPLY_WORDS } }
 }
 
 fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {

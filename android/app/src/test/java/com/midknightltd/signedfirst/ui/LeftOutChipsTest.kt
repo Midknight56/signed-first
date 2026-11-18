@@ -68,6 +68,9 @@ class LeftOutChipsTest {
         assertFalse(isSuppliesStatement("move the outlet by the door"))
         assertFalse(isSuppliesStatement("supply and install a new sink"))
         assertFalse(isSuppliesStatement("add two pot lights in the hall"))
+        // A source that also names other work is not only a supplies statement (shared fixture G18c).
+        assertFalse(isSuppliesStatement("add two pot lights in the hall, client supplies fixtures, adds one day"))
+        assertTrue(isSuppliesStatement("client supplies fixtures; owner provided the tile"))
     }
 
     @Test
