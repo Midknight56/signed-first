@@ -144,8 +144,11 @@ export function createCloudQueue(o: {
     let modelIndex = job.modelIndex;
     let quotaHits = job.quotaHits;
     if (kind === 'rate_limited') {
-      if (err.retryAfterMs !== null) wait = Math.max(wait, err.retryAfterMs);
-      quotaHits++;
+      // A wait longer than the backoff cap means this model is spent now (spec A 9a, T22): step down at once, and on a
+      // spent list wait for the quota. Another model does not inherit this model's wait.
+      const spentNow = err.retryAfterMs !== null && err.retryAfterMs > p.backoffMs(p.maxAttempts, kind);
+      const before = modelIndex;
+      quotaHits = spentNow ? Math.max(quotaHits + 1, p.stepDownAfter) : quotaHits + 1;
       if (quotaHits >= p.stepDownAfter) {
         quotaHits = 0;
         modelIndex++;
@@ -157,6 +160,7 @@ export function createCloudQueue(o: {
           }
         }
       }
+      if (err.retryAfterMs !== null && !(spentNow && modelIndex !== before)) wait = Math.max(wait, err.retryAfterMs);
     }
     if (attempts >= p.maxAttempts) {
       await finish(job, { status: 'failed', attempts, modelIndex, quotaHits, lastError: kind, nextTryAt: null });
