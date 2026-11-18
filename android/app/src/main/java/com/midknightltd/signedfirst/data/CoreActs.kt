@@ -1126,6 +1126,22 @@ fun Core.draftExtra(orderId: String, forceCloud: Boolean = false, quote: String?
             val text = build(words).text
             if (willCloud) recordCloud(f, text)
             res = router.text(Features.SCOPE_DRAFT, KitPrompt(text), force = force)
+            // One more try on the same side when the answer fails its check, or a device answer runs past its time
+            // (web: ai.ts runOnceMore). The card says "That took a while. Trying once more."
+            val ctx = ScopeContext(askScrubbed = words, tradesWithRate = tradesWithRate, book = workspace.value.book.values.map { it.item }, currency = order.rates.currency)
+            val r1 = res
+            val rule = when {
+                r1 is RunResult.Ok && checkScopeDraft(r1.reply.text, ctx).failed -> "answer only with the JSON the instructions ask for"
+                r1 is RunResult.Failed && !willCloud && r1.failure.kind == com.midknightltd.hybridkit.core.FailureKind.TIMEOUT -> "keep the answer short, at most 6 lines"
+                else -> null
+            }
+            if (rule != null) {
+                val side = if (r1 is RunResult.Ok) r1.reply.side else Side.DEVICE
+                setDraftRun(orderId, DraftRun(DraftRun.Phase.Running(onDevice = side == Side.DEVICE, retrying = true), order.draftRevision, env.clock.nowMs()))
+                val again = router.retryLine.replace("{rule}", rule) + "\n\n" + text
+                if (side == Side.CLOUD) recordCloud(f, again)
+                res = router.text(Features.SCOPE_DRAFT, KitPrompt(again), force = side)
+            }
         }
         when (res) {
             is RunResult.Ok -> applyDraftAnswer(orderId, workspace.value.orders[orderId] ?: order, res.reply, words, tradesWithRate, span, append = quote != null)
@@ -1607,4 +1623,11 @@ fun Core.setAskedOn(orderId: String, date: String) {
     val o = workspace.value.orders[orderId] ?: return
     if (o.status != "draft" || date > env.today() || date == o.askedOn) return
     saveOrder(o.copy(askedOn = date), bumpRevision = false)
+}
+
+/** Spec 3.8 pencil: the introduction the person typed, marked "Typed by you"; the note's fixed sentences follow it. */
+fun Core.setIntro(orderId: String, text: String) {
+    val o = workspace.value.orders[orderId] ?: return
+    val note = o.note ?: NoteRecord(intro = text, introSource = "TYPED", text = "")
+    saveOrder(o.copy(note = note.copy(intro = text, introSource = "TYPED", model = null)), bumpRevision = false)
 }

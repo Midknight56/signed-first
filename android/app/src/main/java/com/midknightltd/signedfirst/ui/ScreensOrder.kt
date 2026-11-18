@@ -50,6 +50,8 @@ import com.midknightltd.signedfirst.data.saveOrder
 import com.midknightltd.signedfirst.data.confirmPrice
 import com.midknightltd.signedfirst.data.recalc
 import com.midknightltd.signedfirst.data.setAskedOn
+import com.midknightltd.signedfirst.data.setIntro
+import com.midknightltd.signedfirst.data.draftNoteIntro
 import com.midknightltd.signedfirst.data.signBlocker
 import com.midknightltd.signedfirst.data.waitingCount
 import com.midknightltd.signedfirst.data.title
@@ -80,6 +82,8 @@ fun PriceCardScreen(
     var askDetails by remember { mutableStateOf<com.midknightltd.signedfirst.data.Span?>(null) }
     var askMissed by remember { mutableStateOf<com.midknightltd.signedfirst.data.MissedRecord?>(null) }
     var showClause by remember { mutableStateOf(false) }
+    var editIntro by remember { mutableStateOf<String?>(null) }
+    var introErr by remember { mutableStateOf(false) }
 
     ScreenScaffold(
         title = order?.let { core.title(it) } ?: S("feature.draft"),
@@ -107,7 +111,11 @@ fun PriceCardScreen(
             when (val phase = draftRun.phase) {
                 is DraftRun.Phase.Running -> {
                     PaperCard(wash = true) {
-                        Text(if (phase.onDevice) S("card.draftingDevice") else S("card.draftingCloud"), style = Type.bodyStrong)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.pad)) {
+                            Text(if (phase.onDevice) S("card.draftingDevice") else S("card.draftingCloud"), style = Type.bodyStrong, modifier = Modifier.weight(1f))
+                            Seconds(core, draftRun.startedAt)
+                        }
+                        if (phase.retrying) Text(S("card.tryingAgain"), style = Type.small)
                         if (phase.steppedDown) Text(S("card.tryingAnother"), style = Type.small)
                     }
                 }
@@ -252,11 +260,9 @@ fun PriceCardScreen(
                     Text(S("card.materials"), style = Type.small)
                     Text(Fmt.money(order.totals.materialsCents, order.rates.currency), style = Type.small)
                 }
-                if (order.totals.markupCents > 0L) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(S("card.markup", "pct" to "${order.rates.markupBp / 100.0}".removeSuffix(".0") + "%"), style = Type.small)
-                        Text(Fmt.money(order.totals.markupCents, order.rates.currency), style = Type.small)
-                    }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(S("card.markup", "pct" to com.midknightltd.signedfirst.logic.fmtPercent(order.rates.markupBp)), style = Type.small)
+                    Text(Fmt.money(order.totals.markupCents, order.rates.currency), style = Type.small)
                 }
                 Perforation()
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -264,7 +270,7 @@ fun PriceCardScreen(
                     Text(Fmt.money(order.totals.subtotalCents, order.rates.currency), style = Type.body)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(order.rates.taxLabel, style = Type.small)
+                    Text(S("card.taxLine", "label" to order.rates.taxLabel, "pct" to com.midknightltd.signedfirst.logic.fmtPercent(order.rates.taxBp)), style = Type.small)
                     Text(Fmt.money(order.totals.taxCents, order.rates.currency), style = Type.small)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -293,7 +299,43 @@ fun PriceCardScreen(
                         Text(S("card.forClient"), style = Type.label)
                         SourceChip(source = order.note.introSource)
                     }
-                    Text(order.note.text, style = Type.body)
+                    val intro = editIntro
+                    if (intro == null) {
+                        Text(order.note.text, style = Type.body)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            PaperButton(
+                                text = S("job.writeAgain"),
+                                onClick = { core.draftNoteIntro(order.id) },
+                                enabled = core.gate.isReady && order.lines.isNotEmpty(),
+                                kind = PaperButtonKind.Secondary,
+                                tag = "card-writeAgain",
+                            )
+                            PaperButton(
+                                text = S("common.change"),
+                                onClick = { editIntro = order.note.intro; introErr = false },
+                                kind = PaperButtonKind.Secondary,
+                                tag = "card-editIntro",
+                                spoken = "${S("common.change")} ${S("card.forClient")}",
+                            )
+                        }
+                    } else {
+                        SFField(
+                            label = S("card.forClient"),
+                            value = intro,
+                            onValueChange = { editIntro = it.take(240); introErr = false },
+                            limit = 240,
+                            error = if (introErr) S("card.introFail") else null,
+                            singleLine = false,
+                            tag = "intro",
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            PaperButton(text = S("common.cancel"), onClick = { editIntro = null }, kind = PaperButtonKind.Secondary, tag = "intro-cancel")
+                            PaperButton(text = S("common.save"), onClick = {
+                                if (!com.midknightltd.signedfirst.logic.introOk(intro)) introErr = true
+                                else { core.setIntro(order.id, intro.trim()); editIntro = null }
+                            }, tag = "intro-save")
+                        }
+                    }
                 }
             }
 
@@ -840,4 +882,17 @@ fun ClauseSheet(core: Core, order: OrderRecord, onClose: () -> Unit) {
             dismissButton = { PaperButton(text = S("common.back"), onClick = { picking = false }, kind = PaperButtonKind.Secondary, tag = "askedOn-back") },
         ) { androidx.compose.material3.DatePicker(state = state) }
     }
+}
+
+/** Spec 3.8 loading: the seconds since the draft started, counted each second ("12 s"). */
+@Composable
+private fun Seconds(core: Core, startedAt: Long) {
+    var now by remember { mutableStateOf(core.env.clock.nowMs()) }
+    androidx.compose.runtime.LaunchedEffect(startedAt) {
+        while (true) {
+            kotlinx.coroutines.delay(1_000L)
+            now = core.env.clock.nowMs()
+        }
+    }
+    Text(S("card.seconds", "n" to ((now - startedAt).coerceAtLeast(0L) / 1000L)), style = Type.small, modifier = Modifier.testTag("card-seconds"))
 }

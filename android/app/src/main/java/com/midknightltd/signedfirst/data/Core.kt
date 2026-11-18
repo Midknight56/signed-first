@@ -93,7 +93,7 @@ data class DraftRun(
     val startedAt: Long = 0L,
 ) {
     sealed interface Phase {
-        data class Running(val onDevice: Boolean, val steppedDown: Boolean = false) : Phase
+        data class Running(val onDevice: Boolean, val steppedDown: Boolean = false, val retrying: Boolean = false) : Phase
         data class NothingFound(val canAskCloud: Boolean) : Phase
         object Failed : Phase
         object Quota : Phase
