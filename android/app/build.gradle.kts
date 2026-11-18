@@ -23,6 +23,11 @@ val syncShared by tasks.registering(Sync::class) {
     from(sharedDir) {
         exclude("fixtures/**", "logic/**")
     }
+    // Two fixtures are product data the app reads at run time (web bundles both): the ready workspace and the
+    // starter price book. Every other fixture is test data and stays out of the APK.
+    from(sharedDir) {
+        include("fixtures/workspace.w1.json", "fixtures/starter-book.json")
+    }
     into(sharedAssets.map { it.dir("shared") })
 }
 
