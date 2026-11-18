@@ -362,7 +362,8 @@ fun Core.loadReadyWorkspace(): Boolean {
         val orderKey = oRaw["orderKey"]?.jsonPrimitive?.content ?: Ids.make()
         val status = oRaw["status"]?.jsonPrimitive?.content ?: "draft"
         val ask = oRaw["ask"]?.jsonPrimitive?.content ?: ""
-        val askedOn = oRaw["askedOn"]?.jsonPrimitive?.content ?: "2026-11-12"
+        val notGiven = runCatching { Shared.json("strings/en.json")["date.notGiven"]?.jsonPrimitive?.content }.getOrNull() ?: "Date not given"
+        val askedOn = oRaw["askedOn"]?.jsonPrimitive?.content ?: notGiven
         val lines = oRaw["lines"]?.jsonArray?.mapNotNull { lEl ->
             runCatching { StoreJson.decodeFromJsonElement(Line.serializer(), lEl) }.getOrNull()
         } ?: emptyList()
