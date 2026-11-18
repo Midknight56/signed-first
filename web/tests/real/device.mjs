@@ -2,7 +2,8 @@
 // It downloads Chrome's built-in model through the app's model gate, turns the network off for the page, drafts an extra,
 // and captures the card. The chip must read "On this device".
 // Build and serve first: npm run build && npx vite preview --host 127.0.0.1 --port 4182 --strictPort
-// Run from web/: node tests/real/device.mjs <profile dir> <picture folder>
+// Run from web/: node tests/real/device.mjs <profile dir> <picture folder> [--url https://<site>--<channel>.web.app] [--port N]
+// With --url it runs on that deployed build, wiped first (site data and browser cache), and serves nothing itself.
 import { chromium } from '@playwright/test';
 import { startSideChrome } from '../../../tools/gates/chrome_side.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -12,11 +13,14 @@ import { holdIfGameUp } from './game-guard.mjs';
 
 holdIfGameUp();
 
-const [profile, outDir] = process.argv.slice(2);
+const flag = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
+const [profile, outDir] = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && !all[i - 1]?.startsWith('--'));
+const URL_FLAG = flag('url', null);
+const BASE = (URL_FLAG ?? 'http://127.0.0.1:4182').replace(/\/$/, '');
 if (!profile || !outDir) throw new Error('usage: device.mjs <profile dir> <picture folder>');
 mkdirSync(outDir, { recursive: true });
 const log = (...a) => console.log(new Date().toLocaleTimeString('en-US'), ...a);
-const PORT = 4185; // lane B uses 4180 to 4189
+const PORT = Number(flag('port', 4185)); // lane B uses 4180 to 4189
 // The shared launcher: headless real Chrome, muted, never takes focus (tools/gates/chrome_side.mjs).
 const chrome = await startSideChrome({ profile, port: PORT, name: 'device proof' });
 let browser;
@@ -28,7 +32,15 @@ try {
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errs.push(`${m.type()}: ${m.text().slice(0, 200)}`); });
   page.on('pageerror', (e) => errs.push(`pageerror: ${String(e).slice(0, 200)}`));
   const avail = () => page.evaluate(() => globalThis.LanguageModel?.availability() ?? 'missing');
-  await page.goto('http://127.0.0.1:4182/');
+  if (URL_FLAG) {
+    // A deployed build: wiped from a blank page before the app runs, browser cache too (Hosting can serve an old page).
+    await page.goto('about:blank');
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send('Storage.clearDataForOrigin', { origin: new URL(BASE).origin, storageTypes: 'all' });
+    await cdp.send('Network.clearBrowserCache');
+    log('site data and cache wiped');
+  }
+  await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
   log('window x', await page.evaluate(() => window.screenX), 'model', await avail());
   if (await page.getByRole('button', { name: /^(Skip|Set up)$/ }).count()) {
     await page.getByRole('button', { name: /^(Skip|Set up)$/ }).first().click();
