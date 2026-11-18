@@ -18,8 +18,13 @@ import com.midknightltd.hybridkit.core.KitFailure
 import com.midknightltd.hybridkit.core.Mode
 import com.midknightltd.hybridkit.core.Side
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 /**
@@ -27,14 +32,20 @@ import kotlinx.serialization.json.Json
  * (the contest FAQ: "you create a separate model instance for each configuration"). The side of each answer is read
  * from `response.inferenceSource` and nothing else.
  */
-class FirebaseEngine : ModelEngine {
+class FirebaseEngine(
+    /** Where a model is built. Building one makes an HTTP client, which took over 5 s on a busy phone. */
+    private val buildOn: CoroutineDispatcher = Dispatchers.Default,
+) : ModelEngine {
     private val instances = ConcurrentHashMap<InstanceSpec, GenerativeModel>()
     private val json = Json { ignoreUnknownKeys = true }
 
     fun model(spec: InstanceSpec): GenerativeModel = instances.getOrPut(spec) { build(spec) }
 
+    /** The model for [spec], built off the main thread the first time (an "app not responding" otherwise). */
+    private suspend fun modelOffMain(spec: InstanceSpec): GenerativeModel = instances[spec] ?: withContext(buildOn) { model(spec) }
+
     override suspend fun generateText(spec: InstanceSpec, prompt: KitPrompt): EngineReply<String> {
-        val model = model(spec)
+        val model = modelOffMain(spec)
         val response = model.generateContent(prompt.toContent())
         val side = response.side()
         val text = response.text ?: throw KitFailure(FailureKind.BAD_OUTPUT, "empty answer")
@@ -42,8 +53,8 @@ class FirebaseEngine : ModelEngine {
     }
 
     override suspend fun <T : Any> generateObject(spec: InstanceSpec, prompt: KitPrompt, schema: KitSchema<T>): EngineReply<T> {
-        val model = model(spec)
-        val response = model.generateObject(schema.firebase(), prompt.toContent())
+        val model = modelOffMain(spec)
+        val response = model.generateObject(schema.firebase().withoutBounds(), prompt.toContent())
         val raw = response.response.text.orEmpty()
         val value: T = runCatching { response.getObject() }.getOrNull()
             ?: runCatching { json.decodeFromString(schema.serializer, raw) }.getOrNull()
@@ -53,7 +64,7 @@ class FirebaseEngine : ModelEngine {
     }
 
     override fun streamText(spec: InstanceSpec, prompt: KitPrompt): Flow<EngineChunk> =
-        model(spec).generateContentStream(prompt.toContent()).map { EngineChunk(it.text.orEmpty(), it.side()) }
+        flow { emitAll(modelOffMain(spec).generateContentStream(prompt.toContent())) }.map { EngineChunk(it.text.orEmpty(), it.side()) }
 
     private fun build(spec: InstanceSpec): GenerativeModel {
         val cloudConfig = generationConfig {

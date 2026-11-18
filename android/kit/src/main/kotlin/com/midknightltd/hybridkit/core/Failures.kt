@@ -68,7 +68,21 @@ object Failures {
             chain.any { it is IOException } -> FailureKind.OFFLINE
             else -> FailureKind.OTHER
         }
-        return KitFailure(kind, error.message ?: kind.word, error, status)
+        val wait = if (kind == FailureKind.RATE_LIMITED) retryAfterMs(text) else null
+        return KitFailure(kind, error.message ?: kind.word, error, status, wait)
+    }
+
+    private val retryDelay = Regex(""""retryDelay"\s*:\s*"([\d.]+)s"""")
+    private val retryIn = Regex("""retry in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?""", RegexOption.IGNORE_CASE)
+
+    /** The wait a 429 asks for: RetryInfo's retryDelay first, else "Please retry in 11h24m11.89s." in the message. */
+    fun retryAfterMs(text: String): Long? {
+        retryDelay.find(text)?.let { return Math.round(it.groupValues[1].toDouble() * 1000) }
+        val m = retryIn.find(text) ?: return null
+        val (h, min, sec) = m.destructured
+        if (h.isEmpty() && min.isEmpty() && sec.isEmpty()) return null
+        val seconds = ((h.toLongOrNull() ?: 0L) * 60 + (min.toLongOrNull() ?: 0L)) * 60 + (sec.toDoubleOrNull() ?: 0.0)
+        return Math.round(seconds * 1000)
     }
 
     private fun genAiCode(t: Throwable): Int? {

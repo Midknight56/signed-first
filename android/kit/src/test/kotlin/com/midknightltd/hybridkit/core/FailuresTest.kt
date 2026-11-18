@@ -67,4 +67,19 @@ class FailuresTest {
         val f = KitFailure(FailureKind.CLOUD_OFF)
         assertEquals(f, Failures.classify(f))
     }
+
+    // Spec A 9a, T22: the wait a 429 asks for, read from the message when there is no RetryInfo.
+    @Test fun theWaitIsReadFromTheMessage() {
+        val body = """Unexpected Response: {"error":{"code": 429,"message":"Quota exceeded. Please retry in 11h24m11.89s.","status":"RESOURCE_EXHAUSTED"}}"""
+        assertEquals(41_051_890L, Failures.classify(ServerException(body, null)).retryAfterMs)
+    }
+
+    @Test fun theWaitIsReadFromRetryInfo() {
+        val body = """Unexpected Response: {"error":{"code": 429,"status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"41s"}]}}"""
+        assertEquals(41_000L, Failures.classify(ServerException(body, null)).retryAfterMs)
+    }
+
+    @Test fun noWaitWhenTheErrorNamesNone() {
+        assertEquals(null, Failures.classify(QuotaExceededException("quota exceeded", null)).retryAfterMs)
+    }
 }

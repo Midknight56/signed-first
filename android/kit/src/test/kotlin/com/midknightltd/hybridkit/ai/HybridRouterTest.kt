@@ -269,4 +269,37 @@ class HybridRouterTest {
         assertEquals(6, records.single().payloadBytes)
         assertEquals("gemini-a", records.single().cloudModel)
     }
+
+    // An answer that breaks the full schema is refused as a whole: one retry with the rule, then the app's plain path.
+    private val guard = com.midknightltd.hybridkit.guard.SchemaGuard(
+        com.midknightltd.hybridkit.guard.DirSchemaSource(java.io.File(javaClass.classLoader!!.getResource("schemas/enums.json")!!.toURI()).parentFile),
+    )
+    private val tenSchema = KitSchema(Rows.serializer(), "ai/ten.schema.json") { error("the fake never reads it") }
+    private fun rows(n: Int): JsonElement = Json.parseToJsonElement("""{"items":[${List(n) { """{"name":"sofa","qty":1}""" }.joinToString(",")}]}""")
+
+    @Test fun anAnswerThatBreaksABoundTheModelNeverSawIsRefusedWhole() = runTest {
+        val router = router().apply { register(feature("f", Mode.PREFER_ON_DEVICE)) }
+        fake.script(FakeAnswer("f", obj = rows(11)))
+        val result = router.objChecked("f", KitPrompt("Line: sofa"), tenSchema, guard)
+        assertNull(result.value)
+        assertEquals(Side.APP, result.side)
+        assertEquals(2, fake.calls.size)
+        assertTrue(fake.calls[1].prompt.contains("Your last answer broke this rule: /items"), fake.calls[1].prompt)
+    }
+
+    @Test fun anAnswerInsideTheBoundsPassesTheFullCheck() = runTest {
+        val router = router().apply { register(feature("f", Mode.PREFER_ON_DEVICE)) }
+        fake.script(FakeAnswer("f", obj = rows(10)))
+        val result = router.objChecked("f", KitPrompt("Line: sofa"), tenSchema, guard)
+        assertEquals(10, result.value!!.items.size)
+        assertEquals(1, fake.calls.size)
+    }
+
+    @Test fun theRetryCanPass() = runTest {
+        val router = router().apply { register(feature("f", Mode.PREFER_ON_DEVICE)) }
+        fake.script(FakeAnswer("f", match = "broke this rule", obj = rows(2)), FakeAnswer("f", obj = rows(11)))
+        val result = router.objChecked("f", KitPrompt("Line: sofa"), tenSchema, guard)
+        assertEquals(2, result.value!!.items.size)
+        assertEquals(1, result.rejects.size)
+    }
 }

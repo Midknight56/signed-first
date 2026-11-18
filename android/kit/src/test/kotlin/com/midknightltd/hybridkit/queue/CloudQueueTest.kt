@@ -103,6 +103,37 @@ class CloudQueueTest {
         assertEquals(0, job.modelIndex, "starts the list again after the wait")
     }
 
+    // Spec A 9a, T22: a wait longer than the backoff cap means this model is spent now.
+    private val longWait = KitFailure(FailureKind.RATE_LIMITED, "Please retry in 11h24m11.89s.", retryAfterMs = 41_051_890L)
+
+    @Test fun aLongWaitOnAOneNameListWaitsForTheQuotaAtOnce() {
+        val p = ExponentialBackoff(random = Random(1), jitterMs = 0)
+        val now = 1_763_400_000_000L
+        val job = p.afterFailure(CloudJob("j", "k"), longWait, 1, now)
+        assertEquals(JobStatus.WAITING_QUOTA, job.status)
+        assertEquals(0, job.modelIndex)
+        assertEquals(now + 41_051_890L, job.nextTryAt)
+    }
+
+    @Test fun aLongWaitHandsTheJobToTheNextModelAtOnce() {
+        val p = ExponentialBackoff(random = Random(1), jitterMs = 0)
+        val now = 1_763_400_000_000L
+        val job = p.afterFailure(CloudJob("j", "k"), longWait, 3, now)
+        assertEquals(JobStatus.WAITING, job.status)
+        assertEquals(1, job.modelIndex)
+        assertEquals(0, job.quotaHits)
+        assertEquals(now + 15_000L, job.nextTryAt, "the next model does not inherit this model's wait")
+    }
+
+    @Test fun aShortWaitIsKeptOnTheSameModel() {
+        val p = ExponentialBackoff(random = Random(1), jitterMs = 0)
+        val now = 1_763_400_000_000L
+        val job = p.afterFailure(CloudJob("j", "k"), KitFailure(FailureKind.RATE_LIMITED, retryAfterMs = 40_000L), 3, now)
+        assertEquals(0, job.modelIndex)
+        assertEquals(1, job.quotaHits)
+        assertEquals(now + 40_000L, job.nextTryAt)
+    }
+
     @Test fun topOfTheNextHour() {
         assertEquals(1_763_402_400_000L, topOfNextHour(1_763_400_000_000L))
         assertEquals(1_763_402_400_000L + 3_600_000L, topOfNextHour(1_763_402_400_000L))

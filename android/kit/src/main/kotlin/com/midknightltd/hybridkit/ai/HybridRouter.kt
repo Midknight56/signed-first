@@ -1,5 +1,7 @@
 package com.midknightltd.hybridkit.ai
 
+import kotlinx.serialization.json.Json
+import com.midknightltd.hybridkit.guard.SchemaGuard
 import com.midknightltd.hybridkit.core.Clock
 import com.midknightltd.hybridkit.core.DeviceOption
 import com.midknightltd.hybridkit.core.FailureKind
@@ -223,6 +225,35 @@ class HybridRouter(
             if (third != null && rule3 == null) return Checked(third.value, third.side, third, rejects, null)
         }
         return Checked(null, Side.APP, null, rejects, lastFailure)
+    }
+
+    /**
+     * A typed call whose answer must pass the FULL shared schema file [KitSchema.guardFile], bounds included (the model
+     * itself sees no bounds, see withoutBounds), then [check]. An answer that breaks the schema is refused as a whole:
+     * never trimmed, never with rows dropped. One retry with [retryLine], then Side.APP for the plain failed state.
+     */
+    suspend fun <T : Any> objChecked(
+        featureId: String,
+        prompt: KitPrompt,
+        schema: KitSchema<T>,
+        guard: SchemaGuard,
+        cloudOnSecondFail: Boolean = false,
+        check: (T) -> String? = { null },
+    ): Checked<T> {
+        val file = requireNotNull(schema.guardFile) { "objChecked needs the schema's shared file" }
+        var lastText = ""
+        return checked(
+            featureId, prompt,
+            call = { p, side -> obj(featureId, p, schema, side).also { if (it is RunResult.Ok) lastText = it.reply.text } },
+            check = { value -> schemaRule(guard, file, lastText) ?: check(value) },
+            cloudOnSecondFail = cloudOnSecondFail,
+        )
+    }
+
+    private fun schemaRule(guard: SchemaGuard, file: String, text: String): String? {
+        val element = runCatching { Json.parseToJsonElement(text) }.getOrNull() ?: return "the answer must be JSON"
+        val error = guard.check(file, element).errors.firstOrNull() ?: return null
+        return "${error.path.ifEmpty { "/" }} ${error.message}"
     }
 
     /** For tests: the instance specs built so far. */

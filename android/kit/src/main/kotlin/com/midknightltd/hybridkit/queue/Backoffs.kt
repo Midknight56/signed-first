@@ -49,7 +49,11 @@ class ExponentialBackoff(
             return job.copy(tries = tries, status = JobStatus.FAILED, lastError = failure.kind.word, updatedAt = nowMs)
         }
         if (failure.kind == FailureKind.RATE_LIMITED) {
-            val hits = job.quotaHits + 1
+            // A wait longer than the backoff cap means this model is spent now (spec A 9a, T22): step down at once,
+            // and on a spent list wait for the quota. Another model does not inherit this model's wait.
+            val asked = failure.retryAfterMs
+            val spentNow = asked != null && asked > capMs
+            val hits = if (spentNow) maxOf(job.quotaHits + 1, stepAfterHits) else job.quotaHits + 1
             if (hits >= stepAfterHits) {
                 val nextIndex = job.modelIndex + 1
                 if (nextIndex >= modelCount) {
@@ -58,7 +62,7 @@ class ExponentialBackoff(
                         status = JobStatus.WAITING_QUOTA,
                         modelIndex = 0,
                         quotaHits = 0,
-                        nextTryAt = topOfNextHour(nowMs),
+                        nextTryAt = if (asked != null) nowMs + asked else topOfNextHour(nowMs),
                         lastError = failure.kind.word,
                         updatedAt = nowMs,
                     )
@@ -68,7 +72,7 @@ class ExponentialBackoff(
                     status = JobStatus.WAITING,
                     modelIndex = nextIndex,
                     quotaHits = 0,
-                    nextTryAt = nowMs + waitFor(job.tries),
+                    nextTryAt = nowMs + if (spentNow) waitFor(job.tries) else maxOf(waitFor(job.tries), asked ?: 0L),
                     lastError = failure.kind.word,
                     updatedAt = nowMs,
                 )
@@ -77,7 +81,7 @@ class ExponentialBackoff(
                 tries = tries,
                 status = JobStatus.WAITING,
                 quotaHits = hits,
-                nextTryAt = nowMs + waitFor(job.tries),
+                nextTryAt = nowMs + maxOf(waitFor(job.tries), asked ?: 0L),
                 lastError = failure.kind.word,
                 updatedAt = nowMs,
             )

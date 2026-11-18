@@ -52,6 +52,8 @@ class KitFailure(
     message: String = kind.word,
     cause: Throwable? = null,
     val httpStatus: Int? = null,
+    /** The wait a 429 asked for (RetryInfo, or "Please retry in 11h24m11.89s" in the message), or null. */
+    val retryAfterMs: Long? = null,
 ) : RuntimeException(message, cause)
 
 /** A clock that tests can move. */
