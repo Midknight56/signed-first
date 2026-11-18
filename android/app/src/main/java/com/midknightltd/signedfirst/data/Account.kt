@@ -48,6 +48,8 @@ class LocalOnlyAccount(initial: SignInState = SignInState.NeedsSignal, var accep
     private val s = MutableStateFlow(initial)
     override val state: StateFlow<SignInState> get() = s
     val written = mutableMapOf<String, JsonObject>()
+    /** How many writes this account refused (tests count the sync's retries). */
+    var refusals = 0
 
     override suspend fun ensure(online: Boolean): SignInState = s.value
 
@@ -56,7 +58,7 @@ class LocalOnlyAccount(initial: SignInState = SignInState.NeedsSignal, var accep
     val log = mutableListOf<Logged>()
 
     override suspend fun write(path: String, data: JsonObject): Boolean {
-        if (!acceptWrites) return false
+        if (!acceptWrites) { refusals++; return false }
         written[path] = data
         log += Logged("set", path, cloudFields(data))
         return true
