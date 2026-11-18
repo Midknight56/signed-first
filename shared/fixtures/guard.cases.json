@@ -492,6 +492,18 @@
         }
       ],
       "daysAdded": 0
+    },
+    {
+      "id": "G18c",
+      "ask": "add two pot lights in the hall, client supplies fixtures, adds one day",
+      "reply": "model/scope_draft/g18c.json",
+      "keptWorks": [
+        "add two pot lights in the hall"
+      ],
+      "dropped": 0,
+      "droppedLines": [],
+      "leftOut": [],
+      "daysAdded": 1
     }
   ],
   "reader": [

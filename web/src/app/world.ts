@@ -73,13 +73,16 @@ export interface World {
   auth: { kind: 'anon' | 'google' | 'none'; email?: string; ready: Promise<'signed_in' | 'needs_signal'>; linkGoogle(): Promise<'linked' | 'in_use' | 'cancelled' | 'other'>; signOut(): Promise<void> };
   cloudAccess: Signal<'ok' | 'failed'>;
   quotaOut: Signal<boolean>;
+  /** The second reader's model has used up its free daily limit; its job waits. Drafts are not blocked by it. */
+  readerQuotaOut: Signal<boolean>;
   handlers: Partial<Record<FeatureId, (payload: Json) => Promise<Json>>>;
   onJobDone: Set<(feature: string, result: Json, payload: Json | null) => void>;
 }
 
 export async function makeWorld(): Promise<World> {
   const q = new URLSearchParams(location.search);
-  const fake = q.get('fake') === '1';
+  // The test model exists only in a dev server or a test build (vite build --mode test); a release build has none.
+  const fake = (import.meta.env.DEV || import.meta.env.MODE === 'test') && q.get('fake') === '1';
   const kv = fake ? createMemoryStore() : createIdbStore('signed-first', 'kv');
   const db = new Db(kv);
   await db.load();
@@ -167,9 +170,17 @@ export async function makeWorld(): Promise<World> {
   // Test mode: quota=1 starts with today's cloud limit used up.
   const quotaForced = fake && q.get('quota') === '1';
   quotaOut.value = quotaForced;
-  queue.subscribe((s) => (quotaOut.value = quotaForced || s.waitingForCloud));
+  // Each model list has its own free daily limits: a job on the second reader's model waiting for its quota does not
+  // block drafts on the draft models (cloud_model_list), and the reader shows its own waiting state.
+  const readerQuotaOut = signal(false);
+  const listOf = (feat: string) => FEATURES.find((f) => f.id === feat)?.modelListKey ?? 'cloud_model_list';
+  queue.subscribe(() => void jobStore.list().then((jobs) => {
+    const waiting = jobs.filter((j) => j.status === 'waiting_quota');
+    quotaOut.value = quotaForced || waiting.some((j) => listOf(j.feature) === 'cloud_model_list');
+    readerQuotaOut.value = waiting.some((j) => listOf(j.feature) === 'second_reader_model');
+  }));
 
-  const w: World = { fake, db, kv, signal: sig, online, gate, gateState, config, configFetchedAt, router, ledger, queue, jobStore, sentLog, telemetry, ...(cloud ? { cloud } : {}), events: evts, backend, auth, cloudAccess, quotaOut, handlers, onJobDone };
+  const w: World = { fake, db, kv, signal: sig, online, gate, gateState, config, configFetchedAt, router, ledger, queue, jobStore, readerQuotaOut, sentLog, telemetry, ...(cloud ? { cloud } : {}), events: evts, backend, auth, cloudAccess, quotaOut, handlers, onJobDone };
   void fetchConfig(w);
   queue.start();
   return w;

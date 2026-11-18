@@ -183,5 +183,8 @@ describe('A1 supplies statements (spec 5.2 step 6c, lead pick 17 Nov)', () => {
   it.each([
     ['client supplies fixtures', true], ['homeowner provided the tile', true], ['the customer will bring the vanity', true],
     ['move the outlet by the door', false], ['supply and install a new sink', false], ['add two pot lights in the hall', false],
+    // A source that also names other work is not only a supplies statement (cloud answer of 17 Nov, 9:52 PM).
+    ['add two pot lights in the hall, client supplies fixtures, adds one day', false],
+    ['client supplies fixtures; owner provided the tile', true],
   ])('%s -> %s', (source, yes) => expect(isSuppliesStatement(source)).toBe(yes));
 });
