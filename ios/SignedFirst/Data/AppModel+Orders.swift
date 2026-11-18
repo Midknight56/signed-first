@@ -118,6 +118,7 @@ extension AppModel {
 
   func deleteDraft(_ o: OrderRecord) {
     guard o.status == .draft, let job = job(o.jobId) else { return }
+    replaceSpans.removeValue(forKey: o.id)?.end("cancelled")
     do {
       try store.remove([("order", "\(job.id)/\(o.id)")])
       reload()
@@ -263,6 +264,7 @@ extension AppModel {
     var writes: [(kind: String, id: String, value: any Encodable)] = [("order", "\(job.id)/\(signed.id)", signed), ("job", j.id, j)]
     if let voided { writes.append(("order", "\(job.id)/\(voided.id)", voided)) }
     guard put(writes) else { throw SigningError.saveFailed }
+    replaceSpans.removeValue(forKey: current.id)?.end("success")
     return signed
   }
 
@@ -340,6 +342,46 @@ extension AppModel {
 
   func ledgerCsv(_ job: JobRecord) -> String { LedgerCsv.build(exportOrders(job)) }
 
+  /// "Replace this extra": the new draft, with replace_start; replace_done comes when it is signed or dropped.
+  func startReplace(_ o: OrderRecord) -> OrderRecord? {
+    let span = begin("replace")
+    guard let d = replaceDraft(from: o) else { span.end("failed"); return nil }
+    replaceSpans[d.id] = span
+    return d
+  }
+
+  /// One order's PDF with pdf_start and pdf_done. Nil when it could not be made.
+  func orderPdf(_ o: OrderRecord) -> URL? {
+    let span = begin("pdf")
+    guard let src = pdfSource(o) else { span.end("failed"); return nil }
+    let url = shareFile(PdfModel.fileName(number: o.number, orderKey: o.orderKey))
+    do {
+      try PdfRenderer.render(PdfModel.build(src), strokes: src.strokes).write(to: url)
+      span.end("success")
+      return url
+    } catch {
+      span.end("failed")
+      return nil
+    }
+  }
+
+  /// A file in the share folder, made if missing.
+  func shareFile(_ name: String) -> URL {
+    try? FileManager.default.createDirectory(at: shareFolder, withIntermediateDirectories: true)
+    return shareFolder.appending(path: name)
+  }
+
+  /// Every saved record as JSON lines, for Save a copy (Account).
+  func exportRecords() -> URL? {
+    let url = shareFile("saved-records.json")
+    do {
+      try Data(journal.map(\.documentJson).joined(separator: "\n").utf8).write(to: url)
+      return url
+    } catch {
+      return nil
+    }
+  }
+
   func ledgerPdf(_ job: JobRecord) -> PdfModel {
     let blocks = LedgerPdf.blocks(businessName: business?.businessName ?? "", jobName: job.name, clientName: job.clientName, currency: job.currency,
                                   contractCents: job.contractCents, summary: job.summary?.text, orders: exportOrders(job))
@@ -350,14 +392,14 @@ extension AppModel {
   /// the format and the outcome (Android Ledger.kt exportLedger). Nil when the file could not be made.
   func exportLedger(_ job: JobRecord, pdf: Bool) -> URL? {
     let format = pdf ? "pdf" : "csv"
-    telemetry.log("export_start")
-    let url = FileManager.default.temporaryDirectory.appending(path: "ledger-\(job.jobKey).\(format)")
+    log("export_start")
+    let url = shareFile("ledger-\(job.jobKey).\(format)")
     do {
       if pdf { try PdfRenderer.render(ledgerPdf(job), strokes: []).write(to: url) } else { try Data(ledgerCsv(job).utf8).write(to: url) }
-      telemetry.log("export_done", ["format": .word(format), "outcome": .word("success")])
+      log("export_done", ["format": .word(format), "outcome": .word("success")])
       return url
     } catch {
-      telemetry.log("export_done", ["format": .word(format), "outcome": .word("failed")])
+      log("export_done", ["format": .word(format), "outcome": .word("failed")])
       return nil
     }
   }

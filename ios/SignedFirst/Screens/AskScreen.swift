@@ -12,6 +12,7 @@ struct AskScreen: View {
   @State private var text = ""
   @State private var showExamples = false
   @State private var pointed = false
+  @State private var span: Span?
   @FocusState private var focused: Bool
 
   private var ready: Bool { clean(text).count >= 8 }
@@ -58,6 +59,7 @@ struct AskScreen: View {
       Button(T("ask.byHand")) { byHand() }.buttonStyle(.paper(.text, full: true))
     }
     .safeAreaInset(edge: .bottom) { draftBar }
+    .trackSpan("extra", $span)
     .navigationTitle(T("ask.title"))
     .navigationBarTitleDisplayMode(.inline)
     .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
@@ -107,6 +109,7 @@ struct AskScreen: View {
   }
 
   private func replace(with id: String) {
+    span?.end("success")
     if !nav.home.isEmpty { nav.home.removeLast() }
     nav.home.append(.card(id))
   }

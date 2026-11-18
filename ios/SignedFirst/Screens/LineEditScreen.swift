@@ -21,6 +21,7 @@ struct LineEditScreen: View {
   @State private var errors: [String: String] = [:]
   @State private var confirmDelete = false
   @State private var loaded = false
+  @State private var span: Span?
 
   private var order: OrderRecord? { app.order(orderId) }
   private var rated: [Trade] {
@@ -79,6 +80,7 @@ struct LineEditScreen: View {
       }
       Button(T("common.done")) { done() }.buttonStyle(.paper(.primary, full: true))
     }
+    .trackSpan("line_edit", $span)
     .navigationTitle(T("line.title"))
     .navigationBarTitleDisplayMode(.inline)
     .confirmationDialog(T("line.deleteConfirm"), isPresented: $confirmDelete, titleVisibility: .visible) {
@@ -104,13 +106,17 @@ struct LineEditScreen: View {
     }
   }
 
+  /// Hours and minutes of a line's time, for the two steppers.
+  static func split(_ minutes: Int) -> (hours: Int, minutes: Int) { (minutes / 60, minutes % 60) }
+  static let minuteRange = 0...59
+
   @ViewBuilder private var hoursEditor: some View {
     VStack(alignment: .leading, spacing: Tokens.space.tight) {
       Text(T("line.hours")).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
       FlowRow {
-        Counter(label: "\(hoursPart) h", value: $hoursPart, range: 0...100)
+        Counter(label: "\(T("line.hours")): \(hoursPart)", value: $hoursPart, range: 0...100)
           .onChange(of: hoursPart) { _, _ in typed() }
-        Counter(label: "\(minutesPart) min", value: $minutesPart, range: 0...55, step: 5)
+        Counter(label: "\(T("line.minutes")): \(minutesPart)", value: $minutesPart, range: Self.minuteRange)
           .onChange(of: minutesPart) { _, _ in typed() }
       }
       if let from = line.minutesFrom { Hint(T("line.from.\(from.rawValue)")) }
@@ -159,7 +165,7 @@ struct LineEditScreen: View {
       line.trade = first
     }
     qtyText = Fmt.milliText(line.qtyMilli)
-    if let m = line.minutes { hoursPart = m / 60; minutesPart = (m % 60) / 5 * 5; hasHours = true }
+    if let m = line.minutes { (hoursPart, minutesPart) = Self.split(m); hasHours = true }
   }
 
   private func typed() {
@@ -181,8 +187,7 @@ struct LineEditScreen: View {
     if let per = item.minutesPerUnit, let qty = Num.parseQtyMilli(qtyText), let m = try? Num.roundHalfAway(try Num.mul(per, qty), 1000) {
       line.minutes = m
       line.minutesFrom = .book
-      hoursPart = m / 60
-      minutesPart = (m % 60) / 5 * 5
+      (hoursPart, minutesPart) = Self.split(m)
       hasHours = true
     }
     if line.work.isEmpty { line.work = item.name }
@@ -246,6 +251,7 @@ struct LineEditScreen: View {
     }
     if app.saveOrder(o) {
       if let saved = app.order(o.id) { app.ai.scheduleIntro(saved); app.ai.queueSecondReader(saved) }
+      span?.end("success")
       pop()
     }
   }
@@ -253,7 +259,10 @@ struct LineEditScreen: View {
   private func remove() {
     guard var o = order else { return }
     o.lines.removeAll { $0.id == line.id }
-    if app.saveOrder(o) { pop() }
+    if app.saveOrder(o) {
+      span?.end("success")
+      pop()
+    }
   }
 
   private func pop() {

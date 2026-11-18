@@ -87,6 +87,7 @@ struct ItemEditSheet: View {
   @State private var errors: [String: String] = [:]
   @State private var confirmDelete = false
   @State private var loaded = false
+  @State private var span: Span?
 
   var body: some View {
     NavigationStack {
@@ -129,6 +130,7 @@ struct ItemEditSheet: View {
       }
       .onAppear(perform: load)
     }
+    .trackSpan("price_item_save", $span)
   }
 
   private var unitPicker: some View {
@@ -172,6 +174,7 @@ struct ItemEditSheet: View {
     r.confirmed = confirmed
     if app.savePriceItem(r) {
       for o in app.orders where o.status == .draft { app.saveOrder(o, bumpRevision: false) }
+      span?.end("success", ["kind": .word(kind == .task ? "task" : "material")])
       dismiss()
     }
   }
@@ -187,6 +190,7 @@ struct RatesScreen: View {
   @State private var taxLabel = "Tax"
   @State private var error: String?
   @State private var loaded = false
+  @State private var span: Span?
 
   var body: some View {
     Screen {
@@ -208,6 +212,7 @@ struct RatesScreen: View {
     }
     .navigationTitle(T("rates.title"))
     .navigationBarTitleDisplayMode(.inline)
+    .trackSpan("rate_card_save", $span)
     .onAppear {
       guard !loaded, let b = app.business else { return }
       loaded = true
@@ -228,7 +233,11 @@ struct RatesScreen: View {
     b.markupBp = SetupScreen.basisPoints(markup)
     b.taxBp = SetupScreen.basisPoints(tax)
     b.taxLabel = taxLabel
-    if app.saveBusiness(b) { error = nil; dismiss() } else { error = T("rates.saveFailed") }
+    if app.saveBusiness(b) {
+      error = nil
+      span?.end("success")
+      dismiss()
+    } else { error = T("rates.saveFailed") }
   }
 }
 

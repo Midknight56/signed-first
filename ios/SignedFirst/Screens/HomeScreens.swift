@@ -173,6 +173,7 @@ struct JobEditScreen: View {
   @State private var nameError: String?
   @State private var confirmDelete = false
   @State private var loaded = false
+  @State private var span: Span?
 
   private var existing: JobRecord? { jobId.flatMap(app.job) }
 
@@ -200,6 +201,7 @@ struct JobEditScreen: View {
         Button(T("jobEdit.delete")) { confirmDelete = true }.buttonStyle(.paper(.danger, full: true))
       }
     }
+    .trackSpan("job_create", $span, on: jobId == nil)
     .navigationTitle(existing == nil ? T("jobEdit.titleNew") : T("jobEdit.title"))
     .navigationBarTitleDisplayMode(.inline)
     .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
@@ -250,6 +252,7 @@ struct JobEditScreen: View {
       app.saveJob(j)
       if thenAsk { nav.home.removeLast(); nav.home.append(.ask(jobId: j.id, prefill: "")) } else { nav.home.removeLast() }
     } else if let j = app.makeJob(name: name, client: client, site: site, contact: contact, contractCents: contract) {
+      span?.end("success")
       nav.home.removeLast()
       nav.home.append(thenAsk ? .ask(jobId: j.id, prefill: "") : .job(j.id))
     }

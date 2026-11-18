@@ -49,7 +49,7 @@ struct SignedExtraScreen: View {
           .buttonStyle(.paper(.primary, full: true)).disabled(pdfBusy)
         if pdfError { ErrorLine(T("signed.pdfFailed")) }
         if o.status == .declined {
-          Button(T("extra.newDraft")) { if let d = app.replaceDraft(from: o) { nav.home.removeLast(); nav.home.append(.card(d.id)) } }.buttonStyle(.paper(.secondary, full: true))
+          Button(T("extra.newDraft")) { if let d = app.startReplace(o) { nav.home.removeLast(); nav.home.append(.card(d.id)) } }.buttonStyle(.paper(.secondary, full: true))
         }
         if let r = o.secondReader, r.status == .missed, let m = r.missed?.first, o.status == .signed {
           PaperCard(wash: true) {
@@ -66,7 +66,7 @@ struct SignedExtraScreen: View {
         if o.status == .signed {
           ToolbarItem(placement: .topBarTrailing) {
             Menu {
-              Button(T("extra.replace")) { if let d = app.replaceDraft(from: o) { nav.home.append(.card(d.id)) } }
+              Button(T("extra.replace")) { if let d = app.startReplace(o) { nav.home.append(.card(d.id)) } }
               Button(T("extra.void"), role: .destructive) { voiding = true }
             } label: { Image(systemName: Tokens.icon.more).frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
               .accessibilityLabel("More")
@@ -140,13 +140,11 @@ struct SignedExtraScreen: View {
   private func share(_ o: OrderRecord) {
     pdfBusy = true
     pdfError = false
-    guard let src = app.pdfSource(o) else { pdfError = true; pdfBusy = false; return }
-    do {
-      let url = FileManager.default.temporaryDirectory.appending(path: PdfModel.fileName(number: o.number, orderKey: o.orderKey))
-      try PdfRenderer.render(PdfModel.build(src), strokes: src.strokes).write(to: url)
+    if let url = app.orderPdf(o) {
       shareURL = [url]
       sharing = true
-    } catch { pdfError = true }
+      app.log("pdf_share")
+    } else { pdfError = true }
     pdfBusy = false
   }
 }
@@ -158,6 +156,7 @@ struct VoidSheet: View {
   @Binding var voiding: Bool
   @State private var reason = ""
   @State private var pointed = false
+  @State private var span: Span?
   @FocusState private var focused: Bool
 
   private let whyFirst = "Say why first." // words-ok: no key
@@ -169,7 +168,7 @@ struct VoidSheet: View {
       Text(T("extra.void")).font(Tokens.title(22))
       Field(label: T("extra.why"), text: $reason, limit: 120,
             need: pointed && missing ? NeedMark(id: "void-why-needed", words: whyFirst) : nil, focus: $focused)
-      Button(T("extra.voidIt")) { if app.voidOrder(order, reason: reason) { voiding = false } }
+      Button(T("extra.voidIt")) { if app.voidOrder(order, reason: reason) { span?.end("success"); voiding = false } }
         .buttonStyle(.paper(.danger, full: true)).disabled(missing)
         .accessibilityIdentifier("void-it")
         .greyTap(missing ? point : nil)
@@ -177,5 +176,6 @@ struct VoidSheet: View {
       Button(T("extra.keepIt")) { voiding = false }.buttonStyle(.paper(.secondary, full: true))
     }
     .padding(Tokens.edge).frame(maxWidth: .infinity, alignment: .leading).background(Tokens.paper).presentationDetents([.medium])
+    .trackSpan("void", $span)
   }
 }

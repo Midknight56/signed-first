@@ -240,6 +240,7 @@
   "home.draftCount": "{n} {n|draft|drafts}",
   "home.empty": "No jobs yet.",
   "home.error": "Your jobs could not load.",
+  "err.load": "Your saved work on this device could not be read. Nothing was changed.",
   "home.jobs": "Jobs",
   "home.newExtra": "New extra",
   "home.newJob": "New job",

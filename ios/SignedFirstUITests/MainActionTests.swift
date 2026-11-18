@@ -41,6 +41,9 @@ final class MainActionTests: XCTestCase {
     XCTAssertTrue(reason.label.contains("Check the details first"), "reason reads: \(reason.label)")
     app.buttons["get-signed"].tap()
     XCTAssertTrue(app.buttons["These details are right"].waitForExistence(timeout: 5), "a tap on the greyed button did not open the details")
+    // Each material says who supplies it (spec 3.8, web draft.tsx details sheet).
+    let supplies = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Who supplies it")).firstMatch
+    XCTAssertTrue(supplies.exists, "no Who supplies it row on the details sheet")
   }
 
   /// No unfilled word form, like "{n|draft|drafts}", reaches the screen.

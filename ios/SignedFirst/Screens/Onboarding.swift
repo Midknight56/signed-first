@@ -66,6 +66,7 @@ struct SetupScreen: View {
   @State private var tax = ""
   @State private var busy = false
   @State private var showError = false
+  @State private var span: Span?
   @FocusState private var focus: Bool
 
   private var canSave: Bool {
@@ -116,6 +117,7 @@ struct SetupScreen: View {
       .navigationBarTitleDisplayMode(.large)
       .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
     }
+    .trackSpan("setup", $span)
   }
 
   private func save() {
@@ -124,13 +126,19 @@ struct SetupScreen: View {
     form.taxBp = Self.basisPoints(tax)
     guard app.setupError(form) == nil else { showError = true; return }
     busy = true
-    if app.saveSetup(form) { onDone() } else { showError = true }
+    if app.saveSetup(form) {
+      span?.end("success", ["ready_workspace": .word("false")])
+      onDone()
+    } else { showError = true }
     busy = false
   }
 
   private func useReady() {
     busy = true
-    if app.loadReadyWorkspace() { onDone() } else { showError = true }
+    if app.loadReadyWorkspace() {
+      span?.end("success", ["ready_workspace": .word("true")])
+      onDone()
+    } else { showError = true }
     busy = false
   }
 
@@ -169,10 +177,23 @@ struct ModelGateScreen: View {
       }
       Button(T("common.continue")) { dismiss() }.buttonStyle(.paper(.primary, full: true))
     }
-    if inSheet {
-      NavigationStack { content.navigationTitle(T("gate.title")).navigationBarTitleDisplayMode(.inline) }
-    } else {
-      content.navigationTitle(T("gate.title")).navigationBarTitleDisplayMode(.inline)
+    Group {
+      if inSheet {
+        NavigationStack { content.navigationTitle(T("gate.title")).navigationBarTitleDisplayMode(.inline) }
+      } else {
+        content.navigationTitle(T("gate.title")).navigationBarTitleDisplayMode(.inline)
+      }
+    }
+    .logView("model_gate_view", ["state": .word(Self.stateWord(state))])
+  }
+
+  /// The events table's word for the gate state; the iPhone has no download, so never can_download.
+  static func stateWord(_ s: ModelGate.State) -> String {
+    switch s {
+    case .ready: "ready"
+    case .missing(.modelDownloading): "downloading"
+    case .missing(.appleIntelligenceOff): "off"
+    default: "missing"
     }
   }
 

@@ -130,3 +130,21 @@ struct AgeQuestionTests {
     #expect(app.order(o.id)?.secondReader?.status != .off)
   }
 }
+
+/// A draft queued with no signal (spec 3.7, 3.8; Android ScreensOrder.kt DraftRun.Phase.Waiting): the card says
+/// "Waiting for signal" until the queue sends it or it is taken out.
+@MainActor
+struct WaitingForSignalTests {
+  @Test func aDraftQueuedForSignalSaysWaitingUntilItLeavesTheQueue() async {
+    let app = makeModel(availability: .deviceNotEligible)
+    app.loadReadyWorkspace()
+    app.saveAdult(true)
+    app.setOffline(true)
+    let o = app.makeDraft(job: app.jobs[0], ask: "add two pot lights in the hall")!
+    #expect(!app.ai.waitsForSignal(o.id))
+    #expect(await app.ai.queueDraft(o, state: .signal))
+    #expect(app.ai.waitsForSignal(o.id), "the queued draft waits for signal")
+    app.queued.removeAll()
+    #expect(!app.ai.waitsForSignal(o.id))
+  }
+}

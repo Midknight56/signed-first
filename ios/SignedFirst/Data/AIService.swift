@@ -243,7 +243,11 @@ final class AIService {
   struct ClientSplit { var fields: Checks.ClientFields; var dropped: Int; var nothingFilled: Bool }
 
   func splitClientLine(_ line: String) async -> ClientSplit? {
-    guard deviceReady else { return nil }
+    let span = app.begin("client_line")
+    guard deviceReady else {
+      span.end("failed", ["kept": AppModel.count(0), "dropped": AppModel.count(0)])
+      return nil
+    }
     let built = app.prompts.build(.client_line, PromptFacts(line: line))
     #if DEBUG
     Demo.script(app, .clientLine, ask: line)
@@ -251,8 +255,12 @@ final class AIService {
     let outcome = await router.run(spec(.clientLine), prompt: built.text, check: { [checks] text in
       checks.clientFields(text, line: line).nothingFilled && Checks.parse(text) == nil ? .fail(rule: "Answer with only JSON.") : .pass
     })
-    guard let a = outcome.answer else { return nil }
+    guard let a = outcome.answer else {
+      span.end("failed", ["kept": AppModel.count(0), "dropped": AppModel.count(0)])
+      return nil
+    }
     let r = checks.clientFields(a.value, line: line)
+    span.end("success", ["kept": AppModel.count([r.fields.name, r.fields.siteAddress, r.fields.phone, r.fields.email].filter { !$0.isEmpty }.count), "dropped": AppModel.count(r.dropped)])
     return ClientSplit(fields: r.fields, dropped: r.dropped, nothingFilled: r.nothingFilled)
   }
 
@@ -322,6 +330,14 @@ final class AIService {
   }
 
   private func runDraft(_ o: OrderRecord, job: JobRecord, mode: InferenceMode, revision: Int, appendQuote: String? = nil) async {
+    let span = app.begin("draft")
+    let began = Date()
+    func end(_ outcome: String, _ reason: String, source: String? = nil, lines: Int = 0, dropped: Int = 0, tools: Int = 0) {
+      var p: [String: TelemetryValue] = ["lines": AppModel.count(lines), "dropped": AppModel.count(dropped), "tool_calls": AppModel.count(tools),
+                                         "ms_bucket": AppModel.msBucket(since: began), "reason": .word(reason)]
+      if let source { p["source"] = .word(source) }
+      span.end(outcome, p)
+    }
     let ask = appendQuote.map { app.scrubbed($0, job: job) } ?? o.askScrubbed ?? o.ask
     let trades = tradesWithRate(o)
     let ctx = Checks.ScopeContext(askScrubbed: ask, tradesWithRate: trades, book: app.bookItems, currency: job.currency)
@@ -351,13 +367,15 @@ final class AIService {
       let again = spec(.scopeDraft, mode: .onlyOnDevice, instructions: useToolPath ? built.instructions : nil)
       outcome = await router.run(again, prompt: HybridRouter.retryLine(Self.shortRule) + "\n\n" + built.text, tools: tools, check: check)
     }
-    if Task.isCancelled { return }
+    if Task.isCancelled { end("cancelled", "cancelled"); return }
     guard var current = app.order(o.id), current.draftRevision == revision, current.status == .draft else {
       app.draftRuns[o.id] = nil // a late answer after a hand edit is dropped (spec 3.8)
+      end("cancelled", "stale")
       return
     }
     switch outcome {
     case .failed(let kind, _):
+      end("failed", kind == .rateLimited ? "quota" : kind == .timeout ? "timeout" : kind == .badOutput ? "schema" : "error")
       if cloudCall(f) { logSent(.scopeDraft, text: built.text, answer: nil, model: nil, failure: kind) }
       if kind == .rateLimited {
         app.cloudQuotaSpent = true
@@ -377,7 +395,10 @@ final class AIService {
       current.draftSource = a.source == .onDevice ? .ON_DEVICE : .IN_CLOUD
       current.draftModel = a.modelName.map { String($0.prefix(60)) }
       app.lastChip[current.id] = ChipFacts(source: a.source, model: a.modelName, milliseconds: a.milliseconds, checksPassed: !result.failed, dropped: result.dropped)
+      let source = a.source == .onDevice ? "ON_DEVICE" : "IN_CLOUD"
+      let toolCalls = useToolPath ? recorder.accepted.count : 0
       if result.lines.isEmpty {
+        end("failed", "empty", source: source, dropped: result.dropped, tools: toolCalls)
         app.saveOrderRaw(current)
         app.draftRuns[o.id] = DraftRun(phase: .nothingFound(canAskCloud: a.source == .onDevice && app.cloudOn), revision: revision, startedAt: Date())
         return
@@ -396,7 +417,13 @@ final class AIService {
         current.lines = result.lines
         current.daysAdded = result.daysAdded
       }
-      if app.saveOrder(current) { app.draftRuns[o.id] = nil } else { app.draftRuns[o.id] = DraftRun(phase: .failed, revision: revision, startedAt: Date()) }
+      if app.saveOrder(current) {
+        app.draftRuns[o.id] = nil
+        end("success", "none", source: source, lines: result.lines.count, dropped: result.dropped, tools: toolCalls)
+      } else {
+        app.draftRuns[o.id] = DraftRun(phase: .failed, revision: revision, startedAt: Date())
+        end("failed", "error", source: source, lines: result.lines.count, dropped: result.dropped, tools: toolCalls)
+      }
       if let saved = app.order(o.id) {
         scheduleIntro(saved)
         queueSecondReader(saved)
@@ -433,11 +460,13 @@ final class AIService {
     #if DEBUG
     Demo.script(app, .clientSummary, ask: key)
     #endif
+    let span = app.begin("note")
     Task { [weak self] in
       guard let self else { return }
       let checks = self.checks
       let outcome = await self.router.run(self.spec(.clientSummary), prompt: built.text, check: { checks.intro($0).ok ? .pass : .fail(rule: "No numbers, prices, dates, hours or days.") })
-      guard var current = self.app.order(o.id), current.status == .draft else { return }
+      guard var current = self.app.order(o.id), current.status == .draft else { span.end("cancelled"); return }
+      span.end(outcome.answer == nil ? "failed" : "success", ["source": .word(outcome.answer == nil ? "APP" : "ON_DEVICE")])
       if let a = outcome.answer {
         let text = checks.intro(a.value).text
         current.note = NoteRecord(intro: text, introSource: .ON_DEVICE, model: nil, text: "")
@@ -463,6 +492,7 @@ final class AIService {
     guard app.online, app.cloudOn else {
       current.secondReader = SecondReaderRecord(status: .waiting, forRevision: revision)
       app.saveOrderRaw(current)
+      app.log("second_reader_queued")
       return
     }
     runSecondReader(current, revision: revision)
@@ -490,6 +520,7 @@ final class AIService {
     Demo.script(app, .secondReader, ask: ask, plan: router.plan(f))
     #endif
     app.readerRuns.insert(o.id)
+    let span = app.begin("second_reader")
     Task { [weak self] in
       guard let self else { return }
       let ctx = Checks.ReaderContext(askScrubbed: ask, lines: o.lines.map { ($0.source, $0.taskItemId) }, book: self.app.bookItems, currency: job.currency)
@@ -506,7 +537,10 @@ final class AIService {
       }
       #endif
       self.app.readerRuns.remove(o.id)
-      guard var current = self.app.order(o.id), current.draftRevision == revision else { return }
+      guard var current = self.app.order(o.id), current.draftRevision == revision else {
+        span.end("cancelled", ["missed": AppModel.count(0), "dropped": AppModel.count(0), "model_index": AppModel.count(0), "reason": .word("stale")])
+        return
+      }
       let now = Dates.stamp()
       switch outcome {
       case .answer(let a):
@@ -516,9 +550,14 @@ final class AIService {
                                                   forRevision: revision, missed: r.missed.map { MissedRecord(item: String($0.item.prefix(80)), quote: String($0.quote.prefix(200))) },
                                                   dropped: min(20, r.dropped), model: a.modelName.map { String($0.prefix(60)) }, at: now)
         self.app.lastChip[current.id + ".reader"] = ChipFacts(source: .inCloud, model: a.modelName, milliseconds: a.milliseconds, checksPassed: !r.failed, dropped: r.dropped)
+        span.end(r.failed ? "failed" : "success", ["missed": AppModel.count(r.missed.count), "dropped": AppModel.count(r.dropped),
+                                                    "model_index": AppModel.count(a.modelName.flatMap { f.cloudModels.firstIndex(of: $0) } ?? 0),
+                                                    "reason": .word(r.failed ? "schema" : "none")])
       case .failed(let kind, _):
         self.logSent(.secondReader, text: built.text, answer: nil, model: nil, failure: kind)
         if kind == .rateLimited { self.app.readerQuotaSpent = true }
+        span.end("failed", ["missed": AppModel.count(0), "dropped": AppModel.count(0), "model_index": AppModel.count(0),
+                            "reason": .word(kind == .rateLimited ? "quota" : kind == .badOutput ? "schema" : "error")])
         current.secondReader = SecondReaderRecord(status: kind == .badOutput ? .failed : .unavailable, forRevision: revision, at: now)
       }
       self.app.saveOrderRaw(current)
@@ -545,6 +584,7 @@ final class AIService {
     c.text = text
     c.draftRevision += 1
     let revision = c.draftRevision
+    let span = app.begin("clause")
     Task { [weak self] in
       guard let self else { return }
       let checks = self.checks
@@ -564,11 +604,13 @@ final class AIService {
         c.model = a.modelName.map { String($0.prefix(60)) }
         c.readAt = Dates.stamp()
         c.reviewedRevision = -1
+        span.end("success", ["source": .word(a.source == .onDevice ? "ON_DEVICE" : "IN_CLOUD"), "cards": AppModel.count(r.cards.count), "dropped": AppModel.count(r.dropped)])
         guard self.app.clause?.draftRevision ?? 0 < revision else { return }
         self.app.saveClause(c)
         done(true)
       case .failed(let kind, _):
         if kind == .rateLimited { self.app.cloudQuotaSpent = true }
+        span.end("failed", ["cards": AppModel.count(0), "dropped": AppModel.count(0)])
         if kind == .offline || kind == .deviceMissing || kind == .cloudOff {
           c.status = .waiting
           self.app.saveClause(c)
@@ -594,6 +636,7 @@ final class AIService {
   func writeJobSummary(_ job: JobRecord) async {
     let orders = jobSummaryOrders(job)
     guard !orders.isEmpty else { return }
+    let span = app.begin("job_summary")
     var works = orders.map { app.scrubbed($0.works, job: job) }
     let device = deviceReady
     var mode: InferenceMode = .preferInCloud
@@ -611,8 +654,10 @@ final class AIService {
         }
       }
       switch decision {
-      case .cancel: return
-      case .hand: return saveSummary(job, orders: orders, intro: Checks.codeSummaryIntro, source: .APP, model: nil)
+      case .cancel: return span.end("cancelled")
+      case .hand:
+        span.end("success", ["source": .word("APP")])
+        return saveSummary(job, orders: orders, intro: Checks.codeSummaryIntro, source: .APP, model: nil)
       case .device: mode = .onlyOnDevice
       case let .send(edited, always):
         if always, !app.prefs.standingConsent.contains(Feature.jobSummary.rawValue) {
@@ -622,7 +667,10 @@ final class AIService {
         if let edited { works = edited.split(separator: "\n").map { app.scrubbed(String($0), job: job) } }
       }
     }
-    if mode == .onlyOnDevice && !device { return saveSummary(job, orders: orders, intro: Checks.codeSummaryIntro, source: .APP, model: nil) }
+    if mode == .onlyOnDevice && !device {
+      span.end("success", ["source": .word("APP")])
+      return saveSummary(job, orders: orders, intro: Checks.codeSummaryIntro, source: .APP, model: nil)
+    }
     let built = app.prompts.build(.job_summary, PromptFacts(works: works))
     let f = spec(.jobSummary, mode: mode)
     #if DEBUG
@@ -632,9 +680,11 @@ final class AIService {
     let outcome = await router.run(f, prompt: built.text, check: { checks.summaryIntro($0).ok ? .pass : .fail(rule: "No numbers, prices, dates, hours or days.") })
     if let a = outcome.answer {
       if a.source == .inCloud { logSent(.jobSummary, text: built.text, answer: .inCloud, model: a.modelName, failure: nil) }
+      span.end("success", ["source": .word(a.source == .inCloud ? "IN_CLOUD" : "ON_DEVICE")])
       saveSummary(job, orders: orders, intro: checks.summaryIntro(a.value).text, source: a.source == .inCloud ? .IN_CLOUD : .ON_DEVICE, model: a.modelName)
     } else {
       if case .failed(let kind, _) = outcome, kind == .rateLimited { app.cloudQuotaSpent = true }
+      span.end("failed", ["source": .word("APP")])
       saveSummary(job, orders: orders, intro: Checks.codeSummaryIntro, source: .APP, model: nil)
     }
   }
@@ -674,6 +724,11 @@ final class AIService {
     return .run(deviceOnly: !app.cloudOn)
   }
 
+
+  /// A draft for this order waits in the queue for signal: the card says "Waiting for signal" (spec 3.7, 3.8).
+  func waitsForSignal(_ orderId: String) -> Bool {
+    app.queued.contains { $0.orderId == orderId && $0.feature == Feature.scopeDraft.rawValue && $0.state == .signal }
+  }
 
   func enqueue(feature: Feature, envelope: RequestEnvelope, orderId: String?, jobId: String?, state: QueuedRequest.State) {
     app.queued.append(QueuedRequest(feature: feature.rawValue, envelope: envelope, orderId: orderId, jobId: jobId, state: state, createdAt: Date()))
