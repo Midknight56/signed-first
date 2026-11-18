@@ -1,0 +1,245 @@
+package com.midknightltd.hybridkit.queue
+
+import com.midknightltd.hybridkit.core.Clock
+import com.midknightltd.hybridkit.core.Failures
+import com.midknightltd.hybridkit.core.Ids
+import com.midknightltd.hybridkit.core.KitFailure
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+enum class JobStatus(val word: String) {
+    WAITING("waiting"),
+    RUNNING("running"),
+    /** Every cloud model is out of its free daily quota. The app shows "Waiting for the cloud". */
+    WAITING_QUOTA("waiting_quota"),
+    DONE("done"),
+    FAILED("failed");
+
+    companion object {
+        fun fromWord(word: String?): JobStatus = entries.firstOrNull { it.word == word } ?: WAITING
+    }
+}
+
+/**
+ * One cloud job. Each app maps this to its own Firestore document through a [JobCodec], so the field names match
+ * that app's security rules. [payload] is the exact text that goes up; [payloadRef] points at a payload kept only on
+ * this device (photos, PDF pages), which only [deviceId] can run.
+ */
+data class CloudJob(
+    val id: String,
+    val kind: String,
+    val status: JobStatus = JobStatus.WAITING,
+    val tries: Int = 0,
+    val modelIndex: Int = 0,
+    /** 429s in a row on the current model. */
+    val quotaHits: Int = 0,
+    val nextTryAt: Long = 0,
+    val lastError: String? = null,
+    val payload: String? = null,
+    val payloadRef: String? = null,
+    val deviceId: String? = null,
+    val target: String? = null,
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
+    val leaseUntil: Long = 0,
+    val result: String? = null,
+)
+
+interface JobStore {
+    suspend fun all(): List<CloudJob>
+    suspend fun put(job: CloudJob)
+    suspend fun remove(id: String)
+    /**
+     * Takes the job for this device if it is not already running under a live lease. Firestore does this in a
+     * transaction. Returns the claimed job (status RUNNING, lease set) or null.
+     */
+    suspend fun claim(id: String, deviceId: String, nowMs: Long, leaseMs: Long): CloudJob?
+    fun observe(): Flow<List<CloudJob>>
+}
+
+/** What to do after a failed try. Each app picks the numbers in its spec. */
+fun interface BackoffPolicy {
+    fun afterFailure(job: CloudJob, failure: KitFailure, modelCount: Int, nowMs: Long): CloudJob
+}
+
+sealed interface HandlerResult {
+    data class Done(val result: String? = null) : HandlerResult
+    data class Retry(val failure: KitFailure) : HandlerResult
+    data class Fail(val reason: String) : HandlerResult
+}
+
+fun interface JobHandler {
+    suspend fun run(job: CloudJob, cloudModel: String): HandlerResult
+}
+
+data class QueueCounts(
+    val waiting: Int = 0,
+    val running: Int = 0,
+    val waitingQuota: Int = 0,
+    val failed: Int = 0,
+    val done: Int = 0,
+    val byKind: Map<String, Int> = emptyMap(),
+) {
+    /** True when jobs wait only because the free cloud quota is used up. */
+    val waitingForCloud: Boolean get() = waitingQuota > 0
+    val pending: Int get() = waiting + running + waitingQuota
+}
+
+/**
+ * The cloud queue. Jobs wait in the store (Firestore's offline cache on the phone), run when there is signal and the
+ * app is in front, back off on 429 and step down the model list, and go to WAITING_QUOTA when every model is out.
+ */
+class CloudQueue(
+    private val store: JobStore,
+    private val policy: BackoffPolicy,
+    private val models: (kind: String) -> List<String>,
+    val deviceId: String,
+    private val clock: Clock = Clock.SYSTEM,
+    /** At most one cloud call per [minGapMs] from this device. */
+    private val minGapMs: Long = 4_000,
+    private val leaseMs: Long = 600_000,
+    private val sleeper: suspend (Long) -> Unit = { delay(it) },
+    /** Delete a job once it is done (the app keeps the answer elsewhere). */
+    private val removeWhenDone: Boolean = false,
+) {
+    private val handlers = ConcurrentHashMap<String, JobHandler>()
+    private val runLock = Mutex()
+    private var lastCallAt: Long? = null
+    private val countsFlow = MutableStateFlow(QueueCounts())
+
+    val counts: StateFlow<QueueCounts> get() = countsFlow.asStateFlow()
+
+    fun register(kind: String, handler: JobHandler) {
+        handlers[kind] = handler
+    }
+
+    suspend fun enqueue(
+        kind: String,
+        payload: String? = null,
+        payloadRef: String? = null,
+        target: String? = null,
+        id: String? = null,
+    ): CloudJob {
+        val now = clock.nowMs()
+        val live = target?.let { t ->
+            store.all().firstOrNull {
+                it.kind == kind && it.target == t && it.status != JobStatus.DONE && it.status != JobStatus.FAILED
+            }
+        }
+        val job = live?.copy(
+            payload = payload,
+            payloadRef = payloadRef,
+            status = JobStatus.WAITING,
+            tries = 0,
+            modelIndex = 0,
+            quotaHits = 0,
+            nextTryAt = now,
+            lastError = null,
+            updatedAt = now,
+        ) ?: CloudJob(
+            id = id ?: Ids.ulid(clock),
+            kind = kind,
+            nextTryAt = now,
+            payload = payload,
+            payloadRef = payloadRef,
+            deviceId = deviceId,
+            target = target,
+            createdAt = now,
+            updatedAt = now,
+        )
+        store.put(job)
+        refreshCounts()
+        return job
+    }
+
+    /** Runs every due job once, oldest first. Returns how many ran. Does nothing when [online] is false. */
+    suspend fun runDue(online: Boolean): Int {
+        if (!online) return 0
+        return runLock.withLock {
+            var ran = 0
+            val now = clock.nowMs()
+            val due = store.all().filter { isDue(it, now) }.sortedWith(compareBy({ it.createdAt }, { it.id }))
+            for (candidate in due) {
+                val handler = handlers[candidate.kind] ?: continue
+                lastCallAt?.let { last ->
+                    val wait = minGapMs - (clock.nowMs() - last)
+                    if (wait > 0) sleeper(wait)
+                }
+                val job = store.claim(candidate.id, deviceId, clock.nowMs(), leaseMs) ?: continue
+                val list = models(job.kind)
+                if (list.isEmpty()) {
+                    store.put(job.copy(status = JobStatus.FAILED, lastError = "no_model", leaseUntil = 0, updatedAt = clock.nowMs()))
+                    continue
+                }
+                val model = list[job.modelIndex.mod(list.size)]
+                lastCallAt = clock.nowMs()
+                val result = try {
+                    handler.run(job, model)
+                } catch (e: CancellationException) {
+                    store.put(job.copy(status = JobStatus.WAITING, leaseUntil = 0))
+                    throw e
+                } catch (e: Throwable) {
+                    HandlerResult.Retry(Failures.classify(e))
+                }
+                val at = clock.nowMs()
+                when (result) {
+                    is HandlerResult.Done ->
+                        if (removeWhenDone) store.remove(job.id)
+                        else store.put(job.copy(status = JobStatus.DONE, result = result.result, lastError = null, leaseUntil = 0, updatedAt = at))
+                    is HandlerResult.Retry ->
+                        store.put(policy.afterFailure(job.copy(leaseUntil = 0), result.failure, list.size, at))
+                    is HandlerResult.Fail ->
+                        store.put(job.copy(status = JobStatus.FAILED, lastError = result.reason, leaseUntil = 0, updatedAt = at))
+                }
+                ran++
+            }
+            refreshCounts()
+            ran
+        }
+    }
+
+    private fun isDue(job: CloudJob, now: Long): Boolean {
+        if (job.payloadRef != null && job.deviceId != null && job.deviceId != deviceId) return false
+        return when (job.status) {
+            JobStatus.WAITING, JobStatus.WAITING_QUOTA -> job.nextTryAt <= now
+            JobStatus.RUNNING -> job.leaseUntil <= now
+            JobStatus.DONE, JobStatus.FAILED -> false
+        }
+    }
+
+    /** "Run now" / "Try now": makes the job due at once and resets FAILED to WAITING. */
+    suspend fun runNow(id: String) {
+        val job = store.all().firstOrNull { it.id == id } ?: return
+        val now = clock.nowMs()
+        store.put(job.copy(status = JobStatus.WAITING, nextTryAt = now, leaseUntil = 0, updatedAt = now))
+        refreshCounts()
+    }
+
+    suspend fun remove(id: String) {
+        store.remove(id)
+        refreshCounts()
+    }
+
+    suspend fun refreshCounts(): QueueCounts {
+        val all = store.all()
+        fun n(s: JobStatus) = all.count { it.status == s }
+        val pendingStatuses = setOf(JobStatus.WAITING, JobStatus.RUNNING, JobStatus.WAITING_QUOTA)
+        val counts = QueueCounts(
+            waiting = n(JobStatus.WAITING),
+            running = n(JobStatus.RUNNING),
+            waitingQuota = n(JobStatus.WAITING_QUOTA),
+            failed = n(JobStatus.FAILED),
+            done = n(JobStatus.DONE),
+            byKind = all.filter { it.status in pendingStatuses }.groupingBy { it.kind }.eachCount(),
+        )
+        countsFlow.value = counts
+        return counts
+    }
+}

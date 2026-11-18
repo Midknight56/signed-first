@@ -1,0 +1,53 @@
+﻿// The hybrid kit for Android. This folder is copied as is into each app repo at android/kit/.
+// Dependency versions read on 17 Nov 2026:
+//   firebase-ai 18.2.0, firebase-ai-ondevice 16.0.0-beta08, firebase-appcheck-debug 20.1.0
+//     https://firebase.google.com/docs/ai-logic/hybrid/android/get-started
+//   Firebase BoM 35.2.0, firebase-appcheck-playintegrity 20.1.0 (dl.google.com maven-metadata.xml)
+plugins {
+    id("com.android.library")
+    id("org.jetbrains.kotlin.plugin.serialization")
+}
+
+android {
+    namespace = "com.midknightltd.hybridkit"
+    compileSdk = 36
+    defaultConfig {
+        // firebase-ai-ondevice "requires ... at minimum API level 26" (get started page).
+        minSdk = 26
+        consumerProguardFiles("consumer-rules.pro")
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        unitTests.all { it.systemProperty("kit.fixtures", project.findProperty("kit.fixtures") ?: "") }
+    }
+}
+
+kotlin {
+    jvmToolchain(17)
+    compilerOptions {
+        optIn.add("com.google.firebase.ai.type.PublicPreviewAPI")
+    }
+}
+
+dependencies {
+    api(platform("com.google.firebase:firebase-bom:35.2.0"))
+    api("com.google.firebase:firebase-ai:18.2.0")
+    api("com.google.firebase:firebase-ai-ondevice:16.0.0-beta08")
+    api("com.google.firebase:firebase-auth")
+    api("com.google.firebase:firebase-firestore")
+    api("com.google.firebase:firebase-config")
+    api("com.google.firebase:firebase-appcheck")
+    implementation("com.google.firebase:firebase-appcheck-debug:20.1.0")
+    implementation("com.google.firebase:firebase-appcheck-playintegrity:20.1.0")
+    api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    api("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
+
+    testImplementation("org.jetbrains.kotlin:kotlin-test-junit:2.4.21")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    testImplementation("junit:junit:4.13.2")
+}

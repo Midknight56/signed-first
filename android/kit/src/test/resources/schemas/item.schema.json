@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "item.schema.json",
+  "title": "One item",
+  "type": "object",
+  "required": ["id", "name", "qty", "cat", "price_cents", "added"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "$ref": "enums.json#/$defs/uuid" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "qty": { "type": "integer", "minimum": 1, "maximum": 999 },
+    "cat": { "$ref": "enums.json#/$defs/category" },
+    "price_cents": { "type": ["integer", "null"], "minimum": 0 },
+    "age_years": { "type": ["number", "null"], "exclusiveMinimum": 0, "multipleOf": 0.5 },
+    "added": { "type": "string", "format": "date-time" },
+    "bought": { "type": "string", "format": "date" },
+    "kind": { "const": "item" },
+    "tags": { "type": "array", "items": { "type": "string" }, "uniqueItems": true, "maxItems": 3 },
+    "receipt": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "object", "required": ["url"], "properties": { "url": { "type": "string" } }, "additionalProperties": false }
+      ]
+    }
+  },
+  "if": { "properties": { "cat": { "const": "electronics" } }, "required": ["cat"] },
+  "then": { "required": ["age_years"] }
+}
