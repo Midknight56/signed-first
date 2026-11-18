@@ -1169,7 +1169,16 @@ fun Core.draftExtra(orderId: String, forceCloud: Boolean = false, quote: String?
             }
         }
         when (res) {
-            is RunResult.Ok -> applyDraftAnswer(orderId, workspace.value.orders[orderId] ?: order, res.reply, words, tradesWithRate, span, append = quote != null)
+            is RunResult.Ok -> {
+                val current = workspace.value.orders[orderId]
+                if (current == null || current.draftRevision != order.draftRevision) {
+                    // V26: the draft changed while the model ran (a hand edit), so the answer is dropped and the edit stays.
+                    span.end("failed", mapOf("lines" to 0, "dropped" to 0, "tool_calls" to 0, "reason" to "stale"))
+                    setDraftRun(orderId, null)
+                } else {
+                    applyDraftAnswer(orderId, current, res.reply, words, tradesWithRate, span, append = quote != null)
+                }
+            }
             null -> Unit
             is RunResult.Failed -> {
                 val quota = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED
