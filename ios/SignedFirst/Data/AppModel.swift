@@ -77,6 +77,15 @@ final class AppModel {
   var clause: ClauseRecord?
   var prefs: Preferences
   var journal: [JournalEntry] = []
+  /// The account the records sync to: Firestore when the app runs on Firebase, a test account in tests, else nil.
+  @ObservationIgnored var account: (any SFAccount)?
+  /// Record keys saved on this phone and not yet in the account (kept in unsynced.json beside the workspace).
+  var unsynced: Set<String> = []
+  /// Records that do not fit their schema: they wait here and are not sent (key: problems).
+  var syncProblems: [String: [String]] = [:]
+  var accountUid: String?
+  /// Sync runs one after another on this chain.
+  @ObservationIgnored var syncTask: Task<Void, Never>?
   var gateState: ModelGate.State
   var online = true
   var cloudFetched = false
@@ -116,7 +125,8 @@ final class AppModel {
     #endif
   }
 
-  init(shared: URL? = nil, folder: URL? = nil, defaults: UserDefaults = .standard, backend: (any ModelBackend)? = nil) {
+  init(shared: URL? = nil, folder: URL? = nil, defaults: UserDefaults = .standard, backend: (any ModelBackend)? = nil,
+       account: (any SFAccount)? = nil) {
     let url = shared ?? Bundle.main.url(forResource: "shared", withExtension: nil)!
     sharedURL = url
     rules = try! Rules(shared: url)
@@ -144,6 +154,9 @@ final class AppModel {
     gateState = gate.state
     prefs = Preferences(deviceId: Ids.make())
     reload()
+    unsynced = loadUnsynced()
+    self.account = account
+    if account == nil, chosen is FirebaseBackend { self.account = FirestoreSFAccount() }
     if let saved: Preferences = store.get("preferences", "preferences", as: Preferences.self) { prefs = saved } else { savePrefs() }
     queued = loadQueue()
     signal.path.onChange = { [weak self] on in Task { @MainActor in self?.signalChanged(on) } }
@@ -162,6 +175,7 @@ final class AppModel {
         self?.savePrefs()
         // A second reader that waited for the cloud to come on starts now.
         await self?.ai.runQueue()
+        await self?.syncNow()
       }
     }
   }
@@ -200,6 +214,7 @@ final class AppModel {
     do {
       try store.put(items)
       reload()
+      markUnsynced(items.map { ($0.kind, $0.id) })
       return true
     } catch {
       lastError = "Not saved. \(error)"
@@ -282,6 +297,7 @@ final class AppModel {
     Task {
       await retryInstallationDelete()
       await ai.runQueue()
+      await syncNow()
     }
   }
 
@@ -503,6 +519,14 @@ final class AppModel {
   /// Delete my data on this iPhone.
   /// The kit's own stores go too: its UserDefaults keys, the ledger, and with Firebase the Firestore cache and the install
   /// id. With no signal the install id stays (the call needs the network) and everything else is still cleared.
+  /// Delete my data everywhere (the Delete my data screen): the account copy first, then this iPhone. False when the
+  /// account part stopped or there is no signal: everything stays, and Retry deletion runs it again.
+  func deleteEverywhere() async -> Bool {
+    guard await deleteAccountCopy() else { return false }
+    await deleteMyData()
+    return true
+  }
+
   func deleteMyData() async {
     eraseLocal()
     do {
@@ -518,6 +542,8 @@ final class AppModel {
     telemetry.clear()
     eventsStopped = true
     try? store.clear()
+    saveUnsynced([])
+    syncProblems = [:]
     try? FileManager.default.removeItem(at: shareFolder)
     for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("signedfirst.") { defaults.removeObject(forKey: key) }
     business = nil

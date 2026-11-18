@@ -402,13 +402,15 @@ struct DeleteScreen: View {
   @Environment(Navigator.self) private var nav
   @State private var second = false
   @State private var deleting = false
+  @State private var paused = false
 
   var body: some View {
     Screen {
       PaperCard(wash: true) { Text(T("delete.body")).font(Tokens.body).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true) }
       if !app.online { ErrorLine(T("delete.noSignal")) }
+      if paused { ErrorLine(T("delete.paused")) }
       if deleting { HStack { ProgressView(); Text(T("delete.deleting", ["n": app.jobs.count + app.orders.count + app.book.count])).font(Tokens.body) } }
-      Button(T("delete.go")) {
+      Button(T(paused ? "delete.retry" : "delete.go")) {
         second = true
         app.log("delete_data_start")
       }.buttonStyle(.paper(.danger, full: true)).disabled(!app.online || deleting)
@@ -420,11 +422,16 @@ struct DeleteScreen: View {
     .confirmationDialog(T("delete.confirm"), isPresented: $second, titleVisibility: .visible) {
       Button(T("delete.go"), role: .destructive) {
         deleting = true
-        Task { await app.deleteMyData() }
-        nav.settings = []
-        nav.home = []
-        nav.tab = .home
-        deleting = false
+        Task {
+          let done = await app.deleteEverywhere()
+          deleting = false
+          paused = !done
+          if done {
+            nav.settings = []
+            nav.home = []
+            nav.tab = .home
+          }
+        }
       }
       Button(T("delete.keep"), role: .cancel) {}
     }
