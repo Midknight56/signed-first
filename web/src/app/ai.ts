@@ -1,7 +1,7 @@
 // The six model calls (spec 5), each with its consent rule, its code check and its plain code fallback.
 import { HybridError, classifyError } from '../../kit/errors';
 import type { Json } from '../../kit/types';
-import { buildEnvelope, buildPrompt, envelopeBytes, jobSummaryWorks, type RequestEnvelope } from '../domain/prompts';
+import { buildEnvelope, buildPrompt, envelopeBytes, jobSummaryWorks, readerModelPlan, type RequestEnvelope } from '../domain/prompts';
 import { scrub } from '../domain/scrub';
 import { checkClauseCards, checkClientFields, checkIntro, checkScopeDraft, checkSecondReader, checkSummaryIntro, buildJobSummary, CODE_SUMMARY_INTRO, type ClientFields } from '../domain/checks';
 import { CODE_INTRO } from '../domain/signing';
@@ -228,8 +228,10 @@ export class Ai {
       if (a.always) await this.giveConsent('second_reader');
     }
     const prompt = this.readerPrompt(db.order(orderKey)!);
+    const excludeModel = this.draftCloudModel(orderKey);
+    if (!readerModelPlan(this.models('second_reader'), excludeModel)) return db.setSecondReader(orderKey, { status: 'unavailable', forRevision: o.draftRevision });
     await db.setSecondReader(orderKey, { status: 'waiting', forRevision: o.draftRevision });
-    await this.w.queue.enqueue('second_reader', 'second_reader', { orderKey, revision: o.draftRevision, prompt } as Json, { bytes: new TextEncoder().encode(prompt).length });
+    await this.w.queue.enqueue('second_reader', 'second_reader', { orderKey, revision: o.draftRevision, prompt, ...(excludeModel ? { excludeModel } : {}) } as Json, { bytes: new TextEncoder().encode(prompt).length });
     void this.w.queue.tick();
   }
 
@@ -239,9 +241,21 @@ export class Ai {
     }
   }
 
+  /** The cloud model that answered A1 for this order, or null when A1 answered on the device or by hand. */
+  private draftCloudModel(orderKey: string): string | null {
+    const run = this.w.db.order(orderKey)?._runs?.draft;
+    return run?.source === 'cloud' && run.model ? run.model : null;
+  }
+
   private async runQueued(feature: CloudFeature, payload: Json): Promise<Json> {
-    const p = payload as { prompt: string };
-    const r = await this.w.router.run(feature, { prompt: p.prompt }, { mode: 'ONLY_IN_CLOUD', consentGiven: true });
+    const p = payload as { prompt: string; excludeModel?: string; orderKey?: string; revision?: number };
+    const plan = feature === 'second_reader' ? readerModelPlan(this.models('second_reader'), p.excludeModel ?? null) : { modelIndex: 0, stepDown: true };
+    if (!plan) {
+      // The model list changed after the job was queued and only the excluded model is left.
+      if (p.orderKey) await this.w.db.setSecondReader(p.orderKey, { status: 'unavailable', ...(p.revision !== undefined ? { forRevision: p.revision } : {}) });
+      throw new HybridError('forbidden_mode', 'no allowed second reader model');
+    }
+    const r = await this.w.router.run(feature, { prompt: p.prompt }, { mode: 'ONLY_IN_CLOUD', consentGiven: true, modelIndex: plan.modelIndex, stepDown: plan.stepDown });
     return { text: r.text, model: r.modelName, ms: r.ms } as Json;
   }
 

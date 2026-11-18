@@ -41,6 +41,16 @@ const USER_FIELDS = /\{\{(ASK|WORKS|CLAUSE|LINE)\}\}/;
 export const JOB_SUMMARY_MAX_ORDERS = 20;
 export const JOB_SUMMARY_WORKS_CHARS = 120;
 
+/**
+ * Where A3 starts in its model list so it never uses the cloud model that answered A1 (spec 5.4, R E08).
+ * Null when no allowed model is left ("Second reader unavailable"). Stepping down stops before the excluded model.
+ */
+export function readerModelPlan(list: readonly string[], exclude: string | null): { modelIndex: number; stepDown: boolean } | null {
+  const start = list.findIndex((m) => m !== exclude);
+  if (start < 0) return null;
+  return { modelIndex: start, stepDown: exclude === null || !list.slice(start + 1).includes(exclude) };
+}
+
 /** The works A5 sends: the newest 20 signed orders, newest first (spec 5.6). Older ones are counted by code, not sent. */
 export function jobSummaryWorks(orders: ReadonlyArray<{ number: number; status: string; works: string }>): string[] {
   return orders

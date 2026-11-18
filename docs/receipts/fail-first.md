@@ -22,3 +22,4 @@ Each test file was run before its code existed. The failing run is recorded here
 | 17 Nov 2026, 7:37 PM | whole answer rule (G2, G3, G5b, G16 and 3 order tests) | on the old per row check: 7 failed (rows kept from answers that broke the schema) | 328 passed |
 | 17 Nov 2026, 7:44 PM | review cases V01 to V61 that code alone proves (20) | V52: `jobSummaryWorks is not a function`; the old caller sent the oldest 20 works, not the newest 20 | 348 passed |
 | 17 Nov 2026, 7:45 PM | review cases on the device store V26 to V31, V59 (5) | V59: `Error: cannot void` after the second replacement was already saved as signed | 353 passed |
+| 17 Nov 2026, 7:48 PM | V16 second reader model (1) | `readerModelPlan is not a function`; before, no code kept A3 off the model that answered A1 | 354 passed |

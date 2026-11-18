@@ -7,7 +7,7 @@ import { matchItem } from '../../src/domain/matcher';
 import { daysApart, validAskedOn } from '../../src/domain/clause';
 import { scrub } from '../../src/domain/scrub';
 import { buildNote, introOk, CODE_INTRO, csvCell, signBlocker, strokesValid, orderTitle, type GateFacts } from '../../src/domain/signing';
-import { buildPrompt, jobSummaryWorks } from '../../src/domain/prompts';
+import { buildPrompt, jobSummaryWorks, readerModelPlan } from '../../src/domain/prompts';
 import { schemaGuard } from '../../src/domain/schemas';
 import type { PriceItem, Trade } from '../../src/domain/types';
 
@@ -69,6 +69,15 @@ describe('spec 9.8 review cases', () => {
     const ask = 'add two pot lights in the hall, client supplies fixtures. also move the outlet by the door';
     const out = checkSecondReader(raw('model/second_reader/g13.json'), { askScrubbed: ask, lines: [{ source: ask }], book, currency: 'CAD' });
     expect(out.missed.map((m) => m.quote)).toEqual(['also move the outlet by the door']);
+  });
+
+  it('V16: the second reader never uses the cloud model that answered the draft', () => {
+    expect(readerModelPlan(['gemini-3.8-flash'], 'gemini-3.8-flash')).toBeNull();
+    expect(readerModelPlan(['gemini-3.8-flash'], 'gemini-3.5-flash-lite')).toEqual({ modelIndex: 0, stepDown: true });
+    expect(readerModelPlan(['gemini-3.8-flash'], null)).toEqual({ modelIndex: 0, stepDown: true });
+    expect(readerModelPlan(['a', 'b', 'c'], 'a')).toEqual({ modelIndex: 1, stepDown: true });
+    expect(readerModelPlan(['a', 'b', 'c'], 'b')).toEqual({ modelIndex: 0, stepDown: false });
+    expect(readerModelPlan(['a', 'b', 'c'], 'c')).toEqual({ modelIndex: 0, stepDown: false });
   });
 
   it('V18: a notice card with days 50 whose quote says 5 is dropped', () => {
