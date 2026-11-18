@@ -11,8 +11,12 @@ const MODES: Record<Mode, InferenceMode> = {
   ONLY_IN_CLOUD: InferenceMode.ONLY_IN_CLOUD,
 };
 
-const expected = (inputs: Array<'text' | 'image'>) =>
-  inputs.map((t) => (t === 'text' ? { type: 'text' as const, languages: ['en'] } : { type: 'image' as const }));
+// Chrome Prompt API: "For expectedInputs, set the system prompt language and one or more expected user prompt
+// languages. Set one or more expectedOutputs languages." Kit prompts are written in English, so inputs are en plus
+// the answer language.
+const expected = (inputs: Array<'text' | 'image'>, lang: string = 'en') =>
+  inputs.map((t) => (t === 'text' ? { type: 'text' as const, languages: [...new Set(['en', lang])] } : { type: 'image' as const }));
+const outputs = (lang: string = 'en') => [{ type: 'text' as const, languages: [lang] }];
 
 const parts = (input: CallInput): Array<string | Part> => [
   input.prompt,
@@ -32,8 +36,11 @@ export function hybridParams(p: InstanceParams): HybridParams {
           },
         }
       : {}),
+    // No device answer cap on web: in firebase 13.4.0 OnDeviceParams holds only createOptions and promptOptions
+    // (responseConstraint), the Chrome adapter never reads generationConfig.maxOutputTokens, and Chrome's Prompt API
+    // has no output token option (developer.chrome.com/docs/ai/prompt-api). Android and iPhone have deviceAnswerTokens.
     onDeviceParams: {
-      createOptions: { expectedInputs: expected(p.expectedInputs) },
+      createOptions: { expectedInputs: expected(p.expectedInputs, p.outputLanguage), expectedOutputs: outputs(p.outputLanguage) },
       ...(p.jsonSchema ? { promptOptions: { responseConstraint: p.jsonSchema } } : {}),
     },
   };

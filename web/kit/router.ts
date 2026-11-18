@@ -12,7 +12,7 @@ import type {
   SchemaGuard,
   SignalWatcher,
 } from './interfaces';
-import type { CallInput, CheckedResult, FeatureSpec, Mode, PayloadDescription, RunOptions, RunResult } from './types';
+import type { CallInput, CheckedResult, FeatureSpec, Mode, PayloadDescription, RunOptions, RunResult, DeviceLanguage } from './types';
 
 const DEVICE_TIMEOUT_MS = 90_000;
 const CLOUD_TIMEOUT_MS = 45_000;
@@ -90,14 +90,15 @@ export function createRouter(o: {
     return { feature: f.id, kind: f.payloadKind ?? 'text', text: input.prompt, attachments, bytes: utf8Bytes(input.prompt) + attachments.reduce((n, a) => n + a.bytes, 0), modelName };
   }
 
-  function instance(f: FeatureSpec, mode: Mode, cloudModel: string | null): AiModel {
-    const key = `${f.id}|${mode}|${cloudModel ?? '-'}`;
+  function instance(f: FeatureSpec, mode: Mode, cloudModel: string | null, outputLanguage: DeviceLanguage): AiModel {
+    const key = `${f.id}|${mode}|${cloudModel ?? '-'}|${outputLanguage}`;
     let m = instances.get(key);
     if (!m) {
       m = o.backend.model({
         mode,
         cloudModel,
         expectedInputs: f.expectedInputs ?? ['text'],
+        outputLanguage,
         cloudTimeoutMs: f.cloudTimeoutMs ?? CLOUD_TIMEOUT_MS,
         ...(f.output === 'json' && f.schemaId && o.guard ? { jsonSchema: o.guard.modelSchema(f.schemaId) } : {}),
       });
@@ -170,7 +171,7 @@ export function createRouter(o: {
 
     const once = async (m: Mode, idx: number | null): Promise<CallOutcome<T>> => {
       const cloudModel = m === 'ONLY_ON_DEVICE' ? null : list[idx ?? 0] ?? null;
-      const inst = instance(f, m, cloudModel);
+      const inst = instance(f, m, cloudModel, opts.outputLanguage ?? f.outputLanguage ?? 'en');
       const t0 = now();
       let soFar = '';
       const res = await withTimeout(m === 'ONLY_ON_DEVICE' ? f.deviceTimeoutMs ?? DEVICE_TIMEOUT_MS : timeoutMs, opts.signal, (s) =>

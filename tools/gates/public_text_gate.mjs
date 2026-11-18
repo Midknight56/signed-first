@@ -11,12 +11,17 @@ const targets = files.length ? files : config.publicText ?? ['README.md', 'docs'
 const allowQuoted = config.publicTextAllow ?? [];
 // Machine logs are proof, not prose: skipped. Ids the app owns (its project id) are names, not dashes.
 const skip = config.publicTextSkip ?? ['docs/receipts/'];
-const ownIds = [config.projectId, ...(config.publicTextIds ?? [])].flat().filter(Boolean);
+// "publicTextIds": [{ "text": "PdfBox-Android", "why": "the library name in the licence notices" }]. An entry with no
+// why is a setup problem, so every name let past the dash rule says why.
+const idEntries = config.publicTextIds ?? [];
+const badIds = idEntries.filter((e) => !e || typeof e !== 'object' || typeof e.text !== 'string' || !e.text.trim() || typeof e.why !== 'string' || !e.why.trim());
+const ownIds = [config.projectId, ...idEntries.filter((e) => !badIds.includes(e)).map((e) => e.text)].filter(Boolean);
 // A contest entry must quote the judging criteria word for word, and the rules' own words may hold a dash
 // ("non-obvious"). "publicTextQuoteSource" names the saved rules file. A quote of five or more words that holds a
 // dash is let through only when it is in that file exactly (spaces and curly apostrophes aside). Any other dash fails.
 const quoteSource = config.publicTextQuoteSource;
 const setupProblems = [];
+for (const e of badIds) setupProblems.push(`kit.gates.json: each publicTextIds entry needs "text" and "why": ${JSON.stringify(e)}`);
 const squash = (s) => s.replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
 let rulesText = null;
 if (quoteSource) {

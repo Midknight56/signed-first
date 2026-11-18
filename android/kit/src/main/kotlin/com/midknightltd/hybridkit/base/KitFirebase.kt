@@ -14,6 +14,8 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.firestore
 import com.google.firebase.firestore.firestoreSettings
 import com.google.firebase.firestore.persistentCacheSettings
+import com.google.firebase.firestore.MemoryCacheSettings
+import com.midknightltd.hybridkit.core.LocalCache
 import com.google.firebase.initialize
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
 import com.google.firebase.remoteconfig.remoteConfig
@@ -53,7 +55,7 @@ class KitFirebase(
     private val remoteDefaults: Map<String, Any>,
     /** Seconds between Remote Config fetches. Remote Config's own default is 12 hours. */
     private val fetchIntervalSeconds: Long = 3_600,
-) {
+) : LocalCache {
     private val signIn = MutableStateFlow<SignInState>(SignInState.Unknown)
     val signInState: StateFlow<SignInState> get() = signIn.asStateFlow()
 
@@ -73,9 +75,7 @@ class KitFirebase(
         Firebase.appCheck.installAppCheckProviderFactory(
             if (debugBuild) DebugAppCheckProviderFactory.getInstance() else PlayIntegrityAppCheckProviderFactory.getInstance(),
         )
-        firestore = Firebase.firestore.apply {
-            firestoreSettings = firestoreSettings { setLocalCacheSettings(persistentCacheSettings { }) }
-        }
+        firestore = newFirestore()
         remoteConfig = Firebase.remoteConfig.apply {
             setConfigSettingsAsync(remoteConfigSettings { minimumFetchIntervalInSeconds = fetchIntervalSeconds })
             setDefaultsAsync(remoteDefaults)
@@ -121,7 +121,11 @@ class KitFirebase(
         val side = FirebaseApp.initializeApp(context, FirebaseApp.getInstance().options, "inspect-${System.currentTimeMillis()}")
         return try {
             val user = FirebaseAuth.getInstance(side).signInWithCredential(credential).await().user ?: return null
-            block(FirebaseFirestore.getInstance(side), user.uid)
+            // The look at the other account keeps nothing on disk: memory cache only, gone with the side app.
+            val db = FirebaseFirestore.getInstance(side).apply {
+                firestoreSettings = firestoreSettings { setLocalCacheSettings(MemoryCacheSettings.newBuilder().build()) }
+            }
+            block(db, user.uid)
         } catch (e: Exception) {
             null
         } finally {
@@ -137,6 +141,21 @@ class KitFirebase(
         }.getOrElse { SignInState.Failed(it.javaClass.simpleName) }
         signIn.value = state
         return state
+    }
+
+    private fun newFirestore(): FirebaseFirestore = Firebase.firestore.apply {
+        firestoreSettings = firestoreSettings { setLocalCacheSettings(persistentCacheSettings { }) }
+    }
+
+    /**
+     * "Delete my data": stops Firestore, deletes its offline cache on this device (records the user synced and then
+     * turned sync off for stay there otherwise), and starts a fresh one. FirebaseFirestore: "terminate" then
+     * "clearPersistence" (both on the 27.2.0 class); a fresh instance is taken after terminate.
+     */
+    override suspend fun clearLocalCache() {
+        firestore.terminate().await()
+        firestore.clearPersistence().await()
+        firestore = newFirestore()
     }
 
     suspend fun signOut() {

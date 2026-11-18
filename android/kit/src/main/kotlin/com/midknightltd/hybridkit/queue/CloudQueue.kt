@@ -62,6 +62,14 @@ interface JobStore {
      */
     suspend fun claim(id: String, deviceId: String, nowMs: Long, leaseMs: Long): CloudJob?
     fun observe(): Flow<List<CloudJob>>
+
+    /**
+     * Empties the jobs this store holds on the device ("Delete my data"). A store of the app's own (FileJobStore keeps
+     * local/jobs.json) must say how: there is no silent default. A store backed only by Firestore overrides it with
+     * nothing to do, since KitFirebase.clearLocalCache clears Firestore's offline cache.
+     */
+    suspend fun clearLocal(): Unit =
+        throw UnsupportedOperationException("${this::class.simpleName ?: "this job store"} does not say how to clear itself")
 }
 
 /** What to do after a failed try. Each app picks the numbers in its spec. */
@@ -224,6 +232,13 @@ class CloudQueue(
 
     suspend fun remove(id: String) {
         store.remove(id)
+        refreshCounts()
+    }
+
+    /** "Delete my data": empties the jobs held on this device and the counts. Handlers stay registered. */
+    suspend fun clearLocal() {
+        store.clearLocal()
+        lastCallAt = null
         refreshCounts()
     }
 

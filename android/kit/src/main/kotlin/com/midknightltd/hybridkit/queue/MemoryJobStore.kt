@@ -29,4 +29,6 @@ class MemoryJobStore : JobStore {
     }
 
     override fun observe(): Flow<List<CloudJob>> = jobs.map { it.values.toList() }
+
+    override suspend fun clearLocal() { jobs.value = emptyMap() }
 }

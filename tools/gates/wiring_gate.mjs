@@ -535,7 +535,7 @@ function askersOf(p, files) {
       if (asks.has(d.key)) continue;
       const body = d.file.code.slice(d.h.start, d.h.end);
       // An asker asks, calls an asker, or reads the saved yes (Signed First clauseStep reads hasStandingConsent).
-      if (base.test(body) || (named && named.test(body)) || SAVED_CONSENT.test(body)) { asks.add(d.key); changed = true; }
+      if (base.test(body) || (named && named.test(body)) || savedYesGuards(body)) { asks.add(d.key); changed = true; }
     }
     for (const d of defs) {
       if (set.has(d.h.name) || !asks.has(d.key)) continue;
@@ -564,7 +564,7 @@ function consented(p, files, file, pos, askers, cache, seen = new Set(), depth =
   }
   const base = consentRe(p);
   const named = askers.size ? new RegExp(`(?<![\\w$])(?:${[...askers].map(esc).join('|')})\\s*\\(`) : null;
-  if (base.test(before) || (named && named.test(before)) || SAVED_CONSENT.test(before) || inSheet(file.code, pos)) return { ok: true };
+  if (base.test(before) || (named && named.test(before)) || savedYesGuards(before) || inSheet(file.code, pos)) return { ok: true };
   if (routerCalls({ code: before, match: new Map() }).length) return { ok: true };
   const here = `${file.f}:${lineOf(file.text, pos)}${owner ? ` in ${owner.name}` : ''}`;
   // A queued job's handler: the yes comes where the job is put in the queue. Every enqueue of that job must be asked.
@@ -608,6 +608,45 @@ function consented(p, files, file, pos, askers, cache, seen = new Set(), depth =
   return { ok: true };
 }
 
+// A saved-yes read counts only where it guards the cloud: in an if / guard / when / require / check condition, in a
+// ternary that picks the mode (`standing ? .preferOnDevice : .onlyOnDevice`), or held in a name that one of those then
+// reads. A read used only as another value (a count, a log line) is not consent.
+const GUARD_BEFORE = /\b(?:if|guard|when|while|require|check|unless)\b/;
+function savedYesGuards(text) {
+  for (const m of text.matchAll(new RegExp(SAVED_CONSENT.source, 'g'))) {
+    const start = text.lastIndexOf('\n', m.index) + 1;
+    const endNl = text.indexOf('\n', m.index);
+    const before = text.slice(start, m.index);
+    const after = text.slice(m.index + m[0].length, endNl < 0 ? text.length : endNl);
+    if (GUARD_BEFORE.test(before) || /^[^?\n]*\?(?![.?:])/.test(after)) return true;
+    // let standing = hasStandingConsent(.x) ... later: if standing / standing ? ... : ...
+    const held = before.match(/\b(?:let|var|val)\s+(\w+)\s*(?::\s*[\w<>?]+\s*)?=\s*[^=]*$/);
+    if (held) {
+      const rest = text.slice(endNl < 0 ? text.length : endNl);
+      const use = new RegExp(String.raw`(?:${GUARD_BEFORE.source}[^\n]*\b${held[1]}\b|\b${held[1]}\b\s*\?(?![.?:]))`);
+      if (use.test(rest)) return true;
+    }
+  }
+  return false;
+}
+// Inside a call's own arguments, the read counts only as the value of a cloud switch: cloudOnSecondFail = ...,
+// cloud...: ..., consentGiven: ...
+function savedYesInCloudArg(args) {
+  for (const m of args.matchAll(new RegExp(SAVED_CONSENT.source, 'g'))) {
+    let depth = 0;
+    let k = m.index - 1;
+    for (; k > 0; k--) {
+      const c = args[k];
+      if (')]}'.includes(c)) depth++;
+      else if ('([{'.includes(c)) { if (depth === 0) break; depth--; }
+      else if (c === ',' && depth === 0) break;
+    }
+    const label = args.slice(k + 1, m.index).match(/^\s*(\w+)\s*[=:]/);
+    if (label && /^(?:cloud\w*|consentGiven)$/i.test(label[1])) return true;
+  }
+  return false;
+}
+
 function consentProblems(p, files, cache) {
   const askers = askersOf(p, files);
   const phoneOnly = deviceOnlyIds(files);
@@ -628,7 +667,7 @@ function consentProblems(p, files, cache) {
     }
     if (p === 'web' && (!/\bconsentGiven\b/.test(args) || /\bconsentGiven\s*:\s*false\b/.test(args))) continue;
     // The cloud step is switched on only by the saved yes, inside the call (cloudOnSecondFail = ... in consent.textFeatures).
-    if (SAVED_CONSENT.test(args)) continue;
+    if (savedYesInCloudArg(args)) continue;
     const r = consented(p, files, file, c.pos, askers, cache);
     if (r.ok) continue;
     const line = lineOf(file.text, c.pos);
@@ -967,7 +1006,7 @@ function refs(files, name, cache) {
 const CHECK_NAME = /^(check|verify|validate)[A-Z0-9_]|^findQuote$|^readyCheck$/;
 
 // ---- rule device-until-yes ----
-// kit.gates.json "deviceUntilYes": [{ "feature": "F2_line", "why": "spec A line 1157" }]: features the spec runs
+// kit.gates.json "deviceUntilYes": [{ "feature": "F2_line", "why": "the spec line that asks for it" }]: features the spec runs
 // ONLY_ON_DEVICE until the person's yes. Registering one with a mode that can reach the cloud fails, since
 // PREFER_ON_DEVICE falls back to the cloud inside the SDK with no ask. A mode that switches on the yes
 // (`if (yes) PREFER_ON_DEVICE else ONLY_ON_DEVICE`, `yes ? .preferOnDevice : .onlyOnDevice`) passes.

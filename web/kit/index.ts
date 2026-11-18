@@ -12,6 +12,7 @@ export { createKitConfig } from './remoteConfig';
 export { createSignalWatcher, createManualSignal } from './signal';
 export { createMemoryStore, createLocalStorageStore, createIdbStore } from './store';
 export { newId, getDeviceId } from './ids';
+export { deleteDeviceData, type LocalCache } from './deviceData';
 export { createTelemetry, msBucket, capCount } from './telemetry';
 export { createFirebaseBackend, hybridParams } from './firebaseBackend';
-export { initKit, createFirestoreJobStore, createFirestoreLedgerStore, type Kit } from './firebaseBase';
+export { initKit, createFirestoreJobStore, createFirestoreLedgerStore, createFirestoreHolder, liveDb, type Kit, type FirestoreHolder } from './firebaseBase';

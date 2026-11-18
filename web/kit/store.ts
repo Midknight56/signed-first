@@ -18,7 +18,14 @@ export function createLocalStorageStore(prefix: string, storage: Storage = globa
   return {
     async get<T>(key: string) {
       const raw = storage.getItem(k(key));
-      return raw === null ? undefined : (JSON.parse(raw) as T);
+      if (raw === null) return undefined;
+      try {
+        return JSON.parse(raw) as T;
+      } catch {
+        // Damaged (not JSON): keep it as <key>.damaged before anything is written over it, then read as missing.
+        if (storage.getItem(`${k(key)}.damaged`) === null) storage.setItem(`${k(key)}.damaged`, raw);
+        return undefined;
+      }
     },
     async set(key, value) { storage.setItem(k(key), JSON.stringify(value)); },
     async delete(key) { storage.removeItem(k(key)); },

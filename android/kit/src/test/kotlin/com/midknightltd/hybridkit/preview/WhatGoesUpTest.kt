@@ -7,6 +7,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 class WhatGoesUpTest {
@@ -75,5 +78,45 @@ class WhatGoesUpTest {
         assertEquals("p10", log.entries().first().text)
         assertEquals("p59", log.last("f")!!.text)
         assertNull(log.last("other"))
+    }
+
+    // A damaged saved log (not JSON) or byte total must not read as empty and then be written over by the next send.
+    @Test fun aDamagedLogIsKeptAsDamagedBeforeTheNextSendWritesANewOne() {
+        prefs.putString("kit.payload_log", "[{\"feature\":\"f\"")
+        prefs.putString("kit.payload_sent_bytes", "12x")
+        log.add(LoggedPayload("f", "new", 3, 1L))
+        assertEquals("[{\"feature\":\"f\"", prefs.getString("kit.payload_log.damaged"))
+        assertEquals("12x", prefs.getString("kit.payload_sent_bytes.damaged"))
+        assertEquals(listOf("new"), log.entries().map { it.text })
+        log.add(LoggedPayload("f", "next", 4, 2L))
+        assertEquals("[{\"feature\":\"f\"", prefs.getString("kit.payload_log.damaged"))
+        assertEquals(7L, log.sentBytes())
+    }
+
+    /** A sheet that holds one ask, as an app's sheet state does: a second ask at the same moment replaces the first. */
+    private class OneSlotSheet : PreviewPresenter {
+        val shown = mutableListOf<String>()
+        private var slot: CompletableDeferred<Decision>? = null
+        override suspend fun present(payload: Payload): Decision {
+            shown += payload.feature
+            return CompletableDeferred<Decision>().also { slot = it }.await()
+        }
+        fun tap(d: Decision) { slot!!.complete(d); slot = null }
+    }
+
+    // Two asks at once (a second reader auto ask and a copy) both resolve, in order: the kit shows one sheet at a time.
+    @Test fun twoAsksAtOnceBothResolveInOrder() = runTest {
+        val sheet = OneSlotSheet()
+        val w = WhatGoesUp(prefs, deny, log, TestClock(), sheet)
+        val first = async { w.ask(Payload("second_reader", "read the ticket")) }
+        val second = async { w.ask(Payload("copy", "write the customer note")) }
+        runCurrent()
+        assertEquals(listOf("second_reader"), sheet.shown, "the second ask waits until the first is answered")
+        sheet.tap(Decision.SEND)
+        runCurrent()
+        assertEquals(listOf("second_reader", "copy"), sheet.shown)
+        sheet.tap(Decision.NOT_NOW)
+        assertEquals(Decision.SEND, first.await())
+        assertEquals(Decision.NOT_NOW, second.await())
     }
 }

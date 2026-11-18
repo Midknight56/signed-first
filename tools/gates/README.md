@@ -64,7 +64,7 @@ their docs go public.
   criterion can be quoted exactly ("non-obvious"). The same word outside the quote, or in a quote one word off, still
   fails. A missing file fails the gate.
 - `publicTextSkip`: folders not read (default `docs/receipts/`, machine logs).
-- `publicTextIds`: ids that are names, not dashes (the `projectId` is always one).
+- `publicTextIds`: names that hold a dash and are not prose, each `{ "text": "PdfBox-Android", "why": "the library name in the licence notices" }`. An entry with no `why` fails the gate. The `projectId` is always one.
 
 Dates and times (`2026-11-17`) and model names (`gemini-3.8-flash`) are let through everywhere.
 
@@ -135,6 +135,16 @@ node tools/gates/layout_gate.mjs
 ```
 
 One route only: `node tools/gates/layout_gate.mjs --only settings`.
+
+### layout_gate and a11y_gate never wait in silence
+
+Both gates read the same keys from the routes file (a11y_gate: `screenTimeoutMs` default 90000).
+
+- A screen gets `screenTimeoutMs` in all (default 60000), then fails with "could not measure (no answer in 60 s, at <step>)".
+- While a screen is slow, "layout_gate: still on <screen> (N s, at <step>)" prints every `stallMs` (default 20000).
+- When the first `giveUpAfter` screens (default 5) all fail, the gate stops and says the setup is wrong.
+- A `serve` server that answers 404 at the base URL for `notFoundMs` (default 15000) is a setup error (exit 2): the
+  app is not built. Example: Chalk's `preview:test` serves a build that `build:test` must make first.
 
 ## wiring_gate: the model features are real, not a mock
 
@@ -227,3 +237,33 @@ from both debug token files at run time and are never printed, only the file and
   built app: tokens, and every resource opened with `forResource:withExtension:` is in the bundle.
 
 `submit_ready` runs it as the "release scan" check.
+
+## wiring_gate: queued jobs
+
+- `queue-handler-no-router`: a kit queue handler (`queue.register("x") { }`, `queue.register(kind: "x") { }`, web
+  `handlers.x = ...`) must reach a router call, itself or through the functions it calls. An empty handler takes the
+  job off the queue and no model runs.
+- `queue-job-no-handler`: on a platform that registers queue handlers, a job put in the queue with no handler for it
+  waits forever.
+- `queue-job-not-on-platform`: a job web puts in its queue must be queued on Android and iPhone too. Names match
+  across `scope_draft`, `scopeDraft` and `SCOPE_DRAFT`; a constant (`BOOKLET_JOB`) is read back to its string. An app
+  that keeps its own list counts through a function named `queue<Job>` (`queueDraft` covers `scope_draft`). A job
+  named by a variable is not known to the gate. Allow a real difference with a `wiringAllow` entry that says why.
+
+## device-until-yes (wiring_gate)
+
+A feature the spec runs `ONLY_ON_DEVICE` until the person's yes must not be registered with a mode that can reach
+the cloud. `PREFER_ON_DEVICE` falls back to the cloud inside the SDK, with no ask. List those features in
+`kit.gates.json`:
+
+    "deviceUntilYes": [{ "feature": "F2_line", "why": "the spec line that asks for it" }]
+
+A registration whose mode is `ONLY_ON_DEVICE`, or switches on the yes (`if (yes) ... else Mode.ONLY_ON_DEVICE`,
+`yes ? .preferOnDevice : .onlyOnDevice`), passes. Every entry needs a `why`.
+
+## The saved yes counts only where it guards (cloud-no-consent)
+
+A read of the saved yes (`consent.textFeatures`, `standingConsent`) counts as consent only where it guards the cloud:
+an `if`, `guard`, `when`, `require` or `check` condition, a ternary that picks the mode, a name that one of those reads,
+or, inside the call, the value of a cloud switch argument (`cloudOnSecondFail = ...`, `consentGiven: ...`). A read used
+as any other value (a count, a log line) is not consent.
