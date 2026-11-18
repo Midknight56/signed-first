@@ -6,6 +6,8 @@ import { makeWorld } from './app/world';
 import { Ai } from './app/ai';
 import { app, waitingCount } from './ui/core';
 import { App, ui } from './ui/app';
+import { startServiceWorker } from '../kit/serviceWorker';
+import { swState, swApply } from './ui/core';
 
 async function start(): Promise<void> {
   const w = await makeWorld();
@@ -16,6 +18,11 @@ async function start(): Promise<void> {
   if (w.fake) Object.assign(globalThis, { __testEvents: () => ({ names: w.events.map((e) => e.name).reverse(), refused: w.telemetry.refused() }) });
   w.jobStore.subscribe((jobs) => (waitingCount.value = jobs.filter((j) => j.status !== 'done' && j.status !== 'removed').length));
   render(<App />, document.getElementById('app')!);
+  // The offline shell, built apps only (the dev server's files change on every edit; the browser tests run on it).
+  if (!import.meta.env.DEV) {
+    const sw = await startServiceWorker(navigator, w.signal, { onChange: (s) => { swState.value = s; } });
+    if (sw) swApply.run = () => sw.apply();
+  }
 }
 
 void start();
