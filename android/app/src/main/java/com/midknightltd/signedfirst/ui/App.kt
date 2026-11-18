@@ -40,6 +40,8 @@ fun SignedApp(
     val sheet by core.sheet.collectAsState()
     Box(Modifier.fillMaxSize().background(Tokens.paper)) {
         sheet?.let { PreviewSheet(core, it) }
+        val ageAsk by core.ageAsk.collectAsState()
+        ageAsk?.let { AgeSheet(it) }
         Column(
             Modifier
                 .fillMaxSize()

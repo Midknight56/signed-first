@@ -15,7 +15,7 @@ async function world() {
   (w.signal as unknown as { set(v: boolean): void }).set(false);
   const asks: PreviewAsk[] = [];
   let answer: PreviewAnswer = { decision: 'cancel' };
-  const ai = new Ai(w, { preview: async (a: PreviewAsk) => { asks.push(a); return answer; } });
+  const ai = new Ai(w, { askAdult: async () => true, preview: async (a: PreviewAsk) => { asks.push(a); return answer; } });
   return { w, ai, asks, answer: (a: PreviewAnswer) => { answer = a; } };
 }
 

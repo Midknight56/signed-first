@@ -9,7 +9,7 @@ it('V68: with the cloud limit used up, the draft says so, nothing is sent, and a
   const w = await makeWorld();
   (w.signal as unknown as { set(v: boolean): void }).set(true);
   await fetchConfig(w);
-  const ai = new Ai(w, { preview: async () => ({ decision: 'send', always: true }) });
+  const ai = new Ai(w, { askAdult: async () => true, preview: async () => ({ decision: 'send', always: true }) });
   expect(ai.cloudBlock()).toBe('quota');
   const job = w.db.jobs()[0]!;
   const before = w.db.job(job.jobKey)!.rollup!.signedTotalCents;

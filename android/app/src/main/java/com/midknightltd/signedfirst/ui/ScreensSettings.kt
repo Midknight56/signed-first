@@ -143,9 +143,14 @@ fun ModelsScreen(
                 label = S("models.switch"),
                 checked = useCloud,
                 onCheckedChange = { chk ->
-                    useCloud = chk
-                    core.savePrefs(prefs.copy(useCloud = chk))
-                    core.telemetry.log("cloud_switch", mapOf("on" to chk.toString()))
+                    core.env.scope.launch {
+                        // Turning it on asks 18 or older first when there is no Yes yet (spec 3.18, web more.tsx).
+                        if (chk && core.workspace.value.preferences?.adultConfirmed != true && !core.askAdult()) return@launch
+                        useCloud = chk
+                        val now = core.workspace.value.preferences ?: prefs
+                        core.savePrefs(now.copy(useCloud = chk, adultConfirmed = if (chk) true else now.adultConfirmed))
+                        core.telemetry.log("cloud_switch", mapOf("on" to chk.toString()))
+                    }
                 },
                 tag = "useCloud",
             )

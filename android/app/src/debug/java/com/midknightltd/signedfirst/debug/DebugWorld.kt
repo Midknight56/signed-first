@@ -53,6 +53,8 @@ class DebugWorld(
     online: Boolean = true,
     signedIn: Boolean = false,
     today: String = "2026-11-17",
+    /** The 18 or older answer already given; null asks it as a new install does. */
+    adult: Boolean? = true,
 ) {
     val engine = FakeEngine(world, answers)
     val signal = FixedSignal(online)
@@ -75,5 +77,7 @@ class DebugWorld(
         scope = scope,
         today = { today },
     )
-    val core = Core(env)
+    val core = Core(env).also { c ->
+        if (adult != null) c.save({ w -> w.copy(preferences = w.preferences?.copy(adultConfirmed = adult)) })
+    }
 }

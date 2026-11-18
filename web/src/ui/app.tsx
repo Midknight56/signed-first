@@ -1,7 +1,7 @@
 // The app shell: routes, the first run order (Tour, Setup, Model gate) and the preview sheet.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { begin, type Span } from '../app/track';
-import { app, t, go, route, parts, Nav, SheetHost, openSheet, toast, sheet } from './core';
+import { app, t, go, route, parts, Nav, SheetHost, openSheet, toast, sheet, confirmSheet } from './core';
 import { Tour, Setup, ModelGate } from './screens/start';
 import { Home, JobEdit, JobView } from './screens/jobs';
 import { Ask, PriceCard, LineEdit } from './screens/draft';
@@ -69,6 +69,7 @@ export const ui: Ui = {
     const r = await openSheet<PreviewAnswer>((close) => <PreviewBody ask={ask} close={close} />);
     return r ?? { decision: 'cancel' };
   },
+  askAdult: () => confirmSheet(t('models.age'), t('common.yes'), t('common.no')),
 };
 
 function screen(): preact.JSX.Element | null {

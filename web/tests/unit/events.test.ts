@@ -13,7 +13,7 @@ beforeAll(async () => {
   const { makeWorld } = await import('../../src/app/world');
   const { Ai: AiClass } = await import('../../src/app/ai');
   w = await makeWorld();
-  ai = new AiClass(w, { preview: async () => ({ decision: 'cancel' }) });
+  ai = new AiClass(w, { askAdult: async () => true, preview: async () => ({ decision: 'cancel' }) });
   await w.gate.refresh?.();
 });
 

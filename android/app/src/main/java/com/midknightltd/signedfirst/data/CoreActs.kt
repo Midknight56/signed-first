@@ -1055,6 +1055,8 @@ suspend fun Core.splitClientLine(line: String): ClientFieldsResult? {
  * shows the exact words and nothing is sent until the answer is "send". "Always" gives the standing yes.
  */
 internal suspend fun Core.askBeforeCloud(feature: String, built: BuiltPrompt, models: List<String>, revision: Long, words: String, deviceReady: Boolean): PreviewAnswer {
+    // The 18 or older question comes first, once; "No" is this device or by hand, never the cloud.
+    if (!adult()) return PreviewAnswer(if (deviceReady) "device" else "hand")
     val env = buildEnvelope(built, models, revision)
     val a = preview(PreviewAsk(feature, env.instructions, env.input, env.outputSchemaId, words, deviceReady))
     if (a.decision == "send" && a.always) giveConsent(feature)
