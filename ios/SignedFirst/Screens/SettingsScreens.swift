@@ -71,6 +71,7 @@ struct ModelsScreen: View {
       cloudStatus
       Toggle(T("models.switch"), isOn: Binding(get: { app.prefs.useCloud }, set: { setCloud($0) })).tint(Tokens.pencil).frame(minHeight: Tokens.touch)
       if !app.cloudFetched { Hint(T("models.builtIn")) }
+      standingSection
       if let at = app.prefs.lastRemoteConfigFetch { Hint(T("models.fetched", ["time": Fmt.time(at, offsetMinutes: TimeZone.current.secondsFromGMT() / 60)])) }
       Button(T("models.checkNow")) { notice = app.online ? T("models.builtIn") : T("models.checkNoSignal") }.buttonStyle(.paper(.secondary, full: true))
       if let notice { Hint(notice) }
@@ -83,6 +84,22 @@ struct ModelsScreen: View {
       Button(T("common.no"), role: .cancel) { app.saveAdult(false) }
     }
   }
+
+  /// Each standing yes with its off switch (spec line 3803). No section when there is none.
+  @ViewBuilder private var standingSection: some View {
+    let yeses = app.ai.standingYeses()
+    if !yeses.isEmpty {
+      PaperCard {
+        Text(T("models.standing")).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+        ForEach(yeses, id: \.self) { f in
+          Toggle(T(Self.featureTitle[f] ?? "feature.draft"), isOn: Binding(get: { true }, set: { if !$0 { app.ai.takeBackConsent(f) } }))
+            .tint(Tokens.pencil).frame(minHeight: Tokens.touch)
+        }
+      }
+    }
+  }
+
+  static let featureTitle: [Feature: String] = [.scopeDraft: "feature.draft", .secondReader: "feature.second_reader", .clauseCards: "feature.clause", .jobSummary: "feature.job_summary"]
 
   @ViewBuilder private var cloudStatus: some View {
     let region = (Locale.current.region?.identifier ?? "").lowercased()

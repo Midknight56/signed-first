@@ -229,6 +229,16 @@ final class AIService {
   /// A standing yes counts only after a Yes to 18 or older; a yes from before the question does not skip it.
   func hasStandingConsent(_ f: Feature) -> Bool { app.prefs.adultConfirmed == true && app.prefs.standingConsent.contains(f.rawValue) }
 
+  /// The standing yeses, in the spec's order, for the off switches in Settings, Models (spec line 3803).
+  func standingYeses() -> [Feature] { [Feature.scopeDraft, .secondReader, .clauseCards, .jobSummary].filter(hasStandingConsent) }
+
+  /// Settings, Models: the off switch. It only takes a yes back; a yes is given on the sheet, where the words show.
+  /// Queued work that relied on it then asks again (the queue reads the yes at each run).
+  func takeBackConsent(_ f: Feature) {
+    app.prefs.standingConsent.removeAll { $0 == f.rawValue }
+    app.savePrefs()
+  }
+
   // MARK: Sent log
 
   private func logSent(_ f: Feature, text: String, answer: AnswerSource?, model: String?, failure: FailureKind?) {
