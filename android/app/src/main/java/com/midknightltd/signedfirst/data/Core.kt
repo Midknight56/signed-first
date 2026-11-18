@@ -356,6 +356,7 @@ class Core(val env: Env) {
      * A void order whose signed form never went up goes in two steps: signed first, then the void.
      */
     private suspend fun writeRecord(key: String, r: CloudRecord.Ok, w: Workspace): Boolean {
+        if (key == "erase") return env.account.markErase(r.path)
         if (!key.startsWith("order/")) return env.account.write(r.path, r.data)
         val orderId = key.split('/').let { if (it.size >= 3) it[2] else it[1] }
         val status = w.orders[orderId]?.status

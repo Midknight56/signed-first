@@ -322,7 +322,11 @@ object Ids {
     private val ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".toCharArray()
     private val random = java.security.SecureRandom()
 
+    /** Tests only: a fixed key maker, so a saved sync payload file is the same on every run. Always null in the app. */
+    @Volatile internal var fixed: (() -> String)? = null
+
     fun make(): String {
+        fixed?.let { return it() }
         val chars = CharArray(20)
         for (i in 0 until 20) {
             chars[i] = ALPHABET[random.nextInt(ALPHABET.size)]

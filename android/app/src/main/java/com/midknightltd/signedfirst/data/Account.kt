@@ -22,6 +22,8 @@ interface Account {
     /** Writes one record. True once the account has it. */
     suspend fun write(path: String, data: JsonObject): Boolean
     suspend fun delete(path: String): Boolean
+    /** Writes the Delete my data marker at [path]; the server stamps startedAt (the rules want request.time). */
+    suspend fun markErase(path: String): Boolean
     /** The ids in one collection, or null when the account could not be read. */
     suspend fun listIds(collection: String): List<String>?
     /** Deletes the sign in account itself. False when Firebase wants a fresh sign in first. */
@@ -49,15 +51,28 @@ class LocalOnlyAccount(initial: SignInState = SignInState.NeedsSignal, var accep
 
     override suspend fun ensure(online: Boolean): SignInState = s.value
 
+    /** Every write the sync made, in order, as FirestoreAccount would send it (tests save it for the rules replay). */
+    data class Logged(val op: String, val path: String, val data: Map<String, Any?>?)
+    val log = mutableListOf<Logged>()
+
     override suspend fun write(path: String, data: JsonObject): Boolean {
         if (!acceptWrites) return false
         written[path] = data
+        log += Logged("set", path, cloudFields(data))
         return true
     }
 
     override suspend fun delete(path: String): Boolean {
         written.remove(path)
+        if (acceptWrites) log += Logged("delete", path, null)
         return acceptWrites
+    }
+
+    override suspend fun markErase(path: String): Boolean {
+        if (!acceptWrites) return false
+        written[path] = JsonObject(mapOf("schemaVersion" to JsonPrimitive(1)))
+        log += Logged("set", path, eraseFields())
+        return true
     }
 
     override suspend fun listIds(collection: String): List<String>? =
@@ -83,6 +98,7 @@ class LocalOnlyAccount(initial: SignInState = SignInState.NeedsSignal, var accep
     override suspend fun writeOrder(path: String, data: JsonObject, firstSigned: Boolean, onlyKeys: Set<String>?): Boolean {
         if (!acceptWrites) return false
         orderWrites += OrderWrite(path, (data["status"] as? JsonPrimitive)?.content, firstSigned, onlyKeys, data)
+        orderFields(data, firstSigned, onlyKeys).let { (op, map) -> log += Logged(op, path, map) }
         written[path] = if (onlyKeys == null) data else JsonObject((written[path] ?: JsonObject(emptyMap())) + data.filterKeys { it in onlyKeys })
         return true
     }
@@ -108,13 +124,8 @@ class FirestoreAccount(private val kit: KitFirebase) : Account {
 
     override suspend fun writeOrder(path: String, data: JsonObject, firstSigned: Boolean, onlyKeys: Set<String>?): Boolean = runCatching {
         val doc = kit.firestore.document(path)
-        if (onlyKeys != null) {
-            doc.update(cloudMap(JsonObject(data.filterKeys { it in onlyKeys }))).await()
-        } else {
-            val map = cloudMap(data).toMutableMap()
-            if (firstSigned) map["signedAtServer"] = com.google.firebase.firestore.FieldValue.serverTimestamp()
-            doc.set(map).await()
-        }
+        val (op, map) = orderFields(data, firstSigned, onlyKeys)
+        if (op == "update") doc.update(map).await() else doc.set(map).await()
         true
     }.getOrDefault(false)
 
@@ -126,12 +137,17 @@ class FirestoreAccount(private val kit: KitFirebase) : Account {
     }
 
     override suspend fun write(path: String, data: JsonObject): Boolean = runCatching {
-        kit.firestore.document(path).set(cloudMap(data)).await()
+        kit.firestore.document(path).set(cloudFields(data)).await()
         true
     }.getOrDefault(false)
 
     override suspend fun delete(path: String): Boolean = runCatching {
         kit.firestore.document(path).delete().await()
+        true
+    }.getOrDefault(false)
+
+    override suspend fun markErase(path: String): Boolean = runCatching {
+        kit.firestore.document(path).set(eraseFields()).await()
         true
     }.getOrDefault(false)
 
@@ -146,29 +162,47 @@ class FirestoreAccount(private val kit: KitFirebase) : Account {
 
     override suspend fun signOut() = kit.signOut()
 
-    /** Top level time keys become Firestore timestamps; the rules refuse them as text. */
-    private fun cloudMap(o: JsonObject): Map<String, Any?> = o.mapValues { (k, v) ->
-        if (k in CloudShape.TIME_KEYS && v is JsonPrimitive && v.isString) {
-            runCatching {
-                com.google.firebase.Timestamp(java.util.Date.from(java.time.Instant.parse(v.content)))
-            }.getOrElse { plain(v) }
-        } else {
-            plain(v)
-        }
+}
+
+/**
+ * A record as the Firestore fields FirestoreAccount sends. Top level time keys become Firestore timestamps; the rules
+ * refuse them as text. Tests save this map for the rules replay (shared/fixtures/sync-payloads/android.json).
+ */
+internal fun cloudFields(o: JsonObject): Map<String, Any?> = o.mapValues { (k, v) ->
+    if (k in CloudShape.TIME_KEYS && v is JsonPrimitive && v.isString) {
+        runCatching {
+            com.google.firebase.Timestamp(java.util.Date.from(java.time.Instant.parse(v.content)))
+        }.getOrElse { plain(v) }
+    } else {
+        plain(v)
+    }
+}
+
+/**
+ * How an order goes up: with `onlyKeys` an update of just those fields ("update"); else the whole order ("set"), and
+ * on its first signed write the server stamps signedAtServer (the rules want signedAtServer == request.time).
+ */
+internal fun orderFields(data: JsonObject, firstSigned: Boolean, onlyKeys: Set<String>?): Pair<String, Map<String, Any?>> =
+    if (onlyKeys != null) "update" to cloudFields(JsonObject(data.filterKeys { it in onlyKeys }))
+    else "set" to cloudFields(data).toMutableMap().also {
+        if (firstSigned) it["signedAtServer"] = com.google.firebase.firestore.FieldValue.serverTimestamp()
     }
 
-    private fun toMap(o: JsonObject): Map<String, Any?> = o.mapValues { plain(it.value) }
+/** The Delete my data marker: the rules create it only with startedAt == request.time, so the server stamps it. */
+internal fun eraseFields(): Map<String, Any?> =
+    mapOf("schemaVersion" to 1, "startedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
 
-    private fun plain(e: JsonElement): Any? = when (e) {
-        is JsonNull -> null
-        is JsonObject -> toMap(e)
-        is JsonArray -> e.map { plain(it) }
-        is JsonPrimitive -> when {
-            e.isString -> e.content
-            e.booleanOrNull != null -> e.booleanOrNull
-            e.longOrNull != null -> e.longOrNull
-            e.doubleOrNull != null -> e.doubleOrNull
-            else -> e.content
-        }
+private fun toMap(o: JsonObject): Map<String, Any?> = o.mapValues { plain(it.value) }
+
+private fun plain(e: JsonElement): Any? = when (e) {
+    is JsonNull -> null
+    is JsonObject -> toMap(e)
+    is JsonArray -> e.map { plain(it) }
+    is JsonPrimitive -> when {
+        e.isString -> e.content
+        e.booleanOrNull != null -> e.booleanOrNull
+        e.longOrNull != null -> e.longOrNull
+        e.doubleOrNull != null -> e.doubleOrNull
+        else -> e.content
     }
 }
