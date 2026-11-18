@@ -317,12 +317,15 @@ struct ClauseScreen: View {
 
   private func label(_ c: ClauseCard) -> String { T("clause.kind.\(c.kind.rawValue)", ["days": c.days ?? 0]) }
 
+  /// The 18 or older question comes before the preview sheet (in the model); No runs on the device or not at all.
   private func read() {
     failed = false
-    if app.cloudOn && !standing && app.prefs.useCloud, let env = app.ai.clauseEnvelope(text: text) {
-      preview = env
-    } else {
-      run(deviceOnly: !app.cloudOn)
+    Task {
+      switch await app.ai.clauseStep(text: text) {
+      case .preview(let env): preview = env
+      case .run(let deviceOnly): run(deviceOnly: deviceOnly)
+      case .nothing: break
+      }
     }
   }
 

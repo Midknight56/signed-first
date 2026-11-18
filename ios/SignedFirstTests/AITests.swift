@@ -34,6 +34,7 @@ struct AITests {
     app.config.markFetched()
     app.config.setUserCloudSwitch(true)
     let o = newDraft(app, ask: "add two pot lights in the hall, client supplies fixtures, adds one day")
+    app.saveAdult(true)
     app.ai.draft(orderId: o.id)
     #expect(app.draftRuns[o.id]?.phase == .needsPreview || app.draftRuns[o.id]?.phase == .noSignalNoModel)
     #expect(app.fake!.requests.isEmpty)
@@ -62,10 +63,17 @@ struct AITests {
     #expect(app.order(o.id)?.daysAdded == 5)
   }
 
+  /// The reader runs on its own only with a Yes to 18 or older and a standing yes (spec B 3.11).
+  func readerYes(_ app: AppModel) {
+    app.saveAdult(true)
+    app.prefs.standingConsent.append(Feature.secondReader.rawValue)
+  }
+
   @Test func theSecondReaderFindsTheMissedOutletAndAddItAppendsIt() async {
     let app = readyModel()
     app.remote.set("cloud_enabled", "true")
     app.config.markFetched()
+    readerYes(app)
     let ask = "add two pot lights in the hall, client supplies fixtures. also move the outlet by the door"
     var o = newDraft(app, ask: ask)
     // The draft knows only the pot light line, so the second reader has something to add.
@@ -85,6 +93,7 @@ struct AITests {
     let app = readyModel()
     app.remote.set("cloud_enabled", "true")
     app.config.markFetched()
+    readerYes(app)
     var o = newDraft(app, ask: "add two pot lights in the hall")
     o.lines = [Line(id: "l1", work: "Pot lights", source: "add two pot lights in the hall", trade: .electrical, qtyMilli: 2000, unit: .each, credit: false, minutes: 60)]
     app.saveOrder(o)
@@ -99,6 +108,7 @@ struct AITests {
 
   @Test func theSecondReaderWaitsForSignalWhenTheCloudIsOff() {
     let app = readyModel()
+    readerYes(app)
     let o = newDraft(app, ask: "add two pot lights in the hall")
     var d = o
     d.lines = [Line(id: "l1", work: "Pot lights", source: "add two pot lights in the hall", trade: .electrical, qtyMilli: 2000, unit: .each, credit: false, minutes: 60)]

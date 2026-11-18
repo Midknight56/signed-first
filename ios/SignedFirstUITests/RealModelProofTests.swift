@@ -52,6 +52,9 @@ final class RealModelProofTests: XCTestCase {
     clauseBox.tap()
     clauseBox.typeText("Changes to the Work. No change will be carried out until the Contractor and the Owner have both signed a written change order. Each change order will state the change in the Contract Price and the change in the Contract Time.")
     app.buttons["clause-read"].tap()
+    // The 18 or older question comes once, before the first cloud send.
+    let yes = app.alerts.buttons["Yes"]
+    if yes.waitForExistence(timeout: 10) { yes.tap() }
     let send = app.buttons["Send these words"]
     XCTAssertTrue(send.waitForExistence(timeout: 30), "the cloud was not on: no preview sheet came up")
     shot(app, "R02-clause-preview")

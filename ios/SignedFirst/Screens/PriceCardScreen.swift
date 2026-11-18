@@ -5,7 +5,7 @@ import SwiftUI
 // 3.8 Price card (a draft)
 
 enum CardSheet: Identifiable, Equatable {
-  case details, dropped, reader, contract, preview, noSignal, quota, price(lineId: String), leftOut(group: Int)
+  case details, dropped, reader, readerPreview, contract, preview, noSignal, quota, price(lineId: String), leftOut(group: Int)
 
   var id: String {
     switch self {
@@ -301,8 +301,17 @@ struct PriceCardScreen: View {
       T(app.readerKey(r))
     }
     let style: Chip.Style = r?.status == .agrees ? .pencil : (r?.status == .missed ? .copy : .outline)
-    Button { if r?.status == .missed { sheet = .reader } } label: { Chip(text: words, icon: app.readerRuns.contains(o.id) ? Tokens.icon.waiting : nil, style: style) }
+    Button { tapReader(o) } label: { Chip(text: words, icon: app.readerRuns.contains(o.id) ? Tokens.icon.waiting : nil, style: style) }
       .buttonStyle(.plain).frame(minHeight: Tokens.touch, alignment: .leading)
+  }
+
+  /// A missed item opens the list. An off reader asks 18 or older, then shows what goes up (spec B 3.11).
+  private func tapReader(_ o: OrderRecord) {
+    if o.secondReader?.status == .missed { sheet = .reader; return }
+    guard o.secondReader?.status == .off else { return }
+    Task {
+      if await app.adult(), app.cloudOn { sheet = .readerPreview }
+    }
   }
 
   /// Opens the place a blocked Get it signed needs.
@@ -392,6 +401,17 @@ struct PriceCardScreen: View {
                      onDevice: { sheet = nil; app.draftRuns[o.id] = nil; if app.ai.deviceReady { app.ai.draft(orderId: o.id) } },
                      onHand: { sheet = nil; app.draftRuns[o.id] = nil })
       }
+    case .readerPreview:
+      if let env = app.ai.readerEnvelope(o) {
+        PreviewSheet(envelope: env, askText: o.askScrubbed ?? o.ask, hasDevice: false, feature: .secondReader,
+                     onSend: { _, always in
+                       if always { setStanding(.secondReader) }
+                       sheet = nil
+                       app.ai.readOnce(o.id)
+                     },
+                     onDevice: { sheet = nil },
+                     onHand: { sheet = nil })
+      }
     case .noSignal:
       NoModelSheet(wordsKey: "ask.noSignalNoModel", laterKey: "ask.draftLater", onHand: { sheet = nil; app.draftRuns[o.id] = nil },
                    onLater: { queueLater(o, state: .signal) })
@@ -411,13 +431,10 @@ struct PriceCardScreen: View {
     }
   }
 
+  /// Later asks 18 or older first (in the model); No queues nothing.
   private func queueLater(_ o: OrderRecord, state: QueuedRequest.State) {
-    if let env = app.ai.scopeEnvelope(o) { app.ai.enqueue(feature: .scopeDraft, envelope: env, orderId: o.id, jobId: o.jobId, state: state) }
-    var next = o
-    next.draftSource = .WAITING
-    app.saveOrderRaw(next)
-    app.draftRuns[o.id] = nil
     sheet = nil
+    Task { _ = await app.ai.queueDraft(o, state: state) }
   }
 }
 

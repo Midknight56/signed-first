@@ -170,7 +170,38 @@ final class AppModel {
 
   var firstRunDone: Bool { business != nil }
 
-  var cloudOn: Bool { config.isCloudOn && online }
+  /// A No to 18 or older keeps the cloud off (spec B 4.7 "Cloud off").
+  var cloudOn: Bool { config.isCloudOn && online && prefs.adultConfirmed != false }
+
+  // MARK: 18 or older
+
+  /// The 18 or older question is up (the root view shows it).
+  var asksAge = false
+  @ObservationIgnored private var ageWaiters: [CheckedContinuation<Bool, Never>] = []
+
+  /// The saved answer; with none, asks once (every caller waiting gets the same answer). `ask` false: no answer is No.
+  func adult(ask: Bool = true) async -> Bool {
+    if let a = prefs.adultConfirmed { return a }
+    guard ask else { return false }
+    asksAge = true
+    return await withCheckedContinuation { ageWaiters.append($0) }
+  }
+
+  func answerAge(_ yes: Bool) {
+    saveAdult(yes)
+    asksAge = false
+    let waiting = ageWaiters
+    ageWaiters = []
+    for w in waiting { w.resume(returning: yes) }
+  }
+
+  /// Saves the answer. No turns the cloud off; Yes turns it on.
+  func saveAdult(_ yes: Bool) {
+    prefs.adultConfirmed = yes
+    prefs.useCloud = yes
+    config.setUserCloudSwitch(yes)
+    savePrefs()
+  }
 
   func signalChanged(_ on: Bool) {
     online = signal.isOnline

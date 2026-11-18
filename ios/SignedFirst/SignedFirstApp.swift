@@ -123,6 +123,11 @@ struct RootView: View {
       case .signed(let id): SignedScreen(orderId: id)
       }
     }
+    // The 18 or older question, once, before the first cloud send on any path (spec B 3.18).
+    .alert(T("models.age"), isPresented: Binding(get: { app.asksAge }, set: { _ in })) {
+      Button(T("common.yes")) { app.answerAge(true) }
+      Button(T("common.no"), role: .cancel) { app.answerAge(false) }
+    }
     .onAppear(perform: applyLaunchArguments)
     .task { await app.ai.runQueue() }
   }

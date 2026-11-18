@@ -31,6 +31,7 @@ struct DraftRun: Equatable {
     case quota
     case noSignalNoModel
     case needsPreview
+    case cloudOff
   }
 
   var phase: Phase
@@ -213,7 +214,8 @@ final class AIService {
 
   var deviceReady: Bool { app.gate.isReady }
 
-  func hasStandingConsent(_ f: Feature) -> Bool { app.prefs.standingConsent.contains(f.rawValue) }
+  /// A standing yes counts only after a Yes to 18 or older; a yes from before the question does not skip it.
+  func hasStandingConsent(_ f: Feature) -> Bool { app.prefs.adultConfirmed == true && app.prefs.standingConsent.contains(f.rawValue) }
 
   // MARK: Sent log
 
@@ -265,6 +267,8 @@ final class AIService {
       app.saveOrderRaw(o)
     }
     let revision = o.draftRevision
+    // The one cloud send needs a Yes to 18 or older; the preview sheet comes after it.
+    if cloudOnce && app.prefs.adultConfirmed != true { return }
     tasks[orderId]?.cancel()
     let standing = hasStandingConsent(.scopeDraft)
     let online = app.online
@@ -272,8 +276,20 @@ final class AIService {
 
     // With no standing consent nothing may fall back to the cloud unseen (spec 3.7): device only when it is ready.
     if !cloudOnce && !deviceReady && !standing {
+      if app.prefs.adultConfirmed == false {
+        app.draftRuns[orderId] = DraftRun(phase: .cloudOff, revision: revision, startedAt: Date())
+        return
+      }
       if !online || !cloudAvailable {
         app.draftRuns[orderId] = DraftRun(phase: app.cloudQuotaSpent ? .quota : .noSignalNoModel, revision: revision, startedAt: Date())
+        return
+      }
+      // The 18 or older question comes before the preview sheet (spec B 3.18).
+      if app.prefs.adultConfirmed == nil {
+        Task { [weak self] in
+          _ = await self?.app.adult()
+          self?.draft(orderId: orderId)
+        }
         return
       }
       app.draftRuns[orderId] = DraftRun(phase: .needsPreview, revision: revision, startedAt: Date())
@@ -421,7 +437,8 @@ final class AIService {
   func queueSecondReader(_ o: OrderRecord) {
     guard var current = app.order(o.id), current.status == .draft || current.status == .signed else { return }
     let revision = current.draftRevision
-    if app.prefs.useCloud == false {
+    // With no standing yes the reader stays off; only a tap on its chip asks (spec B 3.11, 16 C2).
+    if app.prefs.useCloud == false || !hasStandingConsent(.secondReader) {
       current.secondReader = SecondReaderRecord(status: .off, forRevision: revision)
       app.saveOrderRaw(current)
       return
@@ -432,6 +449,18 @@ final class AIService {
       return
     }
     runSecondReader(current, revision: revision)
+  }
+
+  /// The words the second reader sends, for the preview sheet a chip tap opens.
+  func readerEnvelope(_ o: OrderRecord) -> RequestEnvelope? {
+    let facts = PromptFacts(ask: o.askScrubbed ?? o.ask, lineRows: o.lines.map { (work: $0.work, source: $0.source) })
+    return try? app.prompts.envelope(app.prompts.build(.second_reader, facts), models: spec(.secondReader).cloudModels, targetRevision: o.draftRevision)
+  }
+
+  /// Send on the reader's preview sheet: this one read, after a Yes to 18 or older.
+  func readOnce(_ orderId: String) {
+    guard app.prefs.adultConfirmed == true, app.online, app.cloudOn, let o = app.order(orderId) else { return }
+    runSecondReader(o, revision: o.draftRevision)
   }
 
   func runSecondReader(_ o: OrderRecord, revision: Int) {
@@ -576,13 +605,41 @@ final class AIService {
 
   // MARK: Queue (spec 6.11)
 
+  /// "Draft when signal is back": asks 18 or older first; No queues nothing. True when the draft waits in the queue.
+  func queueDraft(_ o: OrderRecord, state: QueuedRequest.State) async -> Bool {
+    app.draftRuns[o.id] = nil
+    guard await app.adult(), let env = scopeEnvelope(o) else { return false }
+    enqueue(feature: .scopeDraft, envelope: env, orderId: o.id, jobId: o.jobId, state: state)
+    guard var next = app.order(o.id) else { return true }
+    next.draftSource = .WAITING
+    app.saveOrderRaw(next)
+    return true
+  }
+
+  enum ClauseStep: Equatable {
+    case preview(RequestEnvelope)
+    case run(deviceOnly: Bool)
+    case nothing
+  }
+
+  /// What "Read my clause" does next: the preview sheet, a run, or nothing.
+  func clauseStep(text: String) async -> ClauseStep {
+    if app.cloudOn && !hasStandingConsent(.clauseCards) && app.prefs.useCloud, let env = clauseEnvelope(text: text) {
+      if await app.adult() { return .preview(env) }
+      return deviceReady ? .run(deviceOnly: true) : .nothing
+    }
+    return .run(deviceOnly: !app.cloudOn)
+  }
+
+
   func enqueue(feature: Feature, envelope: RequestEnvelope, orderId: String?, jobId: String?, state: QueuedRequest.State) {
     app.queued.append(QueuedRequest(feature: feature.rawValue, envelope: envelope, orderId: orderId, jobId: jobId, state: state, createdAt: Date()))
   }
 
   /// Runs what waits when there is signal and the cloud is on. The queue only moves while the app is open.
   func runQueue() async {
-    guard app.online, app.cloudOn else { return }
+    // Nobody is there to ask: a queued job sends only after a Yes to 18 or older.
+    guard app.online, app.cloudOn, app.prefs.adultConfirmed == true else { return }
     for item in app.queued where item.state == .signal || item.state == .cloud {
       if let i = app.queued.firstIndex(where: { $0.id == item.id }) { app.queued[i].state = .running }
       if item.feature == Feature.scopeDraft.rawValue, let id = item.orderId { draft(orderId: id, cloudOnce: true) }

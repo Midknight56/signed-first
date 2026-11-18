@@ -75,8 +75,8 @@ struct ModelsScreen: View {
     .navigationBarTitleDisplayMode(.inline)
     .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
     .alert(T("models.age"), isPresented: $asking) {
-      Button(T("common.yes")) { app.prefs.adultConfirmed = true; app.prefs.useCloud = true; app.config.setUserCloudSwitch(true); app.savePrefs() }
-      Button(T("common.no"), role: .cancel) {}
+      Button(T("common.yes")) { app.saveAdult(true) }
+      Button(T("common.no"), role: .cancel) { app.saveAdult(false) }
     }
   }
 
