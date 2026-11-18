@@ -1,5 +1,7 @@
 package com.midknightltd.signedfirst.ui
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.selection.selectable
 import com.midknightltd.signedfirst.data.begin
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -186,11 +188,13 @@ fun SetupScreen(
         )
 
         SectionTitle(S("setup.currency"))
-        Row(
+        // Five on one row at normal sizes; at large font sizes "CAD" no longer fits a fifth of the row, so three.
+        val perRow = if (LocalDensity.current.fontScale > 1.3f) 3 else 5
+        listOf("CAD", "USD", "GBP", "EUR", "AUD").chunked(perRow).forEach { row -> Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
         ) {
-            listOf("CAD", "USD", "GBP", "EUR", "AUD").forEach { cur ->
+            row.forEach { cur ->
                 val selected = cur == currency
                 Box(
                     Modifier
@@ -198,14 +202,15 @@ fun SetupScreen(
                         .heightIn(min = Tokens.touch)
                         .background(if (selected) Tokens.copyWash else Tokens.sheet, RoundedCornerShape(Tokens.corner))
                         .border(Tokens.outline, if (selected) Tokens.copy else Tokens.rule, RoundedCornerShape(Tokens.corner))
-                        .clickable(role = Role.RadioButton) { currency = cur }
+                        .selectable(selected = selected, role = Role.RadioButton) { currency = cur }
                         .padding(horizontal = Tokens.pad, vertical = Tokens.pad),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(cur, style = Type.chip)
                 }
             }
-        }
+            repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+        } }
 
         SectionTitle(S("setup.rates"))
         TRADE_IDS.forEach { tradeId ->

@@ -13,7 +13,7 @@ import androidx.compose.ui.test.onRoot
 import java.io.File
 
 /** The phones the screens must fit: small and common sizes from the last five years, in dp. */
-data class Phone(val name: String, val w: Int, val h: Int)
+data class Phone(val name: String, val w: Int, val h: Int, val fontScale: Float = 1f)
 
 val PHONES = listOf(
     Phone("small-360x640", 360, 640),
@@ -81,6 +81,77 @@ object CaptureKit {
         // No word key on screen: a missing key shows itself ("card.total"), so text shaped like a key is a gap.
         val keyLike = Regex("""^[a-zA-Z]+(\.[a-zA-Z0-9_]+)+$""")
         for (t in allText(root)) if (keyLike.matches(t.trim())) out += "word key on screen: \"$t\""
+        return out.distinct()
+    }
+
+    /**
+     * Accessibility rules, on the merged tree TalkBack reads. Each problem names the control.
+     * Every control (tap, toggle, text field) has a spoken name. No text is cut off: no "..." and no line wider or
+     * taller than its box (ScreensTest runs this at font size 200% too). Focus moves in reading order: within one
+     * column, the next stop is never wholly above the last one.
+     */
+    fun a11yProblems(rule: ComposeContentTestRule, density: Float): List<String> {
+        val root = rule.onRoot().fetchSemanticsNode()
+        val out = mutableListOf<String>()
+        val order = mutableListOf<SemanticsNode>()
+        fun spoken(n: SemanticsNode): String = listOfNotNull(
+            n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" "),
+            n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text },
+            n.config.getOrNull(SemanticsProperties.EditableText)?.text,
+        ).joinToString(" ").trim()
+        fun tag(n: SemanticsNode) = n.config.getOrNull(SemanticsProperties.TestTag) ?: "node ${n.id}"
+        fun visit(n: SemanticsNode) {
+            val c = n.config
+            val shown = n.boundsInRoot.width > 0f && n.boundsInRoot.height > 0f
+            val control = c.contains(SemanticsActions.OnClick) || c.contains(SemanticsProperties.ToggleableState) ||
+                c.contains(SemanticsActions.SetText)
+            if (shown && control) {
+                val name = spoken(n)
+                if (name.none { it.isLetterOrDigit() }) out += "${tag(n)}: no spoken name for TalkBack (\"$name\")"
+                else if (name.any { it in "‹›" }) out += "${tag(n)}: TalkBack reads a mark aloud (\"${name.take(40)}\")"
+                val role = c.getOrNull(SemanticsProperties.Role)
+                if ((role == androidx.compose.ui.semantics.Role.Tab || role == androidx.compose.ui.semantics.Role.RadioButton) &&
+                    !c.contains(SemanticsProperties.Selected)
+                ) out += "${tag(n)}: a $role that never says whether it is selected"
+            }
+            if (shown && (control || c.contains(SemanticsProperties.Text))) order += n
+            if (shown && c.contains(SemanticsActions.GetTextLayoutResult)) {
+                val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                runCatching { c[SemanticsActions.GetTextLayoutResult].action?.invoke(results) }
+                for (r in results) {
+                    val mp = r.multiParagraph
+                    // The paragraph is as wide as the space it was given, so measure each line's own width.
+                    val widest = (0 until mp.lineCount).maxOfOrNull { mp.getLineRight(it) - mp.getLineLeft(it) } ?: 0f
+                    val overW = (widest - r.size.width) / density
+                    val overH = (mp.height - r.size.height) / density
+                    val dots = mp.didExceedMaxLines || (0 until mp.lineCount).any { mp.isLineEllipsized(it) }
+                    val text = r.layoutInput.text.text
+                    // A word broken across two lines ("Whitfiel" / "d") is cut off for a reader at large font sizes.
+                    val split = (0 until mp.lineCount - 1).any { i ->
+                        val end = mp.getLineEnd(i, visibleEnd = true)
+                        end in 1 until text.length && text[end - 1].isLetter() && text[end].isLetter()
+                    }
+                    if (split) out += "\"${text.take(40)}\": a word is broken across two lines"
+                    if (dots || overW > 1f || overH > 1f) {
+                        val why = when {
+                            dots -> "ends in ... after ${mp.lineCount} line(s)"
+                            overW > 1f -> "${"%.0f".format(overW)} dp wider than its box"
+                            else -> "${"%.0f".format(overH)} dp taller than its box"
+                        }
+                        out += "\"${r.layoutInput.text.text.take(40)}\": text cut off ($why)"
+                    }
+                }
+            }
+            n.children.forEach { visit(it) }
+        }
+        visit(root)
+        for (i in 1 until order.size) {
+            val a = order[i - 1].boundsInRoot; val b = order[i].boundsInRoot
+            val sameColumn = minOf(a.right, b.right) - maxOf(a.left, b.left) > 0f
+            if (sameColumn && b.bottom <= a.top - density) {
+                out += "focus goes up: \"${spoken(order[i - 1]).take(30)}\" then \"${spoken(order[i]).take(30)}\""
+            }
+        }
         return out.distinct()
     }
 

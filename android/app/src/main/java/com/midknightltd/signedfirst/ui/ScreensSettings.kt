@@ -1,5 +1,6 @@
 package com.midknightltd.signedfirst.ui
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.midknightltd.signedfirst.data.linkGoogle
 import com.midknightltd.signedfirst.data.googleIdToken
 import com.midknightltd.signedfirst.data.LinkOutcome
@@ -83,8 +84,8 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(S(labelKey), style = Type.bodyStrong)
-                    Text("›", style = Type.title.copy(color = Tokens.inkSoft))
+                    Text(S(labelKey), style = Type.bodyStrong, modifier = Modifier.weight(1f))
+                    Text("›", style = Type.title.copy(color = Tokens.inkSoft), modifier = Modifier.clearAndSetSemantics {})
                 }
             }
         }
@@ -97,8 +98,8 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(S("settings.privacy"), style = Type.bodyStrong)
-                Text("›", style = Type.title.copy(color = Tokens.inkSoft))
+                Text(S("settings.privacy"), style = Type.bodyStrong, modifier = Modifier.weight(1f))
+                Text("›", style = Type.title.copy(color = Tokens.inkSoft), modifier = Modifier.clearAndSetSemantics {})
             }
         }
     }
