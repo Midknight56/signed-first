@@ -7,7 +7,8 @@ import { createKitConfig } from '../../kit/remoteConfig';
 import { createLedger, createKvLedgerStore } from '../../kit/ledger';
 import { createSignalWatcher, createManualSignal } from '../../kit/signal';
 import { createIdbStore, createMemoryStore } from '../../kit/store';
-import { createCloudQueue, createMemoryJobStore } from '../../kit/queue';
+import { createCloudQueue } from '../../kit/queue';
+import { createKvJobStore } from './jobStore';
 import { createTelemetry } from '../../kit/telemetry';
 import { createPreview } from '../../kit/preview';
 import { getDeviceId } from '../../kit/ids';
@@ -89,13 +90,14 @@ export interface World {
   onJobDone: Set<(feature: string, result: Json, payload: Json | null) => void>;
 }
 
-export async function makeWorld(): Promise<World> {
+/** [opts.store] is for tests only: a reload opens the same saved store again. */
+export async function makeWorld(opts: { store?: KeyValueStore } = {}): Promise<World> {
   const q = new URLSearchParams(location.search);
   // The test model exists only in a dev server or a test build (vite build --mode test); a release build has none.
   const fake = (import.meta.env.DEV || import.meta.env.MODE === 'test') && q.get('fake') === '1';
   // After Delete my data the start deletes every database of this site before any is opened (spec 4.8).
   if (!fake) await (await import('./purge')).purgeIfAsked(import.meta.env.VITE_FIREBASE_PROJECT_ID ?? '');
-  const store = fake ? createMemoryStore() : createIdbStore('signed-first', 'kv');
+  const store = opts.store ?? (fake ? createMemoryStore() : createIdbStore('signed-first', 'kv'));
   // Test mode only: `fail=load` makes the first read of the cache throw, so Home and Price book show their error
   // (spec 3.4, 3.13) and "Try again" reads it for real.
   let failLoad = fake && q.get('fail') === 'load';
@@ -183,7 +185,8 @@ export async function makeWorld(): Promise<World> {
   const quotaOut = signal(false);
   const handlers: World['handlers'] = {};
   const onJobDone = new Set<World['onJobDone'] extends Set<infer T> ? T : never>();
-  const jobStore = createMemoryJobStore();
+  // Saved with the rest of the app's data, so a reload keeps the queue and each job's yes.
+  const jobStore = createKvJobStore(kv);
   const queue = createCloudQueue({
     store: jobStore,
     payloads: kv,

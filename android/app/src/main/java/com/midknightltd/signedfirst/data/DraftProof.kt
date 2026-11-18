@@ -47,7 +47,7 @@ object DraftProof {
     private val json = Json { ignoreUnknownKeys = true }
 
     /**
-     * Spec 9.1 E3 (SPEC-SIGNED-FIRST.md, the asks table): "fix it up nice", 0 lines kept, nothing to price. asks.json
+     * Spec 9.1 E3 (the asks table): "fix it up nice", 0 lines kept, nothing to price. asks.json
      * holds only the asks with priced lines, so the batch carries E3 itself and runs all eight (lead ruling, 18 Nov).
      */
     val E3 = Ask(id = "E3", ask = "fix it up nice", expectedItems = emptyList(), nothingFound = true)
