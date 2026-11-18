@@ -144,6 +144,9 @@ try {
     await page.getByRole('textbox').first().fill('add two pot lights in the hall, client supplies fixtures, adds one day');
     await need(m, 'Draft the extra');
     await page.waitForTimeout(1500);
+    // The text says the first time the app asks "Are you 18 or older?" before the Words for the cloud box: press Yes.
+    const age = page.getByRole('dialog').filter({ hasText: 'Are you 18 or older?' });
+    if (await age.waitFor({ state: 'visible', timeout: 4000 }).then(() => true).catch(() => false)) await age.getByRole('button', { name: 'Yes', exact: true }).click();
     const box = page.getByRole('dialog', { name: 'Words for the cloud' });
     if (await box.waitFor({ state: 'visible', timeout: 8000 }).then(() => true).catch(() => false)) await need(m, 'Send these words', 3000);
     else m.push('the text names a Words for the cloud box, and none showed');
