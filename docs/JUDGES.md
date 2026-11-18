@@ -7,7 +7,8 @@ own price book and rates. The client signs on the glass before the work starts, 
 
 ## Open it
 
-- Web: `https://signed-first-mk.web.app` in Chrome on a computer. **OWED: the site is not live yet.**
+- Web: `https://signed-first-mk.web.app` in Chrome on a computer or a phone. **OWED: the site is not live yet.**
+  On a phone the cloud drafts each extra.
 - Android: `signed-first.apk` on an Android phone (Android 8 or newer), from this repo's latest GitHub release and the Devpost upload. Link added at submit. The release notes give the file's SHA256 checksum. See **Install on Android** below.
 - iPhone: **OWED: the TestFlight link.** A TestFlight install may ask for an Apple account. That is TestFlight, not
   this app.
@@ -32,20 +33,26 @@ Integrity). They do not run on an Android emulator. Everything on the phone itse
 
 ## Test steps (web)
 
-1. The tour has three cards. Press **Next**, **Next**, then **Set up**.
+1. The first screen shows three short lines ("Price the extra.", "Get it signed.", "Works with no signal."). On a
+   computer they sit side by side: press **Set up**. On a phone they are three cards: press **Next**, **Next**, then
+   **Set up**.
 2. Press **Use a ready workspace** ("A price book and one job, ready to try.").
 3. The **On device model** screen opens. It says whether your Chrome can draft on the device. What it needs: "Chrome
    148 or later on a computer, 22 GB free, and more than 4 GB of video memory, or 16 GB of memory and 4 processor cores." (https://developer.chrome.com/docs/ai/prompt-api)
    You can open it again from **Settings**, **Models**.
    No Chrome flags are needed. On 17 Nov, Chrome 157 on a Windows PC, in a new profile with no flags, offered the
-   model; **Download the model** on this screen fetched it in about 4 minutes.
+   model; **Download the model** on this screen fetched it in about 4 minutes. To try the cloud first, press
+   **Continue**. On a phone the screen says "This browser has no on device model. Drafts use the cloud when you
+   have signal." Press **Continue**.
 4. On **Home**, press **New extra**. Type: `add two pot lights in the hall, client supplies fixtures, adds one day`.
-   Press **Draft the extra**.
+   Press **Draft the extra**. When the cloud drafts it, a box called **Words for the cloud** shows the exact words
+   that will be sent. Press **Send these words**.
 5. The price card shows each line, the labour, materials, markup and tax, the **Total**, and **Days added**. Code
    works out every number from the price book; the model only drafts the lines. On 17 Nov this note priced at
    **Total +$372.60** with **Days added 1**, both in the cloud and on the device with the network off.
 6. Press **Check the details**, read the sheet, and press **These details are right**. Press **Get it signed**.
-7. Tick **The work has not started.** Sign with the mouse. Press **Sign**. Then press **Share the PDF**.
+7. Tick **The work has not started.** Sign with the mouse, or a finger on a phone. Press **Sign**. Then press **Share the PDF**. On a
+   computer the PDF downloads. On a phone the share menu opens.
 8. To see the device path with no signal: turn the network off and repeat step 4 (only if your Chrome has the model).
 
 ## What each AI path shows
@@ -64,7 +71,7 @@ Elsewhere the app says "Cloud is not offered in your region." and drafts on the 
 ## More
 
 - **Ledger** (bottom bar, or **Settings**, **Ledger**): each model call and which side answered it.
-- A job's menu: **Ledger as CSV** and **Ledger as PDF**.
+- On the job, press **Export**: **Ledger as CSV** or **Ledger as PDF**.
 - **Settings**, **Delete my data**: removes your test data.
 
 ## Android and iPhone
