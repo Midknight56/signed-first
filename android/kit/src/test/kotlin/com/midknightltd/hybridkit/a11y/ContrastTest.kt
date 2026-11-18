@@ -35,4 +35,15 @@ class ContrastTest {
         assertEquals(white, Contrast.over(white, black, 1f))
         assertEquals(black, Contrast.over(white, black, 0f))
     }
+
+    /** Lane B's lead: a 28% navy placeholder read as solid navy (12 to 1) when it looks like 1.72 to 1. */
+    @Test fun aSeeThroughTextIsMixedOverItsBackgroundAndASeeThroughBackgroundIsAFault() {
+        val navy28 = (0x47 shl 24) or 0x1B2A4A
+        val white = 0xFFFFFFFF.toInt()
+        val f = Contrast.faults(listOf(Contrast.Pair("placeholder", navy28, white)))
+        kotlin.test.assertEquals(1, f.size)
+        kotlin.test.assertTrue(f.single().startsWith("placeholder: 1."), f.single())
+        val wash = Contrast.faults(listOf(Contrast.Pair("on wash", 0xFF000000.toInt(), (0x20 shl 24) or 0xFF0000)))
+        kotlin.test.assertEquals(listOf("on wash: the background is see-through; mix it with Contrast.over first"), wash)
+    }
 }

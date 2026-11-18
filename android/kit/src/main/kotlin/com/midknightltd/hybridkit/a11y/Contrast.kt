@@ -5,7 +5,8 @@ import kotlin.math.roundToInt
 
 /**
  * WCAG 2.2 colour contrast (success criterion 1.4.3): normal text needs 4.5 to 1, large text 3 to 1. Colours are ARGB
- * Ints (Compose: `Color.toArgb()`); alpha is ignored, so mix a see-through colour first with [over].
+ * Ints (Compose: `Color.toArgb()`). [ratio] ignores alpha. [faults] mixes a see-through text colour over its background,
+ * and calls a see-through background a fault: what lies under it is not known, so mix it first with [over].
  * An app's theme test lists its text and background pairs and asserts `faults(pairs)` is empty.
  */
 object Contrast {
@@ -31,6 +32,8 @@ object Contrast {
         return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05)
     }
 
+    private fun alphaOf(argb: Int) = (argb ushr 24) and 0xFF
+
     /** The colour seen where [top] at [alpha] lies over [bottom]. */
     fun over(top: Int, bottom: Int, alpha: Float): Int {
         fun mix(shift: Int): Int {
@@ -46,7 +49,9 @@ object Contrast {
      * rounded, to 2 places, so a fault never prints as its floor (2.995 shows 2.99, not 3.00).
      */
     fun faults(pairs: List<Pair>): List<String> = pairs.mapNotNull { p ->
-        val r = ratio(p.text, p.background)
+        if (alphaOf(p.background) < 255) return@mapNotNull "${p.name}: the background is see-through; mix it with Contrast.over first"
+        val text = if (alphaOf(p.text) < 255) over(p.text, p.background, alphaOf(p.text) / 255f) else p.text
+        val r = ratio(text, p.background)
         val need = if (p.large) LARGE else NORMAL
         if (r < need) "${p.name}: ${"%.2f".format(java.util.Locale.ROOT, kotlin.math.floor(r * 100) / 100)}, needs $need" else null
     }

@@ -14,6 +14,16 @@ public struct CloudJob: Codable, Sendable, Equatable, Identifiable {
     /// Sign in or App Check still refused after the one refresh (V48). It does not run by itself and steps no model;
     /// the app shows it and "Try now" runs it again once access is back.
     case blocked
+    /// The source draft was edited or confirmed before the answer came back (spec C 3747). The result is kept for
+    /// "Review returned lines" and never applied; it never runs again. Listed apart from waiting and failed.
+    case superseded
+
+    /// A word this kit does not know (a newer kit wrote it) reads as waiting, the same fallback as Android's
+    /// JobStatus.fromWord, so one job never stops the whole queue file from loading.
+    public init(from decoder: any Decoder) throws {
+      let word = try decoder.singleValueContainer().decode(String.self)
+      self = Status(rawValue: word) ?? .waiting
+    }
   }
 
   public var id: String
@@ -45,6 +55,9 @@ public struct CloudJob: Codable, Sendable, Equatable, Identifiable {
   /// reached the cloud, so the job is `failed` and never sent again by itself. `runNow` clears it. Optional so jobs
   /// saved before it still load.
   public var uncertain: Bool?
+  /// The source draft's version when the job was queued. A different version when the answer comes back makes the job
+  /// `superseded` (spec C 3747). Optional so jobs saved before it still load; those are never superseded.
+  public var sourceVersion: String?
 
   public init(
     id: String, kind: String, feature: String, target: String? = nil, payload: String, payloadRef: String? = nil,
@@ -200,6 +213,7 @@ public actor CloudQueue {
   private var newId: @Sendable () -> String
   private let refreshAuth: @Sendable () async -> Void
   private let hasStandingYes: @Sendable (String) -> Bool
+  private let sourceVersion: (@Sendable (CloudJob) async -> String?)?
 
   public init(
     store: any JobStore,
@@ -215,8 +229,12 @@ public actor CloudQueue {
     hasStandingYes: @escaping @Sendable (String) -> Bool,
     random: @escaping @Sendable () -> Double = { Double.random(in: 0...1) },
     newId: @escaping @Sendable () -> String = { UUID().uuidString },
-    refreshAuth: @escaping @Sendable () async -> Void = {}
+    refreshAuth: @escaping @Sendable () async -> Void = {},
+    /// The source draft's version now, for a job queued with a `sourceVersion`. A different value when the answer
+    /// comes back makes the job `superseded` with its result kept (spec C 3747). Nil: never superseded this way.
+    sourceVersion: (@Sendable (CloudJob) async -> String?)? = nil
   ) {
+    self.sourceVersion = sourceVersion
     self.store = store
     self.policy = policy
     self.clock = clock
@@ -238,7 +256,8 @@ public actor CloudQueue {
   /// this job; a new send on the same target carries its own yes, not the old one.
   @discardableResult
   public func enqueue(
-    kind: String, feature: String, target: String? = nil, payload: String, payloadRef: String? = nil, approved: Bool = false
+    kind: String, feature: String, target: String? = nil, payload: String, payloadRef: String? = nil, approved: Bool = false,
+    sourceVersion: String? = nil
   ) async throws -> CloudJob {
     let now = clock.now()
     if let target, var live = try await store.all().first(where: { $0.target == target && $0.isLive }) {
@@ -246,6 +265,7 @@ public actor CloudQueue {
       live.payloadRef = payloadRef
       live.bytes = payload.utf8.count
       live.approved = approved ? true : nil
+      live.sourceVersion = sourceVersion
       live.updatedAt = now
       if live.status == .running {
         // A call already running is for the old words: its claim ends here, so its answer is dropped and the new
@@ -258,12 +278,28 @@ public actor CloudQueue {
       try await store.save(live)
       return live
     }
-    let job = CloudJob(
+    var job = CloudJob(
       id: newId(), kind: kind, feature: feature, target: target, payload: payload, payloadRef: payloadRef,
       deviceId: deviceId, now: now, approved: approved
     )
+    job.sourceVersion = sourceVersion
     try await store.save(job)
     return job
+  }
+
+  /// The person edited or confirmed the draft by hand: the job stops for good; a running call's answer is dropped.
+  public func supersede(id: String) async throws {
+    guard var job = try await store.all().first(where: { $0.id == id }), job.status != .done, job.status != .removed else { return }
+    job.status = .superseded
+    job.claimedBy = nil
+    job.claimUntil = nil
+    job.updatedAt = clock.now()
+    try await store.save(job)
+  }
+
+  /// Jobs whose draft changed before the answer came back: listed apart, never applied (spec C 4048).
+  public func supersededCount() async throws -> Int {
+    try await store.all().filter { $0.status == .superseded }.count
   }
 
   public func remove(id: String) async throws {
@@ -275,7 +311,7 @@ public actor CloudQueue {
 
   /// "Run now": clears the wait so the next pass runs it.
   public func runNow(id: String) async throws {
-    guard var job = try await store.all().first(where: { $0.id == id }) else { return }
+    guard var job = try await store.all().first(where: { $0.id == id }), job.status != .superseded else { return }
     if job.status == .failed || job.status == .waitingQuota || job.status == .blocked { job.status = .waiting }
     if job.uncertain == true { job.uncertain = false }
     job.nextTryAt = clock.now()
@@ -361,6 +397,7 @@ public actor CloudQueue {
       guard try await stillOurs(job.id, claimUntil: claimUntil) else { return false }
       job.result = result
       job.status = .done
+      if let version = job.sourceVersion, let read = sourceVersion, await read(job) != version { job.status = .superseded }
       job.quotaHits = 0
       job.lastError = nil
       job.claimedBy = nil
