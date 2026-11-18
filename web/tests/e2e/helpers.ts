@@ -69,3 +69,18 @@ export async function fitProblems(page: Page): Promise<string[]> {
     return out;
   });
 }
+
+/** Spec 4.9: no event was refused, and every start has exactly one end (screens still open are left out). */
+export async function expectEventsClosed(page: Page, stillOpen: string[] = []) {
+  const ev = await page.evaluate(() => (globalThis as unknown as { __testEvents: () => { names: string[]; refused: number } }).__testEvents());
+  expect(ev.refused).toBe(0);
+  const open = new Map<string, number>();
+  for (const n of ev.names) {
+    const m = /^(.*)_(start|done)$/.exec(n);
+    if (!m || m[1] === 'delete_data') continue;
+    open.set(m[1]!, (open.get(m[1]!) ?? 0) + (m[2] === 'start' ? 1 : -1));
+  }
+  const bad = [...open.entries()].filter(([k, v]) => v !== 0 && !stillOpen.includes(k));
+  expect(bad, ev.names.join(' ')).toEqual([]);
+  return ev.names;
+}

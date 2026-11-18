@@ -214,8 +214,10 @@ export class Db {
   }
 
   private async put(patch: Partial<State>, changed: Array<['job' | 'order' | 'item' | 'business' | 'clause', string]> = []): Promise<void> {
-    this.state.value = { ...this.state.value, ...patch };
-    for (const k of Object.keys(patch) as Key[]) await this.kv.set(k, this.state.value[k]);
+    // Storage first: memory changes only after every write landed, so a failed write never shows as saved (V54).
+    const next = { ...this.state.value, ...patch };
+    for (const k of Object.keys(patch) as Key[]) await this.kv.set(k, next[k]);
+    this.state.value = next;
     for (const [kind, id] of changed) this.listeners.forEach((cb) => cb(kind, id));
   }
 
@@ -370,7 +372,8 @@ export class Db {
   }
 
   private rollupOf(orders: Order[]): Job['rollup'] {
-    const s = orders.filter((o) => o.status === 'signed');
+    // A signed copy in conflict (spec 6.8 step 9) is kept on the device but never counted: the cloud refused it (V59).
+    const s = orders.filter((o) => o.status === 'signed' && this.state.value.journal[o.orderKey]?.state !== 'conflict');
     return {
       signedCount: s.length,
       signedTotalCents: sum(s.map((o) => o.totals.totalCents)),
@@ -572,8 +575,9 @@ export class Db {
     const next: Order = { ...o, status: 'void', voidReason: reason.slice(0, 120), voidedAtDevice: this.iso() };
     if (replacedBy) next.replacedBy = replacedBy;
     const saved = await this.saveOrder(next, false);
-    this.state.value = { ...this.state.value, journal: { ...this.state.value.journal, [`${orderKey}:void`]: await this.journalEntry('void', saved, 'local') } };
-    await this.kv.set('journal', this.state.value.journal);
+    const journal = { ...this.state.value.journal, [`${orderKey}:void`]: await this.journalEntry('void', saved, 'local') };
+    await this.kv.set('journal', journal);
+    this.state.value = { ...this.state.value, journal };
     return saved;
   }
 
@@ -600,17 +604,23 @@ export class Db {
       },
       updatedAt: signedAtDevice,
     };
-    const entry = await this.journalEntry(o.revisionOf ? 'replace' : 'sign', signed, 'local');
-    this.state.value = { ...this.state.value, journal: { ...this.state.value.journal, [orderKey]: entry } };
-    await this.kv.set('journal', this.state.value.journal);
+    // A second replacement of an order that is already void can never sync: it is kept as a conflict at once (V59).
+    const replacedGone = !!o.revisionOf && this.order(o.revisionOf)?.status === 'void';
+    const entry = await this.journalEntry(o.revisionOf ? 'replace' : 'sign', signed, replacedGone ? 'conflict' : 'local');
+    const journal = { ...this.state.value.journal, [orderKey]: entry };
+    await this.kv.set('journal', journal);
+    this.state.value = { ...this.state.value, journal };
     const saved = await this.saveOrder(signed, false);
-    if (o.revisionOf) await this.voidOrder(o.revisionOf, `Replaced by ${snap.displayLabel}`, orderKey);
+    if (o.revisionOf && !replacedGone) await this.voidOrder(o.revisionOf, `Replaced by ${snap.displayLabel}`, orderKey);
     return saved;
   }
 
   async setJournalState(orderKey: string, state: JournalEntry['state']): Promise<void> {
     const j = this.journal(orderKey);
-    if (j) await this.put({ journal: { ...this.state.value.journal, [orderKey]: { ...j, state } } });
+    if (!j) return;
+    await this.put({ journal: { ...this.state.value.journal, [orderKey]: { ...j, state } } });
+    const job = this.job(j.jobKey);
+    if (job && state === 'conflict') await this.put({ jobs: { ...this.state.value.jobs, [job.jobKey]: { ...job, rollup: this.rollupOf(this.ordersFor(job.jobKey)) } } }, [['job', job.jobKey]]);
   }
 
   // ---------- clause ----------

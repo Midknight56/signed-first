@@ -20,3 +20,9 @@ Each test file was run before its code existed. The failing run is recorded here
 | 17 Nov 2026, 6:45 PM | theme check (2) | first run: 6 raw viewport heights left in styles.css | 322 passed after they moved to tokens.css |
 | 17 Nov 2026, 7:05 PM | real cloud draft | HTTP 400 "The specified schema produces a constraint that has too many states for serving" | HTTP 200, card total +$372.60 "In the cloud" after the model got the light schema |
 | 17 Nov 2026, 7:37 PM | whole answer rule (G2, G3, G5b, G16 and 3 order tests) | on the old per row check: 7 failed (rows kept from answers that broke the schema) | 328 passed |
+| 17 Nov 2026, 7:44 PM | review cases V01 to V61 that code alone proves (20) | V52: `jobSummaryWorks is not a function`; the old caller sent the oldest 20 works, not the newest 20 | 348 passed |
+| 17 Nov 2026, 7:45 PM | review cases on the device store V26 to V31, V59 (5) | V59: `Error: cannot void` after the second replacement was already saved as signed | 353 passed |
+| 17 Nov 2026, 7:48 PM | V16 second reader model (1) | `readerModelPlan is not a function`; before, no code kept A3 off the model that answered A1 | 354 passed |
+| 17 Nov 2026, 7:49 PM | V54 storage that fails (1) | the order in memory changed although the write threw | 355 passed |
+| 17 Nov 2026, 7:56 PM | analytics events from the AI calls (spec 4.9, V62) | the app logged no event at all: `expected [] to deeply equal [ 'draft_start', 'draft_done' ]` | 364 passed |
+| Analytics privacy | web/tests/unit/privacy.test.ts | Broke each guard in turn (8:16 PM, 17 Nov): pdf_share row removed from PRIVACY.md; a job_id param added to the table; the count guard switched off; a time put back in the event ring; an event name in main.tsx missing from the table. Each test failed. Restored: 371 pass. |

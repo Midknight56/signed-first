@@ -67,7 +67,8 @@ export interface World {
   cloud?: { erase(): Promise<void>; flush(): Promise<void> };
   sentLog: Preview;
   telemetry: Telemetry;
-  events: Array<{ name: string; params: Record<string, string | number>; at: number }>;
+  /** Counts only: no time, no id, no free text (spec 4.9, PRIVACY.md). */
+  events: Array<{ name: string; params: Record<string, string | number> }>;
   backend: AiBackend;
   auth: { kind: 'anon' | 'google' | 'none'; email?: string; ready: Promise<'signed_in' | 'needs_signal'>; linkGoogle(): Promise<'linked' | 'in_use' | 'cancelled' | 'other'>; signOut(): Promise<void> };
   cloudAccess: Signal<'ok' | 'failed'>;
@@ -132,11 +133,12 @@ export async function makeWorld(): Promise<World> {
   routerRef.r = router;
 
   const evts: World['events'] = [];
-  const telemetry = createTelemetry({
+  const base = createTelemetry({
     events: events as unknown as Record<string, Record<string, 'int' | string[]>>,
-    sink: (name, params) => { evts.unshift({ name, params, at: Date.now() }); evts.length = Math.min(evts.length, 500); },
+    sink: (name, params) => { evts.unshift({ name, params }); evts.length = Math.min(evts.length, 500); },
     strict: fake,
   });
+  const telemetry = guardCounts(base, fake);
 
   const configFetchedAt = signal<number | null>(null);
   const cloudAccess = signal<'ok' | 'failed'>('ok');
@@ -180,4 +182,23 @@ export async function fetchConfig(w: World): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** A number in an event is a count from 0 to 999, never an id or a time. Test builds throw; a release caps it. */
+export function guardCounts(t: Telemetry, strict: boolean): Telemetry {
+  return {
+    ...t,
+    log(name, params) {
+      if (!params) return t.log(name);
+      const out: Record<string, string | number> = {};
+      for (const [k, v] of Object.entries(params)) {
+        if (typeof v === 'number' && !(Number.isInteger(v) && v >= 0 && v <= 999)) {
+          if (strict) throw new Error(`event "${name}.${k}" holds ${v}; a count is a whole number from 0 to 999`);
+          out[k] = Math.min(999, Math.max(0, Math.round(v)));
+        } else out[k] = v;
+      }
+      return t.log(name, out);
+    },
+    refused: () => t.refused(),
+  };
 }

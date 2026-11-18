@@ -1,15 +1,18 @@
 // The six model calls (spec 5), each with its consent rule, its code check and its plain code fallback.
 import { HybridError, classifyError } from '../../kit/errors';
 import type { Json } from '../../kit/types';
-import { buildEnvelope, buildPrompt, envelopeBytes, type RequestEnvelope } from '../domain/prompts';
+import { buildEnvelope, buildPrompt, envelopeBytes, jobSummaryWorks, readerModelPlan, type RequestEnvelope } from '../domain/prompts';
 import { scrub } from '../domain/scrub';
 import { checkClauseCards, checkClientFields, checkIntro, checkScopeDraft, checkSecondReader, checkSummaryIntro, buildJobSummary, CODE_SUMMARY_INTRO, type ClientFields } from '../domain/checks';
 import { CODE_INTRO } from '../domain/signing';
 import { TRADES, type Trade } from '../domain/types';
+import { begin, count, msBucket, type Outcome, type Span } from './track';
 import type { World, FeatureId } from './world';
 import type { Job, Order, RunMeta } from './db';
 
 export type CloudFeature = 'scope_draft' | 'second_reader' | 'clause_cards' | 'job_summary';
+export type DraftOpts = { forceCloud?: boolean; quote?: string; signal?: AbortSignal; onRoute?: (r: 'device' | 'cloud') => void };
+export type DraftResult = 'applied' | 'nothing' | 'failed' | 'quota' | 'hand' | 'queued' | 'cancelled' | 'stale' | 'noPath';
 
 export interface PreviewAsk {
   feature: CloudFeature;
@@ -101,7 +104,25 @@ export class Ai {
    * Drafts the lines. Device first with no consent; the cloud only after the preview sheet or standing consent.
    * Returns what the Price card should show.
    */
-  async draft(orderKey: string, opts: { forceCloud?: boolean; quote?: string; signal?: AbortSignal; onRoute?: (r: 'device' | 'cloud') => void } = {}): Promise<'applied' | 'nothing' | 'failed' | 'quota' | 'hand' | 'queued' | 'cancelled' | 'stale' | 'noPath'> {
+  async draft(orderKey: string, opts: DraftOpts = {}): Promise<DraftResult> {
+    const span = begin(this.w.telemetry, 'draft');
+    this.draftInfo = {};
+    try {
+      const r = await this.draftRun(orderKey, opts);
+      const i = this.draftInfo;
+      const outcome: Outcome = r === 'applied' ? 'success' : r === 'hand' || r === 'cancelled' || r === 'queued' ? 'cancelled' : 'failed';
+      const reason = r === 'applied' ? 'none' : r === 'nothing' ? 'empty' : r === 'quota' ? 'quota' : r === 'stale' ? 'stale' : outcome === 'cancelled' ? 'cancelled' : i.schema ? 'schema' : 'error';
+      span.end(outcome, { ...(i.source ? { source: i.source } : {}), lines: count(i.lines ?? 0), dropped: count(i.dropped ?? 0), tool_calls: 0, ...(i.ms !== undefined ? { ms_bucket: msBucket(i.ms) } : {}), reason });
+      return r;
+    } catch (e) {
+      span.end(opts.signal?.aborted ? 'cancelled' : 'failed', { reason: opts.signal?.aborted ? 'cancelled' : 'error' });
+      throw e;
+    }
+  }
+
+  private draftInfo: { source?: 'ON_DEVICE' | 'IN_CLOUD'; lines?: number; dropped?: number; ms?: number; schema?: boolean } = {};
+
+  private async draftRun(orderKey: string, opts: DraftOpts): Promise<DraftResult> {
     const db = this.w.db;
     const o = db.order(orderKey);
     const job = o && db.job(o.jobKey);
@@ -115,6 +136,7 @@ export class Ai {
 
     const apply = async (raw: string, r: { source: 'device' | 'cloud'; modelName: string | null; ms: number }, at: number): Promise<'applied' | 'nothing' | 'failed' | 'stale'> => {
       const checked = checkScopeDraft(raw, { askScrubbed: opts.quote ? this.scrubFor(opts.quote, job) : words, tradesWithRate: this.trades(), book: db.items(), currency: job.currency });
+      this.draftInfo = { source: r.source === 'device' ? 'ON_DEVICE' : 'IN_CLOUD', lines: checked.lines.length, dropped: checked.dropped, ms: r.ms, schema: checked.failed };
       if (checked.failed) return 'failed';
       await this.leftOut(checked.dropped);
       if (opts.quote) checked.daysAdded = 0;
@@ -184,9 +206,22 @@ export class Ai {
 
   // ---------- A2 ----------
   async writeIntro(orderKey: string): Promise<void> {
+    const first = this.w.db.order(orderKey);
+    if (!first || first.status !== 'draft' || first.lines.length === 0 || first.note?.introSource === 'TYPED') return;
+    const span = begin(this.w.telemetry, 'note');
+    try {
+      await this.writeIntroRun(orderKey);
+      const src = this.w.db.order(orderKey)?.note?.introSource;
+      span.end('success', src ? { source: src } : {});
+    } catch (e) {
+      span.end('failed');
+      throw e;
+    }
+  }
+
+  private async writeIntroRun(orderKey: string): Promise<void> {
     const db = this.w.db;
-    const o = db.order(orderKey);
-    if (!o || o.status !== 'draft' || o.lines.length === 0 || o.note?.introSource === 'TYPED') return;
+    const o = db.order(orderKey)!;
     if (!this.deviceReady()) {
       if (o.note?.intro !== CODE_INTRO) await db.setIntro(orderKey, CODE_INTRO, 'APP');
       await this.appRow('client_summary');
@@ -228,8 +263,11 @@ export class Ai {
       if (a.always) await this.giveConsent('second_reader');
     }
     const prompt = this.readerPrompt(db.order(orderKey)!);
+    const excludeModel = this.draftCloudModel(orderKey);
+    if (!readerModelPlan(this.models('second_reader'), excludeModel)) return db.setSecondReader(orderKey, { status: 'unavailable', forRevision: o.draftRevision });
     await db.setSecondReader(orderKey, { status: 'waiting', forRevision: o.draftRevision });
-    await this.w.queue.enqueue('second_reader', 'second_reader', { orderKey, revision: o.draftRevision, prompt } as Json, { bytes: new TextEncoder().encode(prompt).length });
+    await this.w.queue.enqueue('second_reader', 'second_reader', { orderKey, revision: o.draftRevision, prompt, ...(excludeModel ? { excludeModel } : {}) } as Json, { bytes: new TextEncoder().encode(prompt).length });
+    this.w.telemetry.log('second_reader_queued');
     void this.w.queue.tick();
   }
 
@@ -239,10 +277,33 @@ export class Ai {
     }
   }
 
+  /** The cloud model that answered A1 for this order, or null when A1 answered on the device or by hand. */
+  private draftCloudModel(orderKey: string): string | null {
+    const run = this.w.db.order(orderKey)?._runs?.draft;
+    return run?.source === 'cloud' && run.model ? run.model : null;
+  }
+
+  /** Second reader runs that answered and wait for their result to be applied (their end event). */
+  private readerSpans = new Map<string, { span: Span; modelIndex: number }>();
+
   private async runQueued(feature: CloudFeature, payload: Json): Promise<Json> {
-    const p = payload as { prompt: string };
-    const r = await this.w.router.run(feature, { prompt: p.prompt }, { mode: 'ONLY_IN_CLOUD', consentGiven: true });
-    return { text: r.text, model: r.modelName, ms: r.ms } as Json;
+    const p = payload as { prompt: string; excludeModel?: string; orderKey?: string; revision?: number };
+    const plan = feature === 'second_reader' ? readerModelPlan(this.models('second_reader'), p.excludeModel ?? null) : { modelIndex: 0, stepDown: true };
+    if (!plan) {
+      // The model list changed after the job was queued and only the excluded model is left.
+      if (p.orderKey) await this.w.db.setSecondReader(p.orderKey, { status: 'unavailable', ...(p.revision !== undefined ? { forRevision: p.revision } : {}) });
+      throw new HybridError('forbidden_mode', 'no allowed second reader model');
+    }
+    const span = feature === 'second_reader' ? begin(this.w.telemetry, 'second_reader') : null;
+    try {
+      const r = await this.w.router.run(feature, { prompt: p.prompt }, { mode: 'ONLY_IN_CLOUD', consentGiven: true, modelIndex: plan.modelIndex, stepDown: plan.stepDown });
+      if (span) this.readerSpans.set(`${p.orderKey}|${p.revision}`, { span, modelIndex: r.modelIndex ?? 0 });
+      return { text: r.text, model: r.modelName, ms: r.ms } as Json;
+    } catch (e) {
+      const kind = e instanceof HybridError ? e.kind : classifyError(e, { online: this.w.signal.online() }).kind;
+      span?.end('failed', { reason: kind === 'rate_limited' ? 'quota' : 'error' });
+      throw e;
+    }
   }
 
   private async applyJob(feature: string, result: Json, payload: Json | null): Promise<void> {
@@ -251,8 +312,11 @@ export class Ai {
     const p = (payload ?? {}) as { orderKey?: string; revision?: number; words?: string };
     if (feature === 'second_reader' && p.orderKey) {
       const o = db.order(p.orderKey);
-      if (!o || o.draftRevision !== p.revision) return;
+      const run = this.readerSpans.get(`${p.orderKey}|${p.revision}`);
+      this.readerSpans.delete(`${p.orderKey}|${p.revision}`);
+      if (!o || o.draftRevision !== p.revision) { run?.span.end('failed', { reason: 'stale', model_index: count(run.modelIndex) }); return; }
       const c = checkSecondReader(res.text, { askScrubbed: o.askScrubbed ?? o.ask, lines: o.lines, book: db.items(), currency: o.rates.currency });
+      run?.span.end(c.failed ? 'failed' : 'success', { missed: count(c.missed.length), dropped: count(c.dropped), model_index: count(run.modelIndex), reason: c.failed ? 'schema' : 'none' });
       await this.leftOut(c.dropped);
       const meta: RunMeta = { source: 'cloud', model: res.model, ms: res.ms, kept: c.missed.length, dropped: c.dropped };
       if (c.failed) return db.setSecondReader(o.orderKey, { status: 'failed', forRevision: o.draftRevision }, meta);
@@ -277,6 +341,19 @@ export class Ai {
 
   // ---------- A4 ----------
   async readClause(): Promise<'read' | 'failed' | 'queued' | 'cancelled' | 'quota'> {
+    const span = begin(this.w.telemetry, 'clause');
+    try {
+      const r = await this.readClauseRun();
+      const cl = this.w.db.clause();
+      span.end(r === 'read' ? 'success' : r === 'cancelled' || r === 'queued' ? 'cancelled' : 'failed', r === 'read' ? { ...(cl.source ? { source: cl.source } : {}), cards: count(cl.cards.length), dropped: count(cl.dropped) } : {});
+      return r;
+    } catch (e) {
+      span.end('failed');
+      throw e;
+    }
+  }
+
+  private async readClauseRun(): Promise<'read' | 'failed' | 'queued' | 'cancelled' | 'quota'> {
     const db = this.w.db;
     const text = db.clause().text;
     const prompt = buildPrompt('clause_cards', { clause: this.scrubFor(text) });
@@ -322,11 +399,24 @@ export class Ai {
 
   // ---------- A5 ----------
   async jobSummary(jobKey: string): Promise<'done' | 'cancelled'> {
+    const span = begin(this.w.telemetry, 'job_summary');
+    try {
+      const r = await this.jobSummaryRun(jobKey);
+      const src = this.w.db.job(jobKey)?.summary?.source;
+      span.end(r === 'done' ? 'success' : 'cancelled', r === 'done' && src ? { source: src } : {});
+      return r;
+    } catch (e) {
+      span.end('failed');
+      throw e;
+    }
+  }
+
+  private async jobSummaryRun(jobKey: string): Promise<'done' | 'cancelled'> {
     const db = this.w.db;
     const job = db.job(jobKey)!;
     const signed = db.ordersFor(jobKey).filter((o) => o.status === 'signed').sort((a, b) => a.number - b.number);
     const rows = signed.map((o) => ({ label: o.displayLabel, works: o.lines.map((l) => l.work).join(', '), totalCents: o.totals.totalCents, days: o.daysAdded }));
-    const prompt = buildPrompt('job_summary', { works: signed.map((o) => this.scrubFor(o.lines.map((l) => l.work).join(', '), job)) });
+    const prompt = buildPrompt('job_summary', { works: jobSummaryWorks(signed.map((o) => ({ number: o.number, status: o.status, works: this.scrubFor(o.lines.map((l) => l.work).join(', '), job) }))) });
     const at = new Date().toISOString();
     const byApp = async () => {
       await db.setSummary(jobKey, { text: buildJobSummary(CODE_SUMMARY_INTRO, rows, job.currency), source: 'APP', at });
@@ -368,13 +458,17 @@ export class Ai {
   // ---------- A0 ----------
   async splitClient(line: string): Promise<{ fields: ClientFields; nothingFilled: boolean }> {
     const empty = { name: '', siteAddress: '', phone: '', email: '' };
-    if (!this.deviceReady()) return { fields: empty, nothingFilled: true };
+    const span = begin(this.w.telemetry, 'client_line');
+    if (!this.deviceReady()) { span.end('failed', { kept: 0, dropped: 0 }); return { fields: empty, nothingFilled: true }; }
     try {
       const r = await this.w.router.run('client_line', { prompt: buildPrompt('client_line', { line }).text }, { mode: 'ONLY_ON_DEVICE' });
       const c = checkClientFields(r.text, line);
       await this.leftOut(c.dropped);
+      const kept = Object.values(c.fields).filter(Boolean).length;
+      span.end(c.nothingFilled ? 'failed' : 'success', { kept: count(kept), dropped: count(c.dropped) });
       return { fields: c.fields, nothingFilled: c.nothingFilled };
     } catch {
+      span.end('failed', { kept: 0, dropped: 0 });
       return { fields: empty, nothingFilled: true };
     }
   }
