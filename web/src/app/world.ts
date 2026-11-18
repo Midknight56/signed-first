@@ -117,8 +117,7 @@ export async function makeWorld(): Promise<World> {
     const { createSync } = await import('./sync');
     const sync = createSync({ fs: made.kit.db, user: () => made.kit.currentUser(), db, kv, onError: (where, e) => console.warn('sync', where, (e as Error)?.message ?? e) });
     cloud = { erase: () => sync.erase(), flush: () => sync.flushJournal() };
-    void made.auth.ready.then((r) => { if (r === 'signed_in') void sync.start(); });
-    sig.subscribe((on) => { if (on) void sync.flushJournal(); });
+    startSyncWhenSignedIn({ ready: made.auth.ready, signIn: made.signInOnce, signal: sig, sync });
   }
 
   const config = createKitConfig({ defaults: DEFAULTS, allowList: allowList as string[], modelListKeys: ['cloud_model_list', 'second_reader_model'], source });
@@ -237,4 +236,22 @@ export function recordAnswers(r: Router): Router {
     initializeDeviceModel: (cb) => r.initializeDeviceModel(cb),
     feature: (id) => r.feature(id),
   };
+}
+
+/** Sync starts after the first sign in. A page opened with no signal never signed in at load: when the signal is back
+ *  it signs in (one sign in at a time) and starts sync, once. Each return of the signal also sends the journal. */
+export function startSyncWhenSignedIn(o: {
+  ready: Promise<string>;
+  signIn: () => Promise<string>;
+  signal: { subscribe(cb: (on: boolean) => void): unknown };
+  sync: { start(): Promise<void>; flushJournal(): Promise<void> };
+}) {
+  let started = false;
+  const go = (r: string) => { if (r === 'signed_in' && !started) { started = true; void o.sync.start(); } };
+  void o.ready.then(go);
+  o.signal.subscribe((on) => {
+    if (!on) return;
+    if (!started) void o.signIn().then(go);
+    void o.sync.flushJournal();
+  });
 }

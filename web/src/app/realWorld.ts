@@ -3,6 +3,7 @@
 import { initKit } from '../../kit/firebaseBase';
 import { createFirebaseBackend } from '../../kit/firebaseBackend';
 import { signOut } from 'firebase/auth';
+import type { AiBackend } from '../../kit/interfaces';
 import type { World } from './world';
 
 export async function makeReal(defaults: Record<string, string>) {
@@ -19,7 +20,11 @@ export async function makeReal(defaults: Record<string, string>) {
     recaptchaSiteKey: import.meta.env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY || (import.meta.env.DEV ? 'debug-only' : ''),
     ...(import.meta.env.DEV && import.meta.env.VITE_APP_CHECK_DEBUG_TOKEN ? { appCheckDebugToken: import.meta.env.VITE_APP_CHECK_DEBUG_TOKEN as string } : {}),
   });
-  const ready = kit.signInQuietly();
+  // One quiet sign in at a time: two anonymous sign ups at once make two users, and sync could keep the first while the
+  // SDK keeps the second.
+  let pending: ReturnType<typeof kit.signInQuietly> | null = null;
+  const signInOnce = () => (pending ??= kit.signInQuietly().finally(() => { pending = null; }));
+  const ready = signInOnce();
   const auth: World['auth'] = {
     get kind() {
       const u = kit.currentUser();
@@ -40,9 +45,27 @@ export async function makeReal(defaults: Record<string, string>) {
   } as World['auth'];
   return {
     kit,
-    backend: createFirebaseBackend(kit.ai),
+    backend: signedInFirst(createFirebaseBackend(kit.ai), () => kit.currentUser() !== null, signInOnce),
+    signInOnce,
     source: kit.remoteSource(defaults),
     auth,
     refreshAuth: () => kit.refreshAuth(),
+  };
+}
+
+/** A model call waits for a Firebase user when there is signal. AI Logic refuses a call with no signed in user (HTTP 401
+ *  "missing required authentication credential"), and a page opened with no signal has no user until something signs
+ *  in again. With no signal the call goes straight on, so the device answers. */
+function signedInFirst(b: AiBackend, hasUser: () => boolean, signIn: () => Promise<unknown>): AiBackend {
+  const ready = async () => { if (!hasUser() && navigator.onLine) await signIn(); };
+  return {
+    initializeDeviceModel: (p) => b.initializeDeviceModel(p),
+    model(params) {
+      const m = b.model(params);
+      return {
+        generate: async (input, signal) => { await ready(); return m.generate(input, signal); },
+        stream: async (input, onChunk, signal) => { await ready(); return m.stream(input, onChunk, signal); },
+      };
+    },
   };
 }
