@@ -6,7 +6,7 @@ import { buildNote, CODE_INTRO, draftLabel, type Stroke } from '../domain/signin
 import { roundHalfAway, mul, sum } from '../domain/numbers';
 import { canonicalJson, sha256Hex } from '../domain/canonical';
 import { buildSnapshot, localIso, signRecord, type SavedRecord, type Snapshot } from './record';
-import type { ScopeResult } from '../domain/checks';
+import type { LeftOut, ScopeResult } from '../domain/checks';
 import type { Currency, Line, Material, PriceItem, Rates, Totals, Trade, Unit } from '../domain/types';
 import w1 from '../../../shared/fixtures/workspace.w1.json';
 import starter from '../../../shared/fixtures/starter-book.json';
@@ -97,7 +97,7 @@ export interface Order {
   draftSource?: Source;
   draftModel?: string;
   droppedLines?: string[];
-  timeLines?: string[];
+  leftOut?: LeftOut[];
   draftRevision: number;
   detailsApprovedRevision: number;
   lines: Line[];
@@ -485,7 +485,7 @@ export class Db {
     const lines = [...base, ...r.lines.map((l, i) => ({ ...l, id: `l${base.length + i + 1}` }))].slice(0, 12);
     const next: Order = {
       ...o, lines, daysAdded: append ? Math.min(60, o.daysAdded + r.daysAdded) : r.daysAdded, draftSource: source,
-      droppedLines: r.droppedLines.slice(0, 6), timeLines: r.timeLines.slice(0, 6), _runs: { ...o._runs, ...(meta ? { draft: meta } : {}) },
+      droppedLines: r.droppedLines.slice(0, 6), leftOut: r.leftOut.slice(0, 6), _runs: { ...o._runs, ...(meta ? { draft: meta } : {}) },
     };
     if (model) next.draftModel = model;
     else delete next.draftModel;

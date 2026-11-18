@@ -1,0 +1,28 @@
+{
+  "note": "A model line whose source is a client supplies statement (a client word and a supply word) names no work (spec 5.2 step 6c). It is left out and shown.",
+  "clientWords": [
+    "client",
+    "clients",
+    "customer",
+    "customers",
+    "owner",
+    "owners",
+    "homeowner",
+    "homeowners"
+  ],
+  "supplyWords": [
+    "supplies",
+    "supply",
+    "supplied",
+    "supplying",
+    "provides",
+    "provide",
+    "provided",
+    "providing",
+    "brings",
+    "bring",
+    "bought",
+    "buys",
+    "buying"
+  ]
+}

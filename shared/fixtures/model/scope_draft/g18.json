@@ -1,0 +1,7 @@
+{
+  "feature": "scope_draft",
+  "case": "g18",
+  "source": "ON_DEVICE",
+  "note": "Exact raw answer of the Chrome device model, device proof run 3, 17 Nov 2026 9:13 PM (local receipt).",
+  "raw": "{\"lines\":[\n  {\n    \"work\": \"install pot lights\",\n    \"source\": \"add two pot lights in the hall\",\n    \"trade\": \"electrical\",\n    \"qty\": 2,\n    \"unit\": \"each\",\n    \"credit\": false,\n    \"materials\": []\n  },\n  {\n    \"work\": \"install fixtures\",\n    \"source\": \"client supplies fixtures\",\n    \"trade\": \"electrical\",\n    \"qty\": 2,\n    \"unit\": \"each\",\n    \"credit\": false,\n    \"materials\": []\n  },\n  {\n    \"work\": \"adds one day\",\n    \"source\": \"adds one day\",\n    \"trade\": \"demolition\",\n    \"qty\": 1,\n    \"unit\": \"lot\",\n    \"credit\": false,\n    \"materials\": []\n  }\n]}"
+}
