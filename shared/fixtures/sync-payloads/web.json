@@ -1,0 +1,1225 @@
+{
+  "format": "hybrid-sync-payloads/1",
+  "app": "signed-first",
+  "platform": "web",
+  "writes": [
+    {
+      "kind": "business",
+      "path": "users/{uid}/config/business",
+      "op": "set",
+      "data": {
+        "businessName": "Tall Thistle Renovations",
+        "createdAt": "2026-11-17T14:14:09-05:00",
+        "currency": "CAD",
+        "markupBp": 2000,
+        "schemaVersion": 1,
+        "taxBp": 1500,
+        "taxLabel": "Tax",
+        "tradeRates": {
+          "carpentry": 7200,
+          "demolition": 5500,
+          "drywall": 6400,
+          "electrical": 9600,
+          "exterior": 0,
+          "flooring": 7800,
+          "hvac": 0,
+          "plumbing": 10400
+        },
+        "updatedAt": "2026-11-17T14:14:09-05:00",
+        "usedReadyWorkspace": true
+      }
+    },
+    {
+      "kind": "clause",
+      "path": "users/{uid}/config/clause",
+      "op": "set",
+      "data": {
+        "cards": [],
+        "draftRevision": 0,
+        "reviewedRevision": -1,
+        "schemaVersion": 1,
+        "status": "none",
+        "text": "All changes must be in writing and signed before work starts."
+      }
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-potlight",
+      "op": "set",
+      "data": {
+        "aliases": [
+          "pot light",
+          "recessed light",
+          "can light",
+          "downlight"
+        ],
+        "confirmed": true,
+        "currency": "CAD",
+        "id": "t-potlight",
+        "kind": "task",
+        "minutesPerUnit": 90,
+        "name": "Pot light, install in finished ceiling",
+        "order": 0,
+        "schemaVersion": 1,
+        "trade": "electrical",
+        "unit": "each",
+        "unitPriceCents": 1500
+      }
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-outlet-add",
+      "op": "set",
+      "data": {
+        "aliases": [
+          "add outlet",
+          "new outlet",
+          "extra outlet",
+          "add receptacle"
+        ],
+        "confirmed": true,
+        "currency": "CAD",
+        "id": "t-outlet-add",
+        "kind": "task",
+        "minutesPerUnit": 75,
+        "name": "Outlet, add new",
+        "order": 1,
+        "schemaVersion": 1,
+        "trade": "electrical",
+        "unit": "each",
+        "unitPriceCents": 1800
+      }
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-outlet-move",
+      "op": "set",
+      "data": {
+        "aliases": [
+          "move outlet",
+          "relocate outlet",
+          "move the outlet"
+        ],
+        "confirmed": true,
+        "currency": "CAD",
+        "id": "t-outlet-move",
+        "kind": "task",
+        "minutesPerUnit": 60,
+        "name": "Outlet, move",
+        "order": 2,
+        "schemaVersion": 1,
+        "trade": "electrical",
+        "unit": "each",
+        "unitPriceCents": 1200
+      }
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-dimmer",
+      "op": "set",
+      "data": {
+        "aliases": [
+          "install dimmer",
+          "dimmer install",
+          "add dimmer"
+        ],
+        "confirmed": true,
+        "currency": "CAD",
+        "id": "t-dimmer",
+        "kind": "task",
+        "minutesPerUnit": 30,
+        "name": "Dimmer switch, install",
+        "order": 3,
+        "schemaVersion": 1,
+        "trade": "electrical",
+        "unit": "each",
+        "unitPriceCents": 400
+      }
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-door-interior",
+      "op": "set",
+      "data": {
+        "aliases": [
+          "hang door",
+          "interior door",
+          "new door"
+        ],
+        "confirmed": true,
+        "currency": "CAD",
+        "id": "t-door-interior",
+        "kind": "task",
+        "minutesPerUnit": 150,
+        "name": "Interior door, hang",
+        "order": 4,
+        "schemaVersion": 1,
+        "trade": "carpentry",
+        "unit": "each",
+        "unitPriceCents": 2200
+      }
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-drywall-patch",
+      "op": "set",
+      "data": {
+        "aliases": [
+          "drywall patch",
+          "patch drywall",
+          "patch the wall"
+        ],
+        "confirmed": true,
+        "currency": "CAD",
+        "id": "t-drywall-patch",
+        "kind": "task",
+        "minutesPerUnit": 80,
+        "name": "Drywall patch, up to 60 cm",
+        "order": 5,
+        "schemaVersion": 1,
+        "trade": "drywall",
+        "unit": "each",
+        "unitPriceCents": 1400
+      }
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-shutoff",
+      "op": "set",
+      "data": {
+        "aliases": [
+          "shutoff valve",
+          "shut off valve",
+          "replace valve"
+        ],
+        "confirmed": true,
+        "currency": "CAD",
+        "id": "t-shutoff",
+        "kind": "task",
+        "minutesPerUnit": 45,
+        "name": "Shutoff valve, replace",
+        "order": 6,
+        "schemaVersion": 1,
+        "trade": "plumbing",
+        "unit": "each",
+        "unitPriceCents": 900
+      }
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-shelf",
+      "op": "set",
+      "data": {
+        "aliases": [
+          "closet shelf",
+          "shelf",
+          "shelves"
+        ],
+        "confirmed": true,
+        "currency": "CAD",
+        "id": "t-shelf",
+        "kind": "task",
+        "minutesPerUnit": 40,
+        "name": "Closet shelf, install",
+        "order": 7,
+        "schemaVersion": 1,
+        "trade": "carpentry",
+        "unit": "each",
+        "unitPriceCents": 600
+      }
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-baseboard",
+      "op": "set",
+      "data": {
+        "aliases": [
+          "baseboard",
+          "baseboards"
+        ],
+        "confirmed": true,
+        "currency": "CAD",
+        "id": "t-baseboard",
+        "kind": "task",
+        "minutesPerUnit": 12,
+        "name": "Baseboard, install",
+        "order": 8,
+        "schemaVersion": 1,
+        "trade": "carpentry",
+        "unit": "m",
+        "unitPriceCents": 150
+      }
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-paint-wall",
+      "op": "set",
+      "data": {
+        "aliases": [
+          "paint wall",
+          "paint the wall",
+          "paint walls"
+        ],
+        "confirmed": true,
+        "currency": "CAD",
+        "id": "t-paint-wall",
+        "kind": "task",
+        "minutesPerUnit": 10,
+        "name": "Paint wall, two coats",
+        "order": 9,
+        "schemaVersion": 1,
+        "trade": "drywall",
+        "unit": "m2",
+        "unitPriceCents": 220
+      }
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/m-potlight-fixture",
+      "op": "set",
+      "data": {
+        "aliases": [
+          "pot light fixture",
+          "fixture",
+          "recessed fixture"
+        ],
+        "clientCanSupply": true,
+        "confirmed": true,
+        "currency": "CAD",
+        "id": "m-potlight-fixture",
+        "kind": "material",
+        "name": "Pot light fixture, LED 4 inch",
+        "order": 10,
+        "schemaVersion": 1,
+        "unit": "each",
+        "unitPriceCents": 3400
+      }
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/m-dimmer",
+      "op": "set",
+      "data": {
+        "aliases": [
+          "dimmer switch",
+          "dimmer"
+        ],
+        "clientCanSupply": true,
+        "confirmed": true,
+        "currency": "CAD",
+        "id": "m-dimmer",
+        "kind": "material",
+        "name": "Dimmer switch, LED rated",
+        "order": 11,
+        "schemaVersion": 1,
+        "unit": "each",
+        "unitPriceCents": 2900
+      }
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/m-door-slab",
+      "op": "set",
+      "data": {
+        "aliases": [
+          "door slab",
+          "door"
+        ],
+        "clientCanSupply": true,
+        "confirmed": true,
+        "currency": "CAD",
+        "id": "m-door-slab",
+        "kind": "material",
+        "name": "Interior door slab, primed",
+        "order": 12,
+        "schemaVersion": 1,
+        "unit": "each",
+        "unitPriceCents": 11800
+      }
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/m-cable-142",
+      "op": "set",
+      "data": {
+        "aliases": [
+          "14/2 cable",
+          "cable",
+          "wire"
+        ],
+        "confirmed": true,
+        "currency": "CAD",
+        "id": "m-cable-142",
+        "kind": "material",
+        "name": "Cable 14/2",
+        "order": 13,
+        "schemaVersion": 1,
+        "unit": "m",
+        "unitPriceCents": 240
+      }
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/m-drywall-sheet",
+      "op": "set",
+      "data": {
+        "aliases": [
+          "drywall sheet",
+          "sheet of drywall"
+        ],
+        "confirmed": true,
+        "currency": "CAD",
+        "id": "m-drywall-sheet",
+        "kind": "material",
+        "name": "Drywall sheet, 1.2 by 2.4 m",
+        "order": 14,
+        "schemaVersion": 1,
+        "unit": "each",
+        "unitPriceCents": 2100
+      }
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/m-paint",
+      "op": "set",
+      "data": {
+        "aliases": [
+          "paint",
+          "can of paint",
+          "wall paint"
+        ],
+        "clientCanSupply": true,
+        "confirmed": true,
+        "currency": "CAD",
+        "id": "m-paint",
+        "kind": "material",
+        "name": "Wall paint, 3.78 L",
+        "order": 15,
+        "schemaVersion": 1,
+        "unit": "each",
+        "unitPriceCents": 5800
+      }
+    },
+    {
+      "kind": "job",
+      "path": "users/{uid}/jobs/MClchKYFut9irEoC3MQr",
+      "op": "set",
+      "data": {
+        "clientContact": "902 555 0143",
+        "clientName": "Dana Whitfield",
+        "contractCents": 4850000,
+        "createdAt": "2026-11-17T14:14:09-05:00",
+        "currency": "CAD",
+        "draftRevision": 0,
+        "jobKey": "MClchKYFut9irEoC3MQr",
+        "name": "Whitfield basement",
+        "nextNumber": 3,
+        "rollup": {
+          "draftCount": 0,
+          "signedCount": 1,
+          "signedDays": 0,
+          "signedTotalCents": 12696
+        },
+        "schemaVersion": 1,
+        "siteAddress": "14 Birch Lane",
+        "status": "open",
+        "updatedAt": "2026-11-17T14:14:09-05:00"
+      }
+    },
+    {
+      "kind": "order",
+      "path": "users/{uid}/jobs/MClchKYFut9irEoC3MQr/orders/928LAHCMkh1a7GNr3sbI",
+      "op": "set",
+      "data": {
+        "ask": "add a closet shelf",
+        "askScrubbed": "add a closet shelf",
+        "askedOn": "2026-11-14",
+        "createdAt": "2026-11-17T14:14:09-05:00",
+        "daysAdded": 0,
+        "declinedAtDevice": "2026-11-14T10:20:00-05:00",
+        "detailsApprovedRevision": 1,
+        "displayLabel": "Change order 2",
+        "draftRevision": 1,
+        "draftSource": "ON_DEVICE",
+        "jobKey": "MClchKYFut9irEoC3MQr",
+        "lines": [
+          {
+            "bundledUnitCents": 600,
+            "calc": {
+              "labourCents": 4800,
+              "lineCents": 5520,
+              "markupCents": 120,
+              "materialsCents": 600
+            },
+            "credit": false,
+            "id": "l1",
+            "materials": [],
+            "minutes": 40,
+            "minutesFrom": "book",
+            "needs": [],
+            "qtyMilli": 1000,
+            "source": "add a closet shelf",
+            "taskItemId": "t-shelf",
+            "trade": "carpentry",
+            "unit": "each",
+            "work": "Add a closet shelf"
+          }
+        ],
+        "note": {
+          "intro": "The work below is the agreed change.",
+          "introSource": "APP",
+          "text": "The work below is the agreed change. This change adds $63.48 to the price. Days added: 0 days."
+        },
+        "number": 2,
+        "orderKey": "928LAHCMkh1a7GNr3sbI",
+        "rates": {
+          "currency": "CAD",
+          "markupBp": 2000,
+          "taxBp": 1500,
+          "taxLabel": "Tax",
+          "tradeRates": {
+            "carpentry": 7200,
+            "demolition": 5500,
+            "drywall": 6400,
+            "electrical": 9600,
+            "exterior": 0,
+            "flooring": 7800,
+            "hvac": 0,
+            "plumbing": 10400
+          }
+        },
+        "schemaVersion": 1,
+        "secondReader": {
+          "forRevision": 1,
+          "status": "agrees"
+        },
+        "status": "declined",
+        "totals": {
+          "complete": true,
+          "labourCents": 4800,
+          "markupCents": 120,
+          "materialsCents": 600,
+          "subtotalCents": 5520,
+          "taxCents": 828,
+          "totalCents": 6348
+        },
+        "updatedAt": "2026-11-17T14:14:09-05:00"
+      }
+    },
+    {
+      "kind": "order",
+      "path": "users/{uid}/jobs/MClchKYFut9irEoC3MQr/orders/Ax3EHCMR0DTMT8GFnGWG",
+      "op": "set",
+      "data": {
+        "ask": "move the outlet behind the tv wall",
+        "askScrubbed": "move the outlet behind the tv wall",
+        "askedOn": "2026-11-12",
+        "createdAt": "2026-11-17T14:14:09-05:00",
+        "daysAdded": 0,
+        "detailsApprovedRevision": 1,
+        "displayLabel": "Change order 1",
+        "draftRevision": 1,
+        "draftSource": "ON_DEVICE",
+        "evidenceVersion": 2,
+        "jobKey": "MClchKYFut9irEoC3MQr",
+        "lines": [
+          {
+            "bundledUnitCents": 1200,
+            "calc": {
+              "labourCents": 9600,
+              "lineCents": 11040,
+              "markupCents": 240,
+              "materialsCents": 1200
+            },
+            "credit": false,
+            "id": "l1",
+            "materials": [],
+            "minutes": 60,
+            "minutesFrom": "book",
+            "needs": [],
+            "qtyMilli": 1000,
+            "source": "move the outlet behind the tv wall",
+            "taskItemId": "t-outlet-move",
+            "trade": "electrical",
+            "unit": "each",
+            "work": "Move the outlet behind the tv wall"
+          }
+        ],
+        "note": {
+          "intro": "The work below is the agreed change.",
+          "introSource": "APP",
+          "text": "The work below is the agreed change. This change adds $126.96 to the price. Days added: 0 days."
+        },
+        "number": 1,
+        "orderKey": "Ax3EHCMR0DTMT8GFnGWG",
+        "rates": {
+          "currency": "CAD",
+          "markupBp": 2000,
+          "taxBp": 1500,
+          "taxLabel": "Tax",
+          "tradeRates": {
+            "carpentry": 7200,
+            "demolition": 5500,
+            "drywall": 6400,
+            "electrical": 9600,
+            "exterior": 0,
+            "flooring": 7800,
+            "hvac": 0,
+            "plumbing": 10400
+          }
+        },
+        "schemaVersion": 1,
+        "secondReader": {
+          "forRevision": 1,
+          "status": "agrees"
+        },
+        "signature": {
+          "aspectMilli": 3000,
+          "method": "drawn",
+          "platform": "web",
+          "recordHash": "61a18a2547e3984b64a6c0f783acc83fe1c34554fa52f0e6bd9d8d1cabfe848e",
+          "signal": "online",
+          "signedAtDevice": "2026-11-12T14:14:09-05:00",
+          "signedZoneOffsetMinutes": -300,
+          "signerName": "Dana Whitfield",
+          "strokes": [
+            {
+              "p": [
+                100,
+                500,
+                0,
+                150,
+                450,
+                20,
+                200,
+                500,
+                40
+              ]
+            },
+            {
+              "p": [
+                220,
+                500,
+                60,
+                300,
+                450,
+                80,
+                380,
+                500,
+                100
+              ]
+            },
+            {
+              "p": [
+                400,
+                500,
+                120,
+                500,
+                450,
+                140,
+                600,
+                500,
+                160
+              ]
+            }
+          ],
+          "strokesDigest": "4a707926d0805b930794f9cd1b8e2d96314a247bbeb59ea458f25bd9ae9f3ff6"
+        },
+        "signedAtServer": {
+          "$serverTimestamp": true
+        },
+        "signedCoreJson": "{\"approvalText\":\"I approve the work, supplies, price change and days shown here.\",\"askedOn\":\"2026-11-12\",\"businessName\":\"Tall Thistle Renovations\",\"clientName\":\"Dana Whitfield\",\"currency\":\"CAD\",\"daysAdded\":0,\"displayLabel\":\"Change order 1\",\"jobKey\":\"MClchKYFut9irEoC3MQr\",\"jobName\":\"Whitfield basement\",\"lines\":[{\"bundledUnitCents\":1200,\"calc\":{\"labourCents\":9600,\"lineCents\":11040,\"markupCents\":240,\"materialsCents\":1200},\"credit\":false,\"id\":\"l1\",\"materials\":[],\"minutes\":60,\"minutesFrom\":\"book\",\"needs\":[],\"qtyMilli\":1000,\"source\":\"move the outlet behind the tv wall\",\"taskItemId\":\"t-outlet-move\",\"trade\":\"electrical\",\"unit\":\"each\",\"work\":\"Move the outlet behind the tv wall\"}],\"noteText\":\"The work below is the agreed change. This change adds $126.96 to the price. Days added: 0 days.\",\"orderKey\":\"Ax3EHCMR0DTMT8GFnGWG\",\"rates\":{\"currency\":\"CAD\",\"markupBp\":2000,\"taxBp\":1500,\"taxLabel\":\"Tax\",\"tradeRates\":{\"electrical\":9600}},\"revisionKey\":\"cbEqI2BiIUWDJF58aEyD\",\"signedAtDevice\":\"2026-11-12T14:14:09-05:00\",\"signedZoneOffsetMinutes\":-300,\"signerName\":\"Dana Whitfield\",\"siteAddress\":\"14 Birch Lane\",\"strokesDigest\":\"4a707926d0805b930794f9cd1b8e2d96314a247bbeb59ea458f25bd9ae9f3ff6\",\"totals\":{\"complete\":true,\"labourCents\":9600,\"markupCents\":240,\"materialsCents\":1200,\"subtotalCents\":11040,\"taxCents\":1656,\"totalCents\":12696},\"version\":2,\"workNotStartedDeclared\":true}",
+        "status": "signed",
+        "totals": {
+          "complete": true,
+          "labourCents": 9600,
+          "markupCents": 240,
+          "materialsCents": 1200,
+          "subtotalCents": 11040,
+          "taxCents": 1656,
+          "totalCents": 12696
+        },
+        "updatedAt": "2026-11-17T14:14:09-05:00"
+      }
+    },
+    {
+      "kind": "job",
+      "path": "users/{uid}/jobs/MClchKYFut9irEoC3MQr",
+      "op": "set",
+      "data": {
+        "clientContact": "902 555 0143",
+        "clientName": "Dana Whitfield",
+        "contractCents": 4850000,
+        "createdAt": "2026-11-17T14:14:09-05:00",
+        "currency": "CAD",
+        "draftRevision": 0,
+        "jobKey": "MClchKYFut9irEoC3MQr",
+        "name": "Whitfield basement",
+        "nextNumber": 3,
+        "rollup": {
+          "draftCount": 0,
+          "signedCount": 1,
+          "signedDays": 0,
+          "signedTotalCents": 12696
+        },
+        "schemaVersion": 1,
+        "siteAddress": "14 Birch Lane",
+        "status": "open",
+        "updatedAt": "2026-11-17T14:14:09-05:00"
+      }
+    },
+    {
+      "kind": "order",
+      "path": "users/{uid}/jobs/MClchKYFut9irEoC3MQr/orders/V7EZvKg7RHqm1mRTH94m",
+      "op": "set",
+      "data": {
+        "ask": "move the outlet by the door",
+        "askedOn": "2026-11-17",
+        "createdAt": "2026-11-17T14:14:09-05:00",
+        "daysAdded": 0,
+        "detailsApprovedRevision": -1,
+        "displayLabel": "Change order 3",
+        "draftRevision": 0,
+        "draftSource": "HAND",
+        "jobKey": "MClchKYFut9irEoC3MQr",
+        "lines": [],
+        "note": {
+          "intro": "The work below is the agreed change.",
+          "introSource": "APP",
+          "text": "The work below is the agreed change. The price is not ready yet. Days added: 0 days."
+        },
+        "number": 3,
+        "orderKey": "V7EZvKg7RHqm1mRTH94m",
+        "rates": {
+          "currency": "CAD",
+          "markupBp": 2000,
+          "taxBp": 1500,
+          "taxLabel": "Tax",
+          "tradeRates": {
+            "carpentry": 7200,
+            "demolition": 5500,
+            "drywall": 6400,
+            "electrical": 9600,
+            "exterior": 0,
+            "flooring": 7800,
+            "hvac": 0,
+            "plumbing": 10400
+          }
+        },
+        "schemaVersion": 1,
+        "secondReader": {
+          "status": "off"
+        },
+        "status": "draft",
+        "totals": {
+          "complete": false,
+          "labourCents": 0,
+          "markupCents": 0,
+          "materialsCents": 0,
+          "subtotalCents": 0,
+          "taxCents": 0,
+          "totalCents": 0
+        },
+        "updatedAt": "2026-11-17T14:14:09-05:00"
+      }
+    },
+    {
+      "kind": "job",
+      "path": "users/{uid}/jobs/MClchKYFut9irEoC3MQr",
+      "op": "set",
+      "data": {
+        "clientContact": "902 555 0143",
+        "clientName": "Dana Whitfield",
+        "contractCents": 4850000,
+        "createdAt": "2026-11-17T14:14:09-05:00",
+        "currency": "CAD",
+        "draftRevision": 0,
+        "jobKey": "MClchKYFut9irEoC3MQr",
+        "name": "Whitfield basement",
+        "nextNumber": 4,
+        "rollup": {
+          "draftCount": 1,
+          "signedCount": 1,
+          "signedDays": 0,
+          "signedTotalCents": 12696
+        },
+        "schemaVersion": 1,
+        "siteAddress": "14 Birch Lane",
+        "status": "open",
+        "updatedAt": "2026-11-17T14:14:09-05:00"
+      }
+    },
+    {
+      "kind": "order",
+      "path": "users/{uid}/jobs/MClchKYFut9irEoC3MQr/orders/V7EZvKg7RHqm1mRTH94m",
+      "op": "set",
+      "data": {
+        "ask": "move the outlet by the door",
+        "askedOn": "2026-11-17",
+        "createdAt": "2026-11-17T14:14:09-05:00",
+        "daysAdded": 0,
+        "detailsApprovedRevision": -1,
+        "displayLabel": "Change order 3",
+        "draftRevision": 1,
+        "draftSource": "HAND",
+        "jobKey": "MClchKYFut9irEoC3MQr",
+        "lines": [
+          {
+            "bundledUnitCents": 1200,
+            "calc": {
+              "labourCents": 9600,
+              "lineCents": 11040,
+              "markupCents": 240,
+              "materialsCents": 1200
+            },
+            "credit": false,
+            "id": "l1",
+            "materials": [],
+            "minutes": 60,
+            "minutesFrom": "book",
+            "needs": [],
+            "qtyMilli": 1000,
+            "source": "",
+            "taskItemId": "t-outlet-move",
+            "trade": "electrical",
+            "unit": "each",
+            "work": "Move the outlet"
+          }
+        ],
+        "note": {
+          "intro": "The work below is the agreed change.",
+          "introSource": "APP",
+          "text": "The work below is the agreed change. This change adds $126.96 to the price. Days added: 0 days."
+        },
+        "number": 3,
+        "orderKey": "V7EZvKg7RHqm1mRTH94m",
+        "rates": {
+          "currency": "CAD",
+          "markupBp": 2000,
+          "taxBp": 1500,
+          "taxLabel": "Tax",
+          "tradeRates": {
+            "carpentry": 7200,
+            "demolition": 5500,
+            "drywall": 6400,
+            "electrical": 9600,
+            "exterior": 0,
+            "flooring": 7800,
+            "hvac": 0,
+            "plumbing": 10400
+          }
+        },
+        "schemaVersion": 1,
+        "secondReader": {
+          "status": "off"
+        },
+        "status": "draft",
+        "totals": {
+          "complete": true,
+          "labourCents": 9600,
+          "markupCents": 240,
+          "materialsCents": 1200,
+          "subtotalCents": 11040,
+          "taxCents": 1656,
+          "totalCents": 12696
+        },
+        "updatedAt": "2026-11-17T14:14:09-05:00"
+      }
+    },
+    {
+      "kind": "order",
+      "path": "users/{uid}/jobs/MClchKYFut9irEoC3MQr/orders/V7EZvKg7RHqm1mRTH94m",
+      "op": "set",
+      "data": {
+        "ask": "move the outlet by the door",
+        "askedOn": "2026-11-17",
+        "createdAt": "2026-11-17T14:14:09-05:00",
+        "daysAdded": 1,
+        "detailsApprovedRevision": -1,
+        "displayLabel": "Change order 3",
+        "draftRevision": 2,
+        "draftSource": "HAND",
+        "jobKey": "MClchKYFut9irEoC3MQr",
+        "lines": [
+          {
+            "bundledUnitCents": 1200,
+            "calc": {
+              "labourCents": 9600,
+              "lineCents": 11040,
+              "markupCents": 240,
+              "materialsCents": 1200
+            },
+            "credit": false,
+            "id": "l1",
+            "materials": [],
+            "minutes": 60,
+            "minutesFrom": "book",
+            "needs": [],
+            "qtyMilli": 1000,
+            "source": "",
+            "taskItemId": "t-outlet-move",
+            "trade": "electrical",
+            "unit": "each",
+            "work": "Move the outlet"
+          }
+        ],
+        "note": {
+          "intro": "The work below is the agreed change.",
+          "introSource": "APP",
+          "text": "The work below is the agreed change. This change adds $126.96 to the price. Days added: 1 day."
+        },
+        "number": 3,
+        "orderKey": "V7EZvKg7RHqm1mRTH94m",
+        "rates": {
+          "currency": "CAD",
+          "markupBp": 2000,
+          "taxBp": 1500,
+          "taxLabel": "Tax",
+          "tradeRates": {
+            "carpentry": 7200,
+            "demolition": 5500,
+            "drywall": 6400,
+            "electrical": 9600,
+            "exterior": 0,
+            "flooring": 7800,
+            "hvac": 0,
+            "plumbing": 10400
+          }
+        },
+        "schemaVersion": 1,
+        "secondReader": {
+          "status": "off"
+        },
+        "status": "draft",
+        "totals": {
+          "complete": true,
+          "labourCents": 9600,
+          "markupCents": 240,
+          "materialsCents": 1200,
+          "subtotalCents": 11040,
+          "taxCents": 1656,
+          "totalCents": 12696
+        },
+        "updatedAt": "2026-11-17T14:14:09-05:00"
+      }
+    },
+    {
+      "kind": "order",
+      "path": "users/{uid}/jobs/MClchKYFut9irEoC3MQr/orders/V7EZvKg7RHqm1mRTH94m",
+      "op": "update",
+      "data": {
+        "secondReader": {
+          "forRevision": 2,
+          "status": "agrees"
+        },
+        "updatedAt": "2026-11-17T14:14:09-05:00"
+      }
+    },
+    {
+      "kind": "order",
+      "path": "users/{uid}/jobs/MClchKYFut9irEoC3MQr/orders/V7EZvKg7RHqm1mRTH94m",
+      "op": "update",
+      "data": {
+        "detailsApprovedRevision": 2,
+        "updatedAt": "2026-11-17T14:14:09-05:00"
+      }
+    },
+    {
+      "kind": "order",
+      "path": "users/{uid}/jobs/MClchKYFut9irEoC3MQr/orders/V7EZvKg7RHqm1mRTH94m",
+      "op": "set",
+      "data": {
+        "ask": "move the outlet by the door",
+        "askedOn": "2026-11-17",
+        "createdAt": "2026-11-17T14:14:09-05:00",
+        "daysAdded": 1,
+        "detailsApprovedRevision": 2,
+        "displayLabel": "Change order 3",
+        "draftRevision": 2,
+        "draftSource": "HAND",
+        "evidenceVersion": 2,
+        "jobKey": "MClchKYFut9irEoC3MQr",
+        "lines": [
+          {
+            "bundledUnitCents": 1200,
+            "calc": {
+              "labourCents": 9600,
+              "lineCents": 11040,
+              "markupCents": 240,
+              "materialsCents": 1200
+            },
+            "credit": false,
+            "id": "l1",
+            "materials": [],
+            "minutes": 60,
+            "minutesFrom": "book",
+            "needs": [],
+            "qtyMilli": 1000,
+            "source": "",
+            "taskItemId": "t-outlet-move",
+            "trade": "electrical",
+            "unit": "each",
+            "work": "Move the outlet"
+          }
+        ],
+        "note": {
+          "intro": "The work below is the agreed change.",
+          "introSource": "APP",
+          "text": "The work below is the agreed change. This change adds $126.96 to the price. Days added: 1 day."
+        },
+        "number": 3,
+        "orderKey": "V7EZvKg7RHqm1mRTH94m",
+        "rates": {
+          "currency": "CAD",
+          "markupBp": 2000,
+          "taxBp": 1500,
+          "taxLabel": "Tax",
+          "tradeRates": {
+            "carpentry": 7200,
+            "demolition": 5500,
+            "drywall": 6400,
+            "electrical": 9600,
+            "exterior": 0,
+            "flooring": 7800,
+            "hvac": 0,
+            "plumbing": 10400
+          }
+        },
+        "schemaVersion": 1,
+        "secondReader": {
+          "forRevision": 2,
+          "status": "agrees"
+        },
+        "signature": {
+          "aspectMilli": 3000,
+          "method": "drawn",
+          "platform": "web",
+          "recordHash": "dc23bd2b99dca4955cf77fd54a5d5d1e3b9aa6a0eb6313177d59ae67c5f95ce3",
+          "signal": "online",
+          "signedAtDevice": "2026-11-17T14:14:09-05:00",
+          "signedZoneOffsetMinutes": -300,
+          "signerName": "Dana Whitfield",
+          "strokes": [
+            {
+              "p": [
+                0,
+                0,
+                0,
+                60,
+                40,
+                10,
+                120,
+                0,
+                20,
+                180,
+                40,
+                30,
+                240,
+                0,
+                40,
+                300,
+                40,
+                50,
+                360,
+                0,
+                60,
+                420,
+                40,
+                70
+              ]
+            }
+          ],
+          "strokesDigest": "b2bc30758924ba7ba2015d161eb19f3789d489bdafe66111c22e6ba3364c9e8d"
+        },
+        "signedAtServer": {
+          "$serverTimestamp": true
+        },
+        "signedCoreJson": "{\"approvalText\":\"I approve the work, supplies, price change and days shown here.\",\"askedOn\":\"2026-11-17\",\"businessName\":\"Tall Thistle Renovations\",\"clientName\":\"Dana Whitfield\",\"currency\":\"CAD\",\"daysAdded\":1,\"displayLabel\":\"Change order 3\",\"jobKey\":\"MClchKYFut9irEoC3MQr\",\"jobName\":\"Whitfield basement\",\"lines\":[{\"bundledUnitCents\":1200,\"calc\":{\"labourCents\":9600,\"lineCents\":11040,\"markupCents\":240,\"materialsCents\":1200},\"credit\":false,\"id\":\"l1\",\"materials\":[],\"minutes\":60,\"minutesFrom\":\"book\",\"needs\":[],\"qtyMilli\":1000,\"source\":\"\",\"taskItemId\":\"t-outlet-move\",\"trade\":\"electrical\",\"unit\":\"each\",\"work\":\"Move the outlet\"}],\"noteText\":\"The work below is the agreed change. This change adds $126.96 to the price. Days added: 1 day.\",\"orderKey\":\"V7EZvKg7RHqm1mRTH94m\",\"rates\":{\"currency\":\"CAD\",\"markupBp\":2000,\"taxBp\":1500,\"taxLabel\":\"Tax\",\"tradeRates\":{\"electrical\":9600}},\"revisionKey\":\"Eaq674s5tzrNSBd8HFTz\",\"signedAtDevice\":\"2026-11-17T14:14:09-05:00\",\"signedZoneOffsetMinutes\":-300,\"signerName\":\"Dana Whitfield\",\"siteAddress\":\"14 Birch Lane\",\"strokesDigest\":\"b2bc30758924ba7ba2015d161eb19f3789d489bdafe66111c22e6ba3364c9e8d\",\"totals\":{\"complete\":true,\"labourCents\":9600,\"markupCents\":240,\"materialsCents\":1200,\"subtotalCents\":11040,\"taxCents\":1656,\"totalCents\":12696},\"version\":2,\"workNotStartedDeclared\":true}",
+        "status": "signed",
+        "totals": {
+          "complete": true,
+          "labourCents": 9600,
+          "markupCents": 240,
+          "materialsCents": 1200,
+          "subtotalCents": 11040,
+          "taxCents": 1656,
+          "totalCents": 12696
+        },
+        "updatedAt": "2026-11-17T14:14:09-05:00"
+      }
+    },
+    {
+      "kind": "job",
+      "path": "users/{uid}/jobs/MClchKYFut9irEoC3MQr",
+      "op": "set",
+      "data": {
+        "clientContact": "902 555 0143",
+        "clientName": "Dana Whitfield",
+        "contractCents": 4850000,
+        "createdAt": "2026-11-17T14:14:09-05:00",
+        "currency": "CAD",
+        "draftRevision": 0,
+        "jobKey": "MClchKYFut9irEoC3MQr",
+        "name": "Whitfield basement",
+        "nextNumber": 4,
+        "rollup": {
+          "draftCount": 0,
+          "signedCount": 2,
+          "signedDays": 1,
+          "signedTotalCents": 25392
+        },
+        "schemaVersion": 1,
+        "siteAddress": "14 Birch Lane",
+        "status": "open",
+        "updatedAt": "2026-11-17T14:14:09-05:00"
+      }
+    },
+    {
+      "kind": "job",
+      "path": "users/{uid}/jobs/MClchKYFut9irEoC3MQr",
+      "op": "set",
+      "data": {
+        "clientContact": "902 555 0143",
+        "clientName": "Dana Whitfield",
+        "contractCents": 4850000,
+        "createdAt": "2026-11-17T14:14:09-05:00",
+        "currency": "CAD",
+        "draftRevision": 0,
+        "jobKey": "MClchKYFut9irEoC3MQr",
+        "name": "Whitfield basement",
+        "nextNumber": 4,
+        "rollup": {
+          "draftCount": 0,
+          "signedCount": 1,
+          "signedDays": 0,
+          "signedTotalCents": 12696
+        },
+        "schemaVersion": 1,
+        "siteAddress": "14 Birch Lane",
+        "status": "open",
+        "updatedAt": "2026-11-17T14:14:09-05:00"
+      }
+    },
+    {
+      "kind": "erase",
+      "path": "users/{uid}/config/erase",
+      "op": "set",
+      "data": {
+        "schemaVersion": 1,
+        "startedAt": {
+          "$serverTimestamp": true
+        }
+      }
+    },
+    {
+      "kind": "order",
+      "path": "users/{uid}/jobs/MClchKYFut9irEoC3MQr/orders/928LAHCMkh1a7GNr3sbI",
+      "op": "delete"
+    },
+    {
+      "kind": "order",
+      "path": "users/{uid}/jobs/MClchKYFut9irEoC3MQr/orders/Ax3EHCMR0DTMT8GFnGWG",
+      "op": "delete"
+    },
+    {
+      "kind": "order",
+      "path": "users/{uid}/jobs/MClchKYFut9irEoC3MQr/orders/V7EZvKg7RHqm1mRTH94m",
+      "op": "delete"
+    },
+    {
+      "kind": "job",
+      "path": "users/{uid}/jobs/MClchKYFut9irEoC3MQr",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/m-cable-142",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/m-dimmer",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/m-door-slab",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/m-drywall-sheet",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/m-paint",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/m-potlight-fixture",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-baseboard",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-dimmer",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-door-interior",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-drywall-patch",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-outlet-add",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-outlet-move",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-paint-wall",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-potlight",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-shelf",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-shutoff",
+      "op": "delete"
+    },
+    {
+      "kind": "business",
+      "path": "users/{uid}/config/business",
+      "op": "delete"
+    },
+    {
+      "kind": "clause",
+      "path": "users/{uid}/config/clause",
+      "op": "delete"
+    }
+  ]
+}

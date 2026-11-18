@@ -998,10 +998,7 @@ fun Core.eraseLocal() {
 
 suspend fun Core.deleteMyData(): Boolean {
     val uid = (env.account.ensure(true) as? com.midknightltd.hybridkit.base.SignInState.SignedIn)?.uid ?: "local"
-    env.account.write("users/$uid/config/erase", buildJsonObject {
-        put("schemaVersion", 1)
-        put("startedAt", now())
-    })
+    env.account.markErase("users/$uid/config/erase")
     val ok = env.account.deleteUser()
     eraseLocal()
     return ok
