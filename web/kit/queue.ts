@@ -79,9 +79,19 @@ export function createCloudQueue(o: {
 
   const payloadIsHere = (j: Job) => !j.payloadRef || j.deviceId === o.deviceId;
   const hasYes = (j: Job) => j.approved === true || o.hasStandingYes(j.feature);
+  const lapsed = (j: Job, t: number) => j.status === 'running' && j.claimUntil !== null && j.claimUntil < t;
   const due = (j: Job, t: number) =>
     ((j.status === 'waiting' || j.status === 'waiting_quota') && (j.nextTryAt === null || j.nextTryAt <= t)) ||
-    (j.status === 'running' && j.claimUntil !== null && j.claimUntil < t);
+    (p.onLapse !== 'hold' && lapsed(j, t));
+
+  // R10: a run that lapsed with no saved answer may have reached the cloud. Hold it as failed and uncertain, so the
+  // app shows it with a Try now; it is never sent again by itself (one resend could commit twice).
+  async function holdLapsed(jobs: Job[], t: number) {
+    if (p.onLapse !== 'hold') return;
+    for (const j of jobs) {
+      if (lapsed(j, t)) await o.store.update(j.id, { status: 'failed', uncertain: true, claimedBy: null, claimUntil: null, nextTryAt: null, updatedAt: t });
+    }
+  }
 
   async function finish(job: Job, patch: Partial<Job>) {
     await o.store.update(job.id, { ...patch, claimedBy: null, claimUntil: null, updatedAt: now() });
@@ -197,7 +207,9 @@ export function createCloudQueue(o: {
     if (t - lastCallAt < p.minGapMs) { schedule(); return; }
     busy = true;
     try {
-      const jobs = (await o.store.list())
+      const all = await o.store.list();
+      await holdLapsed(all, t);
+      const jobs = all
         .filter((j) => (onlyId ? j.id === onlyId : true) && payloadIsHere(j) && due(j, t) && hasYes(j))
         .sort((a, b) => a.createdAt - b.createdAt);
       for (const j of jobs) {
@@ -237,6 +249,7 @@ export function createCloudQueue(o: {
       running: jobs.filter((j) => j.status === 'running').length,
       waitingQuota: jobs.filter((j) => j.status === 'waiting_quota').length,
       failed: jobs.filter((j) => j.status === 'failed').length,
+      uncertain: jobs.filter((j) => j.status === 'failed' && j.uncertain === true).length,
       blocked: jobs.filter((j) => j.status === 'blocked').length,
       elsewhere: active.filter((j) => !payloadIsHere(j)).length,
       nextTryAt: times.length ? Math.min(...times) : null,
@@ -278,7 +291,7 @@ export function createCloudQueue(o: {
     async runNow(id) {
       const j = await o.store.get(id);
       if (!j || j.status === 'done' || j.status === 'removed' || j.status === 'running') return;
-      await o.store.update(id, { status: 'waiting', nextTryAt: null, ...(j.status === 'failed' ? { attempts: 0, quotaHits: 0 } : {}), updatedAt: now() });
+      await o.store.update(id, { status: 'waiting', nextTryAt: null, ...(j.status === 'failed' ? { attempts: 0, quotaHits: 0 } : {}), ...(j.uncertain ? { uncertain: false } : {}), updatedAt: now() });
       await tick(id);
     },
     async remove(id) {

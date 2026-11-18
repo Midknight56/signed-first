@@ -20,11 +20,35 @@ class QueueStaleTest {
     private val store = MemoryJobStore()
     private val lease = 600_000L
 
-    private fun queue(device: String, refreshAuth: (suspend () -> Unit)? = null) = CloudQueue(
+    private fun queue(device: String, refreshAuth: (suspend () -> Unit)? = null, holdLapsed: Boolean = false) = CloudQueue(
         store, StepBackoff(), { listOf("gemini-a", "gemini-b", "gemini-c") }, device, clock,
         minGapMs = 0, leaseMs = lease, sleeper = { clock.advance(it) }, hasStandingYes = { true },
-        refreshAuth = refreshAuth,
+        refreshAuth = refreshAuth, holdLapsed = holdLapsed,
     )
+
+    /**
+     * Spec C R10: the app died after the call went out and no answer was saved. The call may have reached the cloud,
+     * so with holdLapsed the lapsed run is never sent again by itself: it is FAILED and uncertain until Try now.
+     */
+    @Test fun r10HoldLapsedKeepsALapsedRunAsUncertainUntilTryNow() = runTest {
+        var calls = 0
+        val handler = JobHandler { _, _ -> calls++; HandlerResult.Done("answer") }
+        val job = queue("dev-a").enqueue("summary", payload = "words", approved = true)
+        assertEquals(JobStatus.RUNNING, store.claim(job.id, "dev-b", clock.nowMs(), lease)!!.status)
+        clock.advance(lease + 1)
+        val q = queue("dev-a", holdLapsed = true).also { it.register("summary", handler) }
+        assertEquals(0, q.runDue(online = true))
+        assertEquals(0, q.runDue(online = true))
+        assertEquals(0, calls)
+        val held = store.all().single { it.id == job.id }
+        assertEquals(Triple(JobStatus.FAILED, true, 0L), Triple(held.status, held.uncertain, held.leaseUntil))
+        assertEquals(1, q.refreshCounts().uncertain)
+        q.runNow(job.id)
+        assertEquals(1, q.runDue(online = true))
+        val done = store.all().single { it.id == job.id }
+        assertEquals(Triple(JobStatus.DONE, false, 1), Triple(done.status, done.uncertain, calls))
+        assertEquals(0, q.refreshCounts().uncertain)
+    }
 
     /** Answers handed out by the test, so an answer can arrive late. */
     private class Gate {

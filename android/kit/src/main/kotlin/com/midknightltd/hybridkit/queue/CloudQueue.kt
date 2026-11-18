@@ -58,6 +58,12 @@ data class CloudJob(
     val result: String? = null,
     /** The person pressed Send on the What goes up sheet for this job. Without it the job needs a standing yes. */
     val approved: Boolean = false,
+    /**
+     * A run lapsed with no saved answer (the app died after the call went out). The call may have reached the cloud,
+     * so with `holdLapsed` the job is FAILED and never sent again by itself; Try now (runNow) clears it (spec C R10).
+     * A JobCodec that keeps it must add the field to the app's rules.
+     */
+    val uncertain: Boolean = false,
 )
 
 interface JobStore {
@@ -103,6 +109,8 @@ data class QueueCounts(
     val done: Int = 0,
     /** Jobs stopped by sign in or App Check after the one refresh: the app asks the person to sign in again. */
     val blocked: Int = 0,
+    /** FAILED jobs held after a lapsed run (spec C R10): shown with a Try now, never resent by itself. */
+    val uncertain: Int = 0,
     val byKind: Map<String, Int> = emptyMap(),
 ) {
     /** True when jobs wait only because the free cloud quota is used up. */
@@ -123,6 +131,11 @@ class CloudQueue(
     /** At most one cloud call per [minGapMs] from this device. */
     private val minGapMs: Long = 4_000,
     private val leaseMs: Long = 600_000,
+    /**
+     * A run whose lease lapsed with no answer saved. False (the default): it is claimed again (spec B V45). True: it
+     * may have reached the cloud, so it is held FAILED with uncertain = true until runNow (spec C R10).
+     */
+    private val holdLapsed: Boolean = false,
     private val sleeper: suspend (Long) -> Unit = { delay(it) },
     /** Delete a job once it is done (the app keeps the answer elsewhere). */
     private val removeWhenDone: Boolean = false,
@@ -203,6 +216,11 @@ class CloudQueue(
         return runLock.withLock {
             var ran = 0
             val now = clock.nowMs()
+            if (holdLapsed) {
+                store.all().filter { it.status == JobStatus.RUNNING && it.leaseUntil <= now }.forEach {
+                    store.put(it.copy(status = JobStatus.FAILED, uncertain = true, leaseUntil = 0, nextTryAt = 0, updatedAt = now))
+                }
+            }
             val due = store.all().filter { isDue(it, now) }.sortedWith(compareBy({ it.createdAt }, { it.id }))
             for (candidate in due) {
                 val handler = handlers[candidate.kind] ?: continue
@@ -265,7 +283,7 @@ class CloudQueue(
         if (!job.approved && !hasStandingYes(job.kind)) return false
         return when (job.status) {
             JobStatus.WAITING, JobStatus.WAITING_QUOTA -> job.nextTryAt <= now
-            JobStatus.RUNNING -> job.leaseUntil <= now
+            JobStatus.RUNNING -> !holdLapsed && job.leaseUntil <= now
             JobStatus.DONE, JobStatus.FAILED, JobStatus.BLOCKED -> false
         }
     }
@@ -274,7 +292,7 @@ class CloudQueue(
     suspend fun runNow(id: String) {
         val job = store.all().firstOrNull { it.id == id } ?: return
         val now = clock.nowMs()
-        store.put(job.copy(status = JobStatus.WAITING, nextTryAt = now, leaseUntil = 0, updatedAt = now))
+        store.put(job.copy(status = JobStatus.WAITING, nextTryAt = now, leaseUntil = 0, uncertain = false, updatedAt = now))
         refreshCounts()
     }
 
@@ -300,6 +318,7 @@ class CloudQueue(
             waitingQuota = n(JobStatus.WAITING_QUOTA),
             failed = n(JobStatus.FAILED),
             blocked = n(JobStatus.BLOCKED),
+            uncertain = all.count { it.status == JobStatus.FAILED && it.uncertain },
             done = n(JobStatus.DONE),
             byKind = all.filter { it.status in pendingStatuses }.groupingBy { it.kind }.eachCount(),
         )

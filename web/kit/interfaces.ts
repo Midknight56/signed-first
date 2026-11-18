@@ -56,6 +56,8 @@ export interface InstanceParams {
 export interface BackendResponse {
   text: string;
   source: 'device' | 'cloud';
+  /** False when the SDK gave no source; `source` is then 'cloud'. Missing means true. */
+  sourceReported?: boolean;
 }
 
 export interface AiModel {
@@ -221,6 +223,8 @@ export interface QueueStatus {
   running: number;
   waitingQuota: number;
   failed: number;
+  /** Failed jobs held after a lapsed claim: the call may have reached the cloud. Shown with a Try now, never resent by itself (R10). */
+  uncertain: number;
   /** Jobs stopped by sign in or App Check after the one refresh: the app asks the person to sign in again. */
   blocked: number;
   /** Jobs whose private payload is on another device. */
