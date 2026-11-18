@@ -1,6 +1,7 @@
 // 3.4 Home, 3.5 Job edit, 3.6 Job.
 import { useState } from 'preact/hooks';
-import { app, t, go, Field, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, parseMoney, moneyText, EmptyBook, showToast } from '../core';
+import { app, t, go, Field, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, parseMoney, moneyText, EmptyBook, showToast, useSpan } from '../core';
+import { within } from '../../app/track';
 import { fmtDelta, fmtMoney, daysPhrase, fmtTime, fmtDate } from '../../domain/format';
 import { exportLedgerCsv, exportLedgerPdf } from '../../app/files';
 import type { Job, Order } from '../../app/db';
@@ -86,6 +87,7 @@ export function JobEdit(p: { jobKey?: string }) {
   const w = app.w;
   const db = w.db;
   const job = p.jobKey ? db.job(p.jobKey) : undefined;
+  const span = useSpan('job_create', !job);
   const then = location.hash.includes('then=ask') ? 'ask' : 'job';
   const [name, setName] = useState(job?.name ?? '');
   const [client, setClient] = useState(job?.clientName ?? '');
@@ -102,6 +104,7 @@ export function JobEdit(p: { jobKey?: string }) {
   const save = async () => {
     if (!name.trim()) return setNameErr(true);
     const j = await db.saveJob({ ...(job ?? {}), name: name.trim().slice(0, 60), clientName: client.trim(), siteAddress: site.trim(), clientContact: contact.trim(), ...(contractCents !== null ? { contractCents } : { contractCents: undefined as unknown as number }) });
+    span?.end('success');
     go(then === 'ask' && !job ? `/ask/${j.jobKey}` : `/job/${j.jobKey}`, true);
   };
   const split = async () => {
@@ -170,8 +173,8 @@ export function JobView(p: { jobKey: string; embedded?: boolean }) {
     openSheet((close) => (
       <div class="stack">
         <h2 id="sheet-title">{t('job.export')}</h2>
-        <button class="full" onClick={async () => { close(); await exportLedgerPdf(job.jobKey); }}>{t('job.exportPdf')}</button>
-        <button class="full" onClick={async () => { close(); await exportLedgerCsv(job.jobKey); }}>{t('job.exportCsv')}</button>
+        <button class="full" onClick={async () => { close(); await within(app.w.telemetry, 'export', () => exportLedgerPdf(job.jobKey), () => 'success', () => ({ format: 'pdf' })); }}>{t('job.exportPdf')}</button>
+        <button class="full" onClick={async () => { close(); await within(app.w.telemetry, 'export', () => exportLedgerCsv(job.jobKey), () => 'success', () => ({ format: 'csv' })); }}>{t('job.exportCsv')}</button>
       </div>
     ));
   const more = () =>

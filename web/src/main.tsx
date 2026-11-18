@@ -11,6 +11,9 @@ async function start(): Promise<void> {
   const w = await makeWorld();
   app.w = w;
   app.ai = new Ai(w, ui);
+  w.telemetry.log('app_open', { platform: 'web', first_run: String(!w.db.prefs().tourDone) });
+  // Test builds only: the end to end tests read the event ring.
+  if (w.fake) Object.assign(globalThis, { __testEvents: () => ({ names: w.events.map((e) => e.name).reverse(), refused: w.telemetry.refused() }) });
   w.jobStore.subscribe((jobs) => (waitingCount.value = jobs.filter((j) => j.status !== 'done' && j.status !== 'removed').length));
   render(<App />, document.getElementById('app')!);
 }

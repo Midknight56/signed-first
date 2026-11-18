@@ -9,6 +9,7 @@ import type { RunMeta } from '../app/db';
 import { fmtHours } from '../domain/format';
 import { fill } from '../domain/sentences';
 import { NavIcon, EmptyArt, SYNC_GLYPH } from '../theme/theme';
+import { begin, type Span } from '../app/track';
 
 const S = strings as Record<string, string>;
 
@@ -241,4 +242,17 @@ export function EmptyBook(p: { text: string; children?: ComponentChildren }) {
       {p.children}
     </div>
   );
+}
+
+/** Logs `{name}_start` when the screen opens and ends it as cancelled when the screen closes first (spec 4.9). */
+export function useSpan(name: string, on = true): Span | null {
+  const ref = useRef<Span | null | undefined>(undefined);
+  if (ref.current === undefined) ref.current = on ? begin(app.w.telemetry, name) : null;
+  useEffect(() => () => ref.current?.end('cancelled'), []);
+  return ref.current;
+}
+
+/** Logs a view event once when the screen opens. */
+export function useView(name: string, params?: Record<string, string | number>): void {
+  useEffect(() => { app.w.telemetry.log(name, params); }, []);
 }
