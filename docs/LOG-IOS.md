@@ -216,4 +216,89 @@ In `docs/ios-screens/`. Looked at each one: nothing clipped, nothing behind the 
 
 The web has the same greyed buttons, so these keys would serve it too. `shared/` was not touched.
 
+## R1: the real model, no scripted model in a release build (17 Nov 2026)
+
+Lane `ios-sf-real`. Branch `ios-app`. Kit is 09adcc9, not touched. `shared/`, `web/`, `android/` not touched.
+
+### What changed
+
+- `Data/AppModel.swift`: with no backend passed, the model asks `HybridStart.backend(...)`. In a debug build run with
+  `-fakeModel` it gets the scripted `FakeBackend`. Anything else gets Firebase, or `NoModelBackend` when the bundle has no
+  config file or the process is a unit test host. The app check mode is `.debug` in DEBUG and `.appAttest` in release.
+- `import HybridKitTesting`, `FakeBackend`, `Demo` and every demo launch flag are only inside `#if DEBUG`. The `fake` property is now a
+  debug only property that reads the backend.
+- Config source: `RemoteConfigSource()` when the backend is the real one, else the local values a test sets.
+  After start, `HybridStart.connect()` runs; when it works the model calls `markFetched()`, stores the fetch time, and
+  restarts any second reader that waited for the cloud.
+- `project.yml`: post build script `sh "$SRCROOT/Kit/tools/copy-firebase-config.sh" signed-first`. It copies the private
+  config into the built app only. `GoogleService-Info.plist` is in `.gitignore` and no copy is tracked (`git ls-files`: 0).
+- `AIService.useTools` starts on for the real backend (the device draft calls `price_line`), off only for the scripted
+  model. With it off, Apple's model did not return JSON with a lines list (`badOutput`: "Answer with only JSON that has a
+  lines list"), so no draft came back. With it on, the real device draft works.
+- Model names: no model name is typed in Swift or in the strings file. Names come from `shared/rules/model-defaults.json`
+  and Remote Config. Nothing to change here.
+- UI tests pass `-fakeModel`.
+
+### Tests, shown red first
+
+New file `SignedFirstTests/RealModelTests.swift`, run on the old code (simulator AAFDC1E9):
+
+| Test | Old code |
+| --- | --- |
+| `noBackendPassedGivesNoModelBackendAndAGateThatIsNotReady` | FAILED (4 issues: backend is the scripted model, gate ready) |
+| `aDraftOnTheBareModelEndsInTheNoModelStateWithZeroRows` | FAILED (2 issues: scripted rows appeared) |
+| `theCloudStaysOffUntilARemoteConfigFetchWorked` | passed (it guards the new code) |
+
+Release build on the old code: it built (`BUILD SUCCEEDED`), but `FakeBackend` stood outside `#if DEBUG` at
+`Data/AppModel.swift:44` and `:81`.
+
+Release build now (`xcodebuild build ... -configuration Release -destination 'generic/platform=iOS Simulator'`): last line
+`** BUILD SUCCEEDED **`. The build log says `copy-firebase-config: copied the signed-first config`, and the built app holds
+`GoogleService-Info.plist`.
+
+Green after: `swift test` 62 tests; app tests 41 (38 old, 3 new); UI tests 9 pass and 1 skipped (the proof test skips with
+no token in its environment).
+
+Left over, for the lead: the Release binary still links the kit testing library as unreachable code (the names
+`FakeBackend` and `FakeClock` are in its symbols). No app code reaches it. Xcode cannot link a package product in debug only
+from `project.yml`; a kit side split would remove it.
+
+### Real proof (free tier, one device call, one cloud call)
+
+Test `SignedFirstUITests/RealModelProofTests`, launched with no `-fakeModel`, locale en_CA. The App Check debug token went in
+by environment only and is in no log, picture or commit.
+
+| Call | Result |
+| --- | --- |
+| Device: a draft of "add two pot lights in the hall, client supplies fixtures, adds one day" | Lines came back, chip reads On this device. Picture R01. |
+| Cloud: Read my clause, the preview sheet, Send these words | Cards came back. Ledger run reads `In the cloud, gemini-3.5-flash-lite`, 2,195 ms, Yes. Pictures R02, R03, R05. |
+
+The ledger (R04) shows Draft on this device 1 and Contract clause in the cloud 1.
+
+Finding for the lead, the second reader: after the draft the app runs the second reader on `gemini-3.8-flash`. That call
+never answers. The kit ends it at its 45 second limit with `FailureKind.timeout` and the ledger counts one failed try. A
+direct probe of the same backend on the same account: `gemini-3.5-flash-lite` answered in 1.7 seconds, `gemini-3.8-flash`
+had no answer after 100 seconds. There was no HTTP code or App Check error: App Check gave a token and sign in worked. The
+name comes from `second_reader_model` in `shared/rules/model-defaults.json` (and the Remote Config template), which this lane
+does not change. Because of this, the cloud proof uses Read my clause, which runs on the primary model.
+
+Count of real calls made: the two proof calls, the second reader runs that the app starts by itself after each draft (one
+per proof run, all timeouts), and two direct probes (one to each model) while finding the cause.
+
+### Pictures
+
+In `docs/ios-screens/`. Looked at each one: no token, nothing clipped.
+
+| File | Shows |
+| --- | --- |
+| `R01-real-device-draft.png` | The real device draft with the On this device chip |
+| `R02-real-cloud-clause-cards.png` | The clause cards the cloud gave |
+| `R03-real-cloud-preview-sheet.png` | The exact words shown before they go to the cloud |
+| `R04-real-ledger.png` | The ledger after the two calls |
+| `R05-real-ledger-cloud-run.png` | The ledger run: In the cloud, gemini-3.5-flash-lite |
+
+### Checks
+
+Theme check PASS. Gates PASS (internal_names 613 files, model 123, public_text 5, secrets 601 with 3 known debug tokens).
+
 DONE

@@ -1,7 +1,6 @@
 import Foundation
 import FoundationModels
 import HybridKit
-import HybridKitTesting
 import SignedLogic
 
 /// The kit's schema guard behind the logic package's small protocol, so the model answer checks use the same schema
@@ -171,13 +170,19 @@ final class AIService {
   let ledger: Ledger
   let whatGoes: WhatGoesUp
   let toolCounter = ToolCallCounter()
-  /// The on device draft calls `price_line`. A test or a screen run with the fake can turn it off.
-  var useTools = false
+  /// The on device draft calls `price_line` (spec 5.2): Apple's model fills the tool's typed arguments instead of writing
+  /// JSON. Only a scripted run (debug build with the fake) starts with it off.
+  var useTools: Bool
   private var tasks: [String: Task<Void, Never>] = [:]
   private var recorders: [String: ToolRecorder] = [:]
 
   init(app: AppModel) {
     self.app = app
+    #if DEBUG
+    useTools = app.fake == nil
+    #else
+    useTools = true
+    #endif
     ledger = Ledger(store: app.ledgerStore)
     whatGoes = WhatGoesUp(store: UserDefaultsStore(app.defaults, prefix: "signedfirst.wgu."))
     checks = Checks(schema: KitAnswerSchema(guards: app.guards), rules: app.rules)

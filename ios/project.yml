@@ -39,10 +39,15 @@ targets:
         product: HybridKit
       - package: HybridKit
         product: HybridKitFirebase
+      # Only debug code imports the testing product (inside #if DEBUG); a release build has no scripted model.
       - package: HybridKit
         product: HybridKitTesting
       - package: SignedLogic
         product: SignedLogic
+    postBuildScripts:
+      - name: Copy the Firebase config into the built app
+        script: sh "$SRCROOT/Kit/tools/copy-firebase-config.sh" signed-first
+        basedOnDependencyAnalysis: false
   SignedFirstTests:
     type: bundle.unit-test
     platform: iOS

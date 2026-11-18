@@ -16,7 +16,7 @@ func fixtureJSON(_ path: String) -> [String: Any] {
 func makeModel(availability: DeviceAvailability = .available) -> AppModel {
   let folder = FileManager.default.temporaryDirectory.appending(path: "sf-tests-\(UUID().uuidString)")
   let defaults = UserDefaults(suiteName: "sf-tests-\(UUID().uuidString)")!
-  return AppModel(folder: folder, defaults: defaults, availability: availability)
+  return AppModel(folder: folder, defaults: defaults, backend: FakeBackend([], availability: availability))
 }
 
 /// A model with the ready workspace loaded: W1, one job, order 1 signed, order 2 refused.

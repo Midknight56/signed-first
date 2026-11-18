@@ -1,8 +1,11 @@
 import Foundation
 import FoundationModels
 import HybridKit
-import HybridKitTesting
+import HybridKitFirebase
 import Observation
+#if DEBUG
+import HybridKitTesting
+#endif
 import SignedLogic
 
 /// Signal from the system's network path, with an override so a screen test can show "No signal".
@@ -41,7 +44,10 @@ final class AppModel {
   let config: KitConfig
   let gate: ModelGate
   let backend: any ModelBackend
-  let fake: FakeBackend?
+  #if DEBUG
+  /// The scripted model of a screen run or a test, when this model has one.
+  var fake: FakeBackend? { backend as? FakeBackend }
+  #endif
   let remote = RemoteValues()
   let ledgerStore = MemoryLedgerStore()
   let defaults: UserDefaults
@@ -68,8 +74,19 @@ final class AppModel {
   var cloudQuotaSpent = false
   var lastChip: [String: ChipFacts] = [:]
 
-  init(shared: URL? = nil, folder: URL? = nil, defaults: UserDefaults = .standard, availability: DeviceAvailability? = nil,
-       backend: (any ModelBackend)? = nil) {
+  /// With no backend passed: the real one from `HybridStart` (Firebase, or `NoModelBackend` when the bundle has no
+  /// config or this is a unit test host). Only a debug build run with `-fakeModel` gets the scripted fake.
+  @MainActor
+  static func defaultBackend(remoteDefaults: [String: String]) -> any ModelBackend {
+    #if DEBUG
+    if Launch.has("-fakeModel") { return FakeBackend([], availability: .available) }
+    return HybridStart.backend(appCheck: .debug, remoteDefaults: remoteDefaults)
+    #else
+    return HybridStart.backend(appCheck: .appAttest, remoteDefaults: remoteDefaults)
+    #endif
+  }
+
+  init(shared: URL? = nil, folder: URL? = nil, defaults: UserDefaults = .standard, backend: (any ModelBackend)? = nil) {
     let url = shared ?? Bundle.main.url(forResource: "shared", withExtension: nil)!
     sharedURL = url
     rules = try! Rules(shared: url)
@@ -78,18 +95,18 @@ final class AppModel {
     guards = (try? SchemaGuard.folder(url.appending(path: "schemas"))) ?? [:]
     store = LocalStore(file: "workspace.json", folder: folder, guards: guards)
     self.defaults = defaults
-    let fakeBackend = FakeBackend([], availability: availability ?? .available)
-    fake = backend == nil ? fakeBackend : nil
-    self.backend = backend ?? fakeBackend
     let model = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url.appending(path: "rules/model-defaults.json")))) as? [String: Any] ?? [:]
-    config = KitConfig(
-      defaults: [
-        "cloud_model_primary": model["cloud_model_primary"] as? String ?? "",
-        "second_reader_model": model["second_reader_model"] as? String ?? "",
-        "cloud_model_list": (model["cloud_model_list"] as? [String] ?? []).joined(separator: ","),
-        "cloud_enabled": "false",
-      ],
-      allowList: Set(rules.allowList), source: remote, store: UserDefaultsStore(defaults, prefix: "signedfirst."))
+    let kitDefaults: [String: String] = [
+      "cloud_model_primary": model["cloud_model_primary"] as? String ?? "",
+      "second_reader_model": model["second_reader_model"] as? String ?? "",
+      "cloud_model_list": (model["cloud_model_list"] as? [String] ?? []).joined(separator: ","),
+      "cloud_enabled": "false",
+    ]
+    let chosen = backend ?? Self.defaultBackend(remoteDefaults: kitDefaults)
+    self.backend = chosen
+    // A real backend reads the live Remote Config; a passed or scripted one reads the values a test or a debug run sets.
+    let source: any ConfigSource = chosen is FirebaseBackend ? RemoteConfigSource() : remote
+    config = KitConfig(defaults: kitDefaults, allowList: Set(rules.allowList), source: source, store: UserDefaultsStore(defaults, prefix: "signedfirst."))
     let be = self.backend
     gate = ModelGate(read: { be.deviceAvailability() })
     gateState = gate.state
@@ -101,6 +118,17 @@ final class AppModel {
     #if DEBUG
     applyLaunchFlags()
     #endif
+    if chosen is FirebaseBackend {
+      Task { [weak self] in
+        guard await HybridStart.connect() else { return }
+        self?.config.markFetched()
+        self?.cloudFetched = true
+        self?.prefs.lastRemoteConfigFetch = Dates.stamp()
+        self?.savePrefs()
+        // A second reader that waited for the cloud to come on starts now.
+        await self?.ai.runQueue()
+      }
+    }
   }
 
   // MARK: Loading

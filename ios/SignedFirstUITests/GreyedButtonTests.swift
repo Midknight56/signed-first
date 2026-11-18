@@ -8,7 +8,7 @@ final class GreyedButtonTests: XCTestCase {
   private func launch(_ screen: String, _ extra: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
     // -reset first: a screen run such as sign approves the details, and that must not leak into the next test.
-    app.launchArguments = ["-reset", "-seed", "-screen", screen] + extra
+    app.launchArguments = ["-fakeModel", "-reset", "-seed", "-screen", screen] + extra
     app.launch()
     return app
   }

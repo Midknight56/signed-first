@@ -1,6 +1,5 @@
 import Foundation
 import HybridKit
-import HybridKitTesting
 import SignedLogic
 
 /// Launch flags for screen runs. `-screen <id>` opens a screen, `-seed` (debug builds only) fills an empty install with
@@ -27,6 +26,8 @@ enum Launch {
 }
 
 #if DEBUG
+import HybridKitTesting
+
 extension AppModel {
   func applyLaunchFlags() {
     if Launch.has("-reset") { eraseLocal() }
