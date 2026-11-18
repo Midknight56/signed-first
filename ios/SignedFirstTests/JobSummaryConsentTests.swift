@@ -23,6 +23,25 @@ struct JobSummaryConsentTests {
     for _ in 0..<100 where !done() { try? await Task.sleep(for: .milliseconds(20)) }
   }
 
+  /// Two What goes up questions at once (SF-IOS-GAPS I10, Chalk 9.1): each waits its turn and each gets its answer, so
+  /// neither run hangs.
+  @Test func twoSummaryAsksAtOnceBothFinish() async {
+    let app = cloudModel()
+    app.saveAdult(true)
+    let job = app.jobs[0]
+    var done = 0
+    Task { await app.ai.writeJobSummary(job); done += 1 }
+    Task { await app.ai.writeJobSummary(job); done += 1 }
+    await waitFor { app.previewAsks.count == 2 }
+    #expect(app.previewAsks.count == 2, "both questions wait")
+    app.previewAsk?.answer(.cancel)
+    await waitFor { app.previewAsks.count == 1 }
+    app.previewAsk?.answer(.cancel)
+    await waitFor { done == 2 }
+    #expect(done == 2, "both runs finished; none hangs")
+    #expect(app.previewAsk == nil && cloudCalls(app) == 0)
+  }
+
   @Test func theSheetComesBeforeAnyCloudCallAndCancelSendsNothing() async {
     let app = cloudModel()
     app.saveAdult(true)
