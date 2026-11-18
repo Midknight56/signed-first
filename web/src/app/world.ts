@@ -94,7 +94,10 @@ export interface World {
 export async function makeWorld(opts: { store?: KeyValueStore } = {}): Promise<World> {
   const q = new URLSearchParams(location.search);
   // The test model exists only in a dev server or a test build (vite build --mode test); a release build has none.
-  const fake = (import.meta.env.DEV || import.meta.env.MODE === 'test') && q.get('fake') === '1';
+  // A test build with no Firebase key cannot run the real backend, so it opens on the test model unless ?fake=0
+  // (the offline shell check loads "/" with no query).
+  const keyless = import.meta.env.MODE === 'test' && !import.meta.env.VITE_FIREBASE_API_KEY;
+  const fake = (import.meta.env.DEV || import.meta.env.MODE === 'test') && (q.get('fake') === '1' || (keyless && q.get('fake') !== '0'));
   // After Delete my data the start deletes every database of this site before any is opened (spec 4.8).
   if (!fake) await (await import('./purge')).purgeIfAsked(import.meta.env.VITE_FIREBASE_PROJECT_ID ?? '');
   const store = opts.store ?? (fake ? createMemoryStore() : createIdbStore('signed-first', 'kv'));

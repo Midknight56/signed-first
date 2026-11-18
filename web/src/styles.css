@@ -130,6 +130,7 @@ button.chip { min-height: var(--tap); padding: var(--sp-s) var(--sp-chip-btn-x);
 .stepper { display: flex; align-items: center; gap: var(--sp-m); }
 .stepper output { min-width: var(--tap); text-align: center; font-size: var(--fs-h2); font-weight: var(--fw-bold); font-family: var(--title-font); }
 .fixed-sentences { font-weight: var(--fw-bold); }
+.swbar { position: fixed; top: 0; left: 0; right: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-m); padding: var(--sp-s) var(--sp-l); background: var(--accent); color: var(--text); font-weight: var(--fw-mid); }
 .banner { background: color-mix(in srgb, var(--accent) 35%, var(--card)); border-left: var(--line-heavy) solid var(--accent); padding: var(--sp-m) var(--sp-l); border-radius: var(--radius); display: flex; flex-direction: column; gap: var(--sp-m); }
 .banner.bad { background: color-mix(in srgb, var(--refused) 50%, var(--card)); border-left-color: var(--stamp); }
 .skeleton { height: var(--skeleton); border-radius: var(--radius); background: linear-gradient(90deg, var(--card), color-mix(in srgb, var(--rule) 30%, var(--card)), var(--card)); background-size: 200% 100%; animation: shimmer var(--shimmer) infinite; }
