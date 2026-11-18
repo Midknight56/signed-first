@@ -12,6 +12,7 @@ in hybrid-kit, each with a planted fault that must fail.
 | `public_text_gate.mjs` | No dash between words and no banned word in public text. |
 | `internal_names_gate.mjs` | No internal planning names (plan file names, old working names, planning repo and lane names) in any tracked file, code included. The private kit skips `docs/` and its INTERFACE.md hand off notes with `internalNamesIgnore`. |
 | `release_gate.mjs` | The built release holds no test model and no debug token. |
+| `submit_ready.mjs` | Read only, run from the kit: for each app in `configs/submit_ready.apps.json`, the live site and privacy page, the judges preview against a build of main, debug tokens in the served bundle, the release APK signature against Firebase, secrets and the session trailer in git, and public text. Each check PASS or FAIL with its receipt. |
 | `layout_gate.mjs` | Every control fits its screen at five phone sizes and one desktop size (needs `layout.routes.json`). Not run while a game is up. |
 
 ## No whole gate and no browser while a game is up

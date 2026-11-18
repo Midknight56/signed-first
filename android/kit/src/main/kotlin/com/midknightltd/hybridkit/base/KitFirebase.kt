@@ -63,6 +63,11 @@ class KitFirebase(
         private set
     val auth: FirebaseAuth get() = Firebase.auth
 
+    /** A second caller on a first run waits for the first sign in instead of making a second user. */
+    private val oneSignIn = OneSignIn({ auth.currentUser?.uid }) {
+        auth.signInAnonymously().await().user?.uid ?: error("no user")
+    }
+
     fun start() {
         if (FirebaseApp.getApps(context).isEmpty()) Firebase.initialize(context)
         Firebase.appCheck.installAppCheckProviderFactory(
@@ -83,8 +88,7 @@ class KitFirebase(
         auth.currentUser?.let { return SignInState.SignedIn(it.uid, linkedEmail()).also { s -> signIn.value = s } }
         if (!online) return SignInState.NeedsSignal.also { signIn.value = it }
         val state = runCatching {
-            val user = auth.signInAnonymously().await().user ?: error("no user")
-            SignInState.SignedIn(user.uid, null)
+            SignInState.SignedIn(oneSignIn.uid(), linkedEmail())
         }.getOrElse { SignInState.Failed(it.message ?: "sign in failed") }
         signIn.value = state
         return state
