@@ -37,6 +37,7 @@ import com.midknightltd.signedfirst.data.Core
 import com.midknightltd.signedfirst.data.SigningSession
 import com.midknightltd.signedfirst.data.replaceDraft
 import com.midknightltd.signedfirst.data.sign
+import com.midknightltd.signedfirst.data.saveOrder
 import com.midknightltd.signedfirst.data.jobNowCents
 import com.midknightltd.signedfirst.data.waitingCount
 import com.midknightltd.signedfirst.data.title
@@ -101,34 +102,7 @@ fun SignScreen(
         )
         Text(com.midknightltd.signedfirst.logic.fmtDaysDelta(snap.daysAdded), style = Type.heading)
 
-        PaperCard(wash = true) {
-            snap.lines.forEach { l ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(l.work, style = Type.bodyStrong)
-                        Text(
-                            S(
-                                "card.lineSub",
-                                "qty" to com.midknightltd.signedfirst.logic.fmtQty(l.qtyMilli, l.unit),
-                                "hours" to (l.minutes?.let { com.midknightltd.signedfirst.logic.fmtHours(it) } ?: ""),
-                                "trade" to S("trade.${l.trade}"),
-                            ),
-                            style = Type.small,
-                        )
-                        l.materials.forEach { m ->
-                            val q = com.midknightltd.signedfirst.logic.fmtQty(m.qtyMilli, m.unit)
-                            Text(
-                                if (m.clientSupplies) S("card.materialClient", "name" to m.name, "qty" to q)
-                                else S("card.materialPriced", "name" to m.name, "qty" to q, "money" to (m.unitPriceCents?.let { Fmt.money(it, cur) } ?: "")),
-                                style = Type.small,
-                            )
-                        }
-                    }
-                    val c = l.calc?.lineCents
-                    if (c != null) Text(if (l.credit) Fmt.delta(-kotlin.math.abs(c), cur) else Fmt.money(c, cur), style = Type.body)
-                }
-            }
-        }
+        ReadOnlyLines(snap.lines, cur)
 
         Text(snap.approvalText, style = Type.bodyStrong)
         SFCheckbox(checked = declared, onCheckedChange = { declared = it }, label = S("sign.notStarted"), tag = "check:declared")
@@ -237,7 +211,7 @@ private fun signedSaveLine(core: Core, w: com.midknightltd.signedfirst.data.Work
     }
 }
 
-// 3.12 Signed Extra (read-only, refused, void)
+// 3.12 Signed extra (read only; also refused and void; web: sign.tsx SignedExtra)
 @Composable
 fun SignedExtraScreen(
     core: Core,
@@ -248,158 +222,199 @@ fun SignedExtraScreen(
     val workspace by core.workspace.collectAsState()
     val order = workspace.orders[orderId]
     var verifyResult by remember { mutableStateOf<Boolean?>(null) }
+    var menu by remember { mutableStateOf(false) }
     var showVoidDialog by remember { mutableStateOf(false) }
     var voidSpan by remember { mutableStateOf<com.midknightltd.signedfirst.data.Span?>(null) }
     var voidReason by remember { mutableStateOf("") }
+    var askMissed by remember { mutableStateOf<com.midknightltd.signedfirst.data.MissedRecord?>(null) }
+    var making by remember { mutableStateOf(false) }
+    var pdfFailed by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
-    ScreenScaffold(
-        title = order?.let { core.title(it) } ?: S("home.newExtra"),
-        onBack = onBack,
-        syncWords = core.syncWords(),
-        online = core.online,
-        waitingCount = core.waitingCount,
-    ) {
+    ScreenScaffold(title = order?.displayLabel ?: S("extra.error"), onBack = onBack) {
         if (order == null) {
-            ErrorLine(S("job.error"))
+            ErrorLine(S("extra.error"))
+            PaperButton(text = S("common.tryAgain"), onClick = { core.reload() }, fullWidth = true, tag = "extra-retry")
             return@ScreenScaffold
+        }
+        if (order.status == "draft") {
+            androidx.compose.runtime.LaunchedEffect(order.id) { onNavigate(ScreenDest.PriceCard(order.id)) }
+            return@ScreenScaffold
+        }
+        val cur = order.rates.currency
+        val sig = order.signature
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            val chip = when (order.status) {
+                "signed" -> sig?.let { S("job.status.signed", "time" to Fmt.timeText(it.signedAtDevice, it.signedZoneOffsetMinutes), "date" to Fmt.dateText(it.signedAtDevice)) } ?: S("job.status.void")
+                "declined" -> S("job.status.declined")
+                else -> S("job.status.void")
+            }
+            Chip(text = chip, style = if (order.status == "signed") ChipStyle.Pencil else ChipStyle.Stamp, tag = "extra-status")
+            if (order.status != "void") {
+                Box {
+                    PaperButton(text = "\u22EF", onClick = { menu = true }, kind = PaperButtonKind.Text, tag = "extra-more", spoken = order.displayLabel)
+                    androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (order.status == "signed") {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(S("extra.replace"), style = Type.body) },
+                                onClick = {
+                                    menu = false
+                                    core.telemetry.log("replace_start")
+                                    core.replaceDraft(order)?.let { onNavigate(ScreenDest.PriceCard(it.id)) }
+                                },
+                                modifier = Modifier.testTag("btn:extra-replace"),
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(S("extra.void"), style = Type.body.copy(color = Tokens.stamp)) },
+                                onClick = { menu = false; voidSpan = core.telemetry.begin("void"); voidReason = ""; showVoidDialog = true },
+                                modifier = Modifier.testTag("btn:extra-void"),
+                            )
+                        }
+                        if (order.status == "declined") {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(S("extra.newDraft"), style = Type.body) },
+                                onClick = {
+                                    menu = false
+                                    core.replaceDraft(order)?.let { onNavigate(ScreenDest.PriceCard(it.id)) }
+                                },
+                                modifier = Modifier.testTag("btn:extra-remake"),
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         when (order.status) {
-            "signed" -> {
-                StampBox(
-                    text = S("signed.stamp"),
-                    subtext = order.signature?.let { Fmt.dateText(it.signedAtDevice) },
-                )
-
-                PaperCard {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PaperButton(
-                            text = S("extra.verify"),
-                            onClick = { verifyResult = core.verify(order) },
-                            kind = PaperButtonKind.Text,
-                            tag = "extra-verify",
-                        )
-                    }
-                    if (verifyResult != null) {
-                        val msg = if (verifyResult == true) S("extra.matches") else S("extra.noMatch")
-                        Text(msg, style = Type.label.copy(color = if (verifyResult == true) Tokens.pencil else Tokens.stamp))
-                        Hint(S("extra.verifyNote"))
-                    }
-                }
-
-                // Render signature
-                order.signature?.let { sig ->
-                    SectionTitle(S("sign.boxLabel"))
-                    SignaturePad(strokes = sig.strokes, live = false)
-                    Text(S("signed.by", "name" to sig.signerName), style = Type.small)
-                }
-
-                val context = LocalContext.current
-                var pdfFailed by remember { mutableStateOf(false) }
-                PaperButton(
-                    text = S("signed.share"),
-                    onClick = { pdfFailed = !core.shareOrderPdf(context, order) },
-                    kind = PaperButtonKind.Secondary,
-                    fullWidth = true,
-                    tag = "extra-sharePdf",
-                )
-                if (pdfFailed) ErrorLine(S("signed.pdfFailed"))
-
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
-                ) {
-                    PaperButton(
-                        text = S("extra.replace"),
-                        onClick = {
-                            core.telemetry.log("replace_start")
-                            val next = core.replaceDraft(order)
-                            if (next != null) {
-                                onNavigate(ScreenDest.PriceCard(next.id))
-                            }
-                        },
-                        kind = PaperButtonKind.Secondary,
-                        modifier = Modifier.weight(1f),
-                        tag = "extra-replace",
-                    )
-                    PaperButton(
-                        text = S("extra.void"),
-                        onClick = { voidSpan = core.telemetry.begin("void"); showVoidDialog = true },
-                        kind = PaperButtonKind.Danger,
-                        modifier = Modifier.weight(1f),
-                        tag = "extra-void",
-                    )
-                }
-            }
-            "declined" -> {
-                StampBox(text = S("job.status.declined"))
-                val at = order.declinedAtDevice ?: order.askedOn
-                Text(S("extra.refusedAt", "time" to Fmt.timeText(at), "date" to Fmt.dayText(at)), style = Type.body)
-
-                PaperButton(
-                    text = S("extra.newDraft"),
-                    onClick = {
-                        core.telemetry.log("replace_start")
-                        val next = core.replaceDraft(order)
-                        if (next != null) {
-                            onNavigate(ScreenDest.PriceCard(next.id))
-                        }
-                    },
-                    fullWidth = true,
-                    tag = "extra-remake",
-                )
-            }
             "void" -> {
-                StampBox(text = S("job.status.void"))
-                Text(S("extra.voidReason", "reason" to (order.voidReason ?: "")), style = Type.body)
-                if (!order.replacedBy.isNullOrEmpty()) {
-                    Text(S("extra.replacedBy"), style = Type.small)
-                }
+                val replaced = order.replacedBy?.takeIf { it.isNotBlank() }?.let { " " + S("extra.replacedBy", "label" to it) } ?: ""
+                ErrorLine(S("extra.voidReason", "reason" to (order.voidReason ?: "")) + replaced)
+            }
+            "declined" -> order.declinedAtDevice?.let { at ->
+                Text(S("extra.refusedAt", "time" to Fmt.timeText(at, isoOffsetMinutes(at)), "date" to Fmt.dateText(at)), style = Type.bodyStrong)
             }
         }
 
-        // Void Dialog
+        if (sig != null) {
+            StampBox(text = S("signed.stamp"), subtext = "${Fmt.timeText(sig.signedAtDevice, sig.signedZoneOffsetMinutes)}, ${Fmt.dateText(sig.signedAtDevice)}")
+            Text(S("signed.by", "name" to sig.signerName), style = Type.body)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(S("signed.recordCode", "code" to com.midknightltd.signedfirst.logic.recordCode(sig.recordHash)), style = Type.monoSmall, modifier = Modifier.weight(1f))
+                PaperButton(text = S("extra.verify"), onClick = { verifyResult = core.verify(order) }, kind = PaperButtonKind.Text, tag = "extra-verify")
+            }
+            verifyResult?.let { ok ->
+                Text(if (ok) S("extra.matches") else S("extra.noMatch"), style = Type.label.copy(color = if (ok) Tokens.pencil else Tokens.stamp))
+                Hint(S("extra.verifyNote"))
+            }
+        }
+
+        ReadOnlyLines(order.lines, cur)
+        Text("${S("card.total")} ${Fmt.delta(order.totals.totalCents, cur)}", style = Type.heading)
+        Text(S("pdf.daysAdded", "n" to com.midknightltd.signedfirst.logic.daysPhrase(order.daysAdded)), style = Type.body)
+
+        order.note?.let { note ->
+            PaperCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(S("card.forClient"), style = Type.label)
+                    SourceChip(source = note.introSource)
+                }
+                Text(note.text, style = Type.body)
+            }
+        }
+        if (sig != null) SignaturePad(strokes = sig.strokes, live = false)
+        if (order.status == "signed") {
+            ChecksStrip(core = core, order = order, readerQuota = false, onDetails = {}, onMissed = { askMissed = it }, onClause = {})
+        }
+
+        PaperButton(
+            text = if (making) S("signed.makingPdf") else S("signed.share"),
+            onClick = { making = true; pdfFailed = !core.shareOrderPdf(context, order); making = false },
+            enabled = !making,
+            fullWidth = true,
+            tag = "extra-sharePdf",
+        )
+        if (pdfFailed) ErrorLine(S("signed.pdfFailed"))
+
         if (showVoidDialog) {
-            PaperCard(wash = true) {
-                SectionTitle(S("extra.void"))
-                SFField(
-                    label = S("extra.why"),
-                    value = voidReason,
-                    onValueChange = { voidReason = it },
-                    limit = 120,
-                    tag = "voidWhy",
-                )
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
-                ) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { voidSpan?.end("cancelled"); showVoidDialog = false },
+                title = { Text(S("extra.void"), style = Type.title) },
+                text = {
+                    SFField(label = S("extra.why"), value = voidReason, onValueChange = { voidReason = it.take(120) }, limit = 120, tag = "voidWhy")
+                },
+                confirmButton = {
                     PaperButton(
                         text = S("extra.voidIt"),
                         onClick = {
-                            if (voidReason.trim().isNotEmpty()) {
-                                core.voidOrder(order, voidReason.trim())
+                            if (voidReason.trim().isNotEmpty() && core.voidOrder(order, voidReason.trim())) {
                                 voidSpan?.end("success")
                                 showVoidDialog = false
                             }
                         },
                         kind = PaperButtonKind.Danger,
-                        modifier = Modifier.weight(1f),
                         enabled = voidReason.trim().isNotEmpty(),
                         tag = "extra-confirmVoid",
                     )
-                    PaperButton(
-                        text = S("common.keep"),
-                        onClick = { voidSpan?.end("cancelled"); showVoidDialog = false },
-                        kind = PaperButtonKind.Secondary,
-                        modifier = Modifier.weight(1f),
-                        tag = "extra-cancelVoid",
+                },
+                dismissButton = {
+                    PaperButton(text = S("extra.keepIt"), onClick = { voidSpan?.end("cancelled"); showVoidDialog = false }, kind = PaperButtonKind.Secondary, tag = "extra-cancelVoid")
+                },
+                containerColor = Tokens.paper,
+                shape = RoundedCornerShape(Tokens.corner),
+            )
+        }
+        askMissed?.let { m ->
+            ConfirmDialog(
+                text = S("reader.missed", "item" to m.item), detail = "\"${m.quote}\"",
+                yes = S("reader.startNew"), no = S("reader.notNeeded"),
+                onYes = { askMissed = null; onNavigate(ScreenDest.Ask(jobId = order.jobId, prefill = m.quote)) },
+                onNo = {
+                    askMissed = null
+                    order.secondReader?.let { sr -> core.saveOrder(order.copy(secondReader = sr.copy(status = "seen")), bumpRevision = false) }
+                },
+                onDismiss = { askMissed = null },
+            )
+        }
+    }
+}
+
+/** The lines and their materials, read only (Sign and Signed extra; web: sign.tsx LinesReadOnly). */
+@Composable
+private fun ReadOnlyLines(lines: List<com.midknightltd.signedfirst.logic.Line>, cur: String) {
+    PaperCard(wash = true) {
+        lines.forEach { l ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+                Column(Modifier.weight(1f)) {
+                    Text(l.work, style = Type.bodyStrong)
+                    Text(
+                        S(
+                            "card.lineSub",
+                            "qty" to com.midknightltd.signedfirst.logic.fmtQty(l.qtyMilli, l.unit),
+                            "hours" to (l.minutes?.let { com.midknightltd.signedfirst.logic.fmtHours(it) } ?: ""),
+                            "trade" to S("trade.${l.trade}"),
+                        ),
+                        style = Type.small,
                     )
+                    l.materials.forEach { m ->
+                        val q = com.midknightltd.signedfirst.logic.fmtQty(m.qtyMilli, m.unit)
+                        Text(
+                            if (m.clientSupplies) S("card.materialClient", "name" to m.name, "qty" to q)
+                            else S("card.materialPriced", "name" to m.name, "qty" to q, "money" to (m.unitPriceCents?.let { Fmt.money(it, cur) } ?: "")),
+                            style = Type.small,
+                        )
+                    }
                 }
+                val c = l.calc?.lineCents
+                if (c != null) Text(if (l.credit) Fmt.delta(-kotlin.math.abs(c), cur) else Fmt.money(c, cur), style = Type.body)
             }
         }
     }
+}
+
+/** The offset at the end of an ISO time ("-04:00" is -240). */
+private fun isoOffsetMinutes(iso: String): Int {
+    val m = Regex("([+-])(\\d{2}):(\\d{2})$").find(iso) ?: return 0
+    val v = m.groupValues[2].toInt() * 60 + m.groupValues[3].toInt()
+    return if (m.groupValues[1] == "-") -v else v
 }
