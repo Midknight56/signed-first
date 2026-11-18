@@ -32,6 +32,9 @@ object Fmt {
     fun timeText(iso: String, offsetMinutes: Int = 0): String =
         runCatching { fmtTime(iso, offsetMinutes.toLong()) }.getOrElse { iso }
 
+    /** "+1 day", "+3 days", as web's fmtDaysDelta. */
+    fun daysDelta(n: Int): String = "+$n ${if (n == 1) "day" else "days"}"
+
     fun money(cents: Long, currency: Currency): String = fmtMoney(cents, currency)
 
     fun delta(cents: Long, currency: Currency): String = fmtDelta(cents, currency)

@@ -46,17 +46,6 @@ import com.midknightltd.signedfirst.data.waitingCount
 import com.midknightltd.signedfirst.logic.Currency
 import kotlinx.coroutines.launch
 
-private val TRADES = listOf(
-    "electrical" to "Electrical",
-    "plumbing" to "Plumbing",
-    "carpentry" to "Carpentry",
-    "hvac" to "HVAC",
-    "drywall" to "Drywall",
-    "painting" to "Painting",
-    "roofing" to "Roofing",
-    "masonry" to "Masonry",
-    "general" to "General",
-)
 
 // 3.1 Tour
 @Composable
@@ -213,9 +202,9 @@ fun SetupScreen(
         }
 
         SectionTitle(S("setup.rates"))
-        TRADES.take(4).forEach { (tradeId, tradeName) ->
+        TRADE_IDS.forEach { tradeId ->
             SFMoneyField(
-                label = tradeName,
+                label = tradeWord(tradeId),
                 cents = rates[tradeId],
                 onCentsChange = { c -> if (c != null) rates[tradeId] = c else rates.remove(tradeId) },
                 currency = currency,

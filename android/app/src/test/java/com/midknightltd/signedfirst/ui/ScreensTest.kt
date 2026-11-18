@@ -81,7 +81,7 @@ class ScreensTest(private val phone: Phone) {
 
     // 3.3 Model Gate
     @Test fun s0GateNoModel() = shoot("S0-gate-nomodel", freshWorld(DeviceStatus.UNAVAILABLE), ScreenDest.ModelGate(ScreenDest.Home))
-    @Test fun s0GateReady() = shoot("S0-gate-ready", freshWorld(DeviceStatus.AVAILABLE), ScreenDest.ModelGate(ScreenDest.Home))
+    @Test fun s0GateReady() = shoot("S0-gate-ready", freshWorld(DeviceStatus.AVAILABLE).also { kotlinx.coroutines.runBlocking { it.core.gate.refresh() } }, ScreenDest.ModelGate(ScreenDest.Home))
 
     // 3.4 Home
     @Test fun s4HomeEmpty() = shoot("S4-home-empty", freshWorld().also { Seed.business(it.core) }, ScreenDest.Home)

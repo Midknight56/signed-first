@@ -130,9 +130,9 @@ object Seed {
 
     fun clause(core: Core) {
         val cards = listOf(
-            ClauseCard("written_notice", "Notice must be given in writing within 5 days", 5L),
-            ClauseCard("payment_schedule", "Payment due within 30 days of completion", 30L),
-            ClauseCard("no_verbal", "No verbal agreements are binding", null),
+            ClauseCard("notice_within_days", "Notice must be given in writing within 5 days", 5L),
+            ClauseCard("written_order", "Payment due within 30 days of completion", 30L),
+            ClauseCard("other", "No verbal agreements are binding", null),
         )
         val record = ClauseRecord(
             text = "Notice must be given in writing within 5 days. Payment due within 30 days of completion. No verbal agreements are binding.",

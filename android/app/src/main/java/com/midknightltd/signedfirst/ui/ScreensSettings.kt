@@ -90,7 +90,7 @@ fun ModelsScreen(
     val gateReady = core.gate.isReady
 
     ScreenScaffold(
-        title = S("models.title"),
+        title = S("settings.models"),
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
@@ -109,11 +109,9 @@ fun ModelsScreen(
             }
         }
 
-        SectionTitle(S("models.cloudSection"))
         PaperCard {
             SwitchRow(
-                label = S("models.useCloud"),
-                subtext = S("models.cloudHint"),
+                label = S("models.switch"),
                 checked = useCloud,
                 onCheckedChange = { chk ->
                     useCloud = chk
@@ -176,7 +174,7 @@ fun WhatGoesUpScreen(
         online = core.online,
         waitingCount = core.waitingCount,
     ) {
-        Hint(S("wgu.hint"))
+        Hint(S("wgu.header"))
 
         if (entries.isEmpty()) {
             PaperCard {
@@ -221,11 +219,14 @@ fun LedgerScreen(
         waitingCount = core.waitingCount,
     ) {
         PaperCard(wash = true) {
-            Text("${allSigned.size} ${S("ledger.signedExtras")}", style = Type.heading)
-            Text("${Fmt.money(totalCents, cur)} • +$totalDays ${S("common.days")}", style = Type.title)
+            Text(S("job.signedExtras"), style = Type.heading)
+            Text(
+                if (allSigned.size == 1) S("job.summaryLineOne", "delta" to Fmt.delta(totalCents, cur), "days" to Fmt.daysDelta(totalDays.toInt()))
+                else S("job.summaryLine", "delta" to Fmt.delta(totalCents, cur), "days" to Fmt.daysDelta(totalDays.toInt()), "n" to allSigned.size),
+                style = Type.title,
+            )
         }
 
-        SectionTitle(S("ledger.recent"))
         if (allSigned.isEmpty()) {
             Text(S("ledger.empty"), style = Type.small)
         } else {
@@ -244,7 +245,7 @@ fun LedgerScreen(
         }
 
         PaperButton(
-            text = S("ledger.exportCsv"),
+            text = S("job.exportCsv"),
             onClick = { core.exportLedgerCsv() },
             kind = PaperButtonKind.Secondary,
             fullWidth = true,
@@ -270,8 +271,8 @@ fun DeleteMyDataScreen(
         waitingCount = core.waitingCount,
     ) {
         PaperCard(wash = true) {
-            SectionTitle(S("delete.cautionTitle"))
-            Text(S("delete.cautionText"), style = Type.body)
+            SectionTitle(S("delete.title"))
+            Text(S("delete.body"), style = Type.body)
         }
 
         PaperButton(
@@ -306,7 +307,7 @@ fun AboutScreen(
         waitingCount = core.waitingCount,
     ) {
         Text(S("app.name"), style = Type.titleLarge)
-        Text(S("about.version", "v" to "1.0"), style = Type.small)
+        Text(S("about.version", "v" to com.midknightltd.signedfirst.BuildConfig.VERSION_NAME), style = Type.small)
 
         SectionTitle(S("about.notes"))
         for (i in 1..9) {

@@ -103,7 +103,7 @@ fun HomeScreen(
                 val rollupText = if (rollup != null && rollup.signedCount > 0) {
                     "${rollup.signedCount} signed • ${Fmt.money(rollup.signedTotalCents, job.currency)} • +${rollup.signedDays}d"
                 } else {
-                    S("home.noExtras")
+                    S("job.empty")
                 }
 
                 PaperCard(onClick = { onNavigate(ScreenDest.JobLedger(job.id)) }) {
@@ -153,42 +153,42 @@ fun JobEditScreen(
     var error by remember { mutableStateOf<String?>(null) }
 
     ScreenScaffold(
-        title = if (existing == null) S("job.newTitle") else S("job.editTitle"),
+        title = if (existing == null) S("jobEdit.titleNew") else S("jobEdit.title"),
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
         waitingCount = core.waitingCount,
     ) {
         SFField(
-            label = S("job.name"),
+            label = S("jobEdit.name"),
             value = name,
             onValueChange = { name = it },
             limit = 80,
             tag = "jobName",
         )
         SFField(
-            label = S("job.clientName"),
+            label = S("jobEdit.client"),
             value = clientName,
             onValueChange = { clientName = it },
             limit = 80,
             tag = "clientName",
         )
         SFField(
-            label = S("job.siteAddress"),
+            label = S("jobEdit.site"),
             value = siteAddress,
             onValueChange = { siteAddress = it },
             limit = 120,
             tag = "siteAddress",
         )
         SFField(
-            label = S("job.clientContact"),
+            label = S("jobEdit.contact"),
             value = clientContact,
             onValueChange = { clientContact = it },
             limit = 80,
             tag = "clientContact",
         )
         SFMoneyField(
-            label = S("job.contractCents"),
+            label = S("jobEdit.contract"),
             cents = contractCents,
             onCentsChange = { contractCents = it },
             currency = existing?.currency ?: core.business?.currency ?: "CAD",
@@ -203,7 +203,7 @@ fun JobEditScreen(
             text = S("common.save"),
             onClick = {
                 if (name.trim().isEmpty()) {
-                    error = S("job.err.name")
+                    error = S("jobEdit.nameError")
                     return@PaperButton
                 }
                 val cur = existing?.currency ?: core.business?.currency ?: "CAD"
@@ -236,7 +236,7 @@ fun JobEditScreen(
 
         if (existing != null && core.canDelete(existing)) {
             PaperButton(
-                text = S("job.delete"),
+                text = S("jobEdit.delete"),
                 onClick = {
                     core.deleteJob(existing)
                     onBack()
@@ -269,7 +269,7 @@ fun JobLedgerScreen(
         waitingCount = core.waitingCount,
         actions = {
             PaperButton(
-                text = S("job.edit"),
+                text = S("job.editJob"),
                 onClick = { onNavigate(ScreenDest.JobEdit(jobId = jobId)) },
                 kind = PaperButtonKind.Text,
                 tag = "job-edit",
@@ -297,7 +297,7 @@ fun JobLedgerScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(S("job.summaryTitle"), style = Type.label)
+                    Text(S("job.jobSummary"), style = Type.label)
                     SourceChip(source = job.summary.source)
                 }
                 Text(job.summary.text, style = Type.body)
@@ -312,13 +312,12 @@ fun JobLedgerScreen(
             if (!job.siteAddress.isNullOrEmpty()) {
                 Text(job.siteAddress, style = Type.small)
             }
-            val contract = job.contractCents?.let { Fmt.money(it, job.currency) } ?: S("job.contractNone")
-            Text("${S("job.contractLabel")}: $contract", style = Type.small)
+            job.contractCents?.let { Text(S("job.contract", "money" to Fmt.money(it, job.currency)), style = Type.small) }
         }
 
-        SectionTitle(S("job.changesTitle"))
+        SectionTitle(S("job.signedExtras"))
         if (orders.isEmpty()) {
-            Text(S("job.noChanges"), style = Type.small)
+            Text(S("job.empty"), style = Type.small)
         } else {
             orders.forEach { o ->
                 val isDraft = o.status == "draft"
@@ -338,7 +337,7 @@ fun JobLedgerScreen(
                             "void" -> ChipStyle.Wash
                             else -> ChipStyle.Copy
                         }
-                        Chip(text = o.status.replaceFirstChar { it.uppercase() }, style = chipStyle)
+                        Chip(text = when (o.status) { "signed" -> S("signed.stamp"); "declined" -> S("job.status.declined"); "void" -> S("job.status.void"); else -> S("job.status.draft") }, style = chipStyle)
                     }
 
                     if (o.lines.isNotEmpty()) {
@@ -408,7 +407,6 @@ fun AskScreen(
             tag = "askInput",
         )
 
-        SectionTitle(S("ask.examples"))
         PaperCard(onClick = { askText = S("ask.example1") }) {
             Text(S("ask.example1"), style = Type.small)
         }
@@ -424,7 +422,7 @@ fun AskScreen(
             text = S("ask.draft"),
             onClick = {
                 if (askText.trim().isEmpty()) {
-                    error = S("ask.err.empty")
+                    error = S("line.err.work")
                     return@PaperButton
                 }
                 busy = true
@@ -432,7 +430,7 @@ fun AskScreen(
                 if (draft != null) {
                     onDraftDone(draft.id)
                 } else {
-                    error = S("ask.err.draft")
+                    error = S("card.failed")
                 }
                 busy = false
             },

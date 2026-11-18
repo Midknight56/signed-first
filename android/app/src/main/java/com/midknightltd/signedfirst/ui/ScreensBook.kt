@@ -46,7 +46,6 @@ import com.midknightltd.signedfirst.data.waitingCount
 import com.midknightltd.signedfirst.logic.ClauseCard
 import kotlinx.coroutines.launch
 
-private val BOOK_TRADES = listOf("electrical", "plumbing", "carpentry", "hvac", "drywall", "painting", "general")
 
 // 3.13 Price book
 @Composable
@@ -125,12 +124,12 @@ fun PriceBookScreen(
                         ) {
                             Text(item.name, style = Type.bodyStrong, modifier = Modifier.weight(1f))
                             if (!item.confirmed) {
-                                Chip(text = S("book.needsConfirm"), style = ChipStyle.Copy)
+                                Chip(text = S("book.checkPrice"), style = ChipStyle.Copy)
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             val mins = item.minutesPerUnit?.let { "${it}m" } ?: ""
-                            Text("${item.trade ?: "general"} • $mins", style = Type.small)
+                            Text("${tradeWord(item.trade)} • $mins", style = Type.small)
                             if (item.unitPriceCents > 0L) {
                                 Text(Fmt.money(item.unitPriceCents, item.currency), style = Type.label)
                             }
@@ -150,7 +149,7 @@ fun PriceBookScreen(
                         ) {
                             Text(item.name, style = Type.bodyStrong, modifier = Modifier.weight(1f))
                             if (item.clientCanSupply == true) {
-                                Chip(text = S("book.clientCanSupply"), style = ChipStyle.Pencil)
+                                Chip(text = S("book.clientCan"), style = ChipStyle.Pencil)
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -187,7 +186,7 @@ fun PriceItemEditScreen(
     var error by remember { mutableStateOf<String?>(null) }
 
     ScreenScaffold(
-        title = if (existing == null) S("item.newTitle") else S("item.editTitle"),
+        title = if (existing == null) S("book.add") else S("book.title"),
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
@@ -198,7 +197,7 @@ fun PriceItemEditScreen(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
         ) {
-            listOf("task" to S("item.kindTask"), "material" to S("item.kindMaterial")).forEach { (k, label) ->
+            listOf("task" to S("item.task"), "material" to S("item.material")).forEach { (k, label) ->
                 val selected = k == kind
                 Box(
                     Modifier
@@ -232,29 +231,10 @@ fun PriceItemEditScreen(
 
         if (kind == "task") {
             SectionTitle(S("item.trade"))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
-            ) {
-                BOOK_TRADES.take(4).forEach { t ->
-                    val selected = t == trade
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .heightIn(min = Tokens.touch)
-                            .background(if (selected) Tokens.copyWash else Tokens.sheet, RoundedCornerShape(Tokens.corner))
-                            .border(Tokens.outline, if (selected) Tokens.copy else Tokens.rule, RoundedCornerShape(Tokens.corner))
-                            .clickable(role = Role.RadioButton) { trade = t }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(t.replaceFirstChar { it.uppercase() }, style = Type.label.copy(fontSize = 11.sp))
-                    }
-                }
-            }
+            TradePicker(trade, { trade = it })
 
             SFField(
-                label = S("item.minutes"),
+                label = S("item.timeOne"),
                 value = minutesText,
                 onValueChange = { minutesText = it },
                 placeholder = "60",
@@ -270,7 +250,7 @@ fun PriceItemEditScreen(
                 tag = "itemUnit",
             )
             SwitchRow(
-                label = S("item.clientCanSupply"),
+                label = S("item.clientCan"),
                 checked = clientCanSupply,
                 onCheckedChange = { clientCanSupply = it },
                 tag = "clientCanSupply",
@@ -278,7 +258,7 @@ fun PriceItemEditScreen(
         }
 
         SFField(
-            label = S("item.price"),
+            label = S("item.priceOne"),
             value = priceText,
             onValueChange = { priceText = it },
             placeholder = "0.00",
@@ -372,10 +352,10 @@ fun RateCardScreen(
             return@ScreenScaffold
         }
 
-        SectionTitle(S("rates.trades"))
-        BOOK_TRADES.forEach { tradeId ->
+        SectionTitle(S("item.trade"))
+        TRADE_IDS.forEach { tradeId ->
             SFMoneyField(
-                label = tradeId.replaceFirstChar { it.uppercase() },
+                label = tradeWord(tradeId),
                 cents = rates[tradeId],
                 onCentsChange = { c -> if (c != null) rates[tradeId] = c else rates.remove(tradeId) },
                 currency = b.currency,
@@ -384,7 +364,7 @@ fun RateCardScreen(
         }
 
         SFField(
-            label = S("rates.markup"),
+            label = S("setup.markup"),
             value = markupText,
             onValueChange = { markupText = it },
             limit = 6,
@@ -396,7 +376,7 @@ fun RateCardScreen(
             horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
         ) {
             SFField(
-                label = S("rates.taxName"),
+                label = S("setup.taxName"),
                 value = taxLabel,
                 onValueChange = { taxLabel = it },
                 limit = 12,
@@ -404,7 +384,7 @@ fun RateCardScreen(
                 tag = "taxName",
             )
             SFField(
-                label = S("rates.taxRate"),
+                label = S("setup.tax"),
                 value = taxText,
                 onValueChange = { taxText = it },
                 limit = 6,
@@ -454,7 +434,7 @@ fun ContractClauseScreen(
         Hint(S("clause.hint"))
 
         SFField(
-            label = S("clause.placeholder"),
+            label = S("clause.title"),
             value = text,
             onValueChange = { text = it },
             limit = 1200,
@@ -479,15 +459,15 @@ fun ContractClauseScreen(
         )
 
         if (clause != null && clause.cards.isNotEmpty()) {
-            SectionTitle(S("clause.cardsTitle"))
+            SectionTitle(S("clause.heading"))
             clause.cards.forEach { card ->
                 PaperCard(wash = true) {
-                    Text(card.kind, style = Type.bodyStrong)
+                    Text(S("clause.kind.${card.kind}", "days" to (card.days ?: 0)), style = Type.bodyStrong)
                     if (card.quote.isNotEmpty()) {
                         Text("\"${card.quote}\"", style = Type.small)
                     }
                     if (card.days != null) {
-                        Text("${card.days} days", style = Type.label)
+                        Text(S("clause.met.days") + ": " + Fmt.daysDelta(card.days.toInt()).removePrefix("+"), style = Type.label)
                     }
                 }
             }

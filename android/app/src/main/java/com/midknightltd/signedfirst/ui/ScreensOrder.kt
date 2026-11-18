@@ -58,7 +58,7 @@ fun PriceCardScreen(
     val job = order?.let { workspace.jobs[it.jobId] }
 
     ScreenScaffold(
-        title = order?.let { core.title(it) } ?: S("card.title"),
+        title = order?.let { core.title(it) } ?: S("feature.draft"),
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
@@ -80,10 +80,9 @@ fun PriceCardScreen(
         }
 
         // Lines
-        SectionTitle(S("card.lines"))
         if (order.lines.isEmpty()) {
             PaperCard {
-                Text(S("card.noLines"), style = Type.body)
+                Text(S("card.empty"), style = Type.body)
             }
         } else {
             order.lines.forEach { line ->
@@ -103,7 +102,7 @@ fun PriceCardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         val qty = "${line.qtyMilli / 1000L} ${line.unit}"
-                        Text("${line.trade} • $qty", style = Type.small)
+                        Text("${tradeWord(line.trade)} • $qty", style = Type.small)
                         if (line.minutes != null && line.minutes > 0L) {
                             Text("${line.minutes}m", style = Type.small)
                         }
@@ -131,24 +130,23 @@ fun PriceCardScreen(
         // Totals
         if (order.lines.isNotEmpty()) {
             PaperCard {
-                SectionTitle(S("card.totals"))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(S("totals.labour"), style = Type.small)
+                    Text(S("card.labour"), style = Type.small)
                     Text(Fmt.money(order.totals.labourCents, order.rates.currency), style = Type.small)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(S("totals.materials"), style = Type.small)
+                    Text(S("card.materials"), style = Type.small)
                     Text(Fmt.money(order.totals.materialsCents, order.rates.currency), style = Type.small)
                 }
                 if (order.totals.markupCents > 0L) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(S("totals.markup"), style = Type.small)
+                        Text(S("card.markup", "pct" to "${order.rates.markupBp / 100.0}".removeSuffix(".0") + "%"), style = Type.small)
                         Text(Fmt.money(order.totals.markupCents, order.rates.currency), style = Type.small)
                     }
                 }
                 Perforation()
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(S("totals.subtotal"), style = Type.body)
+                    Text(S("card.subtotal"), style = Type.body)
                     Text(Fmt.money(order.totals.subtotalCents, order.rates.currency), style = Type.body)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -156,14 +154,14 @@ fun PriceCardScreen(
                     Text(Fmt.money(order.totals.taxCents, order.rates.currency), style = Type.small)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(S("totals.total"), style = Type.heading)
+                    Text(S("card.total"), style = Type.heading)
                     Text(Fmt.delta(order.totals.totalCents, order.rates.currency), style = Type.heading)
                 }
             }
 
             // Days added stepper
             SFCounter(
-                label = S("card.daysAdded"),
+                label = S("card.days"),
                 value = order.daysAdded,
                 onValueChange = { d -> core.saveOrder(order.copy(daysAdded = d)) },
                 min = 0L,
@@ -202,7 +200,7 @@ fun PriceCardScreen(
                     }
                     order.clauseCheck?.let { cc ->
                         val ok = cc.all { it.met == "yes" }
-                        val lbl = if (ok) S("clause.ok") else S("clause.check")
+                        val lbl = if (ok) S("clause.match") else S("clause.read")
                         Chip(text = lbl, style = if (ok) ChipStyle.Pencil else ChipStyle.Copy)
                     }
                 }
@@ -213,7 +211,7 @@ fun PriceCardScreen(
         val blocker = core.signBlocker(order)
         if (blocker == "block.details") {
             PaperButton(
-                text = S("card.approveDetails"),
+                text = S("card.detailsRight"),
                 onClick = { core.approveDetails(order) },
                 fullWidth = true,
                 tag = "card-approveDetails",
@@ -225,7 +223,7 @@ fun PriceCardScreen(
             }
         } else {
             PaperButton(
-                text = S("card.handToClient"),
+                text = S("card.getSigned"),
                 onClick = {
                     val session = core.beginSigning(order)
                     if (session != null) {
@@ -243,7 +241,7 @@ fun PriceCardScreen(
             horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
         ) {
             PaperButton(
-                text = S("card.decline"),
+                text = S("card.clientNo"),
                 onClick = {
                     core.decline(order)
                     onNavigate(ScreenDest.SignedExtra(order.id))
@@ -289,7 +287,7 @@ fun LineEditScreen(
     var error by remember { mutableStateOf<String?>(null) }
 
     ScreenScaffold(
-        title = if (existing == null) S("line.newTitle") else S("line.editTitle"),
+        title = if (existing == null) S("line.title") else S("line.title"),
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
@@ -309,33 +307,14 @@ fun LineEditScreen(
         )
 
         SectionTitle(S("line.trade"))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
-        ) {
-            listOf("carpentry", "electrical", "plumbing", "general").forEach { t ->
-                val selected = t == trade
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .heightIn(min = Tokens.touch)
-                        .background(if (selected) Tokens.copyWash else Tokens.sheet, RoundedCornerShape(Tokens.corner))
-                        .border(Tokens.outline, if (selected) Tokens.copy else Tokens.rule, RoundedCornerShape(Tokens.corner))
-                        .clickable(role = Role.RadioButton) { trade = t }
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(t.replaceFirstChar { it.uppercase() }, style = Type.label.copy(fontSize = 12.sp))
-                }
-            }
-        }
+        TradePicker(trade, { trade = it })
 
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
         ) {
             SFField(
-                label = S("line.quantity"),
+                label = S("line.qty"),
                 value = qtyText,
                 onValueChange = { qtyText = it },
                 placeholder = "1",
@@ -367,7 +346,7 @@ fun LineEditScreen(
                 tag = "hours",
             )
             SFField(
-                label = S("line.price"),
+                label = S("line.priceOne"),
                 value = bundledPriceText,
                 onValueChange = { bundledPriceText = it },
                 placeholder = "0.00",
@@ -378,7 +357,7 @@ fun LineEditScreen(
         }
 
         SwitchRow(
-            label = S("line.credit"),
+            label = S("card.details.addTake"),
             checked = credit,
             onCheckedChange = { credit = it },
             tag = "credit",

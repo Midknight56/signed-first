@@ -91,11 +91,11 @@ fun SignScreen(
             }
             Perforation()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(S("totals.total"), style = Type.heading)
+                Text(S("card.total"), style = Type.heading)
                 Text(Fmt.delta(order.totals.totalCents, order.rates.currency), style = Type.heading)
             }
             if (order.daysAdded > 0L) {
-                Text("+${order.daysAdded} ${S("common.days")}", style = Type.small)
+                Text(S("pdf.daysAdded", "n" to order.daysAdded), style = Type.small)
             }
         }
 
@@ -103,7 +103,7 @@ fun SignScreen(
         SFCheckbox(
             checked = declared,
             onCheckedChange = { declared = it },
-            label = S("sign.declared"),
+            label = S("sign.notStarted"),
             tag = "check:declared",
         )
 
@@ -138,7 +138,7 @@ fun SignScreen(
         }
 
         PaperButton(
-            text = S("sign.accept"),
+            text = S("sign.sign"),
             onClick = {
                 if (!canSign) return@PaperButton
                 val signed = core.sign(session, signerName.trim(), strokes)
@@ -162,7 +162,7 @@ fun SignedScreen(
     val order = workspace.orders[orderId]
 
     ScreenScaffold(
-        title = order?.displayLabel ?: S("signed.title"),
+        title = order?.displayLabel ?: S("signed.stamp"),
         onBack = onDone,
         syncWords = core.syncWords(),
         online = core.online,
@@ -195,16 +195,15 @@ fun SignedScreen(
         }
 
         PaperCard {
-            Text(S("signed.hashLabel"), style = Type.small)
-            Text(order.signature.recordHash.take(24) + "...", style = Type.monoSmall)
+            Text(S("signed.recordCode", "code" to order.signature.recordHash.take(12)), style = Type.monoSmall)
             Text(
-                text = S("signed.verifiedNote"),
+                text = S("extra.verifyNote"),
                 style = Type.small.copy(color = Tokens.inkSoft),
             )
         }
 
         PaperButton(
-            text = S("signed.sharePdf"),
+            text = S("signed.share"),
             onClick = { /* share intent */ },
             kind = PaperButtonKind.Secondary,
             fullWidth = true,
@@ -235,7 +234,7 @@ fun SignedExtraScreen(
     var voidReason by remember { mutableStateOf("") }
 
     ScreenScaffold(
-        title = order?.let { core.title(it) } ?: S("extra.title"),
+        title = order?.let { core.title(it) } ?: S("home.newExtra"),
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
@@ -259,18 +258,17 @@ fun SignedExtraScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(S("signed.codeLabel"), style = Type.small)
                         PaperButton(
-                            text = S("signed.verify"),
+                            text = S("extra.verify"),
                             onClick = { verifyResult = core.verify(order) },
                             kind = PaperButtonKind.Text,
                             tag = "extra-verify",
                         )
                     }
                     if (verifyResult != null) {
-                        val msg = if (verifyResult == true) S("verify.match") else S("verify.noMatch")
+                        val msg = if (verifyResult == true) S("extra.matches") else S("extra.noMatch")
                         Text(msg, style = Type.label.copy(color = if (verifyResult == true) Tokens.pencil else Tokens.stamp))
-                        Hint(S("verify.notice"))
+                        Hint(S("extra.verifyNote"))
                     }
                 }
 
@@ -282,7 +280,7 @@ fun SignedExtraScreen(
                 }
 
                 PaperButton(
-                    text = S("signed.sharePdf"),
+                    text = S("signed.share"),
                     onClick = { /* share pdf */ },
                     kind = PaperButtonKind.Secondary,
                     fullWidth = true,
@@ -315,12 +313,12 @@ fun SignedExtraScreen(
                 }
             }
             "declined" -> {
-                StampBox(text = S("extra.refusedStamp"))
-                val dateStr = order.declinedAtDevice?.let { Fmt.dayText(it) } ?: Fmt.dayText(order.askedOn)
-                Text(S("extra.refusedNotice", "date" to dateStr), style = Type.body)
+                StampBox(text = S("job.status.declined"))
+                val at = order.declinedAtDevice ?: order.askedOn
+                Text(S("extra.refusedAt", "time" to Fmt.timeText(at), "date" to Fmt.dayText(at)), style = Type.body)
 
                 PaperButton(
-                    text = S("extra.remake"),
+                    text = S("extra.newDraft"),
                     onClick = {
                         val next = core.replaceDraft(order)
                         if (next != null) {
@@ -332,8 +330,8 @@ fun SignedExtraScreen(
                 )
             }
             "void" -> {
-                StampBox(text = S("extra.voidStamp"))
-                Text("${S("extra.voidReason")}: ${order.voidReason ?: ""}", style = Type.body)
+                StampBox(text = S("job.status.void"))
+                Text(S("extra.voidReason", "reason" to (order.voidReason ?: "")), style = Type.body)
                 if (!order.replacedBy.isNullOrEmpty()) {
                     Text(S("extra.replacedBy"), style = Type.small)
                 }
@@ -343,9 +341,9 @@ fun SignedExtraScreen(
         // Void Dialog
         if (showVoidDialog) {
             PaperCard(wash = true) {
-                SectionTitle(S("extra.voidTitle"))
+                SectionTitle(S("extra.void"))
                 SFField(
-                    label = S("extra.voidWhy"),
+                    label = S("extra.why"),
                     value = voidReason,
                     onValueChange = { voidReason = it },
                     limit = 120,

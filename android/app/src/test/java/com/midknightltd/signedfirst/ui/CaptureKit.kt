@@ -78,6 +78,9 @@ object CaptureKit {
         // No raw date on screen: every date reads like "Tue 17 Nov".
         fun allText(n: SemanticsNode): List<String> = listOfNotNull(textOf(n)) + n.children.flatMap { allText(it) }
         for (t in allText(root)) if (Regex("""\b\d{4}-\d{2}-\d{2}""").containsMatchIn(t)) out += "raw date on screen: \"$t\""
+        // No word key on screen: a missing key shows itself ("card.total"), so text shaped like a key is a gap.
+        val keyLike = Regex("""^[a-zA-Z]+(\.[a-zA-Z0-9_]+)+$""")
+        for (t in allText(root)) if (keyLike.matches(t.trim())) out += "word key on screen: \"$t\""
         return out.distinct()
     }
 
