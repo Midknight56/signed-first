@@ -50,6 +50,8 @@ data class CloudJob(
     val updatedAt: Long = 0,
     val leaseUntil: Long = 0,
     val result: String? = null,
+    /** The person pressed Send on the What goes up sheet for this job. Without it the job needs a standing yes. */
+    val approved: Boolean = false,
 )
 
 interface JobStore {
@@ -116,6 +118,12 @@ class CloudQueue(
     private val sleeper: suspend (Long) -> Unit = { delay(it) },
     /** Delete a job once it is done (the app keeps the answer elsewhere). */
     private val removeWhenDone: Boolean = false,
+    /**
+     * Read at each run: is there a standing yes to send this job kind to the cloud now (for example "do not ask again"
+     * on the What goes up sheet)? A job runs only when the person approved it with Send, or this says yes. A yes
+     * withdrawn or deleted after the job was queued stops it; the job waits, untouched, until a yes comes back.
+     */
+    private val hasStandingYes: (kind: String) -> Boolean,
 ) {
     private val handlers = ConcurrentHashMap<String, JobHandler>()
     private val runLock = Mutex()
@@ -134,6 +142,8 @@ class CloudQueue(
         payloadRef: String? = null,
         target: String? = null,
         id: String? = null,
+        /** The person pressed Send for this job. A new send on the same target carries its own yes, not the old one. */
+        approved: Boolean = false,
     ): CloudJob {
         val now = clock.nowMs()
         val live = target?.let { t ->
@@ -151,6 +161,7 @@ class CloudQueue(
             nextTryAt = now,
             lastError = null,
             updatedAt = now,
+            approved = approved,
         ) ?: CloudJob(
             id = id ?: Ids.ulid(clock),
             kind = kind,
@@ -161,6 +172,7 @@ class CloudQueue(
             target = target,
             createdAt = now,
             updatedAt = now,
+            approved = approved,
         )
         store.put(job)
         refreshCounts()
@@ -215,6 +227,7 @@ class CloudQueue(
 
     private fun isDue(job: CloudJob, now: Long): Boolean {
         if (job.payloadRef != null && job.deviceId != null && job.deviceId != deviceId) return false
+        if (!job.approved && !hasStandingYes(job.kind)) return false
         return when (job.status) {
             JobStatus.WAITING, JobStatus.WAITING_QUOTA -> job.nextTryAt <= now
             JobStatus.RUNNING -> job.leaseUntil <= now

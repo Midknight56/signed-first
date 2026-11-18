@@ -247,6 +247,8 @@ struct ClauseScreen: View {
   @State private var busy = false
   @State private var failed = false
   @State private var preview: RequestEnvelope?
+  /// The sheet came up with no signal: Send queues the read for when signal returns.
+  @State private var queueOnSend = false
   @State private var confirmClear = false
   @State private var loaded = false
   @State private var pointed = false
@@ -302,10 +304,10 @@ struct ClauseScreen: View {
     .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
     .sheet(item: Binding(get: { preview.map { Wrapper(env: $0) } }, set: { preview = $0?.env })) { w in
       PreviewSheet(envelope: w.env, askText: text, hasDevice: app.ai.deviceReady, feature: .clauseCards,
-                   onSend: { _, always in
+                   onSend: { edited, always in
                      if always { app.prefs.standingConsent.append(Feature.clauseCards.rawValue); app.savePrefs() }
                      preview = nil
-                     run(deviceOnly: false)
+                     if queueOnSend { app.ai.queueClause(text: text, words: edited) } else { run(deviceOnly: false) }
                    },
                    onDevice: { preview = nil; run(deviceOnly: true) },
                    onHand: { preview = nil })
@@ -331,7 +333,9 @@ struct ClauseScreen: View {
     failed = false
     Task {
       switch await app.ai.clauseStep(text: text) {
-      case .preview(let env): preview = env
+      case .preview(let env): queueOnSend = false; preview = env
+      case .previewQueued(let env): queueOnSend = true; preview = env
+      case .queued: break
       case .run(let deviceOnly): run(deviceOnly: deviceOnly)
       case .nothing: break
       }

@@ -243,6 +243,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     const job = db.job(o.jobKey);
     let words = o.askScrubbed ?? this.scrubFor(o.ask, job);
     if (!(await this.adult())) return 'cancelled';
+    const approved = !this.consent('scope_draft');
     if (!this.consent('scope_draft')) {
       // The queue sends later with no one there, so the yes is asked now, while the person is here.
       const p0 = buildPrompt('scope_draft', { ask: words, trades: this.trades() });
@@ -255,7 +256,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     await db.setAsk(orderKey, o.ask, words, 'WAITING');
     const p = buildPrompt('scope_draft', { ask: words, trades: this.trades() });
     const env = buildEnvelope(p, this.models('scope_draft'), db.order(orderKey)!.draftRevision);
-    await this.w.queue.enqueue('scope_draft', 'scope_draft', { orderKey, revision: env.targetRevision, prompt: p.text, words } as Json, { bytes: envelopeBytes(env) });
+    await this.w.queue.enqueue('scope_draft', 'scope_draft', { orderKey, revision: env.targetRevision, prompt: p.text, words } as Json, { bytes: envelopeBytes(env), approved });
     return 'queued';
   }
 
@@ -311,6 +312,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     if (block !== 'none' && block !== 'quota') return db.setSecondReader(orderKey, { status: 'off', forRevision: o.draftRevision });
     if (!(await this.adult(fromTap))) return db.setSecondReader(orderKey, { status: 'off', forRevision: o.draftRevision });
     let edited: string | undefined;
+    const approved = !this.consent('second_reader');
     if (!this.consent('second_reader')) {
       if (!fromTap) return db.setSecondReader(orderKey, { status: 'off', forRevision: o.draftRevision });
       const p = buildPrompt('second_reader', { ask: o.askScrubbed ?? o.ask, lineRows: o.lines.map((l) => ({ work: l.work, source: l.source })) });
@@ -324,7 +326,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     const excludeModel = this.draftCloudModel(orderKey);
     if (!readerModelPlan(this.models('second_reader'), excludeModel)) return db.setSecondReader(orderKey, { status: 'unavailable', forRevision: o.draftRevision });
     await db.setSecondReader(orderKey, { status: 'waiting', forRevision: o.draftRevision });
-    await this.w.queue.enqueue('second_reader', 'second_reader', { orderKey, revision: o.draftRevision, prompt, ...(excludeModel ? { excludeModel } : {}) } as Json, { bytes: new TextEncoder().encode(prompt).length });
+    await this.w.queue.enqueue('second_reader', 'second_reader', { orderKey, revision: o.draftRevision, prompt, ...(excludeModel ? { excludeModel } : {}) } as Json, { bytes: new TextEncoder().encode(prompt).length, approved });
     this.w.telemetry.log('second_reader_queued');
     void this.w.queue.tick();
   }
@@ -435,6 +437,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
       if (device) return onDevice();
       if (block === 'quota') return 'quota';
       if (block === 'noSignal' && !(await this.adult())) return 'cancelled';
+      const approved = !this.consent('clause_cards');
       if (block === 'noSignal' && !this.consent('clause_cards')) {
         // The queue sends later with no one there, so the yes is asked now, while the person is here.
         const env0 = buildEnvelope(prompt, this.models('clause_cards'), 0);
@@ -444,7 +447,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
         if (a.always) await this.giveConsent('clause_cards');
       }
       await db.setClause({ status: 'waiting' });
-      if (block === 'noSignal') await this.w.queue.enqueue('clause_cards', 'clause_cards', { prompt: prompt.text } as Json, { bytes: new TextEncoder().encode(prompt.text).length });
+      if (block === 'noSignal') await this.w.queue.enqueue('clause_cards', 'clause_cards', { prompt: prompt.text } as Json, { bytes: new TextEncoder().encode(prompt.text).length, approved });
       return 'queued';
     }
     if (!(await this.adult())) return device ? onDevice() : 'cancelled';

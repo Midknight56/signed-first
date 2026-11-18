@@ -1242,6 +1242,7 @@ fun Core.queueDraft(orderId: String) {
         val job = workspace.value.jobs[order.jobId] ?: return@launch
         val trades = business?.rates?.tradeRates?.filter { it.value > 0 }?.keys?.toList() ?: return@launch
         var words = order.askScrubbed ?: order.ask
+        val approved = !consent(Features.SCOPE_DRAFT)
         if (!consent(Features.SCOPE_DRAFT)) {
             val built = buildPrompt("scope_draft", PromptFacts(ask = words, trades = trades))
             val a = askBeforeCloud(Features.SCOPE_DRAFT, built, cloudModels(), order.draftRevision.toLong(), words, deviceReady = false)
@@ -1252,7 +1253,7 @@ fun Core.queueDraft(orderId: String) {
             }
         }
         val rev = workspace.value.orders[orderId]?.draftRevision ?: return@launch
-        queue.enqueue("scope_draft", payload = queued(rev, words), target = orderId)
+        queue.enqueue("scope_draft", payload = queued(rev, words), target = orderId, approved = approved)
         setDraftRun(orderId, DraftRun(DraftRun.Phase.Waiting, rev))
         if (online) queue.runDue(true)
     }
@@ -1344,6 +1345,7 @@ fun Core.runSecondReader(orderId: String, fromTap: Boolean = false) {
         }
         val readerJob = workspace.value.jobs[order.jobId]
         var words = order.askScrubbed ?: order.ask
+        val approved = !consent(Features.SECOND_READER)
         if (!consent(Features.SECOND_READER)) {
             // With no standing yes the reader is off; a tap on its chip asks with the preview sheet (web queueReader).
             if (!fromTap) {
@@ -1358,11 +1360,11 @@ fun Core.runSecondReader(orderId: String, fromTap: Boolean = false) {
         telemetry.log("second_reader_queued")
         if (!online) {
             saveOrder(order.copy(secondReader = SecondReaderRecord(status = "waiting", forRevision = order.draftRevision)), bumpRevision = false)
-            queue.enqueue("second_reader", payload = queued(order.draftRevision, words), target = orderId)
+            queue.enqueue("second_reader", payload = queued(order.draftRevision, words), target = orderId, approved = approved)
             return@launch
         }
         if (sendReader(orderId, words, order.draftRevision) is HandlerResult.Retry) {
-            queue.enqueue("second_reader", payload = queued(order.draftRevision, words), target = orderId)
+            queue.enqueue("second_reader", payload = queued(order.draftRevision, words), target = orderId, approved = approved)
         }
     }
 }
@@ -1430,6 +1432,7 @@ suspend fun Core.readClause(clauseText: String): Boolean {
     val f = Features.CLAUSE_CARDS
     if (!online && !gate.isReady) {
         // No signal and no device model: the read waits for signal (web readClause), still behind the consent check.
+        val approved = !consent(f)
         if (!consent(f)) {
             val a = askBeforeCloud(f, buildPrompt("clause_cards", PromptFacts(clause = sent)), cloudModels(), 0L, sent, deviceReady = false)
             if (a.decision != "send") return false
@@ -1437,7 +1440,7 @@ suspend fun Core.readClause(clauseText: String): Boolean {
         }
         val prior = workspace.value.clause
         saveClause(prior?.copy(text = text, status = "waiting", updatedAt = now()) ?: ClauseRecord(text = text, cards = emptyList(), status = "waiting", updatedAt = now()))
-        queue.enqueue("clause_cards", payload = queued(0, sent))
+        queue.enqueue("clause_cards", payload = queued(0, sent), approved = approved)
         clauseOutcome = "queued"
         return true
     }

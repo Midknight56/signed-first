@@ -222,7 +222,7 @@ export interface QueueStatus {
 }
 
 export interface CloudQueue {
-  enqueue(kind: string, feature: string, payload: Json, o: { private?: boolean; bytes: number }): Promise<Job>;
+  enqueue(kind: string, feature: string, payload: Json, o: { private?: boolean; bytes: number; approved?: boolean }): Promise<Job>;
   start(): void;
   stop(): void;
   tick(): Promise<void>;

@@ -218,6 +218,8 @@ export interface Job {
   /** Key in the device payload store when the payload must not leave the device. */
   payloadRef: string | null;
   bytes: number;
+  /** The person pressed Send on the What goes up sheet for this job. Without it the job needs a standing yes. */
+  approved?: boolean;
   lastError: FailureKind | null;
   result: Json | null;
   createdAt: number;

@@ -18,7 +18,7 @@ class CloudQueueTest {
     private val models = listOf("gemini-a", "gemini-b")
 
     private fun queue(policy: BackoffPolicy = StepBackoff(), minGap: Long = 4_000) =
-        CloudQueue(store, policy, { models }, "phone-1", clock, minGapMs = minGap, sleeper = { sleeps += it; clock.advance(it) })
+        CloudQueue(store, policy, { models }, "phone-1", clock, minGapMs = minGap, sleeper = { sleeps += it; clock.advance(it) }, hasStandingYes = { true })
 
     @Test fun aJobRunsWhenThereIsSignal() = runTest {
         val q = queue()

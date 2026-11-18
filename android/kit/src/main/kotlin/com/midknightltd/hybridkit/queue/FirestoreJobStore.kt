@@ -21,7 +21,7 @@ interface JobCodec {
 /**
  * A plain codec with the kit's own field names, for apps whose rules use them. Times are Firestore Timestamps.
  * Fields: kind, status, tries, modelIndex, quotaHits, nextTryAt, lastError, payload, payloadRef, deviceId, target,
- * createdAt, updatedAt, leaseUntil, result.
+ * createdAt, updatedAt, leaseUntil, result, and approved (written only when true; rules must allow it as a bool).
  */
 object DefaultJobCodec : JobCodec {
     override fun encode(job: CloudJob): Map<String, Any?> = mapOf(
@@ -40,7 +40,7 @@ object DefaultJobCodec : JobCodec {
         "updatedAt" to ts(job.updatedAt),
         "leaseUntil" to ts(job.leaseUntil),
         "result" to job.result,
-    )
+    ) + (if (job.approved) mapOf("approved" to true) else emptyMap())
 
     override fun decode(doc: DocumentSnapshot): CloudJob? {
         val kind = doc.getString("kind") ?: return null
@@ -61,6 +61,7 @@ object DefaultJobCodec : JobCodec {
             updatedAt = ms(doc.getTimestamp("updatedAt")),
             leaseUntil = ms(doc.getTimestamp("leaseUntil")),
             result = doc.getString("result"),
+            approved = doc.getBoolean("approved") == true,
         )
     }
 
