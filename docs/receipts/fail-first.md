@@ -21,3 +21,4 @@ Each test file was run before its code existed. The failing run is recorded here
 | 17 Nov 2026, 7:05 PM | real cloud draft | HTTP 400 "The specified schema produces a constraint that has too many states for serving" | HTTP 200, card total +$372.60 "In the cloud" after the model got the light schema |
 | 17 Nov 2026, 7:37 PM | whole answer rule (G2, G3, G5b, G16 and 3 order tests) | on the old per row check: 7 failed (rows kept from answers that broke the schema) | 328 passed |
 | 17 Nov 2026, 7:44 PM | review cases V01 to V61 that code alone proves (20) | V52: `jobSummaryWorks is not a function`; the old caller sent the oldest 20 works, not the newest 20 | 348 passed |
+| 17 Nov 2026, 7:45 PM | review cases on the device store V26 to V31, V59 (5) | V59: `Error: cannot void` after the second replacement was already saved as signed | 353 passed |
