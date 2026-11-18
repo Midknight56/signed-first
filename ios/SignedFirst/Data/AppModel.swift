@@ -232,10 +232,12 @@ final class AppModel {
     queued.filter { $0.state != .removed && $0.state != .done }.count + journal.filter { $0.state == .local || $0.state == .pending }.count
   }
 
+  /// With signal, what the account has not taken is "not saved to your account yet"; "waiting for signal" is only for no
+  /// signal (spec B top bar, Android syncWords).
   var syncWords: String {
-    if !online { return T("sync.noSignal") }
-    if waitingCount > 0 { return T("sync.waiting", ["n": waitingCount]) }
-    return T("sync.saved")
+    let n = waitingCount
+    if n > 0 { return online ? T("sync.sending", ["n": n]) : T("sync.waiting", ["n": n]) }
+    return online ? T("sync.saved") : T("sync.noSignal")
   }
 
   // MARK: Setup
