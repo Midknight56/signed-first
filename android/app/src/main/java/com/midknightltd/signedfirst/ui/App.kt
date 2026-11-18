@@ -1,11 +1,17 @@
 package com.midknightltd.signedfirst.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import com.midknightltd.signedfirst.data.Core
 
 @Composable
@@ -27,9 +33,15 @@ fun SignedApp(
     LaunchedEffect(Unit) { core.start() }
     LaunchedEffect(online) { if (online) core.onSignal() }
 
-    if (nav.canGoBack) {
-        BackHandler { nav.goBack() }
-    }
+    Box(Modifier.fillMaxSize().background(Tokens.paper)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .safeDrawingPadding(),
+        ) {
+            if (nav.canGoBack) {
+                BackHandler { nav.goBack() }
+            }
 
     when (val dest = nav.current) {
         // 3.1 Tour
@@ -195,5 +207,7 @@ fun SignedApp(
             core = core,
             onBack = { nav.goBack() },
         )
+    }
+        }
     }
 }
