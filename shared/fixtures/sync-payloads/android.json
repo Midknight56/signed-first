@@ -800,6 +800,111 @@
           "$serverTimestamp": true
         }
       }
+    },
+    {
+      "kind": "order",
+      "path": "users/{uid}/jobs/K0000000000000000001/orders/K0000000000000000002",
+      "op": "delete"
+    },
+    {
+      "kind": "order",
+      "path": "users/{uid}/jobs/K0000000000000000001/orders/K0000000000000000006",
+      "op": "delete"
+    },
+    {
+      "kind": "job",
+      "path": "users/{uid}/jobs/K0000000000000000001",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-potlight",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-outlet-add",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-outlet-move",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-dimmer",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-door-interior",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-drywall-patch",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-shutoff",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-shelf",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-baseboard",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/t-paint-wall",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/m-potlight-fixture",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/m-dimmer",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/m-door-slab",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/m-cable-142",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/m-drywall-sheet",
+      "op": "delete"
+    },
+    {
+      "kind": "price-item",
+      "path": "users/{uid}/priceBook/m-paint",
+      "op": "delete"
+    },
+    {
+      "kind": "business",
+      "path": "users/{uid}/config/business",
+      "op": "delete"
+    },
+    {
+      "kind": "clause",
+      "path": "users/{uid}/config/clause",
+      "op": "delete"
     }
   ]
 }

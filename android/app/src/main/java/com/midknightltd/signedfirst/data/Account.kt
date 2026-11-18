@@ -151,8 +151,9 @@ class FirestoreAccount(private val kit: KitFirebase) : Account {
         true
     }.getOrDefault(false)
 
+    /** From the server, never the cache: Delete my data must see what the account really holds (web getDocsFromServer). */
     override suspend fun listIds(collection: String): List<String>? = runCatching {
-        kit.firestore.collection(collection).get().await().documents.map { it.id }
+        kit.firestore.collection(collection).get(com.google.firebase.firestore.Source.SERVER).await().documents.map { it.id }
     }.getOrNull()
 
     override suspend fun deleteUser(): Boolean = runCatching {
