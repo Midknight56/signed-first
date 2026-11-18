@@ -125,6 +125,8 @@ test.describe('bad path', () => {
   test('no device model and no consent: the preview sheet shows the exact words before any send', async ({ page }) => {
     await readyWorkspace(page, 'device=unavailable');
     await draft(page, 'move the outlet by the door');
+    await expect(page.getByText('For adults using this for work. Are you 18 or older?')).toBeVisible();
+    await page.getByRole('button', { name: 'Yes', exact: true }).click();
     await expect(page.getByText('Words for the cloud')).toBeVisible();
     await expect(page.getByText(/\d+ bytes/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Send these words' })).toBeVisible();
@@ -132,11 +134,24 @@ test.describe('bad path', () => {
     await expect(page.getByText('No lines yet.')).toBeVisible();
   });
 
+  test('the ready workspace path asks 18 or older before the first cloud send; No sends nothing and keeps the cloud off', async ({ page }) => {
+    await readyWorkspace(page, 'device=unavailable');
+    await draft(page, 'move the outlet by the door');
+    await expect(page.getByText('For adults using this for work. Are you 18 or older?')).toBeVisible();
+    await page.getByRole('button', { name: 'No', exact: true }).click();
+    await expect(page.getByText('Words for the cloud')).toHaveCount(0);
+    await expect(page.getByText('No lines yet.')).toBeVisible();
+    await page.evaluate(() => { location.hash = '#/models'; });
+    await expect(page.getByRole('switch', { name: 'Use the cloud' }).or(page.getByLabel('Use the cloud'))).not.toBeChecked();
+  });
+
   test('no signal and no device model: "draft when signal is back" asks on the sheet first; nothing waits without Send', async ({ page, context }) => {
     await readyWorkspace(page, 'device=unavailable');
     await context.setOffline(true);
     await draft(page, 'move the outlet by the door');
     await page.getByRole('button', { name: 'Draft when signal is back' }).click();
+    await expect(page.getByText('For adults using this for work. Are you 18 or older?')).toBeVisible();
+    await page.getByRole('button', { name: 'Yes', exact: true }).click();
     await expect(page.getByText('Words for the cloud')).toBeVisible();
     await page.getByRole('button', { name: 'Do it by hand' }).click();
     await expect(page.getByText('Waiting for signal', { exact: true })).toHaveCount(0);

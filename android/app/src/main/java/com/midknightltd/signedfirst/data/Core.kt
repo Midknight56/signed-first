@@ -123,6 +123,9 @@ class Core(val env: Env) {
 
     private val sheetFlow = MutableStateFlow<SheetRequest?>(null)
     val sheet: StateFlow<SheetRequest?> = sheetFlow.asStateFlow()
+    private val ageFlow = MutableStateFlow<CompletableDeferred<Boolean>?>(null)
+    /** The 18 or older question while it waits for Yes or No. */
+    val ageAsk: StateFlow<CompletableDeferred<Boolean>?> = ageFlow.asStateFlow()
 
     private val runsFlow = MutableStateFlow<Map<String, DraftRun>>(emptyMap())
     val draftRuns: StateFlow<Map<String, DraftRun>> = runsFlow.asStateFlow()
@@ -181,7 +184,30 @@ class Core(val env: Env) {
     )
 
     /** A standing yes for this cloud feature ("Send this kind of request without asking"). */
-    fun consent(feature: String): Boolean = ws.value.preferences?.standingConsent?.contains(feature) == true
+    fun consent(feature: String): Boolean =
+        ws.value.preferences?.let { it.adultConfirmed == true && feature in it.standingConsent } == true
+
+    /** "For adults using this for work. Are you 18 or older?" and waits for Yes or No. Closing it is No. */
+    suspend fun askAdult(): Boolean {
+        val req = CompletableDeferred<Boolean>()
+        ageFlow.value = req
+        return try { req.await() } finally { if (ageFlow.value === req) ageFlow.value = null }
+    }
+
+    /**
+     * The 18 or older answer, asked once before the first cloud send on every path (spec 3.18, 4.7 "Cloud off", R G13;
+     * web app/ai.ts adult). With no one there to ask ([ask] false) there is no cloud. "No" turns the cloud off.
+     */
+    suspend fun adult(ask: Boolean = true): Boolean {
+        ws.value.preferences?.adultConfirmed?.let { return it }
+        if (!ask) return false
+        val yes = askAdult()
+        save({ w ->
+            val p = w.preferences ?: Preferences(deviceId = env.deviceId)
+            w.copy(preferences = if (yes) p.copy(adultConfirmed = true) else p.copy(adultConfirmed = false, useCloud = false))
+        })
+        return yes
+    }
 
     fun giveConsent(feature: String) {
         if (consent(feature)) return
@@ -242,7 +268,8 @@ class Core(val env: Env) {
     val business: BusinessRecord? get() = ws.value.business
     fun now(): String = Instant.ofEpochMilli(env.clock.nowMs()).toString()
 
-    fun cloudState(): CloudState = config.cloudState(userSwitch = ws.value.preferences?.useCloud != false)
+    fun cloudState(): CloudState =
+        config.cloudState(userSwitch = ws.value.preferences.let { it?.useCloud != false && it?.adultConfirmed != false })
     val cloudNotOffered: Boolean get() = config.cloudState(userSwitch = true) != CloudState.ON
 
     suspend fun start() {
@@ -385,9 +412,13 @@ class Core(val env: Env) {
         quotaSpentFlow.value = spent
     }
 
-    private suspend fun runQueuedDraft(orderId: String, payload: String): HandlerResult = sendQueuedDraft(orderId, payload)
+    // A queued job sends with no one there: only after a Yes to the 18 or older question (an old queue may hold one).
+    private fun noAdult(): HandlerResult.Fail? =
+        if (ws.value.preferences?.adultConfirmed == true) null else HandlerResult.Fail("no 18 or older answer")
 
-    private suspend fun runQueuedReader(orderId: String, payload: String?): HandlerResult = sendQueuedReader(orderId, payload)
+    private suspend fun runQueuedDraft(orderId: String, payload: String): HandlerResult = noAdult() ?: sendQueuedDraft(orderId, payload)
 
-    private suspend fun runQueuedClause(payload: String): HandlerResult = sendQueuedClause(payload)
+    private suspend fun runQueuedReader(orderId: String, payload: String?): HandlerResult = noAdult() ?: sendQueuedReader(orderId, payload)
+
+    private suspend fun runQueuedClause(payload: String): HandlerResult = noAdult() ?: sendQueuedClause(payload)
 }

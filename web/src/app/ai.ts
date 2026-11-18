@@ -32,6 +32,8 @@ export interface PreviewAnswer {
 
 export interface Ui {
   preview(p: PreviewAsk): Promise<PreviewAnswer>;
+  /** "For adults using this for work. Are you 18 or older?" Yes or No (spec 3.18, R G13). */
+  askAdult(): Promise<boolean>;
 }
 
 export type CloudBlock = 'none' | 'noSignal' | 'offByUser' | 'region' | 'access' | 'quota' | 'notFetched';
@@ -52,12 +54,24 @@ export class Ai {
   cloudBlock(): CloudBlock {
     const w = this.w;
     if (!w.online.value) return 'noSignal';
-    if (!w.config.userCloudSwitch()) return 'offByUser';
+    if (!w.config.userCloudSwitch() || w.db.prefs().adult === false) return 'offByUser';
     if (w.configFetchedAt.value === null) return 'notFetched';
     if (!w.config.cloudEnabled()) return 'region';
     if (w.cloudAccess.value === 'failed') return 'access';
     if (w.quotaOut.value) return 'quota';
     return 'none';
+  }
+
+  /** The 18 or older answer, asked once before the first cloud send on every path (spec 3.18, 4.7 "Cloud off",
+   *  R G13). No one there to ask (a send started by the app, not a tap): no cloud. "No" turns the cloud off. */
+  private async adult(ask = true): Promise<boolean> {
+    const a = this.w.db.prefs().adult;
+    if (a !== undefined) return a;
+    if (!ask) return false;
+    const yes = await this.ui.askAdult();
+    if (!yes) this.w.config.setUserCloudSwitch(false);
+    await this.w.db.setPrefs(yes ? { adult: true } : { adult: false, cloudSwitch: false });
+    return yes;
   }
 
   consent(f: CloudFeature): boolean {
@@ -164,6 +178,7 @@ export class Ai {
     }
     if (block === 'quota') return 'quota';
     if (block !== 'none') return device ? 'failed' : 'noPath';
+    if (!(await this.adult())) return device ? runDevice() : 'noPath';
 
     let always = this.consent('scope_draft');
     if (!always) {
@@ -223,6 +238,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     const o = db.order(orderKey)!;
     const job = db.job(o.jobKey);
     let words = o.askScrubbed ?? this.scrubFor(o.ask, job);
+    if (!(await this.adult())) return 'cancelled';
     if (!this.consent('scope_draft')) {
       // The queue sends later with no one there, so the yes is asked now, while the person is here.
       const p0 = buildPrompt('scope_draft', { ask: words, trades: this.trades() });
@@ -289,6 +305,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     const block = this.cloudBlock();
     if (block === 'noSignal') return db.setSecondReader(orderKey, { status: 'waiting', forRevision: o.draftRevision });
     if (block !== 'none' && block !== 'quota') return db.setSecondReader(orderKey, { status: 'off', forRevision: o.draftRevision });
+    if (!(await this.adult(fromTap))) return db.setSecondReader(orderKey, { status: 'off', forRevision: o.draftRevision });
     let edited: string | undefined;
     if (!this.consent('second_reader')) {
       if (!fromTap) return db.setSecondReader(orderKey, { status: 'off', forRevision: o.draftRevision });
@@ -325,6 +342,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
 
   private async runQueued(feature: CloudFeature, payload: Json): Promise<Json> {
     const p = payload as { prompt: string; excludeModel?: string; orderKey?: string; revision?: number };
+    if (this.w.db.prefs().adult !== true) throw new HybridError('forbidden_mode', 'no 18 or older answer');
     const plan = feature === 'second_reader' ? readerModelPlan(this.models('second_reader'), p.excludeModel ?? null) : { modelIndex: 0, stepDown: true };
     if (!plan) {
       // The model list changed after the job was queued and only the excluded model is left.
@@ -412,10 +430,12 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     if (block !== 'none') {
       if (device) return onDevice();
       if (block === 'quota') return 'quota';
+      if (block === 'noSignal' && !(await this.adult())) return 'cancelled';
       await db.setClause({ status: 'waiting' });
       if (block === 'noSignal') await this.w.queue.enqueue('clause_cards', 'clause_cards', { prompt: prompt.text } as Json, { bytes: new TextEncoder().encode(prompt.text).length });
       return 'queued';
     }
+    if (!(await this.adult())) return device ? onDevice() : 'cancelled';
     if (!this.consent('clause_cards')) {
       const env = buildEnvelope(prompt, this.models('clause_cards'), 0);
       const a = await this.ui.preview({ feature: 'clause_cards', envelope: env, bytes: envelopeBytes(env), words: prompt.input, deviceReady: device });
@@ -477,6 +497,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     const block = this.cloudBlock();
     const device = this.deviceReady();
     if (block !== 'none') return device ? onDevice() : byApp();
+    if (!(await this.adult())) return device ? onDevice() : byApp();
     if (!this.consent('job_summary')) {
       const env = buildEnvelope(prompt, this.models('job_summary'), job.draftRevision);
       const a = await this.ui.preview({ feature: 'job_summary', envelope: env, bytes: envelopeBytes(env), words: prompt.input, deviceReady: device });

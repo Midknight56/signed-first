@@ -9,7 +9,7 @@ it('a reader 429 marks only the reader as waiting for the cloud; drafts are not 
   const w = await makeWorld();
   (w.signal as unknown as { set(v: boolean): void }).set(true);
   await fetchConfig(w);
-  const ai = new Ai(w, { preview: async () => ({ decision: 'send', always: true }) });
+  const ai = new Ai(w, { askAdult: async () => true, preview: async () => ({ decision: 'send', always: true }) });
   const job = w.db.jobs()[0]!;
   const o = await w.db.newDraft(job.jobKey, 'move the outlet by the door');
   expect(await ai.draft(o.orderKey)).toBe('applied');

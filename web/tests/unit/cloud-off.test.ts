@@ -8,7 +8,7 @@ it('V51: with the cloud denied for the region, a forced cloud draft sends nothin
   const w = await makeWorld();
   (w.signal as unknown as { set(v: boolean): void }).set(true);
   await fetchConfig(w);
-  const ai = new Ai(w, { preview: async () => ({ decision: 'send', always: true }) });
+  const ai = new Ai(w, { askAdult: async () => true, preview: async () => ({ decision: 'send', always: true }) });
   expect(ai.cloudBlock()).toBe('region');
   const job = w.db.jobs()[0]!;
   const o = await w.db.newDraft(job.jobKey, 'add two pot lights in the hall');

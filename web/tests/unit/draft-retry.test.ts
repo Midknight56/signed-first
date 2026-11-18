@@ -25,7 +25,7 @@ async function offlineWorld(answers: Array<object | string>) {
     return { text: next, source: 'device' as const };
   };
   (w.backend as unknown as { model: unknown }).model = () => ({ generate: answer, stream: async (input: { prompt: string }, onChunk: (t: string) => void) => { const r = await answer(input); onChunk(r.text); return r; } });
-  const ai = new Ai(w, { preview: async () => ({ decision: 'cancel' }) });
+  const ai = new Ai(w, { askAdult: async () => true, preview: async () => ({ decision: 'cancel' }) });
   const o = await w.db.newDraft(w.db.jobs()[0]!.jobKey, ASK);
   return { w, ai, o, prompts };
 }

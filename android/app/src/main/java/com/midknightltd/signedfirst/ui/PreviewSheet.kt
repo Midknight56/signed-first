@@ -148,3 +148,17 @@ fun PreviewBody(core: Core, req: SheetRequest) {
         )
     }
 }
+
+/** "For adults using this for work. Are you 18 or older?" (spec 3.18, R G13). Closing it is No. */
+@Composable
+fun AgeSheet(req: kotlinx.coroutines.CompletableDeferred<Boolean>) {
+    AlertDialog(
+        onDismissRequest = { req.complete(false) },
+        modifier = Modifier.testTag("sheet:age"),
+        text = { Text(S("models.age"), style = Type.body) },
+        confirmButton = { PaperButton(text = S("common.yes"), onClick = { req.complete(true) }, tag = "age-yes") },
+        dismissButton = { PaperButton(text = S("common.no"), onClick = { req.complete(false) }, kind = PaperButtonKind.Secondary, tag = "age-no") },
+        containerColor = Tokens.paper,
+        shape = RoundedCornerShape(Tokens.corner),
+    )
+}
