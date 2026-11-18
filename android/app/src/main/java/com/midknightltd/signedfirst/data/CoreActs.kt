@@ -1592,29 +1592,34 @@ fun Core.exportOrders(job: JobRecord): List<ExportOrder> =
 fun Core.ledgerCsv(job: JobRecord): String =
     LedgerCsv.build(exportOrders(job))
 
+/** A signed or void order's PDF source, read only from its signed core (spec 6.9, V31; X1 runs it on hash.cases e1). */
+fun signedPdfSource(core: SignedCore, strokes: List<Stroke>, recordHash: String, signedAtDevice: String, offsetMinutes: Long, kind: PdfKind): PdfSource {
+    val at = "Signed ${fmtTime(signedAtDevice, offsetMinutes)}, ${fmtDate(signedAtDevice)} (${fmtOffset(offsetMinutes)})"
+    val like = SignedCoreLike(
+        displayLabel = core.displayLabel,
+        orderKey = core.orderKey,
+        businessName = core.businessName,
+        jobName = core.jobName,
+        clientName = core.clientName,
+        siteAddress = core.siteAddress,
+        currency = core.currency,
+        askedOn = core.askedOn,
+        lines = core.lines,
+        rates = core.rates,
+        totals = core.totals,
+        daysAdded = core.daysAdded,
+        noteText = core.noteText,
+    )
+    return PdfSource(kind = kind, core = like, strokes = strokes, signedAtText = at, recordHash = recordHash, signerName = core.signerName, approvalText = core.approvalText)
+}
+
 fun Core.pdfSource(o: OrderRecord): PdfSource? {
     val job = workspace.value.jobs[o.jobId] ?: return null
     if ((o.status == "signed" || o.status == "void") && o.signedCoreJson != null && o.signature != null) {
         val core = runCatching { StoreJson.decodeFromString(SignedCore.serializer(), o.signedCoreJson) }.getOrNull()
         if (core != null) {
-            val at = "Signed ${fmtTime(o.signature.signedAtDevice, o.signature.signedZoneOffsetMinutes.toLong())}, ${fmtDate(o.signature.signedAtDevice)} (${fmtOffset(o.signature.signedZoneOffsetMinutes.toLong())})"
             val kind = if (o.status == "void") PdfKind.Void(o.voidReason ?: "") else PdfKind.Signed
-            val like = SignedCoreLike(
-                displayLabel = core.displayLabel,
-                orderKey = core.orderKey,
-                businessName = core.businessName,
-                jobName = core.jobName,
-                clientName = core.clientName,
-                siteAddress = core.siteAddress,
-                currency = core.currency,
-                askedOn = core.askedOn,
-                lines = core.lines,
-                rates = core.rates,
-                totals = core.totals,
-                daysAdded = core.daysAdded,
-                noteText = core.noteText,
-            )
-            return PdfSource(kind = kind, core = like, strokes = o.signature.strokes, signedAtText = at, recordHash = o.signature.recordHash, signerName = core.signerName, approvalText = core.approvalText)
+            return signedPdfSource(core, o.signature.strokes, o.signature.recordHash, o.signature.signedAtDevice, o.signature.signedZoneOffsetMinutes.toLong(), kind)
         }
     }
 
