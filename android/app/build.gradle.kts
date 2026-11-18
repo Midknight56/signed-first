@@ -16,7 +16,10 @@ val privateConfig = File(
     (findProperty("signedfirst.configs") as String?) ?: "${rootDir}/../../hybrid-kit/configs/signed-first",
     "google-services.json",
 )
-if (!firebaseConfig.exists() && privateConfig.exists()) privateConfig.copyTo(firebaseConfig)
+// Copied on every build when it differs, so a stale copy (one without the Google sign in client) never ships.
+if (privateConfig.exists() && (!firebaseConfig.exists() || !firebaseConfig.readBytes().contentEquals(privateConfig.readBytes()))) {
+    privateConfig.copyTo(firebaseConfig, overwrite = true)
+}
 if (firebaseConfig.exists()) apply(plugin = "com.google.gms.google-services")
 
 // shared/ (rules, schemas, prompts, strings, fonts, fixtures) is the one source for all three platforms.
