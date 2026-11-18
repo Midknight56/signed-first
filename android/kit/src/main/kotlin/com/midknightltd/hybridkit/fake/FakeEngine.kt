@@ -49,7 +49,7 @@ class FakeWorld(
     var deviceOptions: Set<DeviceOption> = DeviceOption.entries.toSet(),
 )
 
-data class FakeCall(val spec: InstanceSpec, val prompt: String, val hadImage: Boolean)
+data class FakeCall(val spec: InstanceSpec, val prompt: String, val hadImage: Boolean, val pdfBytes: Int = 0)
 
 /**
  * The fake model. It follows the SDK's mode rules (ONLY_ON_DEVICE throws when there is no device model,
@@ -100,7 +100,7 @@ class FakeEngine(
     }
 
     private suspend fun answer(spec: InstanceSpec, prompt: KitPrompt): Pair<FakeAnswer, Side> {
-        synchronized(this) { calls += FakeCall(spec, prompt.text, prompt.image != null) }
+        synchronized(this) { calls += FakeCall(spec, prompt.text, prompt.image != null, prompt.pdf?.size ?: 0) }
         val natural = naturalSide(spec)
         val answer = pick(spec, prompt.text, natural)
         if (answer.delayMs > 0) delay(answer.delayMs)
