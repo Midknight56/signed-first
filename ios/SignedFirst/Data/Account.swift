@@ -6,11 +6,12 @@ import HybridKitFirebase
 
 /// How a signed order's first write ended (spec 6.8 steps 7 to 9). `refused` is Firestore's permission denied: the
 /// rules said no, so the record is a conflict and is never sent again. `failed` is anything a retry can mend.
-enum SignedWrite: Equatable, Sendable { case ok, refused, failed }
+nonisolated enum SignedWrite: Equatable, Sendable { case ok, refused, failed }
 
 /// The account under `users/{uid}`: the quiet sign in and the writes that copy device records into it (Android
 /// `data/Account.kt`). Paths are full. Lists read the server, never the cache.
-protocol SFAccount: Sendable {
+/// Nonisolated, so a test account outside the app target can stand in for it.
+nonisolated protocol SFAccount: Sendable {
   /// The user id after a quiet anonymous sign in, or nil (no signal, sign in refused).
   func signIn() async -> String?
   func write(_ path: String, _ data: JSONValue) async -> Bool
@@ -25,9 +26,9 @@ protocol SFAccount: Sendable {
 }
 
 /// Top level keys that go up as Firestore Timestamps; the rules refuse them as text (Android `CloudShape.TIME_KEYS`).
-let cloudTimeKeys: Set<String> = ["createdAt", "updatedAt", "signedAtServer", "readAt", "at", "nextTryAt", "claimUntil", "doneAt", "startedAt"]
+nonisolated let cloudTimeKeys: Set<String> = ["createdAt", "updatedAt", "signedAtServer", "readAt", "at", "nextTryAt", "claimUntil", "doneAt", "startedAt"]
 
-final class FirestoreSFAccount: SFAccount, @unchecked Sendable {
+nonisolated final class FirestoreSFAccount: SFAccount, @unchecked Sendable {
   private var db: Firestore { Firestore.firestore() }
 
   func signIn() async -> String? {
