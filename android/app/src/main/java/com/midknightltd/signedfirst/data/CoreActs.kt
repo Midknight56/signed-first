@@ -723,6 +723,31 @@ fun Core.ratesAreStale(o: OrderRecord): Boolean {
     return currentRates != o.rates
 }
 
+/** Where a tap on the greyed Get it signed takes the person: the place that still needs them. */
+sealed interface SignFix {
+    data object AddLine : SignFix
+    data class OnLine(val id: String, val need: String) : SignFix
+    data object Details : SignFix
+}
+
+/** The place the first blocker lives, in the same order as [signBlocker]'s words. Null when the wait is the app's. */
+fun Core.signFix(o: OrderRecord): SignFix? {
+    if (o.status != "draft" || workspace.value.jobs[o.jobId] == null) return null
+    if (o.lines.isEmpty()) return SignFix.AddLine
+    for (l in o.lines) {
+        if ("hours" in l.needs || (l.minutes ?: 0L) > MAX_LINE_MINUTES) return SignFix.OnLine(l.id, "hours")
+        for (need in listOf("trade", "credit")) if (need in l.needs) return SignFix.OnLine(l.id, need)
+        if (l.needs.any { it.startsWith("price:") }) return SignFix.OnLine(l.id, "price")
+        if ("confirm" in l.needs) return SignFix.OnLine(l.id, "confirm")
+        val rate = o.rates.tradeRates[l.trade] ?: 0L
+        val labour = (l.minutes ?: 0L) >= 1L && rate in 1L..99_999L
+        val priced = l.bundledUnitCents > 0L || l.materials.any { !it.clientSupplies && it.unitPriceCents != null }
+        if (!labour && !priced) return SignFix.OnLine(l.id, "hours")
+    }
+    if (o.totals.complete && o.detailsApprovedRevision != o.draftRevision) return SignFix.Details
+    return null
+}
+
 fun Core.signBlocker(o: OrderRecord): String? {
     if (o.status != "draft") return "block.note"
     val job = workspace.value.jobs[o.jobId] ?: return "block.note"

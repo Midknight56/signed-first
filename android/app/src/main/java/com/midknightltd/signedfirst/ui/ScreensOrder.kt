@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.sp
 import com.midknightltd.signedfirst.data.Core
 import com.midknightltd.signedfirst.data.Ids
 import com.midknightltd.signedfirst.data.OrderRecord
+import com.midknightltd.signedfirst.data.SignFix
+import com.midknightltd.signedfirst.data.signFix
 import com.midknightltd.signedfirst.data.approveDetails
 import com.midknightltd.signedfirst.data.beginSigning
 import com.midknightltd.signedfirst.data.decline
@@ -216,10 +218,35 @@ fun PriceCardScreen(
                 fullWidth = true,
                 tag = "card-approveDetails",
             )
-        } else if (blocker != null) {
-            val blockerMsg = S(blocker, "n" to 1)
-            PaperCard(wash = true) {
-                ErrorLine(blockerMsg)
+        }
+        if (blocker != null) {
+            // Get it signed stays on screen, greyed. The reason names the place, and a tap on the button or on the
+            // reason opens that place (a line, a new line). Details are approved on the button above.
+            val fix = core.signFix(order)
+            val go: (() -> Unit)? = when (fix) {
+                SignFix.AddLine -> ({ onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = null)) })
+                is SignFix.OnLine -> ({ onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = fix.id)) })
+                SignFix.Details, null -> null
+            }
+            Box(Modifier.fillMaxWidth()) {
+                PaperButton(
+                    text = S("card.getSigned"),
+                    onClick = {},
+                    enabled = false,
+                    fullWidth = true,
+                    tag = "card-handToClient",
+                )
+                if (go != null) {
+                    Box(Modifier.matchParentSize().testTag("sign-fix-button").clickable(onClick = go))
+                }
+            }
+            val reason = S(blocker, "n" to 1)
+            if (go != null) {
+                Box(Modifier.fillMaxWidth().heightIn(min = Tokens.touch).testTag("sign-fix").clickable(onClick = go), contentAlignment = Alignment.CenterStart) {
+                    ErrorLine(reason)
+                }
+            } else {
+                ErrorLine(reason, Modifier.testTag("sign-reason"))
             }
         } else {
             PaperButton(
