@@ -6,7 +6,7 @@ import { buildNote, CODE_INTRO, draftLabel, type Stroke } from '../domain/signin
 import { roundHalfAway, mul, sum } from '../domain/numbers';
 import { canonicalJson, sha256Hex } from '../domain/canonical';
 import { buildSnapshot, localIso, signRecord, type SavedRecord, type Snapshot } from './record';
-import type { ScopeResult } from '../domain/checks';
+import type { LeftOut, ScopeResult } from '../domain/checks';
 import type { Currency, Line, Material, PriceItem, Rates, Totals, Trade, Unit } from '../domain/types';
 import w1 from '../../../shared/fixtures/workspace.w1.json';
 import starter from '../../../shared/fixtures/starter-book.json';
@@ -97,6 +97,7 @@ export interface Order {
   draftSource?: Source;
   draftModel?: string;
   droppedLines?: string[];
+  leftOut?: LeftOut[];
   draftRevision: number;
   detailsApprovedRevision: number;
   lines: Line[];
@@ -214,8 +215,10 @@ export class Db {
   }
 
   private async put(patch: Partial<State>, changed: Array<['job' | 'order' | 'item' | 'business' | 'clause', string]> = []): Promise<void> {
-    this.state.value = { ...this.state.value, ...patch };
-    for (const k of Object.keys(patch) as Key[]) await this.kv.set(k, this.state.value[k]);
+    // Storage first: memory changes only after every write landed, so a failed write never shows as saved (V54).
+    const next = { ...this.state.value, ...patch };
+    for (const k of Object.keys(patch) as Key[]) await this.kv.set(k, next[k]);
+    this.state.value = next;
     for (const [kind, id] of changed) this.listeners.forEach((cb) => cb(kind, id));
   }
 
@@ -344,7 +347,7 @@ export class Db {
         schemaVersion: 1, jobKey, orderKey, number: src.number, displayLabel: `Change order ${src.number}`, status: src.status,
         ask: src.ask, askScrubbed: src.ask, askedOn: src.askedOn, draftSource: 'ON_DEVICE', draftRevision: 1, detailsApprovedRevision: 1,
         lines: priced.lines, rates, totals: priced.totals, daysAdded: src.daysAdded ?? 0,
-        note: { intro, introSource: 'APP', text: buildNote(intro, priced.totals.totalCents, src.daysAdded ?? 0, 'CAD') },
+        note: { intro, introSource: 'APP', text: buildNote(intro, priced.totals.totalCents, src.daysAdded ?? 0, 'CAD', priced.totals.complete) },
         secondReader: { status: 'agrees', forRevision: 1 },
         createdAt: at, updatedAt: at,
       };
@@ -370,7 +373,8 @@ export class Db {
   }
 
   private rollupOf(orders: Order[]): Job['rollup'] {
-    const s = orders.filter((o) => o.status === 'signed');
+    // A signed copy in conflict (spec 6.8 step 9) is kept on the device but never counted: the cloud refused it (V59).
+    const s = orders.filter((o) => o.status === 'signed' && this.state.value.journal[o.orderKey]?.state !== 'conflict');
     return {
       signedCount: s.length,
       signedTotalCents: sum(s.map((o) => o.totals.totalCents)),
@@ -437,7 +441,7 @@ export class Db {
   private priced(o: Order): Order {
     const p = priceOrder(o.lines, o.rates, this.unconfirmed());
     const intro = o.note?.intro ?? CODE_INTRO;
-    const note: Note = { ...(o.note ?? { introSource: 'APP' }), intro, text: buildNote(intro, p.totals.totalCents, o.daysAdded, o.rates.currency) } as Note;
+    const note: Note = { ...(o.note ?? { introSource: 'APP' }), intro, text: buildNote(intro, p.totals.totalCents, o.daysAdded, o.rates.currency, p.totals.complete) } as Note;
     return { ...o, lines: p.lines, totals: p.totals, note };
   }
 
@@ -481,7 +485,7 @@ export class Db {
     const lines = [...base, ...r.lines.map((l, i) => ({ ...l, id: `l${base.length + i + 1}` }))].slice(0, 12);
     const next: Order = {
       ...o, lines, daysAdded: append ? Math.min(60, o.daysAdded + r.daysAdded) : r.daysAdded, draftSource: source,
-      droppedLines: r.droppedLines.slice(0, 6), _runs: { ...o._runs, ...(meta ? { draft: meta } : {}) },
+      droppedLines: r.droppedLines.slice(0, 6), leftOut: r.leftOut.slice(0, 6), _runs: { ...o._runs, ...(meta ? { draft: meta } : {}) },
     };
     if (model) next.draftModel = model;
     else delete next.draftModel;
@@ -572,8 +576,9 @@ export class Db {
     const next: Order = { ...o, status: 'void', voidReason: reason.slice(0, 120), voidedAtDevice: this.iso() };
     if (replacedBy) next.replacedBy = replacedBy;
     const saved = await this.saveOrder(next, false);
-    this.state.value = { ...this.state.value, journal: { ...this.state.value.journal, [`${orderKey}:void`]: await this.journalEntry('void', saved, 'local') } };
-    await this.kv.set('journal', this.state.value.journal);
+    const journal = { ...this.state.value.journal, [`${orderKey}:void`]: await this.journalEntry('void', saved, 'local') };
+    await this.kv.set('journal', journal);
+    this.state.value = { ...this.state.value, journal };
     return saved;
   }
 
@@ -600,17 +605,23 @@ export class Db {
       },
       updatedAt: signedAtDevice,
     };
-    const entry = await this.journalEntry(o.revisionOf ? 'replace' : 'sign', signed, 'local');
-    this.state.value = { ...this.state.value, journal: { ...this.state.value.journal, [orderKey]: entry } };
-    await this.kv.set('journal', this.state.value.journal);
+    // A second replacement of an order that is already void can never sync: it is kept as a conflict at once (V59).
+    const replacedGone = !!o.revisionOf && this.order(o.revisionOf)?.status === 'void';
+    const entry = await this.journalEntry(o.revisionOf ? 'replace' : 'sign', signed, replacedGone ? 'conflict' : 'local');
+    const journal = { ...this.state.value.journal, [orderKey]: entry };
+    await this.kv.set('journal', journal);
+    this.state.value = { ...this.state.value, journal };
     const saved = await this.saveOrder(signed, false);
-    if (o.revisionOf) await this.voidOrder(o.revisionOf, `Replaced by ${snap.displayLabel}`, orderKey);
+    if (o.revisionOf && !replacedGone) await this.voidOrder(o.revisionOf, `Replaced by ${snap.displayLabel}`, orderKey);
     return saved;
   }
 
   async setJournalState(orderKey: string, state: JournalEntry['state']): Promise<void> {
     const j = this.journal(orderKey);
-    if (j) await this.put({ journal: { ...this.state.value.journal, [orderKey]: { ...j, state } } });
+    if (!j) return;
+    await this.put({ journal: { ...this.state.value.journal, [orderKey]: { ...j, state } } });
+    const job = this.job(j.jobKey);
+    if (job && state === 'conflict') await this.put({ jobs: { ...this.state.value.jobs, [job.jobKey]: { ...job, rollup: this.rollupOf(this.ordersFor(job.jobKey)) } } }, [['job', job.jobKey]]);
   }
 
   // ---------- clause ----------

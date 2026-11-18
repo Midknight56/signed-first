@@ -1,6 +1,6 @@
 // 3.13 Price book, 3.14 Price book item edit, 3.15 Rate card.
 import { useState } from 'preact/hooks';
-import { app, t, go, TopBar, Field, Stepper, confirmSheet, parseMoney, moneyText, parsePercent, percentText, EmptyBook } from '../core';
+import { app, t, go, TopBar, Field, Stepper, confirmSheet, parseMoney, moneyText, parsePercent, percentText, EmptyBook, useSpan } from '../core';
 import { fmtMoney, fmtHours } from '../../domain/format';
 import { matchItem } from '../../domain/matcher';
 import { TRADES, CURRENCIES, type Currency, type Trade, type Unit } from '../../domain/types';
@@ -87,6 +87,7 @@ const UNITS: Unit[] = ['each', 'm', 'm2', 'hour', 'lot'];
 export function ItemEdit(p: { id?: string }) {
   const db = app.w.db;
   const it = p.id ? db.item(p.id) : undefined;
+  const span = useSpan('price_item_save');
   const [kind, setKind] = useState<'task' | 'material'>(it?.kind ?? 'task');
   const [name, setName] = useState(it?.name ?? '');
   const [aliases, setAliases] = useState((it?.aliases ?? []).join(', '));
@@ -113,6 +114,7 @@ export function ItemEdit(p: { id?: string }) {
       ...(kind === 'task' ? { trade, minutesPerUnit: h * 60 + m } : { clientCanSupply: clientCan }),
     });
     for (const o of Object.values(db.state.value.orders)) if (o.status === 'draft') await db.reprice(o.orderKey, false);
+    span?.end('success', { kind });
     history.length > 1 ? history.back() : go('/book', true);
   };
   const del = async () => {
@@ -161,6 +163,7 @@ export function ItemEdit(p: { id?: string }) {
 export function Rates() {
   const db = app.w.db;
   const b = db.business();
+  const span = useSpan('rate_card_save');
   const [rates, setRates] = useState<Record<string, string>>(() => Object.fromEntries(TRADES.map((x) => [x, b?.tradeRates[x] ? moneyText(b.tradeRates[x]) : ''])));
   const [markup, setMarkup] = useState(percentText(b?.markupBp ?? 0));
   const [taxName, setTaxName] = useState(b?.taxLabel ?? 'Tax');
@@ -175,6 +178,7 @@ export function Rates() {
     if (!Object.keys(tr).length || mk === null || tx === null || tx > 3000) return setErr(t('rates.err'));
     try {
       await db.saveRates({ tradeRates: tr, markupBp: mk, taxLabel: taxName.trim() || 'Tax', taxBp: tx, currency });
+      span?.end('success');
       go('/settings', true);
     } catch { setErr(t('rates.saveFailed')); }
   };

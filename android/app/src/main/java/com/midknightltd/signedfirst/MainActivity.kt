@@ -37,10 +37,7 @@ class MainActivity : ComponentActivity() {
     private fun realCore(): Core {
         val app = application as SignedFirstApp
         return app.core ?: run {
-            val defaults: Map<String, Any> = buildMap {
-                Shared.json("rules/models.allow.json")["defaults"]?.jsonObject?.forEach { (k, v) -> put(k, v.jsonPrimitive.content) }
-                put("cloud_enabled", "false")
-            }
+            val defaults: Map<String, Any> = com.midknightltd.signedfirst.data.remoteDefaults()
             val kit = KitFirebase(applicationContext, BuildConfig.DEBUG, defaults).also { it.start() }
             val engine = FirebaseEngine()
             val prefs = PrefsKeyValueStore(applicationContext)

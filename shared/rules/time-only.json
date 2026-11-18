@@ -1,0 +1,34 @@
+{
+  "note": "A model line whose work words are only these, number words, digits and stopwords is a time, not work (spec 5.2 step 6b). It is dropped and shown; Days added already comes from the ask.",
+  "timeWords": [
+    "day",
+    "days",
+    "hour",
+    "hours",
+    "hr",
+    "hrs",
+    "week",
+    "weeks",
+    "minute",
+    "minutes",
+    "min",
+    "mins"
+  ],
+  "fillerWords": [
+    "add",
+    "adds",
+    "added",
+    "adding",
+    "extra",
+    "more",
+    "another",
+    "plus",
+    "additional",
+    "half",
+    "full",
+    "time",
+    "onto",
+    "schedule",
+    "timeline"
+  ]
+}

@@ -1,6 +1,7 @@
 // 3.10 Sign, 3.11 Signed, 3.12 Signed extra.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { app, t, go, TopBar, openSheet, SourceChip, sourceKind } from '../core';
+import { app, t, go, TopBar, openSheet, SourceChip, sourceKind, useSpan } from '../core';
+import { begin } from '../../app/track';
 import { fmtDelta, fmtMoney, fmtQty, fmtHours, fmtTime, fmtDate, recordCode, daysPhrase, fmtDaysDelta } from '../../domain/format';
 import { moneySentence, signOn, strokesPass, STROKE_CAPS, type Stroke } from '../../domain/signing';
 import { verifyRecord, APPROVAL_TEXT, type Snapshot } from '../../app/record';
@@ -110,6 +111,7 @@ export function Sign(p: { orderKey: string }) {
   const o = db.order(p.orderKey);
   const [snap] = useState<Snapshot | null>(() => db.snapshot(p.orderKey));
   const [rev] = useState(o?.draftRevision ?? -1);
+  const span = useSpan('sign');
   const job = o ? db.job(o.jobKey) : undefined;
   const [name, setName] = useState(job?.clientName ?? '');
   const [declared, setDeclared] = useState(false);
@@ -145,6 +147,8 @@ export function Sign(p: { orderKey: string }) {
       const r = await missingGlyphs([name]);
       if (r.length) { setGlyphs(r); throw new Error('glyph'); }
       await db.sign(o.orderKey, snap, { signerName: name, strokes, aspectMilli: 3000, online: w.online.value });
+      span?.end('success', { signal: w.online.value ? 'online' : 'offline' });
+      if (o.revisionOf) w.telemetry.log('replace_done', { outcome: 'success' });
       go(`/signed/${o.orderKey}`, true);
     } catch {
       setFailed(true);
@@ -254,9 +258,10 @@ export function SignedExtra(p: { orderKey: string }) {
       <h2 id="sheet-title">{o.displayLabel}</h2>
       {o.status === 'signed' ? (
         <>
-          <button class="full" onClick={async () => { close(); const d = await db.newDraft(o.jobKey, o.ask, o); go(`/card/${d.orderKey}`); }}>{t('extra.replace')}</button>
+          <button class="full" onClick={async () => { close(); app.w.telemetry.log('replace_start'); const d = await db.newDraft(o.jobKey, o.ask, o); go(`/card/${d.orderKey}`); }}>{t('extra.replace')}</button>
           <button class="full danger" onClick={async () => {
             close();
+            const vs = begin(app.w.telemetry, 'void');
             let why = '';
             const yes = await openSheet<boolean>((c2) => (
               <div class="stack">
@@ -265,7 +270,7 @@ export function SignedExtra(p: { orderKey: string }) {
                 <div class="row end"><button onClick={() => c2(false)}>{t('extra.keepIt')}</button><button class="primary danger" onClick={() => { if (why.trim()) c2(true); }}>{t('extra.voidIt')}</button></div>
               </div>
             ));
-            if (yes && why.trim()) await db.voidOrder(o.orderKey, why.trim());
+            if (yes && why.trim()) { await db.voidOrder(o.orderKey, why.trim()); vs.end('success'); } else vs.end('cancelled');
           }}>{t('extra.void')}</button>
         </>
       ) : null}

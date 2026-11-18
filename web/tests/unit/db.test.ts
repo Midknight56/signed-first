@@ -67,7 +67,7 @@ describe('drafts (spec 3.7 to 3.9, 6.10)', () => {
     expect(db.order(o.orderKey)!.detailsApprovedRevision).toBe(a.draftRevision);
     await db.setDays(o.orderKey, 2);
     expect(db.order(o.orderKey)!.detailsApprovedRevision).not.toBe(db.order(o.orderKey)!.draftRevision);
-    const applied = await db.applyDraft(o.orderKey, rev, { lines: [], dropped: 0, droppedLines: [], daysAdded: 0, failed: false }, 'ON_DEVICE', null);
+    const applied = await db.applyDraft(o.orderKey, rev, { lines: [], dropped: 0, droppedLines: [], leftOut: [], daysAdded: 0, failed: false }, 'ON_DEVICE', null);
     expect(applied).toBe(false);
     expect(db.order(o.orderKey)!.lines).toHaveLength(1);
   });
@@ -93,5 +93,106 @@ describe('drafts (spec 3.7 to 3.9, 6.10)', () => {
     expect(db.canDeleteJob(j.jobKey)).toBe(true);
     await db.deleteJob(j.jobKey);
     expect(db.openJobs().map((x) => x.name)).toEqual(['Whitfield basement']);
+  });
+});
+
+describe('review cases on the device store (spec 9.8)', () => {
+  const strokes = [{ p: [0, 0, 0, 60, 40, 10, 120, 0, 20, 180, 40, 30, 240, 0, 40, 300, 40, 50, 360, 0, 60, 420, 40, 70] }];
+  const sign = (key: string) => db.sign(key, db.snapshot(key)!, { signerName: 'Dana Whitfield', strokes, aspectMilli: 3000, online: false });
+  const signedOne = async () => {
+    await db.loadReadyWorkspace();
+    const job = db.jobs()[0]!;
+    const o = await db.newDraft(job.jobKey, 'move the outlet by the door');
+    await db.addLine(o.orderKey, { work: 'Move the outlet', trade: 'electrical', qtyMilli: 1000, unit: 'each', credit: false, taskItemId: 't-outlet-move' });
+    return { job, a: await sign(o.orderKey) };
+  };
+
+  it('V59: two replacements of one order: the first wins; the second is kept as a conflict; the job counts one', async () => {
+    const { job, a } = await signedOne();
+    const before = db.job(job.jobKey)!.rollup!;
+    const b = await db.newDraft(job.jobKey, a.ask, a);
+    const c = await db.newDraft(job.jobKey, a.ask, a);
+    await sign(b.orderKey);
+    await sign(c.orderKey);
+    expect(db.order(a.orderKey)!.status).toBe('void');
+    expect(db.order(a.orderKey)!.replacedBy).toBe(b.orderKey);
+    expect(db.order(c.orderKey)!.status).toBe('signed');
+    expect(db.journal(c.orderKey)!.state).toBe('conflict');
+    expect(await verifyRecord(db.savedRecord(db.order(c.orderKey)!)!)).toBe(true);
+    const after = db.job(job.jobKey)!.rollup!;
+    expect(after.signedCount).toBe(before.signedCount);
+    expect(after.signedTotalCents).toBe(before.signedTotalCents);
+  });
+
+  it('V29: a record signed offline is there after a reload of the same store', async () => {
+    const store = createMemoryStore();
+    db = new Db(store, { now, offsetMinutes: () => -300 });
+    await db.load();
+    const { a } = await signedOne();
+    const again = new Db(store, { now, offsetMinutes: () => -300 });
+    await again.load();
+    expect(again.order(a.orderKey)!.status).toBe('signed');
+    expect(again.journal(a.orderKey)!.state).toBe('local');
+    expect(await verifyRecord(again.savedRecord(again.order(a.orderKey)!)!)).toBe(true);
+  });
+
+  it('V31: renaming the job and the business after signing leaves the record and its hash unchanged', async () => {
+    const { job, a } = await signedOne();
+    const hash = a.signature!.recordHash;
+    await db.saveJob({ ...db.job(job.jobKey)!, name: 'New name', siteAddress: '1 Other St' });
+    const b = db.business()!;
+    await db.setup({ ...b, businessName: 'Another Name' } as any, false);
+    const now2 = db.order(a.orderKey)!;
+    expect(now2.signature!.recordHash).toBe(hash);
+    expect(now2.signedCoreJson).toBe(a.signedCoreJson);
+    expect(await verifyRecord(db.savedRecord(now2)!)).toBe(true);
+  });
+
+  it('V26: a draft answer that arrives after a hand edit is dropped; the hand edit stays', async () => {
+    await db.loadReadyWorkspace();
+    const o = await db.newDraft(db.jobs()[0]!.jobKey, 'move the outlet by the door');
+    const at = o.draftRevision;
+    await db.addLine(o.orderKey, { work: 'Hand line', trade: 'electrical', qtyMilli: 1000, unit: 'each', credit: false });
+    const late = { lines: [{ ...db.order(o.orderKey)!.lines[0]!, work: 'Model line' }], dropped: 0, droppedLines: [], leftOut: [], daysAdded: 0, failed: false };
+    expect(await db.applyDraft(o.orderKey, at, late, 'ON_DEVICE', null)).toBe(false);
+    expect(db.order(o.orderKey)!.lines.map((l) => l.work)).toEqual(['Hand line']);
+  });
+
+  it('V27 and V28: the signing snapshot does not change when the note or the rates change after Sign opens', async () => {
+    await db.loadReadyWorkspace();
+    const o = await db.newDraft(db.jobs()[0]!.jobKey, 'move the outlet by the door');
+    await db.addLine(o.orderKey, { work: 'Move the outlet', trade: 'electrical', qtyMilli: 1000, unit: 'each', credit: false, taskItemId: 't-outlet-move' });
+    const snap = db.snapshot(o.orderKey)!;
+    const copy = JSON.parse(JSON.stringify(snap));
+    await db.setIntro(o.orderKey, 'A new introduction.', 'ON_DEVICE');
+    const b = db.business()!;
+    await db.saveRates({ currency: b.currency, taxLabel: b.taxLabel, taxBp: b.taxBp, markupBp: b.markupBp, tradeRates: { ...b.tradeRates, electrical: 20000 } });
+    expect(snap).toEqual(copy);
+    const signed = await db.sign(o.orderKey, snap, { signerName: 'Dana Whitfield', strokes, aspectMilli: 3000, online: false });
+    expect(signed.totals).toEqual(copy.totals);
+    expect(signed.note!.text).toBe(copy.noteText);
+  });
+});
+
+describe('V54: storage that fails (spec 9.8)', () => {
+  const strokes = [{ p: [0, 0, 0, 60, 40, 10, 120, 0, 20, 180, 40, 30, 240, 0, 40, 300, 40, 50, 360, 0, 60, 420, 40, 70] }];
+  it('a failed write is an error and leaves nothing changed in memory; signing keeps the draft and no journal entry', async () => {
+    const inner = createMemoryStore();
+    let full = false;
+    const store = { ...inner, async set(k: string, v: unknown) { if (full) throw new Error('QuotaExceededError'); return inner.set(k, v); } };
+    db = new Db(store, { now, offsetMinutes: () => -300 });
+    await db.load();
+    await db.loadReadyWorkspace();
+    const o = await db.newDraft(db.jobs()[0]!.jobKey, 'move the outlet by the door');
+    await db.addLine(o.orderKey, { work: 'Move the outlet', trade: 'electrical', qtyMilli: 1000, unit: 'each', credit: false, taskItemId: 't-outlet-move' });
+    const before = db.order(o.orderKey)!;
+    const journalBefore = Object.keys(db.state.value.journal).length;
+    full = true;
+    await expect(db.addLine(o.orderKey, { work: 'Second', trade: 'electrical', qtyMilli: 1000, unit: 'each', credit: false })).rejects.toThrow();
+    expect(db.order(o.orderKey)).toEqual(before);
+    await expect(db.sign(o.orderKey, db.snapshot(o.orderKey)!, { signerName: 'Dana Whitfield', strokes, aspectMilli: 3000, online: false })).rejects.toThrow();
+    expect(db.order(o.orderKey)!.status).toBe('draft');
+    expect(Object.keys(db.state.value.journal)).toHaveLength(journalBefore);
+    expect(db.journal(o.orderKey)).toBeUndefined();
   });
 });

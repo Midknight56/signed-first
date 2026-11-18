@@ -1,0 +1,7 @@
+{
+  "feature": "scope_draft",
+  "case": "g17c",
+  "source": "ON_DEVICE",
+  "note": "Rebuilt from the device run pictures of 17 Nov 2026 (8:34 PM and 8:41 PM): the raw text was not logged.",
+  "raw": "{\"lines\": [{\"work\": \"add one day of drywall patching\", \"source\": \"adds one day\", \"trade\": \"drywall\", \"qty\": 1, \"unit\": \"lot\", \"credit\": false, \"materials\": []}]}"
+}

@@ -21,6 +21,12 @@ no window; a Steam, Epic, Xbox or Riot game folder; a window that covers a whole
 `_common.mjs` runs it and stops with exit 3 and `<name>: NOT RUN: game up`, the same code as the memory floor. A check
 that cannot run also stops with 3. On a Mac or Linux it does nothing.
 
+The owner's override (his words, 17 Nov 2026, 9:20 PM: "ok keep them working, they can open a window on the other
+monitor"): with `GAME_GUARD_ALLOW=1` in the environment, a game up no longer stops the run. It prints
+`<name>: game up, allowed by owner 17 Nov` and goes on. It still stops with exit 3 when free memory is under 8 GB
+(`GAME_GUARD_MIN_FREE_GB` changes the floor), and a check that cannot run still stops. Only the exact value `1`
+allows. A window the run opens goes on the side monitor.
+
 Call it first in every whole gate (a script that runs all suites) and every script that opens a browser:
 
 ```js
@@ -120,3 +126,58 @@ node tools/gates/layout_gate.mjs
 ```
 
 One route only: `node tools/gates/layout_gate.mjs --only settings`.
+
+## wiring_gate: the model features are real, not a mock
+
+`node tools/gates/wiring_gate.mjs` checks each platform on its own and prints one line per platform:
+`wiring_gate [web]: PASS` or `wiring_gate [android]: FAIL (n)`. It fails on:
+
+- **feature-no-caller**: a model feature is registered (a `{ id, mode }` spec on the web, `Feature(id, Mode.X, ...)`
+  on Android) but no screen reaches a call that passes its id. The gate follows callers function by function from
+  the call up to screen code (a `.tsx` file or a `screens`, `ui` or `components` folder; on Android a `ui` folder or
+  a `@Composable` file). A function only a test calls does not count. A screen that only compares or lists the id
+  (a ledger filter) does not count.
+- **model-name-in-ui**: a model id such as `gemini-2.5-flash` typed in screen code. Read model names from Remote
+  Config or the model's own answer.
+- **fixed-date**: a fixed date such as `"2026-11-17"` in code that ships. Use the clock.
+
+Check functions that nothing calls (`checkF1` and the like) print as `WARN`; they do not fail the gate.
+Test code is skipped: the folders `test`, `tests`, `__tests__`, `e2e`, `fixtures`, `testing`, `dev`, `mocks`,
+`androidTest`, `src/test`, and files named `*.test.*`, `*.spec.*`, `*Test.kt` or with fake, demo, mock, stub, seed
+or testModel in the name.
+
+Flags: `--platform web` or `--platform android` checks one; `--changed origin/main` checks only the platforms the
+change touches (a web only change passes on its own web result while Android is red); `--json` prints one row per
+problem with `platform`, `rule`, `file`, `line` and `detail`.
+
+A real exception goes in `kit.gates.json`, with its reason, and the gate prints it as `ALLOWED` each run:
+`"wiringAllow": [{ "rule": "fixed-date", "file": "web/src/logic/exportPdf.ts", "text": "2026-01-01", "why": "..." }]`.
+An entry with no `why` is a setup error (exit 2).
+
+### wiring_gate on iPhone (`--platform ios`)
+
+Features are found three ways: `FeatureSpec(id: "F8_price")`; a spec helper (a function whose `FeatureSpec` takes its
+own parameter) called with a string (`textSpec("F3_note")`, `spec("c1_read")`); or with an enum case
+(`spec(.scopeDraft)`), where every case of that enum and every `case "c4_read_whole":` inside the helper counts as a
+declared feature. Screen code is a `Screens`, `UI` or `Views` folder or a file with a `View`. Code inside `#if DEBUG`
+(the `#else` branch ships) and inside `#Preview` blocks does not ship, so it is neither a caller nor a problem. Test
+targets (`*Tests/`) and the vendored `Kit/` are skipped. One more rule on iPhone:
+
+- **release-fake**: a `Fake`, `Demo`, `Mock` or `Stub` type, or `import HybridKitTesting`, outside `#if DEBUG`.
+
+## chrome_side (a real Chrome that never takes his game's focus)
+
+`node tools/gates/chrome_side.mjs --device` starts Chrome headless (no window at all) with a test profile, downloads
+Chrome's built-in model once if needed, and asks it one question with the page's network off, while `focus_log.ps1`
+records the foreground window every 250 ms and on every change. `--prove --method all` compares the ways to start it.
+Results on 17 Nov with a game up: headless 0 focus changes in 60 s and the model answered offline; every windowed way
+logged one short foreground change when its window was made. So device proofs run headless. Scripts import
+`startSideChrome` and attach Playwright with `connectOverCDP`.
+
+### wiring_gate counts only a call path
+
+A feature reaches a screen only when its id is passed to a router call that runs the model (`run`, `runChecked`,
+`text`, `obj`, `objChecked`, `checked`, `stream`), or to an app function that passes that parameter on to one, and a
+screen calls that path. An id in a label table (`mapOf`, `listOf`, a `Map`, an object or dictionary key), a `when`
+label, a lookup such as `label(id)`, or a call that runs nothing (`willUseCloud`, `describe`, `plan`) does not count.
+On iPhone the spec must go into a run call, or into a `let` that a run call in the same function takes.

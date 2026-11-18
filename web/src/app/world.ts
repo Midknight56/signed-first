@@ -67,7 +67,8 @@ export interface World {
   cloud?: { erase(): Promise<void>; flush(): Promise<void> };
   sentLog: Preview;
   telemetry: Telemetry;
-  events: Array<{ name: string; params: Record<string, string | number>; at: number }>;
+  /** Counts only: no time, no id, no free text (spec 4.9, PRIVACY.md). */
+  events: Array<{ name: string; params: Record<string, string | number> }>;
   backend: AiBackend;
   auth: { kind: 'anon' | 'google' | 'none'; email?: string; ready: Promise<'signed_in' | 'needs_signal'>; linkGoogle(): Promise<'linked' | 'in_use' | 'cancelled' | 'other'>; signOut(): Promise<void> };
   cloudAccess: Signal<'ok' | 'failed'>;
@@ -128,15 +129,18 @@ export async function makeWorld(): Promise<World> {
   // Consent is asked by the app before every cloud call (spec 16 C2); this kit part only keeps the log of what went up.
   const sentLog = createPreview({ store: kv, ask: async () => 'not_now' });
   await sentLog.load();
-  const router = createRouter({ backend, config, gate, features: FEATURES, guard: schemaGuard(), ledger, signal: sig, preview: sentLog });
+  const baseRouter = createRouter({ backend, config, gate, features: FEATURES, guard: schemaGuard(), ledger, signal: sig, preview: sentLog });
+  // Dev server and test runs only (a release build drops this): keeps the last raw answers in memory for the device proof receipt.
+  const router = import.meta.env.DEV ? recordAnswers(baseRouter) : baseRouter;
   routerRef.r = router;
 
   const evts: World['events'] = [];
-  const telemetry = createTelemetry({
+  const base = createTelemetry({
     events: events as unknown as Record<string, Record<string, 'int' | string[]>>,
-    sink: (name, params) => { evts.unshift({ name, params, at: Date.now() }); evts.length = Math.min(evts.length, 500); },
+    sink: (name, params) => { evts.unshift({ name, params }); evts.length = Math.min(evts.length, 500); },
     strict: fake,
   });
+  const telemetry = guardCounts(base, fake);
 
   const configFetchedAt = signal<number | null>(null);
   const cloudAccess = signal<'ok' | 'failed'>('ok');
@@ -180,4 +184,46 @@ export async function fetchConfig(w: World): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** A number in an event is a count from 0 to 999, never an id or a time. Test builds throw; a release caps it. */
+export function guardCounts(t: Telemetry, strict: boolean): Telemetry {
+  return {
+    ...t,
+    log(name, params) {
+      if (!params) return t.log(name);
+      const out: Record<string, string | number> = {};
+      for (const [k, v] of Object.entries(params)) {
+        if (typeof v === 'number' && !(Number.isInteger(v) && v >= 0 && v <= 999)) {
+          if (strict) throw new Error(`event "${name}.${k}" holds ${v}; a count is a whole number from 0 to 999`);
+          out[k] = Math.min(999, Math.max(0, Math.round(v)));
+        } else out[k] = v;
+      }
+      return t.log(name, out);
+    },
+    refused: () => t.refused(),
+  };
+}
+
+export interface RawAnswer { feature: string; source: string; model: string | null; text: string }
+
+/** Keeps the last 20 raw model answers on globalThis.__modelAnswers, in memory only. Never sent, never stored. */
+export function recordAnswers(r: Router): Router {
+  const log: RawAnswer[] = [];
+  Object.assign(globalThis, { __modelAnswers: log });
+  const keep = <R extends { text?: unknown; source?: unknown; modelName?: unknown }>(feature: string, res: R): R => {
+    if (res && typeof res.text === 'string') {
+      log.push({ feature, source: String(res.source ?? ''), model: typeof res.modelName === 'string' ? res.modelName : null, text: res.text.slice(0, 20000) });
+      if (log.length > 20) log.splice(0, log.length - 20);
+    }
+    return res;
+  };
+  return {
+    run<T>(f: string, i: Parameters<Router['run']>[1], o?: Parameters<Router['run']>[2]) { return r.run<T>(f, i, o).then((res) => keep(f, res)); },
+    runChecked<T>(f: string, i: Parameters<Router['runChecked']>[1], o?: Parameters<Router['runChecked']>[2]) { return r.runChecked<T>(f, i, o as never).then((res) => keep(f, res as never) as typeof res); },
+    willUseCloud: (f, i, o) => r.willUseCloud(f, i, o),
+    describe: (f, i, o) => r.describe(f, i, o),
+    initializeDeviceModel: (cb) => r.initializeDeviceModel(cb),
+    feature: (id) => r.feature(id),
+  };
 }

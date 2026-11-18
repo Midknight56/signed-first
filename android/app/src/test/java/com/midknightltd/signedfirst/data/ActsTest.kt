@@ -184,4 +184,25 @@ class ActsTest {
         assertTrue(core.workspace.value.jobs.isEmpty())
         assertTrue(core.workspace.value.book.isEmpty())
     }
-}
+
+    /** A greyed Get it signed points to the place that needs the person, in the same order as its words. */
+    @Test fun eachBlockerPointsToItsPlace() = runTest {
+        val core = DebugWorld(backgroundScope).core
+        assertTrue(core.loadReadyWorkspace())
+        val job = core.workspace.value.jobs.values.first()
+        val draft = core.makeDraft(job, "x")!!
+        assertEquals(SignFix.AddLine, core.signFix(core.workspace.value.order(draft.id)!!))
+
+        val line = Line(id = "l1", work = "Do a thing", source = "", trade = "electrical", qtyMilli = 1000L, unit = "each")
+        assertTrue(core.saveOrder(draft.copy(lines = listOf(line))))
+        assertEquals(SignFix.OnLine("l1", "hours"), core.signFix(core.workspace.value.order(draft.id)!!))
+
+        val timed = core.workspace.value.order(draft.id)!!
+        assertTrue(core.saveOrder(timed.copy(lines = listOf(timed.lines[0].copy(minutes = 60L, minutesFrom = "typed")))))
+        val needsDetails = core.workspace.value.order(draft.id)!!
+        assertEquals("block.details", core.signBlocker(needsDetails))
+        assertEquals(SignFix.Details, core.signFix(needsDetails))
+
+        core.approveDetails(needsDetails)
+        assertNull(core.signFix(core.workspace.value.order(draft.id)!!))
+    }}

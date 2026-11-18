@@ -9,6 +9,7 @@ import type { Currency, Line, Rates, Totals } from '../domain/types';
 import type { Stroke } from '../domain/signing';
 import { APPROVAL_TEXT } from './record';
 import { app } from '../ui/core';
+import { within } from './track';
 import type { Order } from './db';
 
 export interface PdfSource {
@@ -133,7 +134,11 @@ export async function missingGlyphs(texts: string[]): Promise<string[]> {
   return [...bad];
 }
 
-export async function renderPdf(items: PdfItem[], footer: { label: string; orderKey: string; hash?: string } | null, currency: Currency, title: string): Promise<Uint8Array> {
+export async function renderPdf(...a: Parameters<typeof renderPdfRun>): Promise<Uint8Array> {
+  return within(app.w.telemetry, 'pdf', () => renderPdfRun(...a));
+}
+
+async function renderPdfRun(items: PdfItem[], footer: { label: string; orderKey: string; hash?: string } | null, currency: Currency, title: string): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(title);
   doc.setProducer('Signed First');
@@ -233,6 +238,7 @@ async function deliver(bytes: Uint8Array | string, name: string, type: string): 
   const file = new File([blob], name, { type });
   const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
   if (nav.share && nav.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
+    if (type === 'application/pdf') app.w.telemetry.log('pdf_share');
     try { await nav.share({ files: [file], title: name }); return 'shared'; } catch { /* fall back to a download */ }
   }
   const a = document.createElement('a');

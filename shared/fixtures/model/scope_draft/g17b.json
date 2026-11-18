@@ -1,0 +1,7 @@
+{
+  "feature": "scope_draft",
+  "case": "g17b",
+  "source": "ON_DEVICE",
+  "note": "Rebuilt from the device run pictures of 17 Nov 2026 (8:34 PM and 8:41 PM): the raw text was not logged.",
+  "raw": "{\"lines\": [{\"work\": \"add pot lights\", \"source\": \"add two pot lights in the hall\", \"trade\": \"electrical\", \"qty\": 2, \"unit\": \"each\", \"credit\": false, \"materials\": [{\"name\": \"Pot light fixtures\", \"qty\": 1, \"unit\": \"each\", \"clientSupplies\": true}], \"hours\": 3}, {\"work\": \"add one day\", \"source\": \"adds one day\", \"trade\": \"hvac\", \"qty\": 1, \"unit\": \"hour\", \"credit\": false, \"materials\": [], \"days\": 1}]}"
+}

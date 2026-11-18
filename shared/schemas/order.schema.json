@@ -81,6 +81,36 @@
         "maxLength": 200
       }
     },
+    "leftOut": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "work",
+          "why"
+        ],
+        "properties": {
+          "work": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "why": {
+            "enum": [
+              "time",
+              "repeat",
+              "supplies"
+            ]
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          }
+        }
+      }
+    },
     "draftRevision": {
       "type": "integer",
       "minimum": 0,

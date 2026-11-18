@@ -1,6 +1,7 @@
 // 3.16 Contract clause, 3.17 Settings, 3.18 Models, 3.19 Account, 3.20 What goes up, 3.21 Ledger, 3.22 Delete my data, 3.23 About.
 import { useEffect, useState } from 'preact/hooks';
-import { app, t, go, TopBar, confirmSheet, openSheet, SourceChip, sourceKind, waitingCount } from '../core';
+import { app, t, go, TopBar, confirmSheet, openSheet, SourceChip, sourceKind, waitingCount, useView } from '../core';
+import { begin } from '../../app/track';
 import { fmtTime } from '../../domain/format';
 import { fetchConfig } from '../../app/world';
 import { cloudWords } from './draft';
@@ -111,6 +112,7 @@ export function Models() {
       await db.setPrefs({ adult: true });
     }
     w.config.setUserCloudSwitch(on);
+    w.telemetry.log('cloud_switch', { on: String(on) });
     await db.setPrefs({ cloudSwitch: on });
     bump((x) => x + 1);
   };
@@ -152,7 +154,9 @@ export function Account() {
   const linked = w.auth.kind === 'google';
   const link = async () => {
     setBusy(true); setErr(false);
+    const span = begin(w.telemetry, 'link_google');
     const r = await w.auth.linkGoogle();
+    span.end(r === 'linked' ? 'success' : r === 'cancelled' ? 'cancelled' : 'failed');
     setBusy(false);
     if (r === 'in_use') await openSheet((close) => <div class="stack"><h2 id="sheet-title">{t('account.used')}</h2><div class="row end"><button class="primary" onClick={() => close()}>{t('common.ok')}</button></div></div>);
     else if (r === 'other') setErr(true);
@@ -217,6 +221,7 @@ export function WhatGoesUp() {
   const w = app.w;
   const db = w.db;
   const [tab, setTab] = useState<'req' | 'sync'>('req');
+  useView('what_goes_up_view');
   const [jobs, setJobs] = useState<QJob[]>([]);
   const [fails, setFails] = useState<LedgerEntry[]>([]);
   useEffect(() => {
@@ -231,6 +236,7 @@ export function WhatGoesUp() {
     const p = j.payload as { prompt: string; words?: string } | null;
     if (!p) return;
     let words = p.words ?? '';
+    const span = begin(w.telemetry, 'payload_edit');
     const ok = await openSheet<boolean>((close) => (
       <div class="stack">
         <h2 id="sheet-title">{t('preview.edit')}</h2>
@@ -238,6 +244,7 @@ export function WhatGoesUp() {
         <div class="row end"><button onClick={() => close(false)}>{t('common.cancel')}</button><button class="primary" onClick={() => close(true)}>{t('common.save')}</button></div>
       </div>
     ));
+    span.end(ok ? 'success' : 'cancelled', { feature: j.feature === 'scope_draft' ? 'draft' : j.feature === 'clause_cards' ? 'clause' : j.feature === 'job_summary' ? 'job_summary' : 'second_reader' });
     if (ok && p.words !== undefined) {
       const prompt = p.prompt.replace(`"""${p.words}"""`, `"""${words}"""`);
       await w.queue.edit(j.id, { ...(j.payload as object), prompt, words } as never, new TextEncoder().encode(prompt).length);
@@ -301,6 +308,7 @@ export function WhatGoesUp() {
 export function LedgerScreen() {
   const w = app.w;
   const db = w.db;
+  useView('ledger_view');
   const [rows, setRows] = useState<LedgerEntry[] | null>(null);
   const [leftOut, setLeftOut] = useState(0);
   useEffect(() => {
@@ -358,7 +366,9 @@ export function DeleteData() {
   const [state, setState] = useState<'idle' | 'deleting' | 'paused'>('idle');
   const online = w.online.value;
   const go1 = async () => {
+    w.telemetry.log('delete_data_start');
     if (!(await confirmSheet(t('delete.confirm'), t('delete.go'), t('delete.keep'), true))) return;
+    w.events.length = 0;
     setState('deleting');
     try {
       const { eraseCloud } = await import('../../app/erase');

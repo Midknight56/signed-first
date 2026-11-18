@@ -1,0 +1,7 @@
+{
+  "feature": "scope_draft",
+  "case": "g18b",
+  "source": "ON_DEVICE",
+  "note": "Control: the fixtures line repeats line 1 (its material); the outlet line is real work and stays.",
+  "raw": "{\"lines\": [{\"work\": \"Install pot lights in the hall\", \"source\": \"add two pot lights in the hall\", \"trade\": \"electrical\", \"qty\": 2, \"unit\": \"each\", \"credit\": false, \"materials\": [{\"name\": \"Pot light fixture\", \"qty\": 2, \"unit\": \"each\", \"clientSupplies\": true}]}, {\"work\": \"Install fixtures\", \"source\": \"client supplies fixtures\", \"trade\": \"electrical\", \"qty\": 2, \"unit\": \"each\", \"credit\": false, \"materials\": []}, {\"work\": \"Move the outlet\", \"source\": \"move the outlet by the door\", \"trade\": \"electrical\", \"qty\": 1, \"unit\": \"each\", \"credit\": false, \"materials\": []}]}"
+}

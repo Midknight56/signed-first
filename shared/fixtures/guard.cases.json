@@ -397,6 +397,101 @@
       "dropped": 0,
       "daysAdded": 0,
       "why": "the model's days are ignored when the ask states none"
+    },
+    {
+      "id": "G17",
+      "ask": "add two pot lights in the hall, client supplies fixtures, adds one day",
+      "reply": "model/scope_draft/g17.json",
+      "keptWorks": [
+        "install pot lights"
+      ],
+      "dropped": 1,
+      "droppedLines": [],
+      "daysAdded": 1,
+      "leftOut": [
+        {
+          "work": "add one day",
+          "why": "time"
+        }
+      ]
+    },
+    {
+      "id": "G17b",
+      "ask": "add two pot lights in the hall, client supplies fixtures, adds one day",
+      "reply": "model/scope_draft/g17b.json",
+      "keptWorks": [
+        "add pot lights"
+      ],
+      "dropped": 1,
+      "droppedLines": [],
+      "daysAdded": 1,
+      "trades": [
+        "carpentry",
+        "electrical",
+        "plumbing",
+        "drywall",
+        "flooring",
+        "demolition",
+        "hvac"
+      ],
+      "leftOut": [
+        {
+          "work": "add one day",
+          "why": "time"
+        }
+      ]
+    },
+    {
+      "id": "G17c",
+      "ask": "adds one day",
+      "reply": "model/scope_draft/g17c.json",
+      "keptWorks": [
+        "add one day of drywall patching"
+      ],
+      "dropped": 0,
+      "droppedLines": [],
+      "daysAdded": 1,
+      "leftOut": []
+    },
+    {
+      "id": "G18",
+      "ask": "add two pot lights in the hall, client supplies fixtures, adds one day",
+      "reply": "model/scope_draft/g18.json",
+      "keptWorks": [
+        "install pot lights"
+      ],
+      "dropped": 2,
+      "droppedLines": [],
+      "leftOut": [
+        {
+          "work": "install fixtures",
+          "why": "supplies"
+        },
+        {
+          "work": "adds one day",
+          "why": "time"
+        }
+      ],
+      "daysAdded": 1
+    },
+    {
+      "id": "G18b",
+      "ask": "add two pot lights in the hall, client supplies fixtures, move the outlet by the door",
+      "reply": "model/scope_draft/g18b.json",
+      "keptWorks": [
+        "Install pot lights in the hall",
+        "Move the outlet"
+      ],
+      "dropped": 1,
+      "droppedLines": [],
+      "leftOut": [
+        {
+          "work": "Install fixtures",
+          "why": "repeat",
+          "line": 1
+        }
+      ],
+      "daysAdded": 0
     }
   ],
   "reader": [
