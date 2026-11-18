@@ -149,33 +149,29 @@ fun PriceCardScreen(
             }
         } else if (order.lines.isNotEmpty()) {
             order.lines.forEach { line ->
-                val lineCents = line.calc?.lineCents ?: 0L
+                val cur = order.rates.currency
                 PaperCard(onClick = { onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = line.id)) }) {
+                    // Spec 3.8 item 2, as web draws it: the work and its sub rows on the left, the line total or one
+                    // needs chip on the right.
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
+                        verticalAlignment = Alignment.Top,
                     ) {
-                        Text(line.work, style = Type.bodyStrong, modifier = Modifier.weight(1f))
-                        Text(Fmt.delta(lineCents, order.rates.currency), style = Type.label)
-                    }
-
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        val qty = "${line.qtyMilli / 1000L} ${line.unit}"
-                        Text("${tradeWord(line.trade)} • $qty", style = Type.small)
-                        if (line.minutes != null && line.minutes > 0L) {
-                            Text("${line.minutes}m", style = Type.small)
-                        }
-                    }
-
-                    if (line.needs.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(Tokens.tight)) {
-                            line.needs.forEach { need ->
-                                Chip(text = need, style = ChipStyle.Stamp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Tokens.tight)) {
+                            Text(line.work, style = Type.bodyStrong)
+                            Text(lineSubText(line), style = Type.small)
+                            line.materials.forEach { m -> Text(materialText(m, cur), style = Type.small) }
+                            if (line.bundledUnitCents > 0L) {
+                                Text(S("card.bundled", "money" to Fmt.money(line.calc?.materialsCents ?: 0L, cur)), style = Type.small)
                             }
+                        }
+                        val need = line.needs.firstOrNull()
+                        if (need != null) {
+                            Chip(text = needWords(need), style = ChipStyle.Stamp)
+                        } else {
+                            val cents = line.calc?.lineCents ?: 0L
+                            Text(if (line.credit) Fmt.delta(-kotlin.math.abs(cents), cur) else Fmt.money(cents, cur), style = Type.label)
                         }
                     }
                 }
@@ -565,4 +561,24 @@ fun LineEditScreen(
             )
         }
     }
+}
+
+/** Spec 3.8: a line's sub row, "2 x 1 h 30 min, Electrical" (web: card.lineSub). */
+fun lineSubText(line: Line): String =
+    S("card.lineSub", "qty" to com.midknightltd.signedfirst.logic.fmtQty(line.qtyMilli, line.unit), "hours" to (line.minutes?.let { com.midknightltd.signedfirst.logic.fmtHours(it) } ?: "?"), "trade" to tradeWord(line.trade))
+
+/** Spec 3.8: one material's sub row, "Pot light fixture x 2, client supplies" or "Wire x 3 m, $4.00". */
+fun materialText(m: Material, cur: String): String {
+    val qty = com.midknightltd.signedfirst.logic.fmtQty(m.qtyMilli, m.unit)
+    return if (m.clientSupplies) S("card.materialClient", "name" to m.name, "qty" to qty)
+    else S("card.materialPriced", "name" to m.name, "qty" to qty, "money" to (m.unitPriceCents?.let { Fmt.money(it, cur) } ?: "?"))
+}
+
+/** Spec 3.8: a needs code in words ("hours" is "Add hours"); web's needLabel. */
+fun needWords(need: String): String = when (need) {
+    "hours" -> S("card.needs.hours")
+    "trade" -> S("card.needs.trade")
+    "credit" -> S("card.needs.credit")
+    "confirm" -> S("card.needs.confirm")
+    else -> S("card.needs.price")
 }
