@@ -89,12 +89,14 @@ fun paperButtonLook(kind: PaperButtonKind, enabled: Boolean, pressed: Boolean = 
     if (!enabled) return ButtonLook(Tokens.offFill, Tokens.ink, Tokens.ink, dashed = true)
     val bg = when (kind) {
         PaperButtonKind.Primary -> if (!enabled) Tokens.ruleWash else if (pressed) Tokens.inkSoft else Tokens.ink
-        PaperButtonKind.Secondary, PaperButtonKind.Danger -> if (pressed) Tokens.ruleWash else Tokens.sheet
+        PaperButtonKind.Secondary -> if (pressed) Tokens.ruleWash else Tokens.sheet
+        // Pressed red turns solid red with white words (5.2 to 1); red on the pale blue read 4.4.
+        PaperButtonKind.Danger -> if (pressed) Tokens.stamp else Tokens.sheet
         PaperButtonKind.Text -> if (pressed) Tokens.ruleWash else Color.Transparent
     }
     val fg = when (kind) {
         PaperButtonKind.Primary -> if (enabled) Tokens.paper else Tokens.inkSoft
-        PaperButtonKind.Danger -> Tokens.stamp
+        PaperButtonKind.Danger -> if (pressed) Tokens.sheet else Tokens.stamp
         else -> Tokens.ink
     }
     val border = when (kind) {
@@ -454,7 +456,7 @@ fun SFField(
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (value.isEmpty() && placeholder.isNotEmpty()) {
-                        Text(placeholder, style = Type.body.copy(color = Tokens.inkFaint))
+                        Text(placeholder, style = Type.body.copy(color = Tokens.placeholder))
                     }
                     innerTextField()
                 }
