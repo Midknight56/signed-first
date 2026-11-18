@@ -90,7 +90,7 @@ fun HomeScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 40.dp),
+                    .padding(vertical = Tokens.emptyPad),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Tokens.gap),
             ) {

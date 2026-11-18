@@ -1003,7 +1003,10 @@ fun Core.draftExtra(orderId: String) {
                     currency = order.rates.currency,
                 )
                 val checked = checkScopeDraft(res.reply.text, context)
-                if (checked.failed || checked.lines.isEmpty()) {
+                if (checked.failed) {
+                    // An answer that fails the check is an error, never "nothing found".
+                    setDraftRun(orderId, DraftRun(DraftRun.Phase.Failed, order.draftRevision))
+                } else if (checked.lines.isEmpty()) {
                     setDraftRun(orderId, DraftRun(DraftRun.Phase.NothingFound(canAskCloud = online && !willCloud), order.draftRevision))
                 } else {
                     var updated = order.copy(

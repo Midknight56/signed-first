@@ -61,7 +61,7 @@ fun TopBar(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = Tokens.edge, vertical = 6.dp),
+                .padding(horizontal = Tokens.edge, vertical = Tokens.tight),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
         ) {
@@ -73,7 +73,7 @@ fun TopBar(
                         .clickable(role = Role.Button, onClick = onBack),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("‹", style = Type.title.copy(fontSize = 28.sp))
+                    Text("‹", style = Type.backMark)
                 }
             }
             Text(
@@ -83,9 +83,18 @@ fun TopBar(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = if (onBack == null) 4.dp else 0.dp),
+                    .padding(start = if (onBack == null) Tokens.nudge else Tokens.none),
             )
-            if (syncWords != null) {
+            actions?.invoke()
+        }
+        // The sync chip has its own row, so a long title is never cut short on a small phone.
+        if (syncWords != null) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = Tokens.edge, end = Tokens.edge, bottom = Tokens.pad),
+                horizontalArrangement = Arrangement.End,
+            ) {
                 SyncChip(
                     words = syncWords,
                     online = online,
@@ -93,7 +102,6 @@ fun TopBar(
                     onClick = onSyncClick,
                 )
             }
-            actions?.invoke()
         }
         Perforation(Modifier.padding(horizontal = Tokens.edge))
     }
@@ -116,7 +124,7 @@ fun BottomBar(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Tokens.edge)
-                .padding(bottom = 6.dp),
+                .padding(bottom = Tokens.tight),
             horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -139,12 +147,12 @@ fun BottomBar(
                         .border(Tokens.outline, borderCol, shape)
                         .clickable(role = Role.Tab) { onTab(tab) }
                         .testTag("tab:${tab.name.lowercase()}")
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = Tokens.pad, vertical = Tokens.tight),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = label,
-                        style = Type.label.copy(fontSize = 13.sp, color = Tokens.ink),
+                        style = Type.chip.copy(color = Tokens.ink),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
@@ -209,7 +217,7 @@ fun ScreenScaffold(
                 Modifier
                     .fillMaxWidth()
                     .background(Tokens.paper)
-                    .padding(horizontal = Tokens.edge, vertical = 8.dp),
+                    .padding(horizontal = Tokens.edge, vertical = Tokens.pad),
             ) {
                 bottomBarAction()
             }

@@ -70,4 +70,6 @@ object Type {
         lineHeight = 16.sp,
         color = Tokens.inkSoft,
     )
+    val backMark get() = title.copy(fontSize = 28.sp)
+    val chip get() = label.copy(fontSize = 13.sp)
 }

@@ -109,7 +109,7 @@ fun PriceCardScreen(
                     }
 
                     if (line.needs.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Tokens.tight)) {
                             line.needs.forEach { need ->
                                 Chip(text = need, style = ChipStyle.Stamp)
                             }

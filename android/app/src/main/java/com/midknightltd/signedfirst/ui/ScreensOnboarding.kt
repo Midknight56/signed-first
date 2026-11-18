@@ -83,13 +83,13 @@ fun TourScreen(core: Core, onComplete: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            BookDrawing(Modifier.padding(bottom = 24.dp))
+            BookDrawing(Modifier.padding(bottom = Tokens.hero))
 
             Text(
                 text = S(cards[page].first),
                 style = Type.titleLarge,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(bottom = 12.dp),
+                modifier = Modifier.padding(bottom = Tokens.gap),
             )
             Text(
                 text = S(cards[page].second),
@@ -102,14 +102,14 @@ fun TourScreen(core: Core, onComplete: () -> Unit) {
         Column(
             Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(Tokens.edge),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.pad)) {
                 for (i in cards.indices) {
                     val active = i == page
                     Box(
                         Modifier
-                            .size(10.dp)
+                            .size(Tokens.dot)
                             .background(if (active) Tokens.ink else Tokens.rule, CircleShape),
                     )
                 }
@@ -193,10 +193,10 @@ fun SetupScreen(
                         .background(if (selected) Tokens.copyWash else Tokens.sheet, RoundedCornerShape(Tokens.corner))
                         .border(Tokens.outline, if (selected) Tokens.copy else Tokens.rule, RoundedCornerShape(Tokens.corner))
                         .clickable(role = Role.RadioButton) { currency = cur }
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                        .padding(horizontal = Tokens.pad, vertical = Tokens.pad),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(cur, style = Type.label.copy(fontSize = 13.sp))
+                    Text(cur, style = Type.chip)
                 }
             }
         }

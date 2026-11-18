@@ -206,10 +206,10 @@ fun PriceItemEditScreen(
                         .background(if (selected) Tokens.copyWash else Tokens.sheet, RoundedCornerShape(Tokens.corner))
                         .border(Tokens.outline, if (selected) Tokens.copy else Tokens.rule, RoundedCornerShape(Tokens.corner))
                         .clickable(role = Role.RadioButton) { kind = k }
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                        .padding(horizontal = Tokens.pad, vertical = Tokens.pad),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(label, style = Type.label.copy(fontSize = 13.sp))
+                    Text(label, style = Type.chip)
                 }
             }
         }

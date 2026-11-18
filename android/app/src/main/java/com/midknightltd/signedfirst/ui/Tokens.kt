@@ -30,5 +30,11 @@ object Tokens {
     val pad = 8.dp
     val touch = 48.dp
     val corner = 4.dp
+    val tight = 6.dp
+    val nudge = 4.dp
+    val none = 0.dp
+    val dot = 10.dp
+    val hero = 24.dp
+    val emptyPad = 40.dp
     val outline = 1.5.dp
 }

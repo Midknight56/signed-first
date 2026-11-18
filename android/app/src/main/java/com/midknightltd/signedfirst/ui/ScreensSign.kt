@@ -176,9 +176,9 @@ fun SignedScreen(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(vertical = 24.dp),
+                .padding(vertical = Tokens.hero),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(Tokens.edge),
         ) {
             StampBox(
                 text = S("signed.stamp"),
