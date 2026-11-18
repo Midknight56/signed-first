@@ -20,6 +20,7 @@ async function offlineWorld(answers: Array<object | string>) {
     prompts.push(input.prompt);
     const next = queue.shift() ?? '{"lines":[]}';
     // Chrome's model running past its output budget (seen on the device proof, 18 Nov).
+    if (next === '"SLOW"') { const e = new Error('no answer'); e.name = 'TimeoutError'; throw e; }
     if (next === '"RUNAWAY"') { const e = new Error('The response exceeded output limits and was truncated.'); e.name = 'QuotaExceededError'; throw e; }
     return { text: next, source: 'device' as const };
   };
@@ -59,4 +60,24 @@ it('a device answer that runs past its output budget gets one retry on the devic
   expect(prompts).toHaveLength(2);
   expect(prompts[1]!.startsWith('Your last answer broke this rule:')).toBe(true);
   expect(w.db.order(o.orderKey)!.lines.length).toBe(1);
+});
+
+it('a device draft that runs past its time gets one retry on the device, says so, and the good retry drafts', async () => {
+  const { w, ai, o, prompts } = await offlineWorld(['SLOW', { lines: [GOOD] }]);
+  let told = 0;
+  expect(await ai.draft(o.orderKey, { onRetry: () => { told++; } })).toBe('applied');
+  expect(prompts).toHaveLength(2);
+  expect(told).toBe(1);
+  expect(w.db.order(o.orderKey)!.lines.length).toBe(1);
+});
+
+it('two device timeouts: the draft fails after exactly one retry', async () => {
+  const { ai, o, prompts } = await offlineWorld(['SLOW', 'SLOW', 'SLOW']);
+  expect(await ai.draft(o.orderKey)).toBe('failed');
+  expect(prompts).toHaveLength(2);
+});
+
+it('the device time for a draft is 45 seconds, so the worst case with the retry is 90 (lead pick, 18 Nov; judge laptops are slower)', async () => {
+  const { w } = await offlineWorld([]);
+  expect(w.router.feature('scope_draft').deviceTimeoutMs).toBe(45000);
 });

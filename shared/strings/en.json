@@ -130,6 +130,7 @@
   "card.total": "Total",
   "card.totalNotReady": "Total not ready",
   "card.tryingAnother": "Trying another cloud model.",
+  "card.tryingAgain": "That took a while. Trying once more.",
   "card.waitingSignal": "Waiting for signal",
   "chip.byApp": "By the app",
   "chip.inCloud": "In the cloud",

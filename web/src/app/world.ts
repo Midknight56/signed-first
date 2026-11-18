@@ -24,7 +24,7 @@ export type FeatureId = 'client_line' | 'scope_draft' | 'client_summary' | 'seco
 /** Spec 5: the six calls and their modes. */
 export const FEATURES: FeatureSpec[] = [
   { id: 'client_line', mode: 'ONLY_ON_DEVICE', deviceOnly: true, modelListKey: 'cloud_model_list', output: 'json', schemaId: 'client-fields.schema.json' },
-  { id: 'scope_draft', mode: 'PREFER_ON_DEVICE', modelListKey: 'cloud_model_list', output: 'json', schemaId: 'scope-draft.schema.json', deviceTimeoutMs: 120000, cloudTimeoutMs: 45000 },
+  { id: 'scope_draft', mode: 'PREFER_ON_DEVICE', modelListKey: 'cloud_model_list', output: 'json', schemaId: 'scope-draft.schema.json', deviceTimeoutMs: 45000, cloudTimeoutMs: 45000 },
   { id: 'client_summary', mode: 'ONLY_ON_DEVICE', deviceOnly: true, modelListKey: 'cloud_model_list', output: 'text' },
   { id: 'second_reader', mode: 'ONLY_IN_CLOUD', modelListKey: 'second_reader_model', output: 'json', schemaId: 'second-reader.schema.json', cloudTimeoutMs: 45000 },
   { id: 'clause_cards', mode: 'PREFER_IN_CLOUD', modelListKey: 'cloud_model_list', output: 'json', schemaId: 'clause-cards.schema.json', deviceTimeoutMs: 120000 },

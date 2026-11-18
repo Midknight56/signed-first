@@ -12,7 +12,7 @@ import type { World, FeatureId } from './world';
 import type { Job, Order, RunMeta } from './db';
 
 export type CloudFeature = 'scope_draft' | 'second_reader' | 'clause_cards' | 'job_summary';
-export type DraftOpts = { forceCloud?: boolean; quote?: string; signal?: AbortSignal; onRoute?: (r: 'device' | 'cloud') => void };
+export type DraftOpts = { forceCloud?: boolean; quote?: string; signal?: AbortSignal; onRoute?: (r: 'device' | 'cloud') => void; onRetry?: () => void };
 export type DraftResult = 'applied' | 'nothing' | 'failed' | 'quota' | 'hand' | 'queued' | 'cancelled' | 'stale' | 'noPath';
 
 export interface PreviewAsk {
@@ -149,7 +149,7 @@ export class Ai {
     const runDevice = async (): Promise<'applied' | 'nothing' | 'failed' | 'stale'> => {
       opts.onRoute?.('device');
       try {
-        const r = await this.runOnceMore('scope_draft', build(words).text, { mode: 'ONLY_ON_DEVICE', ...(opts.signal ? { signal: opts.signal } : {}) });
+        const r = await this.runOnceMore('scope_draft', build(words).text, { mode: 'ONLY_ON_DEVICE', ...(opts.signal ? { signal: opts.signal } : {}) }, opts.onRetry);
         return apply(r.text, r, db.order(orderKey)!.draftRevision);
       } catch (e) {
         if (opts.signal?.aborted) throw e;
@@ -184,7 +184,7 @@ export class Ai {
     opts.onRoute?.('cloud');
     try {
       const at = db.order(orderKey)!.draftRevision;
-      const r = await this.runOnceMore('scope_draft', build(words).text, { mode: device ? 'PREFER_ON_DEVICE' : 'ONLY_IN_CLOUD', consentGiven: true, ...(opts.signal ? { signal: opts.signal } : {}) });
+      const r = await this.runOnceMore('scope_draft', build(words).text, { mode: device ? 'PREFER_ON_DEVICE' : 'ONLY_IN_CLOUD', consentGiven: true, ...(opts.signal ? { signal: opts.signal } : {}) }, opts.onRetry);
       return apply(r.text, r, at);
     } catch (e) {
       if (opts.signal?.aborted) throw e;
@@ -196,16 +196,20 @@ export class Ai {
   }
 
   /** One call; an answer that breaks the schema gets one retry on the same side with the broken rule named first,
-   *  then fails (spec, plain code check step 2). A device answer cut off at its output budget gets the same one retry.
+   *  then fails (spec, plain code check step 2). A device answer cut off at its output budget or its time gets the same
+   *  one retry, and onRetry lets the card say it is trying once more.
    *  Any other error is thrown as it was. */
-  private async runOnceMore(feature: FeatureId, prompt: string, o: Parameters<World['router']['run']>[2] & object) {
+  private async runOnceMore(feature: FeatureId, prompt: string, o: Parameters<World['router']['run']>[2] & object, onRetry?: () => void) {
     try {
       return await this.w.router.run(feature, { prompt }, o);
     } catch (e) {
       // Chrome's model can run past its output budget (QuotaExceededError, too_big); that is random, so it gets the same one retry.
-      const runaway = e instanceof HybridError && e.kind === 'too_big' && e.source !== 'cloud';
+      // A device answer past its time (45 s for a draft, lead pick 18 Nov) is the same runaway, cut off by the clock.
+      const onDevice = e instanceof HybridError && e.source !== 'cloud';
+      const runaway = onDevice && ((e as HybridError).kind === 'too_big' || (e as HybridError).kind === 'timeout');
       if (!(e instanceof HybridError) || (e.kind !== 'bad_output' && !runaway) || o.signal?.aborted) throw e;
       const rule = runaway ? 'keep the answer short, at most 6 lines' : e.message.includes(': ') ? e.message.slice(e.message.indexOf(': ') + 2) : e.message;
+      onRetry?.();
       const side = e.source === 'cloud' ? 'ONLY_IN_CLOUD' : 'ONLY_ON_DEVICE';
       return this.w.router.run(feature, { prompt: `${schemaGuard().retryLine(rule)}
 
