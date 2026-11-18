@@ -4,6 +4,12 @@
 //  2. model-name-in-ui    no model id (gemini-2.5-flash and the like) is typed in screen code.
 //  3. fixed-date          no fixed date (2026-11-17) in code that ships. Test and dev files are skipped.
 //  4. release-fake       (ios) no Fake, Demo, Mock or Stub type and no `import HybridKitTesting` outside #if DEBUG.
+//  5. signal-real         a platform that builds a router or a queue follows the real network signal (iPhone PathSignal
+//                         or NWPathMonitor, Android AndroidSignal or a ConnectivityManager network callback, web
+//                         createSignalWatcher or the online and offline events), no fixed signal ships, and the web
+//                         router is given a signal. Why: Highwater's iPhone app always thought it had signal (18 Nov).
+//  6. queue-yes           on the kit with hasStandingYes: it is never a constant true (it reads a saved yes; false
+//                         passes), and every kit queue enqueue names approved (true when the person pressed Send).
 //  On ios, code inside #if DEBUG and #Preview blocks does not ship, so it counts as neither caller nor problem.
 //  Unused check functions (checkF1 and the like with no caller) are listed as WARN; they do not fail the gate.
 // Why: an Android app passed its tests with the router set up and no screen calling it (17 Nov).
@@ -1041,6 +1047,111 @@ function untilYesProblems(p, files) {
   return out;
 }
 
+// ---- rule signal-real ----
+const BUILDS = {
+  web: /\b(?:createRouter|createCloudQueue|initKit)\s*\(/,
+  android: /\b(?:HybridRouter|CloudQueue)\s*\(/,
+  ios: /\b(?:HybridRouter|CloudQueue)\s*\(/,
+};
+const REAL_SIGNAL = {
+  web: /\bcreateSignalWatcher\s*\(|\baddEventListener\s*\(\s*['"](?:online|offline)['"]/,
+  android: /\bAndroidSignal\s*\(|\bregister(?:Default)?NetworkCallback\s*\(/,
+  ios: /\bPathSignal\s*\(|\bNWPathMonitor\s*\(/,
+};
+const REAL_WORDS = {
+  web: 'createSignalWatcher or the online and offline events',
+  android: 'AndroidSignal or a ConnectivityManager network callback',
+  ios: 'PathSignal or NWPathMonitor',
+};
+const FIXED_SIGNAL = { web: /\bcreateManualSignal\s*\(/g, android: /\bFixedSignal\s*\(/g, ios: /\bFixedSignal\s*\(/g };
+// The event names are string contents, blanked in code: a hit counts when its call word is code, not a comment.
+const realAt = (file, re) => {
+  const g = new RegExp(re.source, 'g');
+  for (let m; (m = g.exec(file.text));) if (file.code.startsWith(m[0].slice(0, 6), m.index)) return true;
+  return false;
+};
+// A fixed signal on a test mode path only (`if (fake) { ... }`, `fake && x ? manual : watcher`) does not ship to a person.
+const TEST_MODE = /\b(?:fake|demo|isTest\w*|testMode|e2e|isE2e)\b/;
+function testModeAt(file, pos) {
+  const lineStart = file.code.lastIndexOf('\n', pos) + 1;
+  const before = file.code.slice(lineStart, pos);
+  if (/\?\s*$/.test(before) && TEST_MODE.test(before)) return true;
+  let depth = 0;
+  for (let i = pos - 1; i >= 0; i--) {
+    const c = file.code[i];
+    if (c === '}') depth++;
+    else if (c === '{') {
+      if (depth > 0) { depth--; continue; }
+      const head = file.code.slice(Math.max(0, i - 200), i);
+      const cut = Math.max(head.lastIndexOf(';'), head.lastIndexOf('{'));
+      const h = head.slice(cut + 1);
+      if (/\b(?:if|when)\b/.test(h) && TEST_MODE.test(h) && !/\belse\s*$/.test(h)) return true;
+    }
+  }
+  return false;
+}
+function signalProblems(p, files) {
+  const builds = files.find((f) => BUILDS[p].test(f.code));
+  if (!builds) return [];
+  const out = [];
+  for (const file of files) {
+    for (const m of file.code.matchAll(FIXED_SIGNAL[p])) {
+      if (testModeAt(file, m.index)) continue;
+      // The place that defines it (the kit itself, or a vendored copy of the kit) is not a use.
+      if (/\b(?:function|class|fun|struct)\s+$/.test(file.code.slice(Math.max(0, m.index - 20), m.index))) continue;
+      const line = lineOf(file.text, m.index);
+      const name = m[0].replace(/\s*\($/, '');
+      out.push({ platform: p, rule: 'signal-real', file: file.f, line, text: name,
+        detail: `a fixed signal ships: ${file.f}:${line} ${name} (the app would not follow the phone's real signal)` });
+    }
+  }
+  if (!files.some((f) => realAt(f, REAL_SIGNAL[p]))) {
+    const m = builds.code.match(BUILDS[p]);
+    const line = lineOf(builds.text, builds.code.indexOf(m[0]));
+    out.push({ platform: p, rule: 'signal-real', file: builds.f, line, text: 'signal',
+      detail: `no real network signal: ${builds.f}:${line} builds a router or queue, but no shipped code makes ${REAL_WORDS[p]} (with no signal the app still thinks it can reach the cloud)` });
+  }
+  if (p === 'web') {
+    for (const file of files) {
+      for (const m of file.code.matchAll(/\bcreateRouter\s*\(/g)) {
+        const open = m.index + m[0].length - 1;
+        const close = file.match.get(open);
+        if (close === undefined || /\bsignal\b/.test(file.code.slice(open, close))) continue;
+        const line = lineOf(file.text, m.index);
+        out.push({ platform: p, rule: 'signal-real', file: file.f, line, text: 'createRouter',
+          detail: `the router gets no signal: ${file.f}:${line} createRouter with no signal thinks it is always online` });
+      }
+    }
+  }
+  return out;
+}
+
+// ---- rule queue-yes ----
+const ALWAYS_YES = {
+  web: /\bhasStandingYes\s*:\s*(?:\([^)]*\)|[\w$]+)\s*=>\s*(?:true|\{\s*return\s+true\s*;?\s*\})(?![\w$\s]*[&|?.])/g,
+  android: /\bhasStandingYes\s*=\s*\{\s*(?:\w+\s*->\s*)?true\s*\}/g,
+  ios: /\bhasStandingYes\s*:\s*\{\s*(?:(?:_|\w+)\s+in\s+)?(?:return\s+)?true\s*\}/g,
+};
+function queueYesProblems(p, files) {
+  if (!files.some((f) => /\bhasStandingYes\b/.test(f.code))) return [];
+  const out = [];
+  for (const file of files) {
+    for (const m of file.code.matchAll(ALWAYS_YES[p])) {
+      const line = lineOf(file.text, m.index);
+      out.push({ platform: p, rule: 'queue-yes', file: file.f, line, text: 'hasStandingYes',
+        detail: `hasStandingYes is always true: ${file.f}:${line} sends every queued job with no yes; it must read a saved yes (false is fine)` });
+    }
+  }
+  for (const st of queueSites(files)) {
+    const open = st.f.code.indexOf('(', st.pos);
+    const close = st.f.match.get(open);
+    if (close === undefined || /\bapproved\b/.test(st.f.code.slice(open, close))) continue;
+    out.push({ platform: p, rule: 'queue-yes', file: st.f.f, line: st.line, text: st.name,
+      detail: `job ${st.name} is queued with no approved: ${st.f.f}:${st.line} (pass approved: true when the person pressed Send, else false)` });
+  }
+  return out;
+}
+
 function checkPlatform(p) {
   const { files, skipped } = loadPlatform(p);
   const problems = [];
@@ -1061,6 +1172,8 @@ function checkPlatform(p) {
   }
   problems.push(...consentProblems(p, files, cache));
   problems.push(...untilYesProblems(p, files));
+  problems.push(...signalProblems(p, files));
+  problems.push(...queueYesProblems(p, files));
   const queued = queueProblems(p, files);
   problems.push(...queued.problems);
   for (const file of files) {

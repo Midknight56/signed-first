@@ -21,6 +21,7 @@ export type FailureKind =
   | 'device_busy' // the on device model is busy
   | 'device_quota' // the on device model refused for battery or per app quota
   | 'background' // the page or app is not in front
+  | 'guardrail' // the model or its safety filter refused the content (a SAFETY stop, a blocked prompt): never asked again
   | 'bad_output' // the answer is not JSON, or fails the schema or the app check
   | 'timeout' // the time limit for the side ran out
   | 'cloud_off' // the cloud switch is off, or the region rule turns it off
@@ -161,6 +162,11 @@ export interface PayloadDescription {
   attachments: Array<{ mimeType: string; bytes: number; label?: string }>;
   /** UTF-8 bytes of the text plus the raw bytes of the attachments. */
   bytes: number;
+  /**
+   * False for a feature whose yes must be given for each payload (spec C 16.A7): the app's sheet shows no
+   * "do not ask again" box. Missing means true.
+   */
+  canRemember?: boolean;
   /** The cloud model that would get it first. */
   modelName: string | null;
 }

@@ -13,6 +13,9 @@ class GenAiException(private val code: Int) : Exception("genai $code") {
 /** The SDK's own constructors are internal; these carry the same simple names and messages. */
 class QuotaExceededException(message: String, cause: Throwable?) : RuntimeException(message, cause)
 class ServerException(message: String, cause: Throwable?) : RuntimeException(message, cause)
+/** firebase-ai 18.2.0: "Content generation stopped. Reason: " + the finish reason (read from its class file). */
+class ResponseStoppedException(reason: String) : RuntimeException("Content generation stopped. Reason: $reason")
+class PromptBlockedException(message: String) : RuntimeException(message)
 
 class FailuresTest {
     private fun kind(t: Throwable) = Failures.classify(t).kind
@@ -77,6 +80,20 @@ class FailuresTest {
     @Test fun theWaitIsReadFromRetryInfo() {
         val body = """Unexpected Response: {"error":{"code": 429,"status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"41s"}]}}"""
         assertEquals(41_000L, Failures.classify(ServerException(body, null)).retryAfterMs)
+    }
+
+    /** Spec C 3815 (A and B the same): a safety refusal opens manual work, no repeat. Its own kind, not BAD_OUTPUT. */
+    @Test fun aSafetyStopIsAGuardrailNotABadAnswer() {
+        for (reason in listOf("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION", "LANGUAGE", "IMAGE_SAFETY")) {
+            assertEquals(FailureKind.GUARDRAIL, kind(ResponseStoppedException(reason)), reason)
+            assertEquals(FailureKind.GUARDRAIL, kind(RuntimeException("wrapped", ResponseStoppedException(reason))), "$reason as a cause")
+        }
+        assertEquals(FailureKind.GUARDRAIL, kind(PromptBlockedException("Prompt was blocked: SAFETY")))
+    }
+
+    @Test fun aMaxTokensStopIsStillABadAnswer() {
+        assertEquals(FailureKind.BAD_OUTPUT, kind(ResponseStoppedException("MAX_TOKENS")))
+        assertEquals(FailureKind.BAD_OUTPUT, kind(ResponseStoppedException("MALFORMED_RESPONSE")))
     }
 
     @Test fun noWaitWhenTheErrorNamesNone() {
