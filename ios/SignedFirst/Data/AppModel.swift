@@ -141,6 +141,7 @@ final class AppModel {
     if chosen is FirebaseBackend {
       localCache = FirebaseLocalCache()
       Task { [weak self] in
+        await self?.retryInstallationDelete()
         guard await HybridStart.connect() else { return }
         self?.config.markFetched()
         self?.cloudFetched = true
@@ -265,7 +266,17 @@ final class AppModel {
 
   func signalChanged(_ on: Bool) {
     online = signal.isOnline
-    Task { await ai.runQueue() }
+    Task {
+      await retryInstallationDelete()
+      await ai.runQueue()
+    }
+  }
+
+  /// A Delete my data whose Firebase install id step failed with no signal tries that step again at start and when
+  /// signal returns (kit `installationsDeletePending`, kept across restarts).
+  func retryInstallationDelete() async {
+    guard localCache != nil, online, FirebaseBase.installationsDeletePending else { return }
+    try? await FirebaseBase.deleteInstallation()
   }
 
   /// Screen tests and the sync chip read the same flag.

@@ -64,6 +64,8 @@ struct QueuedRequest: Identifiable, Equatable {
   var jobId: String?
   var state: State
   var createdAt: Date
+  /// The person said Send on the sheet for this one job (a later send has no one there to ask).
+  var approved = false
 }
 
 /// One attempt that went to a cloud model, kept for "What goes up" (the last 50).
@@ -572,10 +574,15 @@ final class AIService {
   }
 
   /// "Read my clause". `deviceOnly` is the "Use this device" button on the preview sheet.
-  func readClause(text: String, deviceOnly: Bool, then done: @escaping @MainActor (Bool) -> Void) {
+  /// `queued` is a job from the queue: its prompt is the one the person saw, and its one send was approved then.
+  func readClause(text: String, deviceOnly: Bool, queued: RequestEnvelope? = nil, then done: @escaping @MainActor (Bool) -> Void) {
     let scrubbedText = app.scrubbed(text, job: JobRecord(jobKey: "", currency: .CAD, name: "", createdAt: "", updatedAt: ""))
-    let built = app.prompts.build(.clause_cards, PromptFacts(clause: scrubbedText))
-    let mode: InferenceMode = deviceOnly ? .onlyOnDevice : .preferInCloud
+    var built = app.prompts.build(.clause_cards, PromptFacts(clause: scrubbedText))
+    if let queued {
+      built.instructions = queued.instructions
+      built.input = queued.input
+    }
+    let mode: InferenceMode = deviceOnly ? .onlyOnDevice : (queued != nil ? .onlyInCloud : .preferInCloud)
     let f = spec(.clauseCards, mode: mode)
     #if DEBUG
     Demo.script(app, .clauseCards, ask: text, plan: router.plan(f))
@@ -706,12 +713,22 @@ final class AIService {
 
   enum ClauseStep: Equatable {
     case preview(RequestEnvelope)
+    /// No signal and no device model: the sheet now, and Send queues the read for when signal returns.
+    case previewQueued(RequestEnvelope)
+    case queued
     case run(deviceOnly: Bool)
     case nothing
   }
 
-  /// What "Read my clause" does next: the preview sheet, a run, or nothing.
+  /// What "Read my clause" does next: the preview sheet, a run, a wait for signal, or nothing.
   func clauseStep(text: String) async -> ClauseStep {
+    // The queue sends later with no one there, so the yes is asked now, while the person is here (web readClauseRun).
+    if !app.online && !deviceReady && app.config.isCloudOn && app.prefs.useCloud && app.prefs.adultConfirmed != false {
+      guard await app.adult(), let env = clauseEnvelope(text: text) else { return .nothing }
+      if !hasStandingConsent(.clauseCards) { return .previewQueued(env) }
+      queueClause(text: text, words: nil)
+      return .queued
+    }
     if app.cloudOn && !hasStandingConsent(.clauseCards) && app.prefs.useCloud, let env = clauseEnvelope(text: text) {
       if await app.adult() { return .preview(env) }
       return deviceReady ? .run(deviceOnly: true) : .nothing
@@ -719,6 +736,17 @@ final class AIService {
     return .run(deviceOnly: !app.cloudOn)
   }
 
+
+  /// Send on the sheet with no signal: the clause waits, and one clause_cards job holds the words that were shown.
+  func queueClause(text: String, words: String?) {
+    guard let env = clauseEnvelope(text: words ?? text) else { return }
+    var c = app.clause ?? ClauseRecord(text: text, cards: [], updatedAt: Dates.stamp())
+    c.text = text
+    c.status = .waiting
+    app.saveClause(c)
+    enqueue(feature: .clauseCards, envelope: env, orderId: nil, jobId: nil, state: .signal)
+    if let i = app.queued.indices.last { app.queued[i].approved = true }
+  }
 
   /// A draft for this order waits in the queue for signal: the card says "Waiting for signal" (spec 3.7, 3.8).
   func waitsForSignal(_ orderId: String) -> Bool {
@@ -736,6 +764,10 @@ final class AIService {
     for item in app.queued where item.state == .signal || item.state == .cloud {
       if let i = app.queued.firstIndex(where: { $0.id == item.id }) { app.queued[i].state = .running }
       if item.feature == Feature.scopeDraft.rawValue, let id = item.orderId { draft(orderId: id, cloudOnce: true) }
+      // A queued read sends only with the yes given when it was queued, or a standing yes.
+      if item.feature == Feature.clauseCards.rawValue, item.approved || hasStandingConsent(.clauseCards), let text = app.clause?.text {
+        readClause(text: text, deviceOnly: false, queued: item.envelope) { _ in }
+      }
       if let i = app.queued.firstIndex(where: { $0.id == item.id }) { app.queued[i].state = .done }
     }
     for o in app.orders where o.secondReader?.status == .waiting && o.status == .draft { queueSecondReader(o) }

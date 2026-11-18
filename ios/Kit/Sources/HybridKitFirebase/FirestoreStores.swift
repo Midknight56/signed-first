@@ -4,10 +4,15 @@ import HybridKit
 
 /// Cloud jobs in Firestore, for example at `users/{uid}/cloudJobs`. The offline cache keeps writes until signal.
 public final class FirestoreJobStore: JobStore, @unchecked Sendable {
-  private let collection: CollectionReference
+  private let path: String
+  private let db: Firestore?
+  /// Read on each use: after "Delete my data" stops Firestore, the default instance is a fresh one.
+  private var collection: CollectionReference { (db ?? .firestore()).collection(path) }
 
-  public init(path: String, db: Firestore = .firestore()) {
-    collection = db.collection(path)
+  /// With no `db`, the store follows the default instance across a delete; a given `db` is used as it is.
+  public init(path: String, db: Firestore? = nil) {
+    self.path = path
+    self.db = db
   }
 
   public func all() async throws -> [CloudJob] {
@@ -49,10 +54,15 @@ public final class FirestoreJobStore: JobStore, @unchecked Sendable {
 
 /// Ledger rows in Firestore, for example at `users/{uid}/aiRuns`. No text, counts only.
 public final class FirestoreLedgerStore: LedgerStore, @unchecked Sendable {
-  private let collection: CollectionReference
+  private let path: String
+  private let db: Firestore?
+  /// Read on each use: after "Delete my data" stops Firestore, the default instance is a fresh one.
+  private var collection: CollectionReference { (db ?? .firestore()).collection(path) }
 
-  public init(path: String, db: Firestore = .firestore()) {
-    collection = db.collection(path)
+  /// With no `db`, the store follows the default instance across a delete; a given `db` is used as it is.
+  public init(path: String, db: Firestore? = nil) {
+    self.path = path
+    self.db = db
   }
 
   public func append(_ entry: LedgerEntry) async {
