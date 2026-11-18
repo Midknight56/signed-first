@@ -121,6 +121,16 @@ class SettingsParityTest {
         assertTrue(count("Signed records with strokes") > 0)
     }
 
+    // V48: a job stopped by App Check or sign in after the one refresh says Blocked, not that it waits for signal.
+    @Test fun aBlockedJobSaysBlocked() {
+        val w = world(online = false, start = false)
+        runBlocking { w.env.jobStore.put(CloudJob(id = "j1", kind = "scope_draft", status = com.midknightltd.hybridkit.queue.JobStatus.BLOCKED, lastError = "app_check", payload = """{"revision":0,"words":"two pot lights in the hall"}""")) }
+        rule.setContent { SignedApp(w.core, ScreenDest.WhatGoesUp) }
+        rule.waitForIdle()
+        assertTrue(count("Blocked") > 0)
+        assertEquals(0, count("Waiting for signal"))
+    }
+
     @Test fun ledgerHasFourColumnsModeLinesAndCounts() {
         val w = world()
         rule.setContent { SignedApp(w.core, ScreenDest.LedgerScreen) }

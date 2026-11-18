@@ -20,7 +20,9 @@ import com.midknightltd.signedfirst.data.FirestoreAccount
 import com.midknightltd.signedfirst.debug.DebugHook
 import com.midknightltd.signedfirst.logic.Shared
 import com.midknightltd.signedfirst.ui.SignedApp
+import com.google.firebase.appcheck.appCheck
 import java.io.File
+import kotlinx.coroutines.tasks.await
 import java.util.UUID
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -61,6 +63,11 @@ class MainActivity : ComponentActivity() {
                     scope = app.scope,
                     wipeDevice = { com.midknightltd.signedfirst.data.androidWipeDevice(applicationContext) },
                     localCache = kit,
+                    // V48: after an App Check or sign in refusal, a fresh App Check token and the sign in, then one more try.
+                    refreshAuth = {
+                        runCatching { com.google.firebase.Firebase.appCheck.getAppCheckToken(true).await() }
+                        kit.ensureSignedIn(online = true)
+                    },
                 ),
             ).also { app.core = it }
         }

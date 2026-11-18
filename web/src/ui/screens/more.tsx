@@ -221,9 +221,10 @@ export function Account() {
 }
 
 // ---------- 3.20 ----------
-function jobState(j: QJob, online: boolean): string {
+export function jobState(j: QJob, online: boolean): string {
   if (j.status === 'removed') return t('wgu.state.removed');
-  if (j.status === 'failed') return j.lastError === 'app_check' || j.lastError === 'unauthenticated' ? t('wgu.state.blocked') : t('wgu.state.failed');
+  if (j.status === 'blocked') return t('wgu.state.blocked');
+  if (j.status === 'failed') return t('wgu.state.failed');
   if (j.status === 'running') return t('wgu.state.running');
   if (j.status === 'waiting_quota') return t('wgu.state.cloud');
   if (j.status === 'done') return t('wgu.state.done');

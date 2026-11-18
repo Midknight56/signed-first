@@ -88,6 +88,13 @@ export function createCloudQueue(o: {
     if ((patch.status === 'done' || patch.status === 'removed') && job.payloadRef) await o.payloads.delete(job.payloadRef);
   }
 
+  // An answer counts only while this run still holds the job: the same claim, still running. A lapsed lease that
+  // another claim took (V45), a Remove or an Edit (V46) mean the answer belongs to words or a run that is gone.
+  async function stillOurs(job: Job): Promise<boolean> {
+    const cur = await o.store.get(job.id);
+    return !!cur && cur.status === 'running' && cur.claimedBy === job.claimedBy && cur.claimUntil === job.claimUntil;
+  }
+
   async function runHandler(job: Job, payload: Json | null): Promise<Json> {
     const handler = o.handlers[job.kind];
     if (!handler) throw new HybridError('other', `no handler for job kind "${job.kind}"`);
@@ -126,10 +133,12 @@ export function createCloudQueue(o: {
           throw err;
         }
       }
+      if (!(await stillOurs(job))) return;
       const doneJob = { ...job, status: 'done' as const, result, lastError: null };
       await finish(job, { status: 'done', result, lastError: null });
       await o.onFinished?.(doneJob);
     } catch (e) {
+      if (!(await stillOurs(job))) return;
       await onFailure(job, classifyError(e, { online: o.signal.online() }));
     }
   }
@@ -141,7 +150,12 @@ export function createCloudQueue(o: {
       await finish(job, { status: 'waiting', nextTryAt: null, lastError: kind });
       return;
     }
-    if (FAIL_AT_ONCE.has(kind) || kind === 'app_check' || kind === 'unauthenticated') {
+    if (kind === 'app_check' || kind === 'unauthenticated') {
+      // Still refused after the one refresh: no access, not a bad job. No attempt counted, no model step (V48).
+      await finish(job, { status: 'blocked', nextTryAt: null, lastError: kind });
+      return;
+    }
+    if (FAIL_AT_ONCE.has(kind)) {
       await finish(job, { status: 'failed', lastError: kind });
       return;
     }
@@ -223,6 +237,7 @@ export function createCloudQueue(o: {
       running: jobs.filter((j) => j.status === 'running').length,
       waitingQuota: jobs.filter((j) => j.status === 'waiting_quota').length,
       failed: jobs.filter((j) => j.status === 'failed').length,
+      blocked: jobs.filter((j) => j.status === 'blocked').length,
       elsewhere: active.filter((j) => !payloadIsHere(j)).length,
       nextTryAt: times.length ? Math.min(...times) : null,
       waitingForCloud: jobs.some((j) => j.status === 'waiting_quota'),
@@ -274,11 +289,13 @@ export function createCloudQueue(o: {
     async edit(id, payload, bytes) {
       const j = await o.store.get(id);
       if (!j) return;
+      // A call already running is for the old words: release its claim so its answer is dropped and the new words run.
+      const release = j.status === 'running' ? { status: 'waiting' as const, nextTryAt: null, claimedBy: null, claimUntil: null } : {};
       if (j.payloadRef) {
         await o.payloads.set(j.payloadRef, payload);
-        await o.store.update(id, { bytes, updatedAt: now() });
+        await o.store.update(id, { ...release, bytes, updatedAt: now() });
       } else {
-        await o.store.update(id, { payload, bytes, updatedAt: now() });
+        await o.store.update(id, { ...release, payload, bytes, updatedAt: now() });
       }
     },
     status,

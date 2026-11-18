@@ -81,6 +81,35 @@ class CloudQueueTest {
         scope.cancel()
     }
 
+    // Spec C R-15 (kit 0f0a83a): Device model only, switched on after the job was queued, keeps it waiting when
+    // signal returns; switched off again, the same job sends once.
+    @Test fun aWaitingJobDoesNotSendWhileDeviceModelOnlyIsOn() = runTest {
+        val (scope, w) = offlineWorld()
+        w.core.start()
+        assertTrue(w.core.loadReadyWorkspace())
+        val job = w.core.workspace.value.jobs.values.first()
+        val o = w.core.makeDraft(job, "add two pot lights in the hall")!!
+        w.core.queueDraft(o.id)
+        advanceUntilIdle()
+        w.core.sheet.value!!.answer.complete(PreviewAnswer("send"))
+        advanceUntilIdle()
+        assertEquals(1, w.core.queue.refreshCounts().waiting)
+
+        val prefs = w.core.workspace.value.preferences!!
+        w.core.savePrefs(prefs.copy(useCloud = false))
+        w.signalBack()
+        w.core.onSignal()
+        advanceUntilIdle()
+        assertEquals(0, w.calls(Features.SCOPE_DRAFT), "Device model only: nothing goes up")
+        assertEquals(1, w.core.queue.refreshCounts().waiting, "the job still waits")
+
+        w.core.savePrefs(prefs.copy(useCloud = true))
+        w.core.onSignal()
+        advanceUntilIdle()
+        assertEquals(1, w.calls(Features.SCOPE_DRAFT), "cloud back on: it sends once")
+        scope.cancel()
+    }
+
     @Test fun aCancelledSheetQueuesNothing() = runTest {
         val (scope, w) = offlineWorld()
         w.core.start()
