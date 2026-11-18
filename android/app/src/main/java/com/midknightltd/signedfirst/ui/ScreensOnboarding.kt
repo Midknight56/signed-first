@@ -141,6 +141,7 @@ fun SetupScreen(
 ) {
     val workspace by core.workspace.collectAsState()
     val b = workspace.business
+    val span = rememberSpan(core, "setup")
     var businessName by remember { mutableStateOf(b?.businessName ?: "") }
     var currency by remember { mutableStateOf(b?.currency ?: "CAD") }
     val rates = remember {
@@ -279,6 +280,7 @@ fun SetupScreen(
                 if (starter && !fromSettings) {
                     core.loadStarterBook()
                 }
+                span?.end("success", mapOf("ready_workspace" to "false"))
                 onDone()
             },
             fullWidth = true,
@@ -290,6 +292,7 @@ fun SetupScreen(
                 text = S("setup.ready"),
                 onClick = {
                     core.loadReadyWorkspace()
+                    span?.end("success", mapOf("ready_workspace" to "true"))
                     onDone()
                 },
                 kind = PaperButtonKind.Text,
@@ -308,6 +311,7 @@ fun ModelGateScreen(
     onContinue: () -> Unit,
 ) {
     val gateReady = core.gate.isReady
+    LogView(core, "model_gate_view", mapOf("state" to if (gateReady) "ready" else "missing"))
     ScreenScaffold(
         title = S("gate.title"),
         onBack = onContinue,

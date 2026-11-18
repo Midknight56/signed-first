@@ -979,6 +979,7 @@ fun Core.saveClause(c: ClauseRecord) {
 }
 
 fun Core.eraseLocal() {
+    telemetry.clear()
     env.store.clear()
     save({ Workspace(preferences = Preferences(deviceId = env.deviceId)) })
 }
@@ -997,13 +998,18 @@ suspend fun Core.deleteMyData(): Boolean {
 // ---- AI & Router acts ----
 
 suspend fun Core.splitClientLine(line: String): ClientFieldsResult? {
+    val span = telemetry.begin("client_line")
     val built = buildPrompt("client_line", PromptFacts(line = line))
     val result = router.text(Features.CLIENT_LINE, KitPrompt(built.text))
     return if (result is RunResult.Ok) {
         val checked = checkClientFields(result.reply.text, line)
         setChipFacts("client_line", ChipFacts(source = "device", model = result.reply.deviceModelName, ms = result.reply.ms))
+        val f = checked.fields
+        val kept = listOf(f.name, f.siteAddress, f.phone, f.email).count { it.isNotEmpty() }
+        span.end(if (checked.nothingFilled) "failed" else "success", mapOf("kept" to count(kept), "dropped" to count(checked.dropped)))
         checked
     } else {
+        span.end("failed", mapOf("kept" to 0, "dropped" to 0))
         null
     }
 }
@@ -1016,6 +1022,7 @@ fun Core.draftExtra(orderId: String) {
         val tradesWithRate = b.rates.tradeRates.filter { it.value > 0 }.keys.toList()
         val facts = PromptFacts(ask = order.askScrubbed ?: order.ask, trades = tradesWithRate)
         val built = buildPrompt("scope_draft", facts)
+        val span = telemetry.begin("draft")
 
         val willCloud = router.willUseCloud(Features.SCOPE_DRAFT)
         setDraftRun(orderId, DraftRun(DraftRun.Phase.Running(onDevice = !willCloud), order.draftRevision, env.clock.nowMs()))
@@ -1030,6 +1037,12 @@ fun Core.draftExtra(orderId: String) {
                     currency = order.rates.currency,
                 )
                 val checked = checkScopeDraft(res.reply.text, context)
+                val src = if (res.reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD"
+                val info = mapOf("source" to src, "lines" to count(checked.lines.size), "dropped" to count(checked.dropped), "tool_calls" to 0, "ms_bucket" to msBucket(res.reply.ms))
+                span.end(
+                    if (!checked.failed && checked.lines.isNotEmpty()) "success" else "failed",
+                    info + ("reason" to if (checked.failed) "schema" else if (checked.lines.isEmpty()) "empty" else "none"),
+                )
                 if (checked.failed) {
                     // An answer that fails the check is an error, never "nothing found".
                     setDraftRun(orderId, DraftRun(DraftRun.Phase.Failed, order.draftRevision))
@@ -1051,7 +1064,10 @@ fun Core.draftExtra(orderId: String) {
                 }
             }
             is RunResult.Failed -> {
-                if (res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED) {
+                val quota = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED
+                val timeout = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.TIMEOUT
+                span.end("failed", mapOf("lines" to 0, "dropped" to 0, "tool_calls" to 0, "reason" to if (quota) "quota" else if (timeout) "timeout" else "error"))
+                if (quota) {
                     setQuotaSpent(true)
                     setDraftRun(orderId, DraftRun(DraftRun.Phase.Quota, order.draftRevision))
                 } else if (!online && !gate.isReady) {
@@ -1070,10 +1086,13 @@ fun Core.draftNoteIntro(orderId: String) {
         if (order.lines.isEmpty()) return@launch
         val works = order.lines.map { it.work }
         val built = buildPrompt("client_summary", PromptFacts(ask = order.askScrubbed ?: order.ask, works = works))
+        val span = telemetry.begin("note")
         val res = router.text(Features.CLIENT_SUMMARY, KitPrompt(built.text))
+        if (res !is RunResult.Ok || !checkIntro(res.reply.text).ok) span.end("failed")
         if (res is RunResult.Ok) {
             val checked = checkIntro(res.reply.text)
             if (checked.ok) {
+                span.end("success", mapOf("source" to "ON_DEVICE"))
                 val updatedNote = NoteRecord(
                     intro = checked.text,
                     introSource = "ON_DEVICE",
@@ -1090,22 +1109,26 @@ fun Core.runSecondReader(orderId: String) {
     env.scope.launch {
         val order = workspace.value.orders[orderId] ?: return@launch
         if (order.lines.isEmpty()) return@launch
+        // V16: never the model that answered the draft. If that is the reader's only model, the reader is unavailable
+        // and is never queued.
+        if (readerModels().none { it != order.draftModel }) {
+            saveOrder(order.copy(secondReader = SecondReaderRecord(status = "unavailable", forRevision = order.draftRevision)), bumpRevision = false)
+            return@launch
+        }
+        telemetry.log("second_reader_queued")
         if (!online) {
             val reader = SecondReaderRecord(status = "waiting", forRevision = order.draftRevision)
             saveOrder(order.copy(secondReader = reader), bumpRevision = false)
             return@launch
         }
-        // V16: never the model that answered the draft. If that is the reader's only model, the reader is unavailable.
-        if (readerModels().none { it != order.draftModel }) {
-            saveOrder(order.copy(secondReader = SecondReaderRecord(status = "unavailable", forRevision = order.draftRevision)), bumpRevision = false)
-            return@launch
-        }
         val lineRows = order.lines.map { PromptLineRow(work = it.work, source = it.source) }
         val built = buildPrompt("second_reader", PromptFacts(ask = order.askScrubbed ?: order.ask, lineRows = lineRows))
+        val span = telemetry.begin("second_reader")
         val res = router.text(Features.SECOND_READER, KitPrompt(built.text))
         if (res is RunResult.Failed) {
             // The reader's model has its own free daily limit: a 429 leaves only the reader waiting; drafts go on.
             val quota = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED
+            span.end("failed", mapOf("reason" to if (quota) "quota" else "error"))
             setReaderQuotaSpent(quota)
             val reader = SecondReaderRecord(status = if (quota) "waiting" else "failed", forRevision = order.draftRevision)
             saveOrder(order.copy(secondReader = reader), bumpRevision = false)
@@ -1119,6 +1142,14 @@ fun Core.runSecondReader(orderId: String) {
                 currency = order.rates.currency,
             )
             val checked = checkSecondReader(res.reply.text, context)
+            span.end(
+                if (checked.status == "failed") "failed" else "success",
+                mapOf(
+                    "missed" to count(checked.missed.size), "dropped" to count(checked.dropped),
+                    "model_index" to count(readerModels().indexOf(res.reply.cloudModel).coerceAtLeast(0)),
+                    "reason" to if (checked.status == "failed") "schema" else "none",
+                ),
+            )
             val reader = SecondReaderRecord(
                 status = checked.status,
                 forRevision = order.draftRevision,
@@ -1134,9 +1165,15 @@ fun Core.runSecondReader(orderId: String) {
 
 suspend fun Core.readClause(text: String): Boolean {
     val built = buildPrompt("clause_cards", PromptFacts(clause = text))
+    val span = telemetry.begin("clause")
     val res = router.text(Features.CLAUSE_CARDS, KitPrompt(built.text))
+    if (res !is RunResult.Ok) span.end("failed")
     return if (res is RunResult.Ok) {
         val checked = checkClauseCards(res.reply.text, text)
+        span.end(
+            if (checked.failed) "failed" else "success",
+            mapOf("source" to if (res.reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD", "cards" to count(checked.cards.size), "dropped" to count(checked.dropped)),
+        )
         val cards = checked.cards.map {
             com.midknightltd.signedfirst.logic.ClauseCard(kind = it.kind, quote = it.quote, days = it.days)
         }
@@ -1170,6 +1207,7 @@ suspend fun Core.runJobSummary(jobId: String): Boolean {
         )
     }
     val built = buildPrompt("job_summary", PromptFacts(works = summaryOrders.map { "${it.label}: ${it.works}" }))
+    val span = telemetry.begin("job_summary")
     val res = router.text(Features.JOB_SUMMARY, KitPrompt(built.text))
     var intro = CODE_SUMMARY_INTRO
     var source = "APP"
@@ -1184,6 +1222,7 @@ suspend fun Core.runJobSummary(jobId: String): Boolean {
     } else if (res is RunResult.Failed && res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED) {
         setQuotaSpent(true)
     }
+    span.end("success", mapOf("source" to source))
     val text = buildJobSummary(intro, summaryOrders, job.currency)
     val rec = JobSummaryRecord(
         text = text,

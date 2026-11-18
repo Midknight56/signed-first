@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.midknightltd.signedfirst.data.Core
+import com.midknightltd.signedfirst.data.begin
 import com.midknightltd.signedfirst.data.DraftRun
 import com.midknightltd.signedfirst.data.Ids
 import com.midknightltd.signedfirst.data.OrderRecord
@@ -284,7 +285,11 @@ fun PriceCardScreen(
         if (blocker == "block.details") {
             PaperButton(
                 text = S("card.detailsRight"),
-                onClick = { core.approveDetails(order) },
+                onClick = {
+                    val span = core.telemetry.begin("details_check")
+                    core.approveDetails(order)
+                    span.end("success")
+                },
                 fullWidth = true,
                 tag = "card-approveDetails",
             )
@@ -336,7 +341,9 @@ fun PriceCardScreen(
             PaperButton(
                 text = S("card.clientNo"),
                 onClick = {
+                    val span = core.telemetry.begin("decline")
                     core.decline(order)
+                    span.end("success")
                     onNavigate(ScreenDest.SignedExtra(order.id))
                 },
                 kind = PaperButtonKind.Secondary,
@@ -392,6 +399,7 @@ fun LineEditScreen(
     onDone: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val lineSpan = rememberSpan(core, "line_edit")
     val workspace by core.workspace.collectAsState()
     val order = workspace.orders[orderId]
     val existing = lineId?.let { lid -> order?.lines?.firstOrNull { it.id == lid } }
@@ -518,6 +526,7 @@ fun LineEditScreen(
                 }
 
                 core.saveOrder(order.copy(lines = updatedLines))
+                lineSpan?.end("success")
                 onDone()
             },
             fullWidth = true,

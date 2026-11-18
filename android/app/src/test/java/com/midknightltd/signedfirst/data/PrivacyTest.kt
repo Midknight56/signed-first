@@ -24,17 +24,27 @@ class PrivacyTest {
 
     private val bannedKey = Regex("(^|_)(id|ids|uid|name|text|words|ask|email|phone|address|time|date|at|ts|token|key|url|note|quote|amount|cents|price)$")
 
-    /** Event names written in the app code: logEvent("x") and the span helpers begin/within("x") ("x_start", "x_done"). */
-    private fun namesInCode(): Pair<Set<String>, Int> {
+    private val anyCall = Regex("""(?<!fun )\b(?:telemetry\.log|telemetry\.begin|LogView|rememberSpan)\(""")
+    private val oneEvent = Regex("""\b(?:telemetry\.log|LogView)\((?:\s*core\s*,)?\s*"([a-z_]+)"""")
+    private val spanEvent = Regex("""\b(?:telemetry\.begin|rememberSpan)\((?:\s*core\s*,)?\s*"([a-z_]+)"""")
+
+    /**
+     * Event names written in the app code: telemetry.log("x") and LogView(core, "x"), and the span helpers
+     * telemetry.begin("x") and rememberSpan(core, "x"), which log "x_start" and "x_done". Returns the names, the number
+     * of calls, and the number of calls that name their event with a plain word.
+     */
+    private fun namesInCode(): Triple<Set<String>, Int, Int> {
         val names = sortedSetOf<String>()
         var calls = 0
-        val dirs = listOf(File(root, "android/app/src/main"), File(root, "android/kit/src/main"))
-        for (dir in dirs) dir.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { f ->
+        var plain = 0
+        // ui/Track.kt holds the screen helpers; they pass on the name their caller gives, and the caller is counted.
+        File(root, "android/app/src/main").walkTopDown().filter { it.isFile && it.extension == "kt" && !(it.name == "Track.kt" && it.parentFile.name == "ui") }.forEach { f ->
             val s = f.readText(Charsets.UTF_8)
-            calls += Regex("""\blogEvent\(""").findAll(s).count()
-            Regex("""\blogEvent\(\s*"([a-z_]+)"""").findAll(s).forEach { names += it.groupValues[1] }
+            calls += anyCall.findAll(s).count()
+            oneEvent.findAll(s).forEach { names += it.groupValues[1]; plain++ }
+            spanEvent.findAll(s).forEach { names += it.groupValues[1] + "_start"; names += it.groupValues[1] + "_done"; plain++ }
         }
-        return names to calls
+        return Triple(names, calls, plain)
     }
 
     @Test fun everyEventInTheTableIsListedInPrivacyText() {
@@ -44,8 +54,17 @@ class PrivacyTest {
     }
 
     @Test fun everyEventTheAppLogsIsInTheTableSoItIsInPrivacyText() {
-        val (names, calls) = namesInCode()
-        assertEquals(names.size, calls, "every logEvent call names its event with a plain word, never a built up string")
+        val (names, calls, plain) = namesInCode()
+        // Events of features the Android app does not have yet (17 Nov 2026): no model download step (AICore
+        // downloads by itself), no PDF render or share (the share buttons do nothing), no preview sheet word edit, no
+        // Google link (the button does nothing). When one of them is built, this list must lose its events.
+        val notOnAndroid = setOf(
+            "model_download_start", "model_download_done", "pdf_start", "pdf_done", "pdf_share",
+            "payload_edit_start", "payload_edit_done", "link_google_start", "link_google_done",
+        )
+        assertEquals(notOnAndroid, table.keys - names, "every event in the table is logged, except those of features Android does not have")
+        assertTrue(calls > 0, "the app logs its events")
+        assertEquals(calls, plain, "every event call names its event with a plain word, never a built up string")
         assertEquals(emptyList(), names.filter { it !in table }, "events logged but not in the table")
         assertEquals(emptyList(), names.filter { !privacy.contains("| `$it` |") }, "events logged but not in PRIVACY.md")
     }

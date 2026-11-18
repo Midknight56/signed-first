@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.midknightltd.signedfirst.data.begin
 import com.midknightltd.signedfirst.data.Core
 import com.midknightltd.signedfirst.data.deleteMyData
 import com.midknightltd.signedfirst.data.exportLedgerCsv
@@ -116,6 +117,7 @@ fun ModelsScreen(
                 onCheckedChange = { chk ->
                     useCloud = chk
                     core.savePrefs(prefs.copy(useCloud = chk))
+                    core.telemetry.log("cloud_switch", mapOf("on" to chk.toString()))
                 },
                 tag = "useCloud",
             )
@@ -166,6 +168,7 @@ fun WhatGoesUpScreen(
     onBack: () -> Unit,
 ) {
     val entries = core.whatGoesUp.log.entries()
+    LogView(core, "what_goes_up_view")
 
     ScreenScaffold(
         title = S("wgu.title"),
@@ -189,7 +192,7 @@ fun WhatGoesUpScreen(
                         Text(Fmt.timeText(iso), style = Type.small)
                     }
                     Text(entry.text, style = Type.body)
-                    Text("${entry.bytes} bytes", style = Type.monoSmall)
+                    Text(S("preview.bytes", "n" to entry.bytes), style = Type.monoSmall)
                 }
             }
         }
@@ -203,6 +206,7 @@ fun LedgerScreen(
     onTab: ((Tab) -> Unit)? = null,
     onBack: (() -> Unit)? = null,
 ) {
+    LogView(core, "ledger_view")
     val workspace by core.workspace.collectAsState()
     val allSigned = workspace.orders.values.filter { it.status == "signed" }
     val totalCents = allSigned.sumOf { it.totals.totalCents }
@@ -246,7 +250,12 @@ fun LedgerScreen(
 
         PaperButton(
             text = S("job.exportCsv"),
-            onClick = { core.exportLedgerCsv() },
+            onClick = {
+                val span = core.telemetry.begin("export")
+                runCatching { core.exportLedgerCsv() }
+                    .onSuccess { span.end("success", mapOf("format" to "csv")) }
+                    .onFailure { span.end("failed", mapOf("format" to "csv")) }
+            },
             kind = PaperButtonKind.Secondary,
             fullWidth = true,
             tag = "ledger-exportCsv",
@@ -279,6 +288,7 @@ fun DeleteMyDataScreen(
             text = S("delete.confirm"),
             onClick = {
                 busy = true
+                core.telemetry.log("delete_data_start")
                 core.env.scope.launch {
                     core.deleteMyData()
                     busy = false

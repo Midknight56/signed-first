@@ -118,7 +118,7 @@ fun HomeScreen(
                         Text(job.name, style = Type.heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (rollup != null && rollup.draftCount > 0) {
                             Chip(
-                                text = "${rollup.draftCount} draft",
+                                text = S("home.draftCount", "n" to rollup.draftCount),
                                 style = ChipStyle.Copy,
                             )
                         }
@@ -145,6 +145,7 @@ fun JobEditScreen(
     onDone: (String) -> Unit,
     onBack: () -> Unit,
 ) {
+    val jobSpan = rememberSpan(core, "job_create", on = jobId == null)
     val workspace by core.workspace.collectAsState()
     val existing = jobId?.let { workspace.jobs[it] }
 
@@ -271,6 +272,7 @@ fun JobEditScreen(
                     updated
                 }
                 if (job != null) {
+                    jobSpan?.end("success")
                     onDone(job.id)
                 }
             },
@@ -461,6 +463,7 @@ fun AskScreen(
     onDraftDone: (String) -> Unit,
     onBack: () -> Unit,
 ) {
+    val extraSpan = rememberSpan(core, "extra")
     val workspace by core.workspace.collectAsState()
     val job = workspace.jobs[jobId]
     var askText by remember { mutableStateOf("") }
@@ -511,6 +514,7 @@ fun AskScreen(
                 busy = true
                 val draft = core.makeDraft(job, askText.trim())
                 if (draft != null) {
+                    extraSpan?.end("success")
                     core.draftExtra(draft.id)
                     onDraftDone(draft.id)
                 } else {
@@ -528,6 +532,7 @@ fun AskScreen(
             onClick = {
                 val draft = core.makeDraft(job, askText.trim().ifEmpty { "Manual Extra" })
                 if (draft != null) {
+                    extraSpan?.end("success")
                     onDraftDone(draft.id)
                 }
             },

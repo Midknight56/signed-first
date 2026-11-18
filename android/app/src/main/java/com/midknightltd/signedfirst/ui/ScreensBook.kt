@@ -171,6 +171,7 @@ fun PriceItemEditScreen(
     onDone: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val itemSpan = rememberSpan(core, "price_item_save")
     val workspace by core.workspace.collectAsState()
     val existing = itemId?.let { workspace.book[it] }
 
@@ -225,7 +226,7 @@ fun PriceItemEditScreen(
             label = S("item.aliases"),
             value = aliasesText,
             onValueChange = { aliasesText = it },
-            placeholder = "e.g. dimmer, light switch",
+            placeholder = S("item.aliasesHint"),
             tag = "itemAliases",
         )
 
@@ -301,6 +302,7 @@ fun PriceItemEditScreen(
                     confirmed = confirmed,
                 )
                 core.savePriceItem(rec)
+                itemSpan?.end("success", mapOf("kind" to kind))
                 onDone()
             },
             fullWidth = true,
@@ -328,6 +330,7 @@ fun RateCardScreen(
     core: Core,
     onBack: () -> Unit,
 ) {
+    val rateSpan = rememberSpan(core, "rate_card_save")
     val workspace by core.workspace.collectAsState()
     val b = workspace.business
 
@@ -405,6 +408,7 @@ fun RateCardScreen(
                     tradeRates = rates.toMap(),
                 )
                 core.saveBusiness(updated)
+                rateSpan?.end("success")
                 onBack()
             },
             fullWidth = true,

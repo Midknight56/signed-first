@@ -125,6 +125,12 @@ class Core(val env: Env) {
 
     private val lock = Mutex()
 
+    /** The app's analytics (spec 4.9): the shared events table, on this device only; strict in debug builds. */
+    val telemetry = com.midknightltd.hybridkit.telemetry.Telemetry(
+        com.midknightltd.hybridkit.telemetry.parseEventsTable(com.midknightltd.signedfirst.logic.Shared.text("tables/events.json")),
+        strict = com.midknightltd.signedfirst.BuildConfig.DEBUG,
+    )
+
     // Fallback values when Remote Config has none: read from shared/rules/model-defaults.json, never typed here.
     val defaults: Map<String, String> = remoteDefaults()
     val allowList: Set<String> = setOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-4-hydrogen")

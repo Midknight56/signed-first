@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.midknightltd.signedfirst.data.begin
 import com.midknightltd.signedfirst.data.Core
 import com.midknightltd.signedfirst.data.SigningSession
 import com.midknightltd.signedfirst.data.replaceDraft
@@ -49,6 +50,7 @@ fun SignScreen(
     onSigned: (String) -> Unit,
     onBack: () -> Unit,
 ) {
+    val signSpan = rememberSpan(core, "sign")
     val workspace by core.workspace.collectAsState()
     val order = workspace.orders[session.orderId]
 
@@ -142,6 +144,8 @@ fun SignScreen(
             onClick = {
                 if (!canSign) return@PaperButton
                 val signed = core.sign(session, signerName.trim(), strokes)
+                signSpan?.end("success", mapOf("signal" to if (core.online) "online" else "offline"))
+                if (signed.revisionOf != null) core.telemetry.log("replace_done", mapOf("outcome" to "success"))
                 onSigned(signed.id)
             },
             enabled = canSign,
@@ -231,6 +235,7 @@ fun SignedExtraScreen(
     val order = workspace.orders[orderId]
     var verifyResult by remember { mutableStateOf<Boolean?>(null) }
     var showVoidDialog by remember { mutableStateOf(false) }
+    var voidSpan by remember { mutableStateOf<com.midknightltd.signedfirst.data.Span?>(null) }
     var voidReason by remember { mutableStateOf("") }
 
     ScreenScaffold(
@@ -294,6 +299,7 @@ fun SignedExtraScreen(
                     PaperButton(
                         text = S("extra.replace"),
                         onClick = {
+                            core.telemetry.log("replace_start")
                             val next = core.replaceDraft(order)
                             if (next != null) {
                                 onNavigate(ScreenDest.PriceCard(next.id))
@@ -305,7 +311,7 @@ fun SignedExtraScreen(
                     )
                     PaperButton(
                         text = S("extra.void"),
-                        onClick = { showVoidDialog = true },
+                        onClick = { voidSpan = core.telemetry.begin("void"); showVoidDialog = true },
                         kind = PaperButtonKind.Danger,
                         modifier = Modifier.weight(1f),
                         tag = "extra-void",
@@ -320,6 +326,7 @@ fun SignedExtraScreen(
                 PaperButton(
                     text = S("extra.newDraft"),
                     onClick = {
+                        core.telemetry.log("replace_start")
                         val next = core.replaceDraft(order)
                         if (next != null) {
                             onNavigate(ScreenDest.PriceCard(next.id))
@@ -358,6 +365,7 @@ fun SignedExtraScreen(
                         onClick = {
                             if (voidReason.trim().isNotEmpty()) {
                                 core.voidOrder(order, voidReason.trim())
+                                voidSpan?.end("success")
                                 showVoidDialog = false
                             }
                         },
@@ -368,7 +376,7 @@ fun SignedExtraScreen(
                     )
                     PaperButton(
                         text = S("common.keep"),
-                        onClick = { showVoidDialog = false },
+                        onClick = { voidSpan?.end("cancelled"); showVoidDialog = false },
                         kind = PaperButtonKind.Secondary,
                         modifier = Modifier.weight(1f),
                         tag = "extra-cancelVoid",
