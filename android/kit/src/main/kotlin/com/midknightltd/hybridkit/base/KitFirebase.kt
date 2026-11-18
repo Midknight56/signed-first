@@ -103,7 +103,10 @@ class KitFirebase(
      * session, even when nothing changed); the app then calls ModelConfig.markFresh. With no signal the cached or
      * default values stay and the answer is false.
      */
-    suspend fun refreshConfig(): Boolean = runCatching { remoteConfig.fetchAndActivate().await(); true }.getOrDefault(false)
+    suspend fun refreshConfig(): Boolean = runCatching { remoteConfig.fetchAndActivate().await(); true }
+        .onSuccess { android.util.Log.i(LOG_TAG, "settings fetch ok") }
+        .onFailure { android.util.Log.w(LOG_TAG, "settings fetch failed: ${it.javaClass.simpleName}") }
+        .getOrDefault(false)
 
     /** Reads a Remote Config value as text (for ModelConfig). */
     fun configValue(key: String): String? = remoteConfig.getString(key).takeIf { it.isNotEmpty() }
@@ -111,3 +114,6 @@ class KitFirebase(
     private fun linkedEmail(): String? =
         auth.currentUser?.providerData?.firstOrNull { it.providerId == GoogleAuthProvider.PROVIDER_ID }?.email
 }
+
+/** The log tag of the kit's start lines; the start check (android/tools/start_check.py) looks for it. */
+const val LOG_TAG = "HybridKit"
