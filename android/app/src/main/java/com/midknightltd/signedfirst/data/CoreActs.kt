@@ -1055,7 +1055,7 @@ fun Core.draftExtra(orderId: String, forceCloud: Boolean = false) {
             // The device first, which needs no yes (web: device && !consent).
             if (gate.isReady && !forceCloud) {
                 setDraftRun(orderId, DraftRun(DraftRun.Phase.Running(onDevice = true), order.draftRevision, env.clock.nowMs()))
-                val d = router.text(f, KitPrompt(build(words).text), force = Side.DEVICE)
+                val d = router.text(Features.SCOPE_DRAFT, KitPrompt(build(words).text), force = Side.DEVICE)
                 if (d is RunResult.Ok) res = d
             }
             if (res == null) {
@@ -1086,7 +1086,7 @@ fun Core.draftExtra(orderId: String, forceCloud: Boolean = false) {
             setDraftRun(orderId, DraftRun(DraftRun.Phase.Running(onDevice = !willCloud), order.draftRevision, env.clock.nowMs()))
             val text = build(words).text
             if (willCloud) recordCloud(f, text)
-            res = router.text(f, KitPrompt(text), force = force)
+            res = router.text(Features.SCOPE_DRAFT, KitPrompt(text), force = force)
         }
         when (res) {
             is RunResult.Ok -> {
@@ -1252,7 +1252,7 @@ suspend fun Core.readClause(clauseText: String): Boolean {
     val built = buildPrompt("clause_cards", PromptFacts(clause = text))
     val span = telemetry.begin("clause")
     if (goesToCloud(f, force)) recordCloud(f, built.text)
-    val res = router.text(f, KitPrompt(built.text), force = force)
+    val res = router.text(Features.CLAUSE_CARDS, KitPrompt(built.text), force = force)
     if (res !is RunResult.Ok) span.end("failed")
     return if (res is RunResult.Ok) {
         val checked = checkClauseCards(res.reply.text, text)
@@ -1308,7 +1308,7 @@ suspend fun Core.runJobSummary(jobId: String): Boolean {
     val span = telemetry.begin("job_summary")
     val res: RunResult<String>? = if (byApp) null else {
         if (goesToCloud(f, force)) recordCloud(f, built.text)
-        router.text(f, KitPrompt(built.text), force = force)
+        router.text(Features.JOB_SUMMARY, KitPrompt(built.text), force = force)
     }
     var intro = CODE_SUMMARY_INTRO
     var source = "APP"
