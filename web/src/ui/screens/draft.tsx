@@ -124,7 +124,7 @@ function Seconds(p: { from: number }) {
   return <span class="hint">{t('card.seconds', { n: Math.floor((Date.now() - p.from) / 1000) })}</span>;
 }
 
-function ReaderChip(p: { o: Order }) {
+export function ReaderChip(p: { o: Order }) {
   const w = app.w;
   const sr = p.o.secondReader ?? { status: 'off' };
   const stale = sr.forRevision !== undefined && sr.forRevision !== p.o.draftRevision && sr.status !== 'waiting';
@@ -166,7 +166,7 @@ function ReaderChip(p: { o: Order }) {
     : <span class={sr.status === 'agrees' ? 'chip ok' : 'chip'}>{label}</span>;
 }
 
-function ClauseChip(p: { o: Order }) {
+export function ClauseChip(p: { o: Order }) {
   const db = app.w.db;
   const cl = db.clause();
   if (cl.status !== 'read' || cl.cards.length === 0) return null;
