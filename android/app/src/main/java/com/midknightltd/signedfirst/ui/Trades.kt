@@ -1,5 +1,6 @@
 package com.midknightltd.signedfirst.ui
 
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,7 +48,7 @@ fun TradePicker(selected: String?, onPick: (String) -> Unit, modifier: Modifier 
                     .heightIn(min = Tokens.touch)
                     .background(if (on) Tokens.copyWash else Tokens.sheet, RoundedCornerShape(Tokens.corner))
                     .border(Tokens.outline, if (on) Tokens.copy else Tokens.rule, RoundedCornerShape(Tokens.corner))
-                    .clickable(role = Role.RadioButton) { onPick(t) }
+                    .selectable(selected = on, role = Role.RadioButton) { onPick(t) }
                     .padding(horizontal = Tokens.edge, vertical = Tokens.pad),
                 contentAlignment = Alignment.Center,
             ) { Text(tradeWord(t), style = Type.label) }

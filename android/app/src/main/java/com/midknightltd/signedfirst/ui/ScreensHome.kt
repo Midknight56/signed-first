@@ -115,7 +115,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(job.name, style = Type.heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(job.name, style = Type.heading, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (rollup != null && rollup.draftCount > 0) {
                             Chip(
                                 text = S("home.draftCount", "n" to rollup.draftCount),

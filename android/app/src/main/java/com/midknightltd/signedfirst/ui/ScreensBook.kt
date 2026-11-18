@@ -1,5 +1,6 @@
 package com.midknightltd.signedfirst.ui
 
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -206,7 +207,7 @@ fun PriceItemEditScreen(
                         .heightIn(min = Tokens.touch)
                         .background(if (selected) Tokens.copyWash else Tokens.sheet, RoundedCornerShape(Tokens.corner))
                         .border(Tokens.outline, if (selected) Tokens.copy else Tokens.rule, RoundedCornerShape(Tokens.corner))
-                        .clickable(role = Role.RadioButton) { kind = k }
+                        .selectable(selected = selected, role = Role.RadioButton) { kind = k }
                         .padding(horizontal = Tokens.pad, vertical = Tokens.pad),
                     contentAlignment = Alignment.Center,
                 ) {
