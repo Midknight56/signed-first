@@ -1,4 +1,5 @@
 // 3.10 Sign, 3.11 Signed, 3.12 Signed extra.
+import { ReaderChip, ClauseChip } from './draft';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { app, t, go, TopBar, openSheet, SourceChip, sourceKind, useSpan } from '../core';
 import { begin } from '../../app/track';
@@ -311,10 +312,10 @@ export function SignedExtra(p: { orderKey: string }) {
               <p>{o.note?.text}</p>
             </div>
             {s ? <div class="card"><SignatureBox strokes={s.strokes} onChange={() => undefined} readOnly /></div> : null}
+            {/* Spec 3.12: the checks strip, second reader and contract, the same chips as the draft (draft.tsx). */}
             <div class="chips">
-              {o.secondReader?.status === 'agrees' ? <span class="chip ok">{t('reader.agrees')}</span> : null}
-              {o.secondReader?.status === 'waiting' ? <span class="chip">{t('reader.waiting')}</span> : null}
-              {o.secondReader?.status === 'missed' ? o.secondReader.missed?.map((m) => <button class="chip warn" key={m.quote} onClick={() => go(`/ask/${o.jobKey}?fill=${encodeURIComponent(m.quote)}`)}>{t('reader.missed', { item: m.item })}</button>) : null}
+              <ReaderChip o={o} />
+              <ClauseChip o={o} />
             </div>
             <button class="primary full" disabled={making} onClick={share}>{making ? t('signed.makingPdf') : t('signed.share')}</button>
           </section>

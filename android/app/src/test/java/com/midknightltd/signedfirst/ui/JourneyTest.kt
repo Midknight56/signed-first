@@ -193,28 +193,13 @@ class JourneyTest {
         // H6. The price card.
         see("Total", "H6"); see("+\$372.60", "H6"); see("Days added", "H6")
         see("This change adds \$372.60 to the price.", "H6"); see("Days added: 1 day.", "H6"); see("On this device", "H6")
-        // H13. The second reader works on a draft (the chip runs only while the order is a draft), so it runs here:
-        // its preview sheet shows the words, the standing yes is ticked, Send; the chip reads "No missing work found".
+        // H13. The second reader starts on the draft (spec 5.x: the extra can be signed meanwhile; its result shows on the
+        // signed order): its preview sheet shows the words, the standing yes is ticked, Send.
         tap("Second reader is off", "H13")
         see("Words for the cloud", "H13"); see("Send this kind of request without asking", "H13")
         tap("Send this kind of request without asking", "H13")
         tap("Send these words", "H13")
         see("No missing work found", "H13")
-        // H15. Contract clause in Settings, then the draft shows the chip (it shows on a draft only, web and Android).
-        toTabs()
-        tap("Settings", "H15"); tap("Contract clause", "H15")
-        rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput(Shared.json("fixtures/clause.c1.json").getValue("text").jsonPrimitive.content)
-        tap("Read my clause", "H15")
-        tap("Send these words", "H15")
-        see("These cards match my clause", "H15")
-        tap("These cards match my clause", "H15")
-        toTabs()
-        tap("Home", "H15"); tap("Whitfield basement", "H15"); tap("Change order 3", "H15")
-        tap("Requirements found: 5", "H15")
-        // The chip shows on a draft only (web draft.tsx, Android ScreensOrder OrderChips): a draft has 4 rows to check.
-        val shown = texts().count { it.startsWith("Check ") && it != "Check the details first." && it != "Check the details" }
-        assertTrue(shown == checks(w, "draft"), "H15: the sheet matches the app's clause check. Seen: ${texts().distinct().takeLast(25)}")
-        tap("OK", "H15")
         // H7. Check the details. H8. Get it signed.
         tap("Check the details", "H7"); tap("These details are right", "H7")
         tap("Get it signed", "H8")
@@ -241,8 +226,24 @@ class JourneyTest {
         // H12. Back to the job: Change order 3 says Signed.
         tap("Back to the job", "H12")
         see("Change order 3", "H12"); see("Signed", "H12")
-        // H15, after signing: the spec's "two Check rows" for change order 3, from the same clause check.
-        assertTrue(checks(w, "signed") == 2, "H15: a signed change order 3 has two rows to check, got ${checks(w, "signed")}")
+        // H15. Contract clause in Settings; the signed change order 3 then shows "Requirements found: 5" with two "Check"
+        // rows (spec 3.12: the signed extra has the checks strip). H13 on the signed extra: "No missing work found".
+        toTabs()
+        tap("Settings", "H15"); tap("Contract clause", "H15")
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput(Shared.json("fixtures/clause.c1.json").getValue("text").jsonPrimitive.content)
+        tap("Read my clause", "H15")
+        tap("Send these words", "H15")
+        see("These cards match my clause", "H15")
+        tap("These cards match my clause", "H15")
+        home()
+        tap("Whitfield basement", "H15"); tap("Change order 3", "H15")
+        see("No missing work found", "H13")
+        tap("Requirements found: 5", "H15")
+        val checkRows = texts().count { it.startsWith("Check ") }
+        assertTrue(checkRows == 2 && checks(w, "signed") == 2, "H15: two Check rows on the signed extra, got $checkRows. Seen: ${texts().distinct().takeLast(25)}")
+        tap("OK", "H15")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
         // H16. Job summary: a text that holds the job total.
         tap("Job summary", "H16")
         runCatching { rule.waitUntil(2_000) { count("Send these words") > 0 } }

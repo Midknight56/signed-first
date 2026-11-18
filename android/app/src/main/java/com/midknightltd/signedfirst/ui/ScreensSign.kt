@@ -323,9 +323,12 @@ fun SignedExtraScreen(
             }
         }
         if (sig != null) SignaturePad(strokes = sig.strokes, live = false)
+        // Spec 3.12: the checks strip; the contract chip opens the same card sheet as the draft, for the signed order.
+        var showClause by remember { mutableStateOf(false) }
         if (order.status == "signed") {
-            ChecksStrip(core = core, order = order, readerQuota = false, onDetails = {}, onMissed = { askMissed = it }, onClause = {})
+            ChecksStrip(core = core, order = order, readerQuota = false, onDetails = {}, onMissed = { askMissed = it }, onClause = { showClause = true })
         }
+        if (showClause) ClauseSheet(core = core, order = order, onClose = { showClause = false })
 
         PaperButton(
             text = if (making) S("signed.makingPdf") else S("signed.share"),
