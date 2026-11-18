@@ -69,4 +69,20 @@ describe('a Firebase user before a cloud call', () => {
     expect(s.userAtCall).toEqual([false]);
     expect(s.signIns).toBe(1);
   });
+  it('the signal coming back while the load sign in still runs joins it: one sign up, sync starts once', async () => {
+    setOnline(true);
+    const { makeReal } = await import('../../src/app/realWorld');
+    const { startSyncWhenSignedIn } = await import('../../src/app/world');
+    const { createManualSignal } = await import('../../kit/signal');
+    const r = await makeReal({});
+    const sig = createManualSignal(false);
+    let starts = 0;
+    // The same wiring world.ts uses: the load sign in as ready, the shared sign in for the signal path.
+    startSyncWhenSignedIn({ ready: r.auth.ready as Promise<string>, signIn: r.signInOnce as () => Promise<string>, signal: sig, sync: { start: async () => { starts++; }, flushJournal: async () => {} } });
+    sig.set(true); // the load sign in (30 ms) has not finished yet
+    await r.auth.ready;
+    await new Promise((res) => setTimeout(res, 50));
+    expect(s.signIns).toBe(1);
+    expect(starts).toBe(1);
+  });
 });
