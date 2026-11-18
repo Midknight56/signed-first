@@ -80,6 +80,7 @@ struct SignedFirstApp: App {
           .tint(Tokens.ink)
           .preferredColorScheme(.light)
           .onAppear { app.appOpened() }
+          .onOpenURL { GoogleSignInReturn.handle($0) }
       }
     }
   }

@@ -123,6 +123,7 @@ struct ModelsScreen: View {
 }
 
 struct AccountScreen: View {
+  static let titleKey = "account.title"
   @Environment(AppModel.self) private var app
   @State private var error = false
   @State private var linking = false
@@ -132,6 +133,7 @@ struct AccountScreen: View {
   @State private var exportURL: [URL] = []
 
   @State private var asking: Int?
+  @State private var used = false
 
   private var unsynced: Int { app.unsyncedSigned }
 
@@ -153,9 +155,18 @@ struct AccountScreen: View {
         if error { ErrorLine(T("account.error")) }
       }
     }
-    .navigationTitle(T("settings.account"))
+    .navigationTitle(T(Self.titleKey))
     .navigationBarTitleDisplayMode(.inline)
     .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    // Web more.tsx: that Google account already has its own jobs; this device keeps its own sign in.
+    .sheet(isPresented: $used) {
+      VStack(alignment: .leading, spacing: Tokens.gap) {
+        Text(T("account.used")).font(Tokens.title(22)).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true)
+        Button(T("common.ok")) { used = false }.buttonStyle(.paper(.primary, full: true)).accessibilityIdentifier("account-used-ok")
+      }
+      .padding(Tokens.edge).frame(maxWidth: .infinity, alignment: .leading).background(Tokens.paper).presentationDetents([.medium])
+      .accessibilityIdentifier("account-used")
+    }
     .sheet(isPresented: $blocked) {
       VStack(alignment: .leading, spacing: Tokens.gap) {
         Text(T("account.unsyncedSigned", ["n": unsynced])).font(Tokens.title(22)).foregroundStyle(Tokens.ink)
@@ -176,16 +187,17 @@ struct AccountScreen: View {
     }
   }
 
-  /// Signing in with Google needs the Firebase config the lead wires; until then the flow answers with its error line.
   private func link() {
     linking = true
     error = false
-    let span = app.begin("link_google")
     Task {
-      try? await Task.sleep(for: .milliseconds(500))
+      let r = await app.linkGoogle()
       linking = false
-      error = true
-      span.end("failed")
+      switch r {
+      case .inUse: used = true
+      case .failed: error = true
+      case .linked, .cancelled: break
+      }
     }
   }
 
