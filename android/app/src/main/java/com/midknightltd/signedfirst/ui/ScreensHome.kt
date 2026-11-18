@@ -629,10 +629,11 @@ fun AskScreen(
                 }
                 busy = false
             },
-            enabled = !busy,
+            enabled = !busy && askText.trim().length >= 8,
             fullWidth = true,
             tag = "ask-draft",
         )
+        if (askText.trim().length < 8) ErrorLine(S("ask.offReason"))
 
         PaperButton(
             text = S("ask.byHand"),

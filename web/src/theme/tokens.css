@@ -23,6 +23,10 @@
   --rule: #9DB7D5;
   --refused: #F4B6C2;
   --field: #FFFFFF;
+  /* A disabled control: never grey. The primary's light tint (rule) at lower strength on the paper, navy words (8.7 to 1). */
+  --off-fill: color-mix(in srgb, var(--rule) 55%, var(--bg));
+  --off-text: var(--primary);
+  --off-border: var(--primary);
   --scrim: rgba(10, 20, 30, 0.45);
   --shadow: 0 1px 0 rgba(22, 50, 79, 0.12), 0 2px 8px rgba(22, 50, 79, 0.08);
 

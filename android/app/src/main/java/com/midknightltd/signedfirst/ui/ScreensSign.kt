@@ -137,6 +137,7 @@ fun SignScreen(
                 tag = "sign-accept",
             )
         }
+        if (!canSign && !once) ErrorLine(S("sign.offReason"))
         if (!core.online) Text(S("sign.noSignal"), style = Type.small)
         if (failed) ErrorLine(S("sign.saveFailed"))
     }

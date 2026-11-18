@@ -68,6 +68,31 @@ private val buttonShape = RoundedCornerShape(Tokens.corner)
  * Paper styled button. Primary has an ink body and a yellow copy accent bar at the bottom.
  * Height is always at least 48 dp (Tokens.touch).
  */
+/** A button's fill, words and edge colours. [dashed]: the edge is drawn dashed. */
+data class ButtonLook(val bg: Color, val fg: Color, val border: Color, val dashed: Boolean = false)
+
+fun paperButtonLook(kind: PaperButtonKind, enabled: Boolean, pressed: Boolean = false): ButtonLook {
+    // Disabled, every kind: the primary at lower strength on the paper, navy words, a dashed navy edge (web styles.css).
+    if (!enabled) return ButtonLook(Tokens.offFill, Tokens.ink, Tokens.ink, dashed = true)
+    val bg = when (kind) {
+        PaperButtonKind.Primary -> if (!enabled) Tokens.ruleWash else if (pressed) Tokens.inkSoft else Tokens.ink
+        PaperButtonKind.Secondary, PaperButtonKind.Danger -> if (pressed) Tokens.ruleWash else Tokens.sheet
+        PaperButtonKind.Text -> if (pressed) Tokens.ruleWash else Color.Transparent
+    }
+    val fg = when (kind) {
+        PaperButtonKind.Primary -> if (enabled) Tokens.paper else Tokens.inkSoft
+        PaperButtonKind.Danger -> Tokens.stamp
+        else -> Tokens.ink
+    }
+    val border = when (kind) {
+        PaperButtonKind.Danger -> Tokens.stamp
+        PaperButtonKind.Primary -> if (!enabled) Tokens.rule else Tokens.ink
+        PaperButtonKind.Secondary -> Tokens.ink
+        PaperButtonKind.Text -> Color.Transparent
+    }
+    return ButtonLook(bg, fg, border)
+}
+
 @Composable
 fun PaperButton(
     text: String,
@@ -85,23 +110,11 @@ fun PaperButton(
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
 
-    val bg = when (kind) {
-        PaperButtonKind.Primary -> if (!enabled) Tokens.ruleWash else if (pressed) Tokens.inkSoft else Tokens.ink
-        PaperButtonKind.Secondary, PaperButtonKind.Danger -> if (pressed) Tokens.ruleWash else Tokens.sheet
-        PaperButtonKind.Text -> if (pressed) Tokens.ruleWash else Color.Transparent
-    }
-    val fg = when (kind) {
-        PaperButtonKind.Primary -> if (enabled) Tokens.paper else Tokens.inkSoft
-        PaperButtonKind.Danger -> Tokens.stamp
-        else -> Tokens.ink
-    }
-    val borderCol = when (kind) {
-        PaperButtonKind.Danger -> Tokens.stamp
-        PaperButtonKind.Primary -> if (!enabled) Tokens.rule else Tokens.ink
-        PaperButtonKind.Secondary -> Tokens.ink
-        PaperButtonKind.Text -> Color.Transparent
-    }
-    val borderW = if (kind == PaperButtonKind.Text) 0.dp else Tokens.outline
+    val look = paperButtonLook(kind, enabled, pressed)
+    val bg = look.bg
+    val fg = look.fg
+    val borderCol = look.border
+    val borderW = if (kind == PaperButtonKind.Text && enabled) 0.dp else Tokens.outline
 
     var m = modifier
         .testTag("btn:$tag")
@@ -112,7 +125,17 @@ fun PaperButton(
     Box(
         m
             .background(bg, buttonShape)
-            .border(borderW, borderCol, buttonShape)
+            .then(if (look.dashed) Modifier.drawBehind {
+                val w = Tokens.outline.toPx()
+                val r = Tokens.corner.toPx()
+                drawRoundRect(
+                    color = borderCol,
+                    topLeft = Offset(w / 2, w / 2),
+                    size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = w, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
+                )
+            } else Modifier.border(borderW, borderCol, buttonShape))
             .drawBehind {
                 if (kind == PaperButtonKind.Primary && enabled) {
                     val barH = 3.dp.toPx()
