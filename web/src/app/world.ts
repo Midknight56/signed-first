@@ -21,14 +21,18 @@ import events from '../../../shared/tables/events.json';
 
 export type FeatureId = 'client_line' | 'scope_draft' | 'client_summary' | 'second_reader' | 'clause_cards' | 'job_summary';
 
-/** Spec 5: the six calls and their modes. */
+/**
+ * Spec 5: the six calls and their modes. A mode here is what a call gets when it names none. scope_draft (A1,
+ * PREFER_ON_DEVICE), clause_cards (A4) and job_summary (A5, both PREFER_IN_CLOUD) stay ONLY_ON_DEVICE until the yes
+ * (spec 5.0, lines 1685 to 1686); ai.ts names their cloud mode on the call, only with consentGiven: true.
+ */
 export const FEATURES: FeatureSpec[] = [
   { id: 'client_line', mode: 'ONLY_ON_DEVICE', deviceOnly: true, modelListKey: 'cloud_model_list', output: 'json', schemaId: 'client-fields.schema.json' },
-  { id: 'scope_draft', mode: 'PREFER_ON_DEVICE', modelListKey: 'cloud_model_list', output: 'json', schemaId: 'scope-draft.schema.json', deviceTimeoutMs: 45000, cloudTimeoutMs: 45000 },
+  { id: 'scope_draft', mode: 'ONLY_ON_DEVICE', modelListKey: 'cloud_model_list', output: 'json', schemaId: 'scope-draft.schema.json', deviceTimeoutMs: 45000, cloudTimeoutMs: 45000 },
   { id: 'client_summary', mode: 'ONLY_ON_DEVICE', deviceOnly: true, modelListKey: 'cloud_model_list', output: 'text' },
   { id: 'second_reader', mode: 'ONLY_IN_CLOUD', modelListKey: 'second_reader_model', output: 'json', schemaId: 'second-reader.schema.json', cloudTimeoutMs: 45000 },
-  { id: 'clause_cards', mode: 'PREFER_IN_CLOUD', modelListKey: 'cloud_model_list', output: 'json', schemaId: 'clause-cards.schema.json', deviceTimeoutMs: 120000 },
-  { id: 'job_summary', mode: 'PREFER_IN_CLOUD', modelListKey: 'cloud_model_list', output: 'text' },
+  { id: 'clause_cards', mode: 'ONLY_ON_DEVICE', modelListKey: 'cloud_model_list', output: 'json', schemaId: 'clause-cards.schema.json', deviceTimeoutMs: 120000 },
+  { id: 'job_summary', mode: 'ONLY_ON_DEVICE', modelListKey: 'cloud_model_list', output: 'text' },
 ];
 
 /** Spec 6.11 back off: min(1800, 30 x 2^(k-1)) seconds plus 0 to 20%; failed after attempt 8. */
