@@ -529,14 +529,32 @@ class Core(val env: Env) {
         val up = w.journal.values.any { it.kind == "sign" && it.target.endsWith("/$orderId") && it.state == "synced" }
         if (status == "signed") {
             return if (up) env.account.writeOrder(r.path, r.data, firstSigned = false, onlyKeys = READER_KEYS)
-            else env.account.writeOrder(r.path, r.data, firstSigned = true, onlyKeys = null)
+            else firstSignedWrite(orderId, r.path, r.data)
         }
         if (!up) {
             val asSigned = JsonObject(r.data.filterKeys { it !in VOID_KEYS } + ("status" to JsonPrimitive("signed")))
-            if (!env.account.writeOrder(r.path, asSigned, firstSigned = true, onlyKeys = null)) return false
+            if (!firstSignedWrite(orderId, r.path, asSigned)) return false
         }
         return env.account.writeOrder(r.path, r.data, firstSigned = false, onlyKeys = VOID_KEYS)
     }
+
+    /**
+     * A signed order's first write. A refusal by the rules makes every unsynced journal entry of the order a conflict
+     * (spec 6.8 step 9, V30): nothing is overwritten, the record says the cloud copy needs review, and it is not sent
+     * again. Answers true only when the server took it.
+     */
+    private suspend fun firstSignedWrite(orderId: String, path: String, data: kotlinx.serialization.json.JsonObject): Boolean =
+        when (env.account.writeSigned(path, data)) {
+            SignedWrite.OK -> true
+            SignedWrite.FAILED -> false
+            SignedWrite.REFUSED -> {
+                save({ ws ->
+                    val mine = ws.journal.values.filter { it.target.endsWith("/$orderId") && it.state != "synced" }
+                    ws.copy(journal = ws.journal + mine.associate { it.id to it.copy(state = "conflict") })
+                })
+                false
+            }
+        }
 
     fun setDraftRun(orderId: String, run: DraftRun?) {
         runsFlow.value = if (run == null) runsFlow.value - orderId else runsFlow.value + (orderId to run)

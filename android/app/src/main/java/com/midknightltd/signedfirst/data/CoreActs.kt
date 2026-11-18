@@ -1244,6 +1244,19 @@ private fun queued(revision: Int, words: String) = StoreJson.encodeToString(Queu
 private fun readQueued(payload: String?): QueuedAsk? =
     payload?.let { runCatching { StoreJson.decodeFromString(QueuedAsk.serializer(), it) }.getOrNull() }
 
+/**
+ * Remove in What goes up (spec 3.20, 9.5 B12): the job leaves the queue, and a second reader that was waiting on it
+ * is off again, so its chip reads "Second reader is off" and a tap can send it once more.
+ */
+suspend fun Core.removeWaiting(job: com.midknightltd.hybridkit.queue.CloudJob) {
+    queue.remove(job.id)
+    if (job.kind != Features.SECOND_READER) return
+    val order = job.target?.let { workspace.value.orders[it] } ?: return
+    if (order.secondReader?.status == "waiting") {
+        saveOrder(order.copy(secondReader = SecondReaderRecord(status = "off", forRevision = order.draftRevision)), bumpRevision = false)
+    }
+}
+
 /** A failure the queue tries again later: a spent quota or no signal. */
 private fun retryable(f: com.midknightltd.hybridkit.core.KitFailure) =
     f.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED || f.kind == com.midknightltd.hybridkit.core.FailureKind.OFFLINE

@@ -47,6 +47,7 @@ import com.midknightltd.signedfirst.data.Core
 import com.midknightltd.signedfirst.data.deleteMyData
 import com.midknightltd.signedfirst.data.exportLedgerCsv
 import com.midknightltd.signedfirst.data.queuedWords
+import com.midknightltd.signedfirst.data.removeWaiting
 import com.midknightltd.signedfirst.data.editQueuedWords
 import com.midknightltd.signedfirst.data.exportSaved
 import com.midknightltd.signedfirst.data.signOut
@@ -383,7 +384,7 @@ fun WhatGoesUpScreen(
                     Text(S("preview.bytes", "n" to words.toByteArray(Charsets.UTF_8).size), style = Type.monoSmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
                         if (j.kind == Features.SCOPE_DRAFT) PaperButton(text = S("preview.edit"), onClick = { editing = j.id to words }, kind = PaperButtonKind.Secondary, tag = "wgu-edit-${j.id}")
-                        PaperButton(text = S("common.remove"), onClick = { scope.launch { core.queue.remove(j.id) } }, kind = PaperButtonKind.Danger, tag = "wgu-remove-${j.id}")
+                        PaperButton(text = S("common.remove"), onClick = { scope.launch { core.removeWaiting(j) } }, kind = PaperButtonKind.Danger, tag = "wgu-remove-${j.id}")
                     }
                 }
             }
