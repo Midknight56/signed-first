@@ -1,10 +1,10 @@
-// The web device proof (not part of the test runs). Real Chrome, its own profile, on the side display, muted.
+// The web device proof (not part of the test runs). Real Chrome with no window (headless), its own profile, muted.
 // It downloads Chrome's built-in model through the app's model gate, turns the network off for the page, drafts an extra,
 // and captures the card. The chip must read "On this device".
 // Build and serve first: npm run build && npx vite preview --host 127.0.0.1 --port 4182 --strictPort
 // Run from web/: node tests/real/device.mjs <profile dir> <picture folder>
 import { chromium } from '@playwright/test';
-import { spawn } from 'node:child_process';
+import { startSideChrome } from '../../../tools/gates/chrome_side.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -17,15 +17,11 @@ if (!profile || !outDir) throw new Error('usage: device.mjs <profile dir> <pictu
 mkdirSync(outDir, { recursive: true });
 const log = (...a) => console.log(new Date().toLocaleTimeString('en-US'), ...a);
 const PORT = 4185; // lane B uses 4180 to 4189
-const chrome = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', [
-  `--user-data-dir=${profile}`, `--remote-debugging-port=${PORT}`, '--window-position=-2048,0', '--window-size=480,1000',
-  '--mute-audio', '--no-first-run', '--no-default-browser-check', 'about:blank',
-], { stdio: 'ignore' });
+// The shared launcher: headless real Chrome, muted, never takes focus (tools/gates/chrome_side.mjs).
+const chrome = await startSideChrome({ profile, port: PORT, name: 'device proof' });
 let browser;
 try {
-  for (let i = 0; i < 40 && !browser; i++) {
-    try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`); } catch { await new Promise((r) => setTimeout(r, 500)); }
-  }
+  browser = await chromium.connectOverCDP(chrome.cdp);
   const ctx = browser.contexts()[0];
   const page = ctx.pages()[0] ?? (await ctx.newPage());
   const errs = [];
@@ -88,5 +84,5 @@ try {
   await ctx.setOffline(false);
 } finally {
   await browser?.close().catch(() => undefined);
-  try { process.kill(chrome.pid); } catch { /* gone */ }
+  log('chrome stopped:', await chrome.stop());
 }
