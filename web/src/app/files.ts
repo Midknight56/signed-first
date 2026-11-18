@@ -11,6 +11,9 @@ import { APPROVAL_TEXT } from './record';
 import { app } from '../ui/core';
 import { within } from './track';
 import type { Order } from './db';
+import { ledgerCsvOf, ledgerPdfModel } from './ledger';
+
+export { ledgerCsvOf, ledgerPdfModel };
 
 export interface PdfSource {
   label: string;
@@ -260,20 +263,9 @@ export async function shareOrderPdf(o: Order): Promise<void> {
   await deliver(await orderPdf(o), `change-order-${o.number}-${o.orderKey}.pdf`, 'application/pdf');
 }
 
-const dec = (c: number) => `${c < 0 ? '-' : ''}${Math.floor(Math.abs(c) / 100)}.${String(Math.abs(c) % 100).padStart(2, '0')}`;
 
 export function ledgerCsv(jobKey: string): string {
-  const db = app.w.db;
-  const orders = db.ordersFor(jobKey).sort((a, b) => a.number - b.number);
-  const head = ['number', 'display_label', 'order_key', 'status', 'currency', 'asked_on', 'signed_at', 'work', 'labour', 'materials', 'markup', 'subtotal', 'tax', 'total', 'days', 'record_code'];
-  const rows = orders.map((o) => [
-    String(o.number), o.displayLabel, o.orderKey, o.status, o.rates.currency, o.askedOn, o.signature?.signedAtDevice ?? '', o.lines.map((l) => l.work).join('; '),
-    dec(o.totals.labourCents), dec(o.totals.materialsCents), dec(o.totals.markupCents), dec(o.totals.subtotalCents), dec(o.totals.taxCents), dec(o.totals.totalCents),
-    String(o.daysAdded), o.signature ? recordCode(o.signature.recordHash) : '',
-  ]);
-  const signed = orders.filter((o) => o.status === 'signed');
-  rows.push(['', 'Signed total', '', 'signed', orders[0]?.rates.currency ?? '', '', '', '', '', '', '', '', '', dec(sum(signed.map((o) => o.totals.totalCents))), String(sum(signed.map((o) => o.daysAdded))), '']);
-  return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  return ledgerCsvOf(app.w.db.ordersFor(jobKey));
 }
 
 export async function exportLedgerCsv(jobKey: string): Promise<void> {
@@ -283,20 +275,6 @@ export async function exportLedgerCsv(jobKey: string): Promise<void> {
 export async function exportLedgerPdf(jobKey: string): Promise<void> {
   const db = app.w.db;
   const job = db.job(jobKey)!;
-  const cur = job.currency;
-  const orders = db.ordersFor(jobKey).sort((a, b) => a.number - b.number);
-  const st = db.signedTotal(jobKey);
-  const items: PdfItem[] = [
-    { k: 'text', text: db.business()?.businessName ?? '', size: 18, bold: true },
-    { k: 'text', text: job.name, size: 14, bold: true },
-    ...(job.clientName ? [{ k: 'text', text: job.clientName, size: 10 } as PdfItem] : []),
-    { k: 'rule' },
-    { k: 'row', header: true, cells: ['Change order', 'Status', 'Days', 'Total'] },
-    ...orders.map((o) => ({ k: 'row', cells: [o.displayLabel, o.status === 'declined' ? 'Client said no' : o.status[0]!.toUpperCase() + o.status.slice(1), String(o.daysAdded), o.totals.complete ? fmtDelta(o.totals.totalCents, cur) : ''] }) as PdfItem),
-    { k: 'gap', h: 8 },
-    { k: 'text', text: `Signed extras ${fmtDelta(st.cents, cur)}, +${daysPhrase(st.days)}`, size: 12, bold: true, align: 'right' },
-    ...(job.contractCents !== undefined ? [{ k: 'text', text: `Now ${fmtMoney(db.jobNowCents(job), cur)}`, size: 12, bold: true, align: 'right' } as PdfItem] : []),
-    ...(job.summary ? [{ k: 'gap', h: 8 } as PdfItem, { k: 'text', text: job.summary.text, size: 11 } as PdfItem] : []),
-  ];
-  await deliver(await renderPdf(items, null, cur, job.name), `ledger-${jobKey}.pdf`, 'application/pdf');
+  const items = ledgerPdfModel(db.business()?.businessName ?? '', job, db.ordersFor(jobKey));
+  await deliver(await renderPdf(items, null, job.currency, job.name), `ledger-${jobKey}.pdf`, 'application/pdf');
 }

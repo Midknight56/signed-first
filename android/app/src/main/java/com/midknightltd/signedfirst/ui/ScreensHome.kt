@@ -1,5 +1,8 @@
 package com.midknightltd.signedfirst.ui
 
+import com.midknightltd.signedfirst.data.exportLedger
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -309,6 +312,7 @@ fun JobLedgerScreen(
     val signedCount = orders.count { it.status == "signed" }
     var writingSummary by remember { mutableStateOf(false) }
     var summaryError by remember { mutableStateOf<String?>(null) }
+    var exporting by remember { mutableStateOf(false) }
 
     ScreenScaffold(
         title = job?.name ?: S("ledger.title"),
@@ -387,6 +391,43 @@ fun JobLedgerScreen(
 
         if (summaryError != null) {
             ErrorLine(summaryError!!)
+        }
+
+        // Export (spec 3.6 and 6.9, web JobView): the ledger as a PDF or a CSV, through the share sheet.
+        PaperButton(
+            text = S("job.export"),
+            onClick = { exporting = true },
+            kind = PaperButtonKind.Secondary,
+            fullWidth = true,
+            tag = "job-export",
+        )
+        if (exporting) {
+            val context = LocalContext.current
+            AlertDialog(
+                onDismissRequest = { exporting = false },
+                title = { Text(S("job.export"), style = Type.title) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+                        listOf("pdf" to S("job.exportPdf"), "csv" to S("job.exportCsv")).forEach { (format, label) ->
+                            PaperButton(
+                                text = label,
+                                onClick = {
+                                    exporting = false
+                                    core.exportLedger(context, jobId, format)
+                                },
+                                kind = PaperButtonKind.Secondary,
+                                fullWidth = true,
+                                tag = "export-$format",
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    PaperButton(text = S("common.cancel"), onClick = { exporting = false }, kind = PaperButtonKind.Text, tag = "export-cancel")
+                },
+                containerColor = Tokens.paper,
+                shape = RoundedCornerShape(Tokens.corner),
+            )
         }
 
         // Job details
