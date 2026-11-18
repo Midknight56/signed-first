@@ -278,6 +278,8 @@ class Core(val env: Env) {
         // run (spec 16 C2: standingConsent per feature; any of the four may have one).
         hasStandingYes = { consent(it) },
         refreshAuth = env.refreshAuth,
+        // Read at each run (spec C R-15): Device model only, the region rule or the age answer keep every job waiting.
+        isCloudOn = { cloudState() == CloudState.ON },
     )
 
     init {

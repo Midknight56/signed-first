@@ -25,6 +25,9 @@ class BlockedJobTest {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         var refreshed = 0
         val w = DebugWorld(scope, refreshAuth = { refreshed++ })
+        w.core.start()
+        kotlin.test.assertTrue(w.core.loadReadyWorkspace())
+        assertEquals(com.midknightltd.hybridkit.base.CloudState.ON, w.core.cloudState(), "the cloud is on, so the queue runs")
         var calls = 0
         w.core.queue.register("probe") { _, _ -> calls++; HandlerResult.Retry(KitFailure(FailureKind.APP_CHECK, httpStatus = 401)) }
         val job = w.core.queue.enqueue("probe", payload = "a", approved = true)

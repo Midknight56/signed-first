@@ -134,6 +134,12 @@ class CloudQueue(
     private val hasStandingYes: (kind: String) -> Boolean,
     /** Refresh App Check and sign in after an App Check or sign in failure; the job is tried once more. */
     private val refreshAuth: (suspend () -> Unit)? = null,
+    /**
+     * Read at each run: may this app call the cloud now (the person's Device model only switch, the region rule, a
+     * fresh config)? Off: no job runs and none is touched; it runs once this says yes again (spec C R-15, as the web
+     * queue's isCloudOn). Pass the app's cloud state; the default keeps old callers as they were.
+     */
+    private val isCloudOn: () -> Boolean = { true },
 ) {
     private val handlers = ConcurrentHashMap<String, JobHandler>()
     private val runLock = Mutex()
@@ -191,9 +197,9 @@ class CloudQueue(
         return job
     }
 
-    /** Runs every due job once, oldest first. Returns how many ran. Does nothing when [online] is false. */
+    /** Runs every due job once, oldest first. Returns how many ran. Does nothing when [online] or [isCloudOn] is false. */
     suspend fun runDue(online: Boolean): Int {
-        if (!online) return 0
+        if (!online || !isCloudOn()) return 0
         return runLock.withLock {
             var ran = 0
             val now = clock.nowMs()
