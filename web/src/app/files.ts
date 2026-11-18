@@ -126,16 +126,18 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
   return out;
 }
 
-/** Characters the embedded font cannot draw (V57). */
+/** Characters the embedded font cannot draw (V57): asked of the font's own character map, so a character that would
+ *  print as the empty "missing" box is named, never drawn. A control character is refused the same way. */
 export async function missingGlyphs(texts: string[]): Promise<string[]> {
-  const doc = await PDFDocument.create();
-  const f = await fonts(doc);
+  const bytes = new Uint8Array(await (await fetch('/fonts/Barlow-Regular.ttf')).arrayBuffer());
+  const font = fontkit.create(bytes) as unknown as { hasGlyphForCodePoint(cp: number): boolean };
   const bad = new Set<string>();
   for (const s of texts) for (const ch of s) {
-    try { f.regular.encodeText(ch); if (f.regular.widthOfTextAtSize(ch, 10) === 0 && ch.trim()) bad.add(ch); } catch { bad.add(ch); }
+    if (CONTROL.test(ch) || !font.hasGlyphForCodePoint(ch.codePointAt(0)!)) bad.add(ch);
   }
   return [...bad];
 }
+const CONTROL = /\p{Cc}/u;
 
 export async function renderPdf(...a: Parameters<typeof renderPdfRun>): Promise<Uint8Array> {
   return within(app.w.telemetry, 'pdf', () => renderPdfRun(...a));
