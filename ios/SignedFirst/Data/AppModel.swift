@@ -44,6 +44,8 @@ final class AppModel {
   let config: KitConfig
   let gate: ModelGate
   let backend: any ModelBackend
+  /// The event ring (spec 4.9), kept on this device.
+  let telemetry = Telemetry()
   #if DEBUG
   /// The scripted model of a screen run or a test, when this model has one.
   var fake: FakeBackend? { backend as? FakeBackend }
