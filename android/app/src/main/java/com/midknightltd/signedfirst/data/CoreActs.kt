@@ -1064,7 +1064,7 @@ fun Core.draftExtra(orderId: String, forceCloud: Boolean = false) {
                 when (a.decision) {
                     "send" -> {
                         if (a.words != null && a.words != words) {
-                            words = a.words
+                            words = scrubbed(a.words, job)
                             saveOrder(order.copy(askScrubbed = words), bumpRevision = false)
                             order = workspace.value.orders[orderId] ?: order
                         }
@@ -1145,7 +1145,8 @@ fun Core.draftNoteIntro(orderId: String) {
     env.scope.launch {
         val order = workspace.value.orders[orderId] ?: return@launch
         if (order.lines.isEmpty()) return@launch
-        val works = order.lines.map { it.work }
+        val noteJob = workspace.value.jobs[order.jobId]
+        val works = order.lines.map { if (noteJob != null) scrubbed(it.work, noteJob) else scrub(it.work, ScrubContext()) }
         val built = buildPrompt("client_summary", PromptFacts(ask = order.askScrubbed ?: order.ask, works = works))
         val span = telemetry.begin("note")
         val res = router.text(Features.CLIENT_SUMMARY, KitPrompt(built.text))
@@ -1176,6 +1177,7 @@ fun Core.runSecondReader(orderId: String, fromTap: Boolean = false) {
             saveOrder(order.copy(secondReader = SecondReaderRecord(status = "unavailable", forRevision = order.draftRevision)), bumpRevision = false)
             return@launch
         }
+        val readerJob = workspace.value.jobs[order.jobId]
         var words = order.askScrubbed ?: order.ask
         if (!consent(Features.SECOND_READER)) {
             // With no standing yes the reader is off; a tap on its chip asks with the preview sheet (web queueReader).
@@ -1183,10 +1185,10 @@ fun Core.runSecondReader(orderId: String, fromTap: Boolean = false) {
                 saveOrder(order.copy(secondReader = SecondReaderRecord(status = "off", forRevision = order.draftRevision)), bumpRevision = false)
                 return@launch
             }
-            val rows = order.lines.map { PromptLineRow(work = it.work, source = it.source) }
+            val rows = order.lines.map { PromptLineRow(work = readerJob?.let { j -> scrubbed(it.work, j) } ?: scrub(it.work, ScrubContext()), source = it.source) }
             val a = askBeforeCloud(Features.SECOND_READER, buildPrompt("second_reader", PromptFacts(ask = words, lineRows = rows)), readerModels(), order.draftRevision.toLong(), words, deviceReady = false)
             if (a.decision != "send") return@launch
-            if (a.words != null) words = a.words
+            if (a.words != null) words = readerJob?.let { scrubbed(a.words, it) } ?: scrub(a.words, ScrubContext())
         }
         telemetry.log("second_reader_queued")
         if (!online) {
@@ -1194,7 +1196,7 @@ fun Core.runSecondReader(orderId: String, fromTap: Boolean = false) {
             saveOrder(order.copy(secondReader = reader), bumpRevision = false)
             return@launch
         }
-        val lineRows = order.lines.map { PromptLineRow(work = it.work, source = it.source) }
+        val lineRows = order.lines.map { PromptLineRow(work = readerJob?.let { j -> scrubbed(it.work, j) } ?: scrub(it.work, ScrubContext()), source = it.source) }
         val built = buildPrompt("second_reader", PromptFacts(ask = words, lineRows = lineRows))
         val span = telemetry.begin("second_reader")
         recordCloud(Features.SECOND_READER, built.text)
@@ -1238,18 +1240,19 @@ fun Core.runSecondReader(orderId: String, fromTap: Boolean = false) {
 }
 
 suspend fun Core.readClause(clauseText: String): Boolean {
-    var text = clauseText
+    val text = clauseText
+    var sent = scrub(clauseText, ScrubContext())
     var force: Side? = null
     val f = Features.CLAUSE_CARDS
     if (goesToCloud(f, null) && !consent(f)) {
-        val a = askBeforeCloud(f, buildPrompt("clause_cards", PromptFacts(clause = text)), cloudModels(), 0L, text, deviceReady = gate.isReady)
+        val a = askBeforeCloud(f, buildPrompt("clause_cards", PromptFacts(clause = sent)), cloudModels(), 0L, sent, deviceReady = gate.isReady)
         when (a.decision) {
-            "send" -> { if (a.words != null) text = a.words; force = Side.CLOUD }
+            "send" -> { if (a.words != null) sent = scrub(a.words, ScrubContext()); force = Side.CLOUD }
             "device" -> if (gate.isReady) force = Side.DEVICE else return false
             else -> return false
         }
     }
-    val built = buildPrompt("clause_cards", PromptFacts(clause = text))
+    val built = buildPrompt("clause_cards", PromptFacts(clause = sent))
     val span = telemetry.begin("clause")
     if (goesToCloud(f, force)) recordCloud(f, built.text)
     val res = router.text(Features.CLAUSE_CARDS, KitPrompt(built.text), force = force)
@@ -1292,7 +1295,8 @@ suspend fun Core.runJobSummary(jobId: String): Boolean {
             days = it.daysAdded,
         )
     }
-    val built = buildPrompt("job_summary", PromptFacts(works = summaryOrders.map { "${it.label}: ${it.works}" }))
+    // Only the words sent are scrubbed; the summary kept on the phone keeps the real words.
+    val built = buildPrompt("job_summary", PromptFacts(works = summaryOrders.map { "${it.label}: ${scrubbed(it.works, job)}" }))
     val f = Features.JOB_SUMMARY
     var force: Side? = null
     var byApp = false
