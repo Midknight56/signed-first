@@ -6,6 +6,9 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { holdIfGameUp } from '../../../tools/gates/_common.mjs';
+
+holdIfGameUp('capture'); // opens a browser: not while a game is up (exit 3)
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const cfg = JSON.parse(readFileSync(path.join(root, 'layout.routes.json'), 'utf8'));

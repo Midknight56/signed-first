@@ -286,14 +286,25 @@ struct PriceCardScreen: View {
       .buttonStyle(.plain).frame(minHeight: Tokens.touch, alignment: .leading)
   }
 
+  /// Opens the place a blocked Get it signed needs.
+  private func go(_ fix: AppModel.SignFix, _ o: OrderRecord) {
+    switch fix {
+    case .addLine: nav.home.append(.line(orderId: o.id, lineId: nil))
+    case .details: sheet = .details
+    case let .line(id, need): if need == "confirm" { sheet = .price(lineId: id) } else { nav.home.append(.line(orderId: o.id, lineId: id)) }
+    }
+  }
+
   private func isRunning(_ run: DraftRun?) -> Bool {
     if let run, case .running = run.phase { return true }
     return false
   }
 
-  /// Get it signed, pinned above the tab bar, with the reason when it cannot be used yet.
+  /// Get it signed, pinned above the tab bar, with the reason when it cannot be used yet. The reason names the place,
+  /// and a tap on the greyed button or on the reason opens that place.
   private func signBar(_ o: OrderRecord) -> some View {
     let blocker = app.signBlocker(o)
+    let fix = blocker == nil ? nil : app.signFix(o)
     return VStack(alignment: .leading, spacing: Tokens.pad) {
       Button(T("card.getSigned")) {
         if let s = app.beginSigning(o) { nav.cover = .sign(s) }
@@ -301,7 +312,27 @@ struct PriceCardScreen: View {
       .buttonStyle(.paper(.primary, full: true))
       .disabled(blocker != nil)
       .accessibilityIdentifier("get-signed")
-      if let blocker { Text(blocker).font(Tokens.small).foregroundStyle(Tokens.stamp).fixedSize(horizontal: false, vertical: true) }
+      .overlay {
+        if let fix {
+          Color.clear.contentShape(Rectangle()).onTapGesture { go(fix, o) }.accessibilityHidden(true)
+        }
+      }
+      if let blocker {
+        if let fix {
+          Button { go(fix, o) } label: {
+            HStack(spacing: Tokens.pad) {
+              Text(blocker).fixedSize(horizontal: false, vertical: true)
+              Image(systemName: Tokens.icon.next)
+            }
+            .font(Tokens.small).foregroundStyle(Tokens.stamp)
+            .frame(maxWidth: .infinity, minHeight: Tokens.touch, alignment: .leading)
+            .contentShape(Rectangle())
+          }
+          .accessibilityIdentifier("sign-fix")
+        } else {
+          Text(blocker).font(Tokens.small).foregroundStyle(Tokens.stamp).fixedSize(horizontal: false, vertical: true)
+        }
+      }
     }
     .padding(.horizontal, Tokens.edge)
     .padding(.vertical, Tokens.pad)
