@@ -126,3 +126,30 @@ node tools/gates/layout_gate.mjs
 ```
 
 One route only: `node tools/gates/layout_gate.mjs --only settings`.
+
+## wiring_gate: the model features are real, not a mock
+
+`node tools/gates/wiring_gate.mjs` checks each platform on its own and prints one line per platform:
+`wiring_gate [web]: PASS` or `wiring_gate [android]: FAIL (n)`. It fails on:
+
+- **feature-no-caller**: a model feature is registered (a `{ id, mode }` spec on the web, `Feature(id, Mode.X, ...)`
+  on Android) but no screen reaches a call that passes its id. The gate follows callers function by function from
+  the call up to screen code (a `.tsx` file or a `screens`, `ui` or `components` folder; on Android a `ui` folder or
+  a `@Composable` file). A function only a test calls does not count. A screen that only compares or lists the id
+  (a ledger filter) does not count.
+- **model-name-in-ui**: a model id such as `gemini-2.5-flash` typed in screen code. Read model names from Remote
+  Config or the model's own answer.
+- **fixed-date**: a fixed date such as `"2026-11-17"` in code that ships. Use the clock.
+
+Check functions that nothing calls (`checkF1` and the like) print as `WARN`; they do not fail the gate.
+Test code is skipped: the folders `test`, `tests`, `__tests__`, `e2e`, `fixtures`, `testing`, `dev`, `mocks`,
+`androidTest`, `src/test`, and files named `*.test.*`, `*.spec.*`, `*Test.kt` or with fake, demo, mock, stub, seed
+or testModel in the name.
+
+Flags: `--platform web` or `--platform android` checks one; `--changed origin/main` checks only the platforms the
+change touches (a web only change passes on its own web result while Android is red); `--json` prints one row per
+problem with `platform`, `rule`, `file`, `line` and `detail`.
+
+A real exception goes in `kit.gates.json`, with its reason, and the gate prints it as `ALLOWED` each run:
+`"wiringAllow": [{ "rule": "fixed-date", "file": "web/src/logic/exportPdf.ts", "text": "2026-01-01", "why": "..." }]`.
+An entry with no `why` is a setup error (exit 2).
