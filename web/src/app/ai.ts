@@ -1,7 +1,7 @@
 // The six model calls (spec 5), each with its consent rule, its code check and its plain code fallback.
 import { HybridError, classifyError } from '../../kit/errors';
 import type { Json } from '../../kit/types';
-import { buildEnvelope, buildPrompt, envelopeBytes, type RequestEnvelope } from '../domain/prompts';
+import { buildEnvelope, buildPrompt, envelopeBytes, jobSummaryWorks, type RequestEnvelope } from '../domain/prompts';
 import { scrub } from '../domain/scrub';
 import { checkClauseCards, checkClientFields, checkIntro, checkScopeDraft, checkSecondReader, checkSummaryIntro, buildJobSummary, CODE_SUMMARY_INTRO, type ClientFields } from '../domain/checks';
 import { CODE_INTRO } from '../domain/signing';
@@ -326,7 +326,7 @@ export class Ai {
     const job = db.job(jobKey)!;
     const signed = db.ordersFor(jobKey).filter((o) => o.status === 'signed').sort((a, b) => a.number - b.number);
     const rows = signed.map((o) => ({ label: o.displayLabel, works: o.lines.map((l) => l.work).join(', '), totalCents: o.totals.totalCents, days: o.daysAdded }));
-    const prompt = buildPrompt('job_summary', { works: signed.map((o) => this.scrubFor(o.lines.map((l) => l.work).join(', '), job)) });
+    const prompt = buildPrompt('job_summary', { works: jobSummaryWorks(signed.map((o) => ({ number: o.number, status: o.status, works: this.scrubFor(o.lines.map((l) => l.work).join(', '), job) }))) });
     const at = new Date().toISOString();
     const byApp = async () => {
       await db.setSummary(jobKey, { text: buildJobSummary(CODE_SUMMARY_INTRO, rows, job.currency), source: 'APP', at });

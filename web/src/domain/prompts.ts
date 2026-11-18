@@ -41,6 +41,15 @@ const USER_FIELDS = /\{\{(ASK|WORKS|CLAUSE|LINE)\}\}/;
 export const JOB_SUMMARY_MAX_ORDERS = 20;
 export const JOB_SUMMARY_WORKS_CHARS = 120;
 
+/** The works A5 sends: the newest 20 signed orders, newest first (spec 5.6). Older ones are counted by code, not sent. */
+export function jobSummaryWorks(orders: ReadonlyArray<{ number: number; status: string; works: string }>): string[] {
+  return orders
+    .filter((o) => o.status === 'signed')
+    .sort((a, b) => b.number - a.number)
+    .slice(0, JOB_SUMMARY_MAX_ORDERS)
+    .map((o) => o.works);
+}
+
 /** Splits a template where the user's own words start (the label line before the first user field). */
 function split(template: string): { instructions: string; input: string } {
   const lines = template.split('\n');
