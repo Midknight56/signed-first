@@ -134,3 +134,86 @@ DONE
   other platforms.
 
 DONE
+
+## Greyed main buttons say why (17 Nov)
+
+Rule used: a greyed main button names what is missing right under it. When the person must act, a tap on the greyed
+button or on its reason line opens or scrolls to the place and outlines it. When the app is busy, the button shows a
+spinner with progress words and has no tap target.
+
+New shared pieces in `ios/SignedFirst/UI/Components.swift`: `GreyReason` (the reason line, a tap target when it points),
+`.greyTap` (a tap on the greyed button runs the same action), `NeedMark` and `.needOutline` (the red outline, also read by
+a screen reader), and `Field` takes `need:` and `focus:`. New logic `Signing.signNeed` in `SignedLogic` names the first
+missing item of Sign (the box, the name, the signature, in screen order).
+
+| Button | Greyed when | Now |
+| --- | --- | --- |
+| Read my clause (`BookScreens.swift` ClauseScreen) | text empty | "Paste your clause first." under it. A tap on the button or line focuses the box and outlines it. Busy keeps spinner and "Reading ..." words. |
+| Draft the extra (`AskScreen.swift`) | under 8 letters | Button and reason now sit in a bar pinned above the keyboard (the keyboard was hiding both). "Say what the client asked for first." or "Add a few more words first." A tap focuses and outlines the box. |
+| Link Google (`SettingsScreens.swift` AccountScreen) | no signal, or linking | The label stays "Link Google". "Connect to link." (`account.noSignal`) now sits under it. No place in the app fixes signal, so no tap target. Linking keeps spinner and "Linking". |
+| Sign (`SignScreens.swift` SignScreen) | box, name or signature missing | "Tick the box first.", "Type your name first." or "Draw your signature first." A tap scrolls to that place and outlines it (the name also takes the keyboard). Busy shows a spinner with "Signing". |
+| Share the PDF (`SignScreens.swift` SignedScreen) | PDF being made | Already spinner and "Making the PDF". The spinner was cream on a pale button and could not be seen, now ink soft. |
+| Share the PDF (`SignedExtraScreen.swift`) | PDF being made | Same fix, spinner colour. |
+| Void it (`SignedExtraScreen.swift`, void sheet, not in the brief list) | no reason typed | "Say why first." A tap focuses and outlines the Why field. The sheet is now its own `VoidSheet` view so the focus works inside the sheet. |
+
+Spinner colour was also changed on the clause and account busy buttons for the same reason.
+
+### Every other greyed control found (grep of `.disabled` over `ios/SignedFirst`)
+
+| Where | Control | Greyed when | Decision |
+| --- | --- | --- | --- |
+| `SettingsScreens.swift` DeleteScreen | Delete everything (danger, full width) | offline, or deleting | Already names it above the button ("Connect to delete your cloud copy.", `delete.noSignal`) and shows "Deleting n". Left. |
+| `Onboarding.swift` SetupScreen | Save and start | busy | Busy only, shows spinner and "Setting up". Left. |
+| `Onboarding.swift` SetupScreen | Use a ready workspace (text button) | offline, or busy | Offline card with `setup.noSignal` is already on the screen. Left. |
+| `HomeScreens.swift` job edit | Split (secondary) | paste empty | Not a main action, sits under its own field. Left. |
+| `HomeScreens.swift` job screen | Job summary (secondary) | no signed extras, or busy | Not a main action. Left. Its busy state is a spinner with no label (lead may want one). |
+| `PriceCardScreen.swift` | Get it signed | person must act | Already done on main (the model). Untouched. |
+| `PriceCardScreen.swift` | Write again, days stepper, Edit | no device model, limits, editing | Not main actions. Left. |
+| `Components.swift` | Stepper minus and plus | range limits | Standard stepper. Left. |
+
+No toolbar Save and no Next is greyed anywhere (tour Next, job edit Save and rates Save are never disabled; they show an
+error line after a tap).
+
+### Tests
+
+- Red on the old code (new UI test file `GreyedButtonTests.swift`, old sources): `testGreyedDraftTheExtraNamesWhatToTypeAndOutlinesTheBox`,
+  `testGreyedReadMyClauseNamesWhatToPasteAndOpensTheBox`, `testGreyedSignPointsToTheBoxThenTheNameThenTheSignature`,
+  `testGreyedVoidItNamesTheReasonAndOpensTheField`, `testGreyedLinkGoogleNamesTheMissingSignal`,
+  `testGreyedSharePdfShowsProgressWords`. All six failed. The PDF one fails on old code only because the debug flag
+  `-pdfbusy` (new, debug builds only, holds the button busy) does not exist there.
+- The logic test `greyedSignNamesWhatIsMissing` could not run on the old code: `Signing.signNeed` does not exist, so it
+  fails to build.
+- Green after: `swift test` 62 tests; app tests 38; UI tests 9 (6 new, 3 old). Run on simulator AAFDC1E9.
+- `MainActionTests` now launch with `-reset`. The sign screen run approves the details of the first draft and that
+  leaked into the Price card test (it failed once, after the new sign test ran first).
+- Theme check PASS. Gates PASS (internal_names 465 files, model 123, public_text 4, secrets 454).
+
+### Pictures (smallest phone, SignedSE26 BEC54E25)
+
+In `docs/ios-screens/`. Looked at each one: nothing clipped, nothing behind the tab bar or the keyboard.
+
+| File | Shows |
+| --- | --- |
+| `G01-ask-greyed.png`, `G01-ask-tapped.png` | Draft the extra greyed with its reason above the keyboard, then after a tap with the box outlined |
+| `G02-clause-greyed.png`, `G02-clause-tapped.png` | Read my clause greyed, then the box outlined with the keyboard up |
+| `G03-account-offline-greyed.png` | Link Google greyed with "Connect to link." under it |
+| `G04-sign-greyed.png`, `G04-sign-tapped.png` | Sign greyed with "Tick the box first.", then the box outlined |
+| `G05-void-greyed.png`, `G05-void-tapped.png` | Void it greyed with "Say why first.", then Why outlined with the keyboard up |
+| `G06-pdf-busy-signed.png`, `G06-pdf-busy-extra.png` | Share the PDF while the PDF is made |
+
+### For the lead: lines with no key
+
+| File | Line | Words |
+| --- | --- | --- |
+| `ios/SignedFirst/Screens/AskScreen.swift` | 23 | Say what the client asked for first. |
+| `ios/SignedFirst/Screens/AskScreen.swift` | 24 | Add a few more words first. |
+| `ios/SignedFirst/Screens/BookScreens.swift` | 248 | Paste your clause first. |
+| `ios/SignedFirst/Screens/SignScreens.swift` | 125 | Tick the box first. |
+| `ios/SignedFirst/Screens/SignScreens.swift` | 126 | Type your name first. |
+| `ios/SignedFirst/Screens/SignScreens.swift` | 127 | Draw your signature first. |
+| `ios/SignedFirst/Screens/SignScreens.swift` | 191 | Signing |
+| `ios/SignedFirst/Screens/SignedExtraScreen.swift` | 169 | Say why first. |
+
+The web has the same greyed buttons, so these keys would serve it too. `shared/` was not touched.
+
+DONE

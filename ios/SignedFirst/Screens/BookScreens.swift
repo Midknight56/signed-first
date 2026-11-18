@@ -240,21 +240,34 @@ struct ClauseScreen: View {
   @State private var preview: RequestEnvelope?
   @State private var confirmClear = false
   @State private var loaded = false
+  @State private var pointed = false
+  @FocusState private var focused: Bool
+
+  /// A greyed Read my clause with no text names what to paste. A busy one shows its progress words instead.
+  private var needText: String? {
+    clean(text).isEmpty && !busy ? "Paste your clause first." : nil // words-ok: no key
+  }
 
   var body: some View {
     Screen {
       Hint(T("clause.hint"))
       TextField("", text: $text, axis: .vertical)
+        .focused($focused)
         .lineLimit(5...12)
         .font(Tokens.body).foregroundStyle(Tokens.ink).tint(Tokens.ink)
         .padding(Tokens.pad).frame(minHeight: Tokens.size.textBox, alignment: .topLeading).background(Tokens.sheet)
         .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: Tokens.line.rule))
+        .needOutline(pointed ? needText.map { NeedMark(id: "clause-text-needed", words: $0) } : nil)
         .onChange(of: text) { _, new in if new.count > 6000 { text = String(new.prefix(6000)) } }
+        .onChange(of: needText == nil) { _, ok in if ok { pointed = false } }
         .accessibilityLabel(T("settings.clause"))
       HStack { Spacer(); Text(T("clause.counter", ["n": text.count])).font(Tokens.small).foregroundStyle(Tokens.inkSoft) }
       Button { read() } label: {
-        if busy { HStack { ProgressView().tint(Tokens.paper); Text(app.cloudOn && !standing ? T("clause.readingCloud") : T("clause.readingDevice")) } } else { Text(T("clause.read")) }
+        if busy { HStack { ProgressView().tint(Tokens.inkSoft); Text(app.cloudOn && !standing ? T("clause.readingCloud") : T("clause.readingDevice")) } } else { Text(T("clause.read")) }
       }.buttonStyle(.paper(.primary, full: true)).disabled(clean(text).isEmpty || busy)
+        .accessibilityIdentifier("clause-read")
+        .greyTap(needText == nil ? nil : { pointed = true; focused = true })
+      if let needText { GreyReason(words: needText, id: "clause-fix", onTap: { pointed = true; focused = true }) }
       if failed { ErrorLine(T("clause.error")) }
       if app.clause?.status == .waiting { Hint(T("clause.queued")) }
       if let c = app.clause, !c.cards.isEmpty || c.status == .read {
