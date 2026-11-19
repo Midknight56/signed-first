@@ -118,7 +118,23 @@ struct SignScreen: View {
   @FocusState private var nameFocused: Bool
 
   private var core: SignedCore { session.core }
-  private var canSign: Bool { Signing.signOn(name: name, declared: declared, strokesOk: pad.passes) }
+
+  /// The line under Sign that names each character that would not print; a control character shows as U+0007.
+  static func cantPrintWords(_ chars: [String]) -> String {
+    let shown = chars.map { c in
+      guard let s = c.unicodeScalars.first, s.properties.generalCategory == .control else { return c }
+      return String(format: "U+%04X", s.value)
+    }
+    return ([T("pdf.cantPrint")] + shown).joined(separator: " ")
+  }
+
+  /// The session's list plus anything in the typed name.
+  private var cantPrint: [String] {
+    var all = session.cantPrint
+    for c in Glyphs.cantPrint([name]) where !all.contains(c) { all.append(c) }
+    return all
+  }
+  private var canSign: Bool { Signing.signOn(name: name, declared: declared, strokesOk: pad.passes) && cantPrint.isEmpty }
   private var need: Signing.SignNeed? { Signing.signNeed(name: name, declared: declared, strokesOk: pad.passes) }
 
   private func needWords(_ n: Signing.SignNeed) -> String {
@@ -196,6 +212,7 @@ struct SignScreen: View {
           .greyTap(need.map { n in { point(n, proxy) } })
         }
         if let need { GreyReason(words: needWords(need), id: "sign-fix", onTap: { point(need, proxy) }) }
+        if !cantPrint.isEmpty { ErrorLine(Self.cantPrintWords(cantPrint)).accessibilityIdentifier("sign-cantPrint") }
         if !app.online { Text(T("sign.noSignal")).font(Tokens.small).foregroundStyle(Tokens.inkSoft) }
         if let error { ErrorLine(error) }
       }

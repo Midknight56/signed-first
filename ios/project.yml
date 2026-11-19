@@ -20,6 +20,11 @@ targets:
       - path: ../shared
         type: folder
         buildPhase: resources
+      # The paper's font, the same files web embeds (spec Fonts, line 2432).
+      - path: ../web/public/fonts/Barlow-Regular.ttf
+        buildPhase: resources
+      - path: ../web/public/fonts/Barlow-SemiBold.ttf
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.midknightltd.signedfirst
