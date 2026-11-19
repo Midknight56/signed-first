@@ -14,6 +14,7 @@ final class SyncChipTests: XCTestCase {
     XCTAssertTrue(chip.waitForExistence(timeout: 15), "no sync chip to tap")
     chip.tap()
     XCTAssertTrue(app.navigationBars["What goes up"].waitForExistence(timeout: 5), "the chip did not open What goes up")
+    checkNoSlots(app, "What goes up from \(screen ?? "home")")
   }
 
   func testTheChipOpensWhatGoesUpFromHome() { openFromChip(nil) }

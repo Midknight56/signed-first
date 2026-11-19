@@ -6,6 +6,16 @@ import XCTest
 final class LeftOutListTests: XCTestCase {
   override func setUp() { continueAfterFailure = false }
 
+  /// The screen each test ends on holds no unfilled slot.
+  override func tearDown() async throws {
+    await MainActor.run {
+      // A test that ended the app has no screen left to check.
+      let app = XCUIApplication()
+      if app.state == .runningForeground { checkNoSlots(app, name) }
+    }
+    try await super.tearDown()
+  }
+
   private func draft(_ ask: String, shared id: String) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = ["-fakeModel", "-reset", "-seed", "-screen", "ask", "-draftCase", id]
