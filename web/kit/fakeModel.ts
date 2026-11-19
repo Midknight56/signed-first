@@ -5,7 +5,7 @@ import type { CallInput, JsonSchema, Mode, QuotaWindow } from './types';
 
 export type FakeStep =
   | { text: string; source?: 'device' | 'cloud'; sourceReported?: false }
-  | { error: { status?: number; message?: string; code?: string; quotaWindow?: QuotaWindow; retryAfterMs?: number } }
+  | { error: { status?: number; message?: string; code?: string; quotaWindow?: QuotaWindow; retryAfterMs?: number; details?: unknown[] } }
   | { deviceError: 'busy' | 'quota' | 'missing' | 'background' }
   | { hang: true };
 
@@ -36,12 +36,12 @@ export interface FakeBackend extends AiBackend {
   languageModel: { availability(opts?: unknown): Promise<string> };
 }
 
-function sdkLikeError(status: number | undefined, message: string, code = 'fetch-error', extra: { quotaWindow?: QuotaWindow; retryAfterMs?: number } = {}) {
+function sdkLikeError(status: number | undefined, message: string, code = 'fetch-error', extra: { quotaWindow?: QuotaWindow; retryAfterMs?: number; details?: unknown[] } = {}) {
   const e = new Error(`AI: ${message} (AI/${code})`) as Error & { code: string; customErrorData?: unknown };
   e.name = 'FirebaseError';
   e.code = code;
   if (status !== undefined) {
-    const details: unknown[] = [];
+    const details: unknown[] = [...(extra.details ?? [])];
     if (extra.quotaWindow && extra.quotaWindow !== 'unknown') {
       details.push({ '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: extra.quotaWindow === 'day' ? 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' : 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier' }] });
     }
@@ -85,6 +85,7 @@ export function createFakeBackend(): FakeBackend {
       throw sdkLikeError(step.error.status, step.error.message ?? `[${step.error.status ?? ''}] scripted error`, step.error.code, {
         ...(step.error.quotaWindow ? { quotaWindow: step.error.quotaWindow } : {}),
         ...(step.error.retryAfterMs !== undefined ? { retryAfterMs: step.error.retryAfterMs } : {}),
+        ...(step.error.details ? { details: step.error.details } : {}),
       });
     }
     if (side === 'cloud' && !online()) throw sdkLikeError(undefined, 'Error fetching from https://firebasevertexai.googleapis.com: Failed to fetch', 'error');

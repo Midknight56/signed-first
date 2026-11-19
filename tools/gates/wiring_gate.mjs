@@ -564,7 +564,8 @@ function consented(p, files, file, pos, askers, cache, seen = new Set(), depth =
     if (end !== undefined && end < pos) {
       const line = file.code.slice(lineStart(file.code, k), k).trim();
       // Button("x") { ... } and onClick = { ... } are other paths: skipped. Only control blocks stay.
-      if (!/^(?:\}?\s*(?:else|if|guard|try|catch|do|for|while|when|switch|finally)\b|\}$)/.test(line)) { k = end; continue; }
+      // A control block may also stand on the right of = or return (`val d = try {`, `return when (x) {`).
+      if (!/^(?:(?:(?:val|var|let)\s+[\w$]+(?:\s*:\s*[^=]+)?\s*=|[\w$.]+\s*=|return)\s*)?(?:\}?\s*(?:else|if|guard|try|catch|do|for|while|when|switch|finally)\b|\}$)/.test(line)) { k = end; continue; }
     }
     before += file.code[k];
   }

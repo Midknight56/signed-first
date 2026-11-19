@@ -22,6 +22,12 @@ public enum AnswerSource: String, Codable, Sendable, CaseIterable {
   public static func from(modelVersion: String?) -> AnswerSource {
     modelVersion == appleModelVersion ? .onDevice : .inCloud
   }
+
+  /// False when the SDK gave no `modelVersion`: the answer then counts as cloud (bytes sent, never a device success)
+  /// and the app shows an unknown source (spec C R40).
+  public static func isReported(modelVersion: String?) -> Bool {
+    modelVersion?.isEmpty == false
+  }
 }
 
 /// Why a call did not give a usable answer. The raw values are the web kit's `FailureKind` words, plus two that only
@@ -137,6 +143,8 @@ public struct Answer<Value> {
   public var source: AnswerSource
   /// The cloud model's name when the cloud answered, nil on device.
   public var modelName: String?
+  /// False when the SDK gave no source; `source` is then `.inCloud` (spec C R40).
+  public var sourceReported: Bool = true
   public var milliseconds: Int
   public var toolCalls: Int
   /// True when the first answer failed its check and a second call was made.

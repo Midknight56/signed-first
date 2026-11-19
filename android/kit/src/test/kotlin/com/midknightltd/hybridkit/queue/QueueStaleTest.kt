@@ -37,6 +37,8 @@ class QueueStaleTest {
         assertEquals(JobStatus.RUNNING, store.claim(job.id, "dev-b", clock.nowMs(), lease)!!.status)
         clock.advance(lease + 1)
         val q = queue("dev-a", holdLapsed = true).also { it.register("summary", handler) }
+        assertEquals(0, q.runDue(online = false))
+        assertEquals(JobStatus.FAILED, store.all().single { it.id == job.id }.status, "held while offline too")
         assertEquals(0, q.runDue(online = true))
         assertEquals(0, q.runDue(online = true))
         assertEquals(0, calls)

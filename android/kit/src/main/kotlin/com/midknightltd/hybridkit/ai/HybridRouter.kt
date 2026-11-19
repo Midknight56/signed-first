@@ -403,7 +403,7 @@ class HybridRouter(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    Failures.classify(e)
+                    Failures.tooBigForQuota(Failures.classify(e), if (mode == Mode.ONLY_ON_DEVICE) 0L else (prompt.textBytes + prompt.fileBytes).toLong())
                 }
                 lastFailure = failure
                 when (failure.kind) {

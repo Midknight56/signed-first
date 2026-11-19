@@ -177,6 +177,7 @@ public final class HybridRouter: Sendable {
           return .answer(Answer(
             value: value, source: source,
             modelName: source == .inCloud ? raw.modelVersion : nil,
+            sourceReported: AnswerSource.isReported(modelVersion: raw.modelVersion),
             milliseconds: ms, toolCalls: (toolCounter?.value ?? 0) - toolsBefore, retried: retried
           ))
         }
@@ -232,7 +233,9 @@ public final class HybridRouter: Sendable {
       do {
         return .success(try await Self.withTimeout(limit) { try await call(request) })
       } catch {
-        var kind = FailureClassifier.classify(error)
+        var kind = FailureClassifier.tooBigForQuota(
+          FailureClassifier.classify(error), limit: FailureClassifier.inputTokenLimit(error),
+          bytes: route.cloudModel != nil ? prompt.utf8.count : 0)
         let detail = String(describing: error)
 
         if kind == .serverBusy {
