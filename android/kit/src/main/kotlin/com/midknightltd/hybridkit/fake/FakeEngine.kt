@@ -38,6 +38,11 @@ data class FakeAnswer(
     val model: String? = null,
     /** Matches only on this side of the call: "ON_DEVICE" or "IN_CLOUD". */
     val onSide: String? = null,
+    /** The service's raw response body. With [error] set, the fake throws it as the SDK's ServerException does, and the
+     *  kit reads the status, the quota and the retry delay from it the real way. */
+    val body: String? = null,
+    /** The quota message alone. With [error] set, the fake throws it as the SDK's QuotaExceededException does. */
+    val quotaMessage: String? = null,
 )
 
 /** The world the fake SDK lives in. Tests and the emulator's debug build set it. */
@@ -106,6 +111,8 @@ class FakeEngine(
         val natural = naturalSide(spec)
         val answer = pick(spec, prompt.text, natural)
         if (answer.delayMs > 0) delay(answer.delayMs)
+        answer.quotaMessage?.let { if (answer.error != null) throw QuotaExceededException(it) }
+        answer.body?.let { if (answer.error != null) throw ServerException(it) }
         answer.error?.let { throw KitFailure(FailureKind.fromWord(it), "fake $it", null, answer.http) }
         val reported = when (answer.side) {
             "ON_DEVICE", "device" -> Side.DEVICE
@@ -146,3 +153,7 @@ class FakeEngine(
         return slot.answer
     }
 }
+
+/** Named as the SDK's exceptions, which the kit's Failures.classify reads by name and text. */
+class QuotaExceededException(message: String) : RuntimeException(message)
+class ServerException(message: String) : RuntimeException(message)
