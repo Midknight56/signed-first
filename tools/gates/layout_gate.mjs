@@ -4,6 +4,8 @@
 //   - 16 px from the screen edge (left and right; top and bottom too for fixed bars)
 //   - 12 px or more between neighbouring controls, and no two controls overlapping
 //   - nothing past the screen edge, no sideways page scroll, no control covered by another element
+//   - no list row seen through a gap between two bars pinned to the bottom, at any scroll position, and the last row
+//     ends above those bars at the end of the scroll
 // It fails naming the route, the size and the control, and saves a picture of each failing screen.
 //
 // Routes: `layout.routes.json` at the app root (the app lane fills it). See tools/gates/README.md.
@@ -281,6 +283,72 @@ function measure({ rules, ignore }) {
     const c = info.find((x) => x.el === el) ?? null;
     for (const attr of ['aria-label', 'placeholder', 'title', 'alt', 'value']) {
       for (const m of (el.getAttribute(attr) || '').matchAll(SLOT)) add(c ?? { i: null, name: name(el) }, `shows the unfilled slot "${m[0]}"`);
+    }
+  }
+  // Bottom bars: a list row must never show in a gap between two bars pinned to the bottom (a sticky add bar over a
+  // fixed tab bar), at any scroll position, and at the end of the scroll the last row ends above the bars.
+  const ROW = 'li, [role=listitem], [role=row]';
+  const rows = [...document.querySelectorAll(ROW)].filter((r) => !ignored(r) && !r.closest('[inert]'));
+  if (rows.length) {
+    // Bars are wide fixed elements, or sticky ones held by a bottom offset; found once, measured at each step.
+    const candidates = [];
+    for (const el of document.body.querySelectorAll('*')) {
+      const st = getComputedStyle(el);
+      if (st.position !== 'fixed' && !(st.position === 'sticky' && st.bottom !== 'auto')) continue;
+      if (ignored(el) || el.closest('[inert]') || el.closest(ROW) || candidates.some((c) => c.contains(el))) continue;
+      candidates.push(el);
+    }
+    const bottomBars = () => candidates
+      .map((el) => ({ el, r: el.getBoundingClientRect() }))
+      .filter(({ el, r }) => r.width >= vw * 0.5 && r.height >= 1 && r.top >= vh * 0.5 && r.top < vh
+        && (!el.checkVisibility || el.checkVisibility({ opacityProperty: true, visibilityProperty: true })))
+      .sort((a, b) => a.r.top - b.r.top);
+    const scrollParent = (el) => {
+      for (let e = el.parentElement; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+        const st = getComputedStyle(e);
+        if (/(auto|scroll)/.test(st.overflowY) && e.scrollHeight > e.clientHeight + 1) return e;
+      }
+      return null;
+    };
+    const groups = new Map();
+    for (const r of rows) { const k = scrollParent(r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+    for (const [box, group] of groups) {
+      const max = box ? box.scrollHeight - box.clientHeight : Math.max(0, document.documentElement.scrollHeight - vh);
+      const start = box ? box.scrollTop : 0;
+      const to = (y) => { if (box) box.scrollTop = y; else window.scrollTo(0, y); };
+      const told = new Set();
+      for (let y = 0; ; y = Math.min(y + 4, max)) {
+        to(y);
+        const bars = bottomBars();
+        for (let k = 0; k + 1 < bars.length; k++) {
+          const a = bars[k], b = bars[k + 1];
+          const gap = b.r.top - a.r.bottom;
+          const left = Math.max(a.r.left, b.r.left, 0), right = Math.min(a.r.right, b.r.right, vw);
+          if (gap <= 0.5 || right - left < 1) continue;
+          const key = `${k}`;
+          if (told.has(key)) continue;
+          seen: for (let py = a.r.bottom + 0.5; py < b.r.top; py += 2) {
+            for (const f of [0.1, 0.5, 0.9]) {
+              const hit = document.elementFromPoint(left + (right - left) * f, py);
+              const row = hit && hit.closest(ROW);
+              if (row && group.includes(row)) {
+                told.add(key);
+                add(null, `a list row shows in the ${Math.round(gap)} px gap between ${name(a.el)} and ${name(b.el)} (scrolled to ${y} px)`);
+                break seen;
+              }
+            }
+          }
+        }
+        if (y >= max) break;
+      }
+      // At the end of the scroll: the last row that shows ends above the top bar.
+      const bars = bottomBars();
+      const last = [...group].reverse().find((r) => r.getBoundingClientRect().height >= 1);
+      if (bars.length && last) {
+        const under = last.getBoundingClientRect().bottom - bars[0].r.top;
+        if (under > 0.5) add(null, `the last list row ends ${Math.round(under)} px under ${name(bars[0].el)} at the end of the scroll`);
+      }
+      if (box) box.scrollTop = start;
     }
   }
   window.scrollTo(sx, sy);
