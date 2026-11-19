@@ -19,6 +19,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -36,6 +37,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class BatchProofTest {
     @Test fun batch() = runBlocking {
+        // It calls the real models through the judges' build: it runs only in the -Pproof build (kit proof.gradle).
+        assumeTrue("batch proof runs only in the -Pproof build (./gradlew :app:assembleProof :app:assembleProofAndroidTest -Pproof)", BuildConfig.BUILD_TYPE == "proof")
         val inst = InstrumentationRegistry.getInstrumentation()
         val args = InstrumentationRegistry.getArguments()
         fun asset(path: String) = inst.context.assets.open(path).use { it.readBytes().toString(Charsets.UTF_8) }
