@@ -133,9 +133,14 @@ export const waitingCount = signal(0);
 export const swState = signal<{ noShell: boolean; updateReady: boolean }>({ noShell: false, updateReady: false });
 export const swApply = { run: () => undefined as void };
 
-export type ChipKind = 'device' | 'cloud' | 'app' | 'typed';
+export type ChipKind = 'device' | 'cloud' | 'app' | 'typed' | 'unknown';
+
+/** The chip words; unknown (no side reported, R40) is never said as cloud or device. */
+export function chipLabel(kind: ChipKind): string {
+  return kind === 'device' ? t('chip.onDevice') : kind === 'cloud' ? t('chip.inCloud') : kind === 'typed' ? t('chip.typed') : kind === 'unknown' ? t('chip.unknown') : t('chip.byApp');
+}
 export function SourceChip(p: { kind: ChipKind; meta?: RunMeta | undefined }) {
-  const label = p.kind === 'device' ? t('chip.onDevice') : p.kind === 'cloud' ? t('chip.inCloud') : p.kind === 'typed' ? t('chip.typed') : t('chip.byApp');
+  const label = chipLabel(p.kind);
   const cls = p.kind === 'device' ? 'chip solid' : p.kind === 'cloud' ? 'chip cloud' : 'chip';
   const open = () =>
     openSheet((close) => (
@@ -164,6 +169,7 @@ export function sourceKind(s?: string): ChipKind {
   if (s === 'ON_DEVICE' || s === 'device') return 'device';
   if (s === 'IN_CLOUD' || s === 'cloud') return 'cloud';
   if (s === 'TYPED') return 'typed';
+  if (s === 'UNKNOWN') return 'unknown';
   return 'app';
 }
 

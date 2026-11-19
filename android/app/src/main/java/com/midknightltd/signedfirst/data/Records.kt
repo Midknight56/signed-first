@@ -72,7 +72,7 @@ data class Rollup(
 @Serializable
 data class JobSummaryRecord(
     val text: String,
-    val source: String, // "ON_DEVICE", "IN_CLOUD", "APP"
+    val source: String, // "ON_DEVICE", "IN_CLOUD", "UNKNOWN", "APP"
     val model: String? = null,
     val at: String,
 )
@@ -155,7 +155,7 @@ data class OrderRecord(
     val ask: String = "",
     val askScrubbed: String? = null,
     val askedOn: String = "",
-    val draftSource: String? = null, // "ON_DEVICE", "IN_CLOUD", "HAND", "WAITING"
+    val draftSource: String? = null, // "ON_DEVICE", "IN_CLOUD", "UNKNOWN" (no side reported, R40), "HAND", "WAITING"
     val draftModel: String? = null,
     val droppedLines: List<String>? = null,
     val leftOut: List<LeftOut>? = null,
@@ -191,7 +191,7 @@ data class ClauseRecord(
     val draftRevision: Int = 0,
     val reviewedRevision: Int = -1,
     val status: String = "none", // "none", "waiting", "read", "failed"
-    val source: String? = null, // "ON_DEVICE", "IN_CLOUD"
+    val source: String? = null, // "ON_DEVICE", "IN_CLOUD", "UNKNOWN" (no side reported, R40)
     val model: String? = null,
     val readAt: String? = null,
     val updatedAt: String = "",

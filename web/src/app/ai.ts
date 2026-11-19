@@ -38,6 +38,10 @@ export interface Ui {
 
 export type CloudBlock = 'none' | 'noSignal' | 'offByUser' | 'region' | 'access' | 'quota' | 'notFetched';
 
+
+type Stored = 'ON_DEVICE' | 'IN_CLOUD' | 'UNKNOWN';
+/** The side the SDK reported. No reported side (the kit then says cloud with sourceReported false) is UNKNOWN (R40). */
+const stored = (r: { source?: string | null; sourceReported?: boolean }): Stored => (r.sourceReported === false ? 'UNKNOWN' : r.source === 'device' ? 'ON_DEVICE' : 'IN_CLOUD');
 export class Ai {
   constructor(private w: World, private ui: Ui) {
     w.handlers.second_reader = (p) => this.runQueued('second_reader', p);
@@ -145,7 +149,7 @@ export class Ai {
     }
   }
 
-  private draftInfo: { source?: 'ON_DEVICE' | 'IN_CLOUD'; lines?: number; dropped?: number; ms?: number; schema?: boolean } = {};
+  private draftInfo: { source?: Stored; lines?: number; dropped?: number; ms?: number; schema?: boolean } = {};
 
   private async draftRun(orderKey: string, opts: DraftOpts): Promise<DraftResult> {
     const db = this.w.db;
@@ -161,11 +165,11 @@ export class Ai {
 
     const apply = async (raw: string, r: { source: 'device' | 'cloud'; modelName: string | null; ms: number }, at: number): Promise<'applied' | 'nothing' | 'failed' | 'stale'> => {
       const checked = checkScopeDraft(raw, { askScrubbed: opts.quote ? this.scrubFor(opts.quote, job) : words, tradesWithRate: this.trades(), book: db.items(), currency: job.currency });
-      this.draftInfo = { source: r.source === 'device' ? 'ON_DEVICE' : 'IN_CLOUD', lines: checked.lines.length, dropped: checked.dropped, ms: r.ms, schema: checked.failed };
+      this.draftInfo = { source: stored(r), lines: checked.lines.length, dropped: checked.dropped, ms: r.ms, schema: checked.failed };
       if (checked.failed) return 'failed';
       await this.leftOut(checked.dropped);
       if (opts.quote) checked.daysAdded = 0;
-      const ok = await db.applyDraft(orderKey, at, checked, r.source === 'device' ? 'ON_DEVICE' : 'IN_CLOUD', r.modelName, this.meta(r, checked.lines.length, checked.dropped), !!opts.quote);
+      const ok = await db.applyDraft(orderKey, at, checked, stored(r), r.modelName, this.meta(r, checked.lines.length, checked.dropped), !!opts.quote);
       if (!ok) return 'stale';
       return checked.lines.length > 0 ? 'applied' : 'nothing';
     };
@@ -450,7 +454,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     let prompt = buildPrompt('clause_cards', { clause: this.scrubFor(text) });
     const block = this.cloudBlock();
     const device = this.deviceReady();
-    const finish = async (raw: string, src: 'ON_DEVICE' | 'IN_CLOUD') => {
+    const finish = async (raw: string, src: Stored) => {
       const c = checkClauseCards(raw, text);
       if (c.failed) { await db.setClause({ status: 'failed' }); return 'failed' as const; }
       await this.leftOut(c.dropped);
@@ -491,7 +495,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     }
     try {
       const r = await this.w.router.run('clause_cards', { prompt: prompt.text }, { mode: 'PREFER_IN_CLOUD', consentGiven: true });
-      return finish(r.text, r.source === 'device' ? 'ON_DEVICE' : 'IN_CLOUD');
+      return finish(r.text, stored(r));
     } catch (e) {
       const err = classifyError(e, { online: this.w.signal.online() });
       if (err.kind === 'rate_limited') { this.w.quotaOut.value = true; return 'quota'; }
@@ -526,17 +530,17 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
       await this.appRow('job_summary');
       return 'done' as const;
     };
-    const take = async (text: string, src: 'device' | 'cloud', model: string | null) => {
+    const take = async (text: string, src: Stored, model: string | null) => {
       const c = checkSummaryIntro(text);
       if (!c.ok) { await this.leftOut(1); return byApp(); }
-      const s = { text: buildJobSummary(c.text, rows, job.currency), source: src === 'device' ? 'ON_DEVICE' as const : 'IN_CLOUD' as const, at, ...(model ? { model } : {}) };
+      const s = { text: buildJobSummary(c.text, rows, job.currency), source: src, at, ...(model ? { model } : {}) };
       await db.setSummary(jobKey, s);
       return 'done' as const;
     };
     const onDevice = async () => {
       try {
         const r = await this.w.router.run('job_summary', { prompt: prompt.text }, { mode: 'ONLY_ON_DEVICE' });
-        return take(r.text, 'device', null);
+        return take(r.text, 'ON_DEVICE', null);
       } catch { return byApp(); }
     };
     const block = this.cloudBlock();
@@ -554,7 +558,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     }
     try {
       const r = await this.w.router.run('job_summary', { prompt: prompt.text }, { mode: 'PREFER_IN_CLOUD', consentGiven: true });
-      return take(r.text, r.source, r.modelName);
+      return take(r.text, stored(r), r.modelName);
     } catch {
       return device ? onDevice() : byApp();
     }

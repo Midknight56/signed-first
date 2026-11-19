@@ -63,7 +63,7 @@ nonisolated struct Rollup: Codable, Equatable {
   var draftCount: Int
 }
 
-nonisolated enum SourceTag: String, Codable { case ON_DEVICE, IN_CLOUD, APP }
+nonisolated enum SourceTag: String, Codable { case ON_DEVICE, IN_CLOUD, UNKNOWN, APP }
 
 nonisolated struct JobSummaryRecord: Codable, Equatable {
   var text: String
@@ -97,7 +97,7 @@ nonisolated struct JobRecord: Record, Equatable {
 }
 
 nonisolated enum OrderStatus: String, Codable { case draft, signed, declined, void }
-nonisolated enum DraftSource: String, Codable { case ON_DEVICE, IN_CLOUD, HAND, WAITING }
+nonisolated enum DraftSource: String, Codable { case ON_DEVICE, IN_CLOUD, UNKNOWN, HAND, WAITING }
 nonisolated enum IntroSource: String, Codable { case ON_DEVICE, APP, TYPED }
 
 nonisolated struct NoteRecord: Codable, Equatable {

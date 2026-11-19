@@ -317,7 +317,7 @@ export function PriceCard(p: { orderKey: string }) {
       go(`/extra/${o.orderKey}`, true);
     } else span.end('cancelled');
   };
-  const draftChip = o.draftSource === 'ON_DEVICE' ? 'device' : o.draftSource === 'IN_CLOUD' ? 'cloud' : o.draftSource === 'WAITING' ? null : 'typed';
+  const draftChip = o.draftSource === 'ON_DEVICE' ? 'device' : o.draftSource === 'IN_CLOUD' ? 'cloud' : o.draftSource === 'UNKNOWN' ? 'unknown' : o.draftSource === 'WAITING' ? null : 'typed';
   const loading = running ? (
     <div class="stack" aria-live="polite">
       <p>{d.route === 'device' ? t('card.draftingDevice') : t('card.draftingCloud')} <Seconds from={d.started} /></p>

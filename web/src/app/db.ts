@@ -11,7 +11,7 @@ import type { Currency, Line, Material, PriceItem, Rates, Totals, Trade, Unit } 
 import w1 from '../../../shared/fixtures/workspace.w1.json';
 import starter from '../../../shared/fixtures/starter-book.json';
 
-export type Source = 'ON_DEVICE' | 'IN_CLOUD' | 'HAND' | 'WAITING';
+export type Source = 'ON_DEVICE' | 'IN_CLOUD' | 'UNKNOWN' | 'HAND' | 'WAITING'; // UNKNOWN: the SDK reply named no side (R40)
 
 export interface Business {
   schemaVersion: 1;
@@ -45,7 +45,7 @@ export interface Job {
   draftRevision: number;
   nextNumber: number;
   rollup?: { signedCount: number; signedTotalCents: number; signedDays: number; draftCount: number };
-  summary?: { text: string; source: 'ON_DEVICE' | 'IN_CLOUD' | 'APP'; model?: string; at: string };
+  summary?: { text: string; source: 'ON_DEVICE' | 'IN_CLOUD' | 'UNKNOWN' | 'APP'; model?: string; at: string };
   createdAt: string;
   updatedAt: string;
 }
@@ -140,7 +140,7 @@ export interface ClauseState {
   dropped: number;
   removed: boolean;
   matchTicked: boolean;
-  source?: 'ON_DEVICE' | 'IN_CLOUD';
+  source?: 'ON_DEVICE' | 'IN_CLOUD' | 'UNKNOWN';
 }
 
 export interface Prefs {

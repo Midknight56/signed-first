@@ -100,23 +100,33 @@ struct Chip: View {
   }
 }
 
-/// "On this device" (solid navy), "In the cloud" (yellow outline, cloud mark), "By the app" (plain outline).
+/// "On this device" (solid navy), "In the cloud" (yellow outline, cloud mark), "By the app" (plain outline), and
+/// "Source not reported" (plain outline) when the backend did not say which side answered (R40).
 struct SourceChip: View {
   var source: AnswerSource
   var typed = false
+  var unknown = false
   var facts: ChipFacts?
+
+  /// The chip's words. Unknown never says cloud or device.
+  static func label(_ source: AnswerSource, unknown: Bool) -> String {
+    if unknown { return T("chip.unknown") }
+    return source == .onDevice ? T("chip.onDevice") : source == .inCloud ? T("chip.inCloud") : T("chip.byApp")
+  }
   @State private var open = false
 
   var body: some View {
     Button { open = true } label: { chip }
       .buttonStyle(.plain)
       .accessibilityHint("Shows the model, time and checks")
-      .sheet(isPresented: $open) { ChipSheet(source: source, facts: facts) }
+      .sheet(isPresented: $open) { ChipSheet(source: source, unknown: unknown, facts: facts) }
   }
 
   @ViewBuilder private var chip: some View {
     if typed {
       Chip(text: T("chip.typed"), style: .outline)
+    } else if unknown {
+      Chip(text: T("chip.unknown"), style: .outline)
     } else {
       switch source {
       case .onDevice: Chip(text: T("chip.onDevice"), style: .solid)
@@ -129,13 +139,14 @@ struct SourceChip: View {
 
 struct ChipSheet: View {
   var source: AnswerSource
+  var unknown = false
   var facts: ChipFacts?
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
     VStack(alignment: .leading, spacing: Tokens.gap) {
-      Text(source == .onDevice ? T("chip.onDevice") : source == .inCloud ? T("chip.inCloud") : T("chip.byApp")).font(Tokens.title(22))
-      row(T("chipSheet.model"), facts?.model ?? (source == .onDevice ? "Apple Intelligence" : source == .byApp ? "Code" : "Cloud"))
+      Text(SourceChip.label(source, unknown: unknown)).font(Tokens.title(22))
+      row(T("chipSheet.model"), facts?.model ?? (unknown ? "-" : source == .onDevice ? "Apple Intelligence" : source == .byApp ? "Code" : "Cloud"))
       row(T("chipSheet.time"), facts.map { "\($0.milliseconds) ms" } ?? "-")
       row(T("chipSheet.checks"), facts.map { $0.checksPassed ? T("common.yes") : T("common.no") } ?? "-")
       row(T("chipSheet.dropped"), facts.map { String($0.dropped) } ?? "0")

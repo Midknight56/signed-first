@@ -55,13 +55,13 @@ words listed here.
 | `extra_start` | none |
 | `extra_done` | `outcome` (one of: success, failed, cancelled) |
 | `draft_start` | none |
-| `draft_done` | `source` (one of: ON_DEVICE, IN_CLOUD, APP, HAND, TYPED); `lines` (a whole number up to 999); `dropped` (a whole number up to 999); `tool_calls` (a whole number up to 999); `ms_bucket` (one of: lt2s, 2to10s, 10to30s, gt30s); `outcome` (one of: success, failed, cancelled); `reason` (one of: none, empty, schema, quota, error, timeout, cancelled, stale) |
+| `draft_done` | `source` (one of: ON_DEVICE, IN_CLOUD, UNKNOWN, APP, HAND, TYPED); `lines` (a whole number up to 999); `dropped` (a whole number up to 999); `tool_calls` (a whole number up to 999); `ms_bucket` (one of: lt2s, 2to10s, 10to30s, gt30s); `outcome` (one of: success, failed, cancelled); `reason` (one of: none, empty, schema, quota, error, timeout, cancelled, stale) |
 | `line_edit_start` | none |
 | `line_edit_done` | `outcome` (one of: success, failed, cancelled) |
 | `details_check_start` | none |
 | `details_check_done` | `outcome` (one of: success, failed, cancelled) |
 | `note_start` | none |
-| `note_done` | `source` (one of: ON_DEVICE, IN_CLOUD, APP, HAND, TYPED); `outcome` (one of: success, failed, cancelled) |
+| `note_done` | `source` (one of: ON_DEVICE, IN_CLOUD, UNKNOWN, APP, HAND, TYPED); `outcome` (one of: success, failed, cancelled) |
 | `sign_start` | none |
 | `sign_done` | `signal` (one of: online, offline); `outcome` (one of: success, failed, cancelled) |
 | `decline_start` | none |
@@ -73,9 +73,9 @@ words listed here.
 | `second_reader_start` | none |
 | `second_reader_done` | `missed` (a whole number up to 999); `dropped` (a whole number up to 999); `model_index` (a whole number up to 999); `outcome` (one of: success, failed, cancelled); `reason` (one of: none, schema, quota, error, stale, cancelled) |
 | `clause_start` | none |
-| `clause_done` | `source` (one of: ON_DEVICE, IN_CLOUD, APP, HAND, TYPED); `cards` (a whole number up to 999); `dropped` (a whole number up to 999); `outcome` (one of: success, failed, cancelled) |
+| `clause_done` | `source` (one of: ON_DEVICE, IN_CLOUD, UNKNOWN, APP, HAND, TYPED); `cards` (a whole number up to 999); `dropped` (a whole number up to 999); `outcome` (one of: success, failed, cancelled) |
 | `job_summary_start` | none |
-| `job_summary_done` | `source` (one of: ON_DEVICE, IN_CLOUD, APP, HAND, TYPED); `outcome` (one of: success, failed, cancelled) |
+| `job_summary_done` | `source` (one of: ON_DEVICE, IN_CLOUD, UNKNOWN, APP, HAND, TYPED); `outcome` (one of: success, failed, cancelled) |
 | `replace_start` | none |
 | `replace_done` | `outcome` (one of: success, failed, cancelled) |
 | `void_start` | none |

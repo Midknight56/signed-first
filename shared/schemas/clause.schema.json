@@ -86,7 +86,8 @@
     "source": {
       "enum": [
         "ON_DEVICE",
-        "IN_CLOUD"
+        "IN_CLOUD",
+        "UNKNOWN"
       ]
     },
     "model": {

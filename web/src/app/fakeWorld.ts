@@ -19,10 +19,13 @@ const reply = (path: string) => {
 
 const first = (p: string) => escapeRegExp(p.split('\n')[0]!.trim());
 const MANY = 200;
-const steps = (text: string): FakeStep[] => Array.from({ length: MANY }, () => ({ text }));
+// ?unreported=1 (tests only): every answer comes back with no side reported, as an SDK reply with no inferenceSource (R40).
+let unreported = false;
+const steps = (text: string): FakeStep[] => Array.from({ length: MANY }, () => (unreported ? { text, sourceReported: false as const } : { text }));
 
 export function makeFakeBackend(q: URLSearchParams, sig: SignalWatcher) {
   const fake = createFakeBackend();
+  unreported = q.get('unreported') === '1';
   fake.useSignal(sig);
   fake.setDeviceState((q.get('device') as FakeDeviceState | null) ?? 'available');
   const slow = Number(q.get('slow') ?? '0');

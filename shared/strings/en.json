@@ -139,6 +139,7 @@
   "chip.inCloud": "In the cloud",
   "chip.onDevice": "On this device",
   "chip.typed": "Typed by you",
+  "chip.unknown": "Source not reported",
   "chipSheet.checks": "Checks passed",
   "chipSheet.dropped": "Items dropped",
   "chipSheet.model": "Model",

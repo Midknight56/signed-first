@@ -298,7 +298,7 @@ struct JobScreen: View {
         }
         if let s = job.summary {
           PaperCard(wash: true) {
-            HStack { SourceChip(source: s.source == .APP ? .byApp : s.source == .IN_CLOUD ? .inCloud : .onDevice, facts: nil); Spacer() }
+            HStack { SourceChip(source: s.source == .APP ? .byApp : s.source == .IN_CLOUD ? .inCloud : .onDevice, unknown: s.source == .UNKNOWN, facts: nil); Spacer() }
             Text(s.text).font(Tokens.body).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true)
             FlowRow {
               Button(T("common.copy")) { UIPasteboard.general.string = s.text }.buttonStyle(.paper(.secondary))
