@@ -53,6 +53,9 @@ final class PadModel {
 }
 
 struct SignaturePad: View {
+  /// "Sign here" on the white pad (large text).
+  static let hereColor: UInt32 = Tokens.Hex.hint
+
   var model: PadModel
   var live = true
   var strokes: [Stroke]?
@@ -68,7 +71,7 @@ struct SignaturePad: View {
           p.addLine(to: CGPoint(x: w - Tokens.space.signLineInset, y: h * 0.72))
         }.stroke(Tokens.rule, lineWidth: Tokens.line.rule)
         if live && model.pointCount == 0 {
-          Text(T("sign.here")).font(Tokens.title(20)).foregroundStyle(Tokens.rule)
+          Text(T("sign.here")).font(Tokens.title(20)).foregroundStyle(Color(hex: Self.hereColor))
         }
         Canvas { ctx, size in
           let all: [[(Double, Double)]] = strokes.map { $0.map { s in stride(from: 0, to: s.p.count - 2, by: 3).map { (Double(s.p[$0]), Double(s.p[$0 + 1])) } } }

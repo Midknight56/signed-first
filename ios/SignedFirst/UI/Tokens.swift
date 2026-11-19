@@ -3,19 +3,39 @@ import SwiftUI
 /// Palette A, "Duplicate book": cream paper, navy ink, a yellow copy and a red stamp. No grey anywhere:
 /// quiet text is a lighter navy, rules are form blue. One file, so a swap is one edit.
 enum Tokens {
-  static let paper = Color(hex: 0xFBF7EE)
-  static let sheet = Color(hex: 0xFFFFFF)
-  static let ink = Color(hex: 0x16324F)
+  /// The colours as numbers, for drawing and for the contrast test (`Contrast.faults` reads these).
+  enum Hex {
+    static let paper: UInt32 = 0xFBF7EE
+    static let sheet: UInt32 = 0xFFFFFF
+    static let ink: UInt32 = 0x16324F
+    static let inkSoft: UInt32 = 0x3E5873
+    static let copy: UInt32 = 0xF6D55C
+    static let copyWash: UInt32 = 0xFCF1BF
+    static let stamp: UInt32 = 0xC8372D
+    /// 4.75 to 1 on pencilWash, as Android's pencil.
+    static let pencil: UInt32 = 0x2A7454
+    static let pencilWash: UInt32 = 0xDDF0E6
+    static let rule: UInt32 = 0x9DB7D5
+    static let ruleWash: UInt32 = 0xE4EDF7
+    static let refused: UInt32 = 0xF4B6C2
+    /// The hint inside an empty field and the pad's "Sign here": 5.11 to 1 on white, as Android's placeholder.
+    static let hint: UInt32 = 0x5C7084
+  }
+
+  static let paper = Color(hex: Hex.paper)
+  static let sheet = Color(hex: Hex.sheet)
+  static let ink = Color(hex: Hex.ink)
   /// Secondary text. A solid navy, not an opacity: 6.9 to 1 on paper (checked with `Contrast` in the tests).
-  static let inkSoft = Color(hex: 0x3E5873)
-  static let copy = Color(hex: 0xF6D55C)
-  static let copyWash = Color(hex: 0xFCF1BF)
-  static let stamp = Color(hex: 0xC8372D)
-  static let pencil = Color(hex: 0x2E7D5B)
-  static let pencilWash = Color(hex: 0xDDF0E6)
-  static let rule = Color(hex: 0x9DB7D5)
-  static let ruleWash = Color(hex: 0xE4EDF7)
-  static let refused = Color(hex: 0xF4B6C2)
+  static let inkSoft = Color(hex: Hex.inkSoft)
+  static let copy = Color(hex: Hex.copy)
+  static let copyWash = Color(hex: Hex.copyWash)
+  static let stamp = Color(hex: Hex.stamp)
+  static let pencil = Color(hex: Hex.pencil)
+  static let pencilWash = Color(hex: Hex.pencilWash)
+  static let rule = Color(hex: Hex.rule)
+  static let ruleWash = Color(hex: Hex.ruleWash)
+  static let refused = Color(hex: Hex.refused)
+  static let hint = Color(hex: Hex.hint)
 
   static let edge: CGFloat = 16
   static let gap: CGFloat = 12
