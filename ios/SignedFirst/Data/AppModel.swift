@@ -499,14 +499,24 @@ final class AppModel {
   // MARK: Sign out
 
   /// Spec 3.19 (web domain/account.ts): signed records not yet synced block an ordinary sign out; other changes that
-  /// wait (queued cloud jobs) only ask first.
+  /// wait (queued cloud jobs and records not synced) only ask first.
   enum SignOutAsk: Equatable { case none, changes(Int), signed(Int) }
 
   var unsyncedSigned: Int { journal.filter { $0.state == .local || $0.state == .pending || $0.state == .failed }.count }
 
+  /// SF-PARITY W4: records the account has not taken yet (drafts, a deleted draft, jobs, price book, business, clause).
+  /// Signed and void orders are left out: the journal counts them.
+  var unsyncedChanges: Int {
+    unsynced.filter { key in
+      let p = key.split(separator: "/")
+      guard p.first == "order", p.count >= 3, let o = orders.first(where: { $0.id == p[2] }) else { return true }
+      return o.status != .signed && o.status != .void
+    }.count
+  }
+
   func signOutAsk() -> SignOutAsk {
     if unsyncedSigned > 0 { return .signed(unsyncedSigned) }
-    let waiting = queued.filter { $0.state != .done && $0.state != .removed }.count
+    let waiting = queued.filter { $0.state != .done && $0.state != .removed }.count + unsyncedChanges
     return waiting > 0 ? .changes(waiting) : .none
   }
 

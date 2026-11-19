@@ -36,6 +36,21 @@ enum PdfRenderer {
                                          attributes: attrs(f), context: nil).height)
   }
 
+  /// V55 (spec Pages, line 2427): the room for items on one page, between the top margin and the footer.
+  static func bodyHeight(pageHeight ph: CGFloat) -> CGFloat { ph - 2 * margin - footerHeight }
+  static let footerHeight: CGFloat = 36
+
+  /// The height a wrapped text takes, with the gap after it (`place` uses the same).
+  static func textHeight(_ t: String, _ f: UIFont, width w: CGFloat) -> CGFloat { height(t, f, width: w) + 2 }
+
+  /// The height one table row takes, with its gap (`place` uses the same).
+  static func rowHeight(_ work: String, indent: Bool, width w: CGFloat) -> CGFloat {
+    max(height(work, font(10), width: w * 0.52 - 6 - (indent ? 14 : 0)), 14) + 4
+  }
+
+  /// The signature box with its gap.
+  static let signatureHeight: CGFloat = 88
+
   static func render(_ model: PdfModel, strokes: [Stroke]) throws -> Data {
     let pages = layout(model, strokes: strokes, total: 0, draw: false)
     return layoutData(model, strokes: strokes, total: pages)
@@ -70,8 +85,7 @@ enum PdfRenderer {
   private static func place(_ model: PdfModel, strokes: [Stroke], total: Int, ctx: UIGraphicsPDFRendererContext) -> Int {
     let pw = model.pageSize.width, ph = model.pageSize.height
     let w = pw - 2 * margin
-    let footerH: CGFloat = 36
-    let bottom = ph - margin - footerH
+    let bottom = margin + bodyHeight(pageHeight: ph)
     var y: CGFloat = margin
     var page = 0
     var header: [String] = []
@@ -118,7 +132,7 @@ enum PdfRenderer {
     }
     func need(_ h: CGFloat) { if y + h > bottom { newPage() } }
     func text(_ t: String, _ f: UIFont, _ align: NSTextAlignment = .left, color: UIColor? = nil) {
-      let h = height(t, f, width: w)
+      let h = textHeight(t, f, width: w) - 2
       need(h)
       var a = attrs(f, align)
       if let color { a[.foregroundColor] = color }
@@ -147,7 +161,7 @@ enum PdfRenderer {
         let f = font(10)
         let indentW: CGFloat = indent ? 14 : 0
         let wh = height(work, f, width: cols[0] - 6 - indentW)
-        let h = max(wh, 14)
+        let h = rowHeight(work, indent: indent, width: w) - 4
         need(h + 4)
         (work as NSString).draw(in: CGRect(x: margin + indentW, y: y, width: cols[0] - 6 - indentW, height: wh), withAttributes: attrs(f))
         (qty as NSString).draw(in: CGRect(x: margin + cols[0], y: y, width: cols[1] - 4, height: h), withAttributes: attrs(f))

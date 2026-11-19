@@ -32,12 +32,12 @@ public final class FirebaseBackend: ModelBackend {
   }
 
   public func respond(_ request: ModelRequest) async throws -> RawAnswer {
-    let response = try await session(request).respond(to: request.prompt, options: options(request))
+    let response = try await session(request).respond(to: parts(request), options: options(request))
     return RawAnswer(text: response.content, modelVersion: response.rawResponse.modelVersion)
   }
 
   public func respond<T: Generable>(_ request: ModelRequest, generating type: T.Type) async throws -> (T, RawAnswer) {
-    let response = try await session(request).respond(to: request.prompt, generating: type, options: options(request))
+    let response = try await session(request).respond(to: parts(request), generating: type, options: options(request))
     let raw = RawAnswer(text: response.content.generatedContent.jsonString, modelVersion: response.rawResponse.modelVersion)
     return (response.content, raw)
   }
@@ -45,6 +45,11 @@ public final class FirebaseBackend: ModelBackend {
   public func refreshCredentials() async {
     _ = try? await AppCheck.appCheck().token(forcingRefresh: true)
     _ = try? await Auth.auth().currentUser?.getIDTokenResult(forcingRefresh: true)
+  }
+
+  /// The files as inline data, then the prompt text (Android's `KitPrompt.toContent` order).
+  private func parts(_ request: ModelRequest) -> [any PartsRepresentable] {
+    request.files.map { InlineDataPart(data: $0.data, mimeType: $0.mimeType) } + [request.prompt]
   }
 
   /// The device answer cap. A cloud route keeps the model's own limits.

@@ -34,6 +34,22 @@ public enum DeviceAvailability: Sendable, Equatable {
   case unknown(String)
 }
 
+/// One image or file part of a call, as the web kit's `Attachment` and Android's `KitPrompt.image` and `pdf`. The bytes
+/// go to the cloud model as inline data; Apple's on device model takes text only, so a call with files runs in the cloud.
+public struct FilePart: Sendable, Equatable {
+  /// `image/jpeg`, `image/png` or `application/pdf`.
+  public var mimeType: String
+  public var data: Data
+  /// Optional label shown in the preview, for example "Page 3".
+  public var label: String?
+
+  public init(mimeType: String, data: Data, label: String? = nil) {
+    self.mimeType = mimeType
+    self.data = data
+    self.label = label
+  }
+}
+
 /// One request to a backend. The prompt is the whole text: instruction, a blank line, then the input.
 public struct ModelRequest: Sendable {
   public var prompt: String
@@ -42,14 +58,21 @@ public struct ModelRequest: Sendable {
   public var route: Route
   /// The answer cap for the device part of the route (`FeatureSpec.deviceAnswerTokens`).
   public var deviceAnswerTokens: Int?
+  /// Image and PDF parts, sent before the prompt text.
+  public var files: [FilePart]
 
-  public init(prompt: String, instructions: String? = nil, tools: [any Tool] = [], route: Route, deviceAnswerTokens: Int? = nil) {
+  public init(prompt: String, instructions: String? = nil, tools: [any Tool] = [], route: Route, deviceAnswerTokens: Int? = nil,
+              files: [FilePart] = []) {
     self.prompt = prompt
     self.instructions = instructions
     self.tools = tools
     self.route = route
     self.deviceAnswerTokens = deviceAnswerTokens
+    self.files = files
   }
+
+  /// The bytes this request sends up: the prompt text and every file.
+  public var bytesUp: Int { prompt.utf8.count + files.reduce(0) { $0 + $1.data.count } }
 }
 
 /// A text answer and the `modelVersion` the SDK reported for it.
