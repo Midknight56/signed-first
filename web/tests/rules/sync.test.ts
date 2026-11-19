@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, doc, getDocFromServer, getDocsFromServer, waitForPendingWrites, type Firestore } from 'firebase/firestore';
+import { collection, disableNetwork, doc, enableNetwork, getDocFromServer, getDocsFromServer, waitForPendingWrites, type Firestore } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { createMemoryStore } from '../../kit/store';
 import { Db } from '../../src/app/db';
@@ -131,5 +131,23 @@ describe('sync', () => {
     expect(cfg.docs.map((d) => d.id)).toEqual(['erase']);
     expect(t.wasDeleted()).toBe(true);
     expect(t.wasCleared()).toBe(true);
+  });
+
+  it('SF-PARITY W4: drafts written with no signal count as changes not synced; signed records do not; signal clears them', async () => {
+    const t = await setup();
+    await t.db.loadReadyWorkspace();
+    await t.sync.start();
+    await t.settle();
+    expect(await t.sync.pendingChanges()).toBe(0);
+    await disableNetwork(t.fs);
+    const job = t.db.openJobs()[0]!;
+    await t.db.newDraft(job.jobKey, 'move the outlet by the door');
+    await t.db.newDraft(job.jobKey, 'add two pot lights in the hall');
+    // Two new drafts and the job's new roll up wait in the local cache; the signed order (journal, synced) is not one.
+    expect(await t.sync.pendingChanges()).toBe(3);
+    await enableNetwork(t.fs);
+    await t.settle();
+    expect(await t.sync.pendingChanges()).toBe(0);
+    expect(t.errors).toEqual([]);
   });
 });

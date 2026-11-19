@@ -42,6 +42,11 @@ export interface Sync {
   erase(): Promise<void>;
   /** Resolves when every queued change has been handed to Firestore. */
   idle(): Promise<void>;
+  /**
+   * Spec 3.19 (SF-PARITY W4): the records other than signed ones that Firestore still holds as pending writes in its
+   * local cache (drafts, jobs, price book, business, clause). Signed and void orders are counted by the journal.
+   */
+  pendingChanges(): Promise<number>;
 }
 
 export function createSync(o: {
@@ -253,5 +258,22 @@ export function createSync(o: {
     await kv.delete('sync_jobs');
   }
 
-  return { start, stop, flushJournal, erase, idle: () => chain };
+  async function pendingChanges(): Promise<number> {
+    if (!uid()) return 0;
+    await chain;
+    const refs: DocumentReference[] = [ref('config/business'), ref('config/clause')];
+    for (const it of db.items()) refs.push(ref(`priceBook/${it.id}`));
+    for (const j of db.jobs()) refs.push(ref(`jobs/${j.jobKey}`));
+    const orders = db.state.value.orders;
+    for (const o of Object.values(orders)) if (o.status !== 'signed' && o.status !== 'void') refs.push(orderRef(o.jobKey, o.orderKey));
+    // A draft deleted on the device whose delete has not reached the cloud yet.
+    for (const [orderKey, jobKey] of Object.entries(jobOf)) if (!orders[orderKey]) refs.push(orderRef(jobKey, orderKey));
+    let n = 0;
+    for (const r of refs) {
+      try { if ((await getDocFromCache(r)).metadata.hasPendingWrites) n++; } catch { /* not in the cache: nothing waits */ }
+    }
+    return n;
+  }
+
+  return { start, stop, flushJournal, erase, idle: () => chain, pendingChanges };
 }
