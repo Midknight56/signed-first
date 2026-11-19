@@ -96,6 +96,8 @@ targets:
       - path: SignedFirstUITests
     dependencies:
       - target: SignedFirst
+      - package: HybridKit
+        product: HybridKitTesting
     settings:
       base:
         SWIFT_VERSION: "6.0"

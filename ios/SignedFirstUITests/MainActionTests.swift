@@ -56,6 +56,7 @@ final class MainActionTests: XCTestCase {
       sleep(2)
       let raw = app.descendants(matching: .any).allElementsBoundByIndex.map(\.label).filter { $0.contains("{") }
       XCTAssertEqual(raw, [], "\(screen): unfilled words on screen")
+      checkNoSlots(app, screen)
       app.terminate()
     }
   }
