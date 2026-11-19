@@ -27,7 +27,7 @@ class ScreensTest(private val phone: Phone) {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun phones(): List<Array<Any>> =
-            (PHONES + Phone("small-360x640-font200", 360, 640, fontScale = 2f)).map { arrayOf<Any>(it) }
+            (PHONES + Phone("small-360x640-font200", 360, 640, fontScale = 2f) + Phone("narrow-320x568-font200", 320, 568, fontScale = 2f)).map { arrayOf<Any>(it) }
     }
 
     @get:Rule val rule = createComposeRule()
