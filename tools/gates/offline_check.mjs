@@ -1,5 +1,6 @@
 // Offline reload check: serves the built app, loads it once with signal, then with no signal loads each path again.
-// Each load must come from the service worker and draw the app with its own fonts. Headless, muted, one browser; it
+// Each load must come from the service worker and draw the app with its own fonts; with no signal only a failed call
+// to another origin (an SDK server) or one cut off by a page load is allowed. Headless, muted, one browser; it
 // starts its own server on a free port and stops only that server. From Chalk Ticket's offline-check (spec 16.A15).
 // Run after the build, from the repo root:
 //   node tools/gates/offline_check.mjs --serve "npm --prefix web run preview -- --port {port} --strictPort" \
@@ -35,7 +36,15 @@ try {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('requestfailed', (r) => errors.push(`request failed: ${r.url()} ${r.failure()?.errorText}`));
+  // With no signal, a call to another origin (an SDK's servers, such as firebaseinstallations.googleapis.com) must
+  // fail: not a fault. A same origin request cancelled by the next page load (net::ERR_ABORTED) is asked again by
+  // that page, and that try counts. Every other failed request is a fault: before the signal goes, any at all.
+  let offline = false;
+  page.on('requestfailed', (r) => {
+    const why = r.failure()?.errorText ?? '';
+    if (offline && (new URL(r.url()).origin !== new URL(base).origin || why.includes('ERR_ABORTED'))) return;
+    errors.push(`request failed: ${r.url()} ${why}`);
+  });
   const fail = (m) => { throw new Error(m); };
 
   await page.goto(base + '/');
@@ -54,6 +63,7 @@ try {
     return n;
   });
 
+  offline = true;
   await ctx.setOffline(true);
   for (const path of paths) {
     let resp = await page.goto(base + path);
