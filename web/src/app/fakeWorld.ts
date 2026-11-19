@@ -27,6 +27,11 @@ export function makeFakeBackend(q: URLSearchParams, sig: SignalWatcher) {
   fake.setDeviceState((q.get('device') as FakeDeviceState | null) ?? 'available');
   const slow = Number(q.get('slow') ?? '0');
 
+  // Test mode: scopeQuota=1 makes the first draft call answer 429 once (the per minute limit), so the router steps down
+  // to the next cloud model and the card says "Trying another cloud model." (spec 3.8 quota, SF-PARITY W3).
+  if (q.get('scopeQuota') === '1') {
+    fake.answer(new RegExp(first(scopePrompt)), [{ error: { status: 429, code: 'resource-exhausted', quotaWindow: 'minute' as const } }]);
+  }
   // A1: each fixture ask gets its fixture reply; anything else finds no work.
   for (const d of guard.drafts as Array<{ ask: string; reply: string }>) {
     fake.answer(new RegExp(`${first(scopePrompt)}[\\s\\S]*"""${escapeRegExp(d.ask)}"""`), steps(reply(d.reply.replace(/^model\//, ''))));
