@@ -16,14 +16,14 @@ client note run ONLY_ON_DEVICE: the details must not leave the phone. The second
 is a different model checking the first one. The contract clause cards and the job summary run PREFER_IN_CLOUD. On
 iPhone the device model calls our own `price_line` function once for each piece of work, and code prices it. Each
 answer shows which side wrote it, read from the SDK's own `inferenceSource` on web and Android and `modelVersion` on
-iPhone. A draft that runs too long on the device, or comes back in the wrong shape, is tried once more on the same
+iPhone. If the SDK does not say which side answered, the chip says "Source not reported" and never guesses. A draft that runs too long on the device, or comes back in the wrong shape, is tried once more on the same
 side before the app moves on. Plain code checks every answer
 against the schema and against the contractor's own words, and code writes every money line the client signs. App
 Check guards every cloud call: on 18 Nov a call with no token got HTTP 401 and a call with a token got HTTP 200. Sign
 in is quiet and anonymous, model names live in Remote Config, and Cloud Firestore keeps the job with no signal. Proof:
 the same note priced at Total +$372.60 with Days added 1 in the cloud, and on the device with the network off. 22 of
-22 Firestore rules tests pass, and 16 of them fail against a rules file that allows everything; 420 web, 16 browser
-and 253 Android tests pass.
+22 Firestore rules tests pass, and 16 of them fail against a rules file that allows everything; 468 web, 448 Android
+and 16 browser tests pass.
 
 **Design:** "Does the project deliver a complete, coherent product experience, not just a technical proof of concept?"
 It is a finished tool for one job. Type the ask, read the price card, check the details, hand the phone to the
