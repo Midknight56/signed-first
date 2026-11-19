@@ -100,7 +100,9 @@ export async function makeWorld(opts: { store?: KeyValueStore } = {}): Promise<W
   const fake = (import.meta.env.DEV || import.meta.env.MODE === 'test') && (q.get('fake') === '1' || (keyless && q.get('fake') !== '0'));
   // After Delete my data the start deletes every database of this site before any is opened (spec 4.8).
   if (!fake) await (await import('./purge')).purgeIfAsked(import.meta.env.VITE_FIREBASE_PROJECT_ID ?? '');
-  const store = opts.store ?? (fake ? createMemoryStore() : createIdbStore('signed-first', 'kv'));
+  // Test mode only: `store=idb` keeps the test world in IndexedDB, as the real app keeps its data, so a cold restart
+  // has saved data to load (V53, tools/dev/offline_v53.mjs).
+  const store = opts.store ?? (fake && q.get('store') !== 'idb' ? createMemoryStore() : createIdbStore(fake ? 'signed-first-test' : 'signed-first', 'kv'));
   // Test mode only: `fail=load` makes the first read of the cache throw, so Home and Price book show their error
   // (spec 3.4, 3.13) and "Try again" reads it for real.
   let failLoad = fake && q.get('fail') === 'load';
