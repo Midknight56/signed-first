@@ -47,7 +47,8 @@ class ScreensTest(private val phone: Phone) {
         rule.waitForIdle()
         CaptureKit.save(rule, "${phone.name}/$name")
         val problems = CaptureKit.layoutProblems(rule, phone.w, rule.density.density) +
-            CaptureKit.a11yProblems(rule, rule.density.density)
+            CaptureKit.a11yProblems(rule, rule.density.density) +
+            CaptureKit.slotProblems(rule, name)
         if (problems.isNotEmpty()) fail("$name on ${phone.name}:\n" + problems.joinToString("\n"))
     }
 
