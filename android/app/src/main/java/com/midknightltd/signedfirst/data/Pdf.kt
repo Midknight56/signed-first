@@ -144,7 +144,10 @@ internal class PdfLayout(
     private val ink = 0xFF16324F.toInt()
     private val ruleColor = 0xFF9EB8D6.toInt()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val bottom = h - m - 40
+    internal val bottom = h - m - 40
+    /** Where each item landed (page, top, bottom), so tests can see that no row runs past the page (V55). */
+    internal data class Placed(val page: Int, val top: Float, val bottom: Float, val item: PdfItem, val repeat: Boolean)
+    internal val placed = mutableListOf<Placed>()
     private var pageNo = 0
     private var page: PdfDocument.Page? = null
     private var canvas: Canvas? = null
@@ -207,6 +210,12 @@ internal class PdfLayout(
     private fun draw(it: PdfItem, repeat: Boolean = false) {
         if (it is PdfItem.Row && it.header && !repeat) header = it
         if (y + heightOf(it) > bottom && !repeat) newPage()
+        val top = y
+        drawAt(it)
+        placed += Placed(pageNo, top, y, it, repeat)
+    }
+
+    private fun drawAt(it: PdfItem) {
         val c = canvas
         when (it) {
             is PdfItem.Text -> for (ln in wrap(it.text, it.bold, it.size, tw)) {
