@@ -65,7 +65,9 @@ class FakeEngine(
 
     private val slots = mutableListOf<Slot>()
     private val json = Json { ignoreUnknownKeys = false }
-    val calls: MutableList<FakeCall> = mutableListOf()
+    /** Every call, in order. Copy on write: a test may walk it (`calls.none { }`) while the router adds calls on another
+     *  thread; each walk reads a snapshot, so it never throws ConcurrentModificationException. */
+    val calls: MutableList<FakeCall> = java.util.concurrent.CopyOnWriteArrayList()
 
     init {
         script(answers)
