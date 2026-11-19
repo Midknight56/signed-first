@@ -175,7 +175,7 @@ export function Account() {
     bump((x) => x + 1);
   };
   const signOut = async () => {
-    const ask = signOutAsk({ signed: db.unsyncedSigned(), waiting: waitingCount.value });
+    const ask = signOutAsk({ signed: db.unsyncedSigned(), waiting: await changesWaiting(w, waitingCount.value) });
     const signed = ask.n;
     if (ask.kind === 'changes' && !(await confirmSheet(t('account.unsynced', { n: ask.n }), t('account.signOut'), t('common.stay')))) return;
     if (ask.kind === 'signed') {
@@ -221,6 +221,16 @@ export function Account() {
 }
 
 // ---------- 3.20 ----------
+/**
+ * Spec 3.19 (SF-PARITY W4): the changes not synced that make Sign out ask "Sign out anyway?": queued cloud jobs and
+ * the drafts and other records Firestore still holds as pending writes. A failed count is not a reason to block.
+ */
+export async function changesWaiting(w: { cloud?: { pending(): Promise<number> } }, queuedJobs: number): Promise<number> {
+  let drafts = 0;
+  try { drafts = (await w.cloud?.pending()) ?? 0; } catch { drafts = 0; }
+  return queuedJobs + drafts;
+}
+
 export function jobState(j: QJob, online: boolean): string {
   if (j.status === 'removed') return t('wgu.state.removed');
   if (j.status === 'blocked') return t('wgu.state.blocked');

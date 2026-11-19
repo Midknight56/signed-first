@@ -75,7 +75,7 @@ export interface World {
    *  Firestore's offline cache), then the app state is empty. Reload the page after it: Firestore is stopped. */
   wipeDevice(): Promise<void>;
   /** Set only in the real build: the Firestore copy (sync and Delete my data). */
-  cloud?: { erase(): Promise<void>; flush(): Promise<void> };
+  cloud?: { erase(): Promise<void>; flush(): Promise<void>; /** Records other than signed ones still waiting in Firestore's cache (spec 3.19). */ pending(): Promise<number> };
   sentLog: Preview;
   telemetry: Telemetry;
   /** Counts only: no time, no id, no free text (spec 4.9, PRIVACY.md). */
@@ -154,7 +154,7 @@ export async function makeWorld(opts: { store?: KeyValueStore } = {}): Promise<W
     const { createSync } = await import('./sync');
     localCache = made.kit;
     const sync = createSync({ fs: made.kit.db, user: () => made.kit.currentUser(), db, kv, onError: (where, e) => console.warn('sync', where, (e as Error)?.message ?? e) });
-    cloud = { erase: () => sync.erase(), flush: () => sync.flushJournal() };
+    cloud = { erase: () => sync.erase(), flush: () => sync.flushJournal(), pending: () => sync.pendingChanges() };
     startSyncWhenSignedIn({ ready: made.auth.ready, signIn: made.signInOnce, signal: sig, sync });
   }
 
