@@ -125,6 +125,9 @@ class HybridRouter(
     private val clock: Clock = Clock.SYSTEM,
     private val sleeper: suspend (Long) -> Unit = { delay(it) },
     private val listener: RunListener? = null,
+    /** The waits before each retry after a busy device (Android ErrorCode.BUSY); one more busy answer fails. Each app
+     *  sets the waits its spec names; the default is 1, 2, 4 s. */
+    private val deviceBusyWaitsMs: List<Long> = listOf(1_000L, 2_000L, 4_000L),
 ) {
     /** The line added to a prompt when a model answer broke a rule. */
     var retryLine: String = "Your last answer broke this rule: {rule}. Follow every rule."
@@ -418,9 +421,9 @@ class HybridRouter(
                         }
                     }
                     FailureKind.DEVICE_BUSY -> {
-                        // AICore's per app quota: "consider using exponential backoff". 1, 2, 4 s.
-                        if (deviceRetries < 3) {
-                            sleeper(1_000L shl deviceRetries)
+                        // AICore's per app quota: "consider using exponential backoff". The app's waits, then fail.
+                        if (deviceRetries < deviceBusyWaitsMs.size) {
+                            sleeper(deviceBusyWaitsMs[deviceRetries])
                             deviceRetries++
                         } else {
                             return failed(failure)
