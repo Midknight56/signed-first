@@ -25,7 +25,9 @@ export function requireKeys(opts) {
     name: 'kit-require-keys',
     config(c, env) {
       if (env.command !== 'build' || !modes.includes(env.mode)) return;
-      const dir = resolve(opts.envDir ?? c?.envDir ?? c?.root ?? process.cwd());
+      // The config's envDir (where Vite itself reads) wins, so a build given another envDir (prod_guard's empty one)
+      // is checked against the same files Vite loads.
+      const dir = c?.envDir ? resolve(c.root ?? process.cwd(), c.envDir) : resolve(opts.envDir ?? c?.root ?? process.cwd());
       const vars = {};
       for (const f of ['.env', '.env.local', `.env.${env.mode}`, `.env.${env.mode}.local`]) Object.assign(vars, readEnvFile(join(dir, f)));
       for (const k of opts.keys) if (process.env[k] !== undefined) vars[k] = process.env[k];
