@@ -88,3 +88,8 @@ export function fmtOffset(offsetMinutes: number): string {
   const a = Math.abs(offsetMinutes);
   return `UTC ${sign}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')}`;
 }
+
+/** The pieces of a shown amount, each ending after a comma, so a line can break there (R-44: 200% text at 320 wide). */
+export function afterCommas(text: string): string[] {
+  return text.split(/(?<=,)/);
+}

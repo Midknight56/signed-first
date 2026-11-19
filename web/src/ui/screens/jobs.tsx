@@ -1,6 +1,6 @@
 // 3.4 Home, 3.5 Job edit, 3.6 Job.
 import { useState } from 'preact/hooks';
-import { app, t, go, Field, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, parseMoney, moneyText, EmptyBook, showToast, useSpan } from '../core';
+import { app, t, go, Field, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, parseMoney, moneyText, EmptyBook, showToast, useSpan, Breaks } from '../core';
 import { within } from '../../app/track';
 import { fmtDelta, fmtMoney, daysPhrase, fmtTime, fmtDate } from '../../domain/format';
 import { exportLedgerCsv, exportLedgerPdf } from '../../app/files';
@@ -195,8 +195,8 @@ export function JobView(p: { jobKey: string; embedded?: boolean }) {
         {job.clientName ? <p>{job.clientName}</p> : null}
         {job.contractCents !== undefined ? <p>{t('job.contract', { money: fmtMoney(job.contractCents, cur) })}</p> : null}
         {job.contractCents !== undefined
-          ? <p class="big">{t('job.now', { money: fmtMoney(db.jobNowCents(job), cur) })}</p>
-          : <p class="big">{t('job.signedExtras')} {fmtDelta(st.cents, cur)}</p>}
+          ? <p class="big"><Breaks text={t('job.now', { money: fmtMoney(db.jobNowCents(job), cur) })} /></p>
+          : <p class="big"><Breaks text={`${t('job.signedExtras')} ${fmtDelta(st.cents, cur)}`} /></p>}
         {st.count ? <p>{st.count === 1 ? t('job.summaryLineOne', { delta: fmtDelta(st.cents, cur), days: `+${daysPhrase(st.days)}` }) : t('job.summaryLine', { delta: fmtDelta(st.cents, cur), days: `+${daysPhrase(st.days)}`, n: st.count })}</p> : null}
         <div class="row">
           <button class="primary" disabled={job.status !== 'open'} onClick={() => go(`/ask/${job.jobKey}`)}>{t('job.newExtra')}</button>

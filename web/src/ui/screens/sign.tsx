@@ -1,7 +1,7 @@
 // 3.10 Sign, 3.11 Signed, 3.12 Signed extra.
 import { ReaderChip, ClauseChip } from './draft';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { app, t, go, TopBar, openSheet, SourceChip, sourceKind, useSpan } from '../core';
+import { app, t, go, TopBar, openSheet, SourceChip, sourceKind, useSpan, Breaks } from '../core';
 import { begin } from '../../app/track';
 import { fmtDelta, fmtMoney, fmtQty, fmtHours, fmtTime, fmtDate, recordCode, daysPhrase, fmtDaysDelta } from '../../domain/format';
 import { moneySentence, signOn, strokesPass, STROKE_CAPS, type Stroke } from '../../domain/signing';
@@ -166,7 +166,7 @@ export function Sign(p: { orderKey: string }) {
       {replaces ? <p class="banner">{t('sign.replaces', { label: replaces.displayLabel })}</p> : null}
       <h1>{snap.displayLabel}</h1>
       <p class="fs-amount">{snap.noteText}</p>
-      <p class="big" aria-label={moneySentence(snap.totals.totalCents, cur)}>{fmtDelta(snap.totals.totalCents, cur)}</p>
+      <p class="big" aria-label={moneySentence(snap.totals.totalCents, cur)}><Breaks text={fmtDelta(snap.totals.totalCents, cur)} /></p>
       <p class="fs-amount bold">{fmtDaysDelta(snap.daysAdded)}</p>
       <section class="page"><LinesReadOnly o={snap} /></section>
       <p class="bold">{APPROVAL_TEXT}</p>
@@ -225,7 +225,7 @@ export function Signed(p: { orderKey: string }) {
             <span aria-hidden="true">{t('signed.stamp')}</span>
             <small aria-hidden="true">{fmtTime(s.signedAtDevice, s.signedZoneOffsetMinutes)}, {fmtDate(s.signedAtDevice)}</small>
           </div>
-          <p class="big">{fmtDelta(o.totals.totalCents, cur)}, {fmtDaysDelta(o.daysAdded)}</p>
+          <p class="big"><Breaks text={`${fmtDelta(o.totals.totalCents, cur)}, ${fmtDaysDelta(o.daysAdded)}`} /></p>
           <p>{t('signed.by', { name: s.signerName })}</p>
           <div class="perf stretch" aria-hidden="true" />
           <TornCopy label={o.displayLabel} />

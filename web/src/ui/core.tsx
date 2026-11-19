@@ -6,7 +6,7 @@ import strings from '../../../shared/strings/en.json';
 import type { World } from '../app/world';
 import type { Ai } from '../app/ai';
 import type { RunMeta } from '../app/db';
-import { fmtHours } from '../domain/format';
+import { afterCommas, fmtHours } from '../domain/format';
 import { fill } from '../domain/sentences';
 import { syncLabel } from './syncLabel';
 import { NavIcon, EmptyArt, SYNC_GLYPH } from '../theme/theme';
@@ -167,6 +167,11 @@ export function sourceKind(s?: string): ChipKind {
   return 'app';
 }
 
+/** A big amount that may break after a thousands comma, never inside a group of digits (R-44). */
+export function Breaks(p: { text: string }) {
+  return <>{afterCommas(p.text).map((part, i) => (i ? [<wbr key={`w${i}`} />, part] : part))}</>;
+}
+
 // ---------- layout ----------
 export function TopBar(p: { title: string; back?: string | (() => void); right?: ComponentChildren; noSync?: boolean }) {
   return (
@@ -192,9 +197,26 @@ export function Nav() {
     ['ledger', '/ledger', t('nav.ledger')],
     ['settings', '/settings', t('nav.settings')],
   ];
+  const ref = useRef<HTMLElement>(null);
+  // The page keeps room under the bar for its real height (R-44: large text wraps it to two rows; on a short screen it sits at the page end).
+  useEffect(() => {
+    const el = ref.current;
+    const root = document.documentElement;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const put = () => {
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.position === 'static') root.style.setProperty('--nav-h', 'var(--nav-h-none)');
+      else if (cs.position === 'fixed') root.style.setProperty('--nav-h', `${el.offsetHeight}px`);
+      else root.style.removeProperty('--nav-h');
+    };
+    const ro = new ResizeObserver(put);
+    ro.observe(el);
+    put();
+    return () => { ro.disconnect(); root.style.removeProperty('--nav-h'); };
+  }, []);
   const current = (k: string) => (k === 'home' ? ['home', 'job', 'ask', 'card', 'extra', 'line', 'signed'].includes(top) : k === 'book' ? top === 'book' : k === 'ledger' ? top === 'ledger' : !['home', 'job', 'ask', 'card', 'extra', 'line', 'signed', 'book', 'ledger'].includes(top));
   return (
-    <nav class="nav" aria-label="Main">
+    <nav class="nav" aria-label="Main" ref={ref}>
       {items.map(([k, href, label]) => (
         <a href={`#${href}`} aria-current={current(k) ? 'page' : undefined} key={k}>
           <NavIcon name={k} />
