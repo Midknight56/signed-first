@@ -268,6 +268,21 @@ function measure({ rules, ignore }) {
       if (!(label && label.contains(c.el))) add(c, `is covered by ${name(hit)}`);
     }
   }
+  // Unfilled string slots: "{language}" left in the text on screen, or in a label a screen reader reads.
+  const SLOT = /\{[a-zA-Z_]+\}/g;
+  const seenSlot = new Set();
+  for (const m of (document.body.innerText || '').matchAll(SLOT)) {
+    if (!seenSlot.has(m[0])) { seenSlot.add(m[0]); add(null, `shows the unfilled slot "${m[0]}"`); }
+  }
+  for (const el of document.querySelectorAll('[aria-label], [placeholder], [title], img[alt], input[value]')) {
+    if (ignored(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) continue;
+    const c = info.find((x) => x.el === el) ?? null;
+    for (const attr of ['aria-label', 'placeholder', 'title', 'alt', 'value']) {
+      for (const m of (el.getAttribute(attr) || '').matchAll(SLOT)) add(c ?? { i: null, name: name(el) }, `shows the unfilled slot "${m[0]}"`);
+    }
+  }
   window.scrollTo(sx, sy);
   return out;
 }

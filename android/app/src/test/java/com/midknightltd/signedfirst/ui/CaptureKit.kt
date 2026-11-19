@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onRoot
 import java.io.File
 
@@ -90,6 +91,23 @@ object CaptureKit {
      * taller than its box (ScreensTest runs this at font size 200% too). Focus moves in reading order: within one
      * column, the next stop is never wholly above the last one.
      */
+    /**
+     * Unfilled string slots (kit UnfilledSlots, the same rule as web layout_gate): every text, content description and
+     * typed value on every root (dialogs and sheets too); a "{name}" left in one means a string was shown before its
+     * value was put in.
+     */
+    fun slotProblems(rule: ComposeContentTestRule, where: String): List<String> {
+        val texts = rule.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes().flatMap { root ->
+            generateSequence(listOf(root)) { l -> l.flatMap { it.children }.ifEmpty { null } }.flatten()
+                .flatMap {
+                    (it.config.getOrNull(SemanticsProperties.Text)?.map { t -> t.text } ?: emptyList()) +
+                        (it.config.getOrNull(SemanticsProperties.ContentDescription) ?: emptyList()) +
+                        listOfNotNull(it.config.getOrNull(SemanticsProperties.EditableText)?.text)
+                }.toList()
+        }
+        return com.midknightltd.hybridkit.a11y.UnfilledSlots.faults(texts, where)
+    }
+
     fun a11yProblems(rule: ComposeContentTestRule, density: Float): List<String> {
         val root = rule.onRoot().fetchSemanticsNode()
         val out = mutableListOf<String>()
