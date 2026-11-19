@@ -47,6 +47,7 @@ class SignOutChangesTest {
         rule.waitForIdle()
         assertEquals(0, w.core.unsyncedSigned, "no signed record waits")
         val n = w.core.waitingCount
+        assertEquals(0, w.core.queue.counts.value.pending, "no cloud job is queued: only drafts written with no signal wait")
         assertTrue(n > 0, "a draft waits")
         val words = if (n == 1) "1 change has not synced. Sign out anyway?" else "$n changes have not synced. Sign out anyway?"
 
