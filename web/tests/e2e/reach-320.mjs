@@ -1,0 +1,134 @@
+// R-44 (spec 4173): on a 320 px wide phone, with the largest text and the keyboard open, every control can be reached.
+// Every screen of layout.routes.json opens in headless Chromium at 320 x 568. The text is then made twice as big
+// (Chrome on Android goes up to 200% text; the app sets its sizes in px, so each element's own size is doubled, as
+// that setting does). A screen with a text field gets the keyboard: the field is focused and the screen is 308 px
+// high (568 less a 260 px keyboard). Each control that shows is scrolled to, and must then sit inside the screen with
+// nothing on top of it. The page must not scroll sideways.
+//
+// Usage: node web/tests/e2e/reach-320.mjs [--only <route name>] [--no-build]   (or npm --prefix web run reach320)
+// tools/dev/fit.mjs keeps its own sizes (320 and 360 with text 1.3, the Android FitTest scale); this one is the 200%
+// text and keyboard reach check.
+// Exit: 0 pass, 1 fail, 2 setup error, 3 not run (a game is up, or free memory under 8 GB).
+// Headless and muted. Builds the test build, starts its own preview server on a free port (never the layout gate's
+// 4180), and stops it.
+import { execSync } from 'node:child_process';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { holdIfGameUp } from '../../../tools/gates/_common.mjs';
+import { loadChromium, runStep, startServer, stopServer, waitForMemory, slug } from '../../../tools/gates/_browser.mjs';
+
+const root = resolve(import.meta.dirname, '..', '..', '..');
+const argv = process.argv.slice(2);
+const only = argv.includes('--only') ? argv[argv.indexOf('--only') + 1] : null;
+const W = 320, H = 568, KEYBOARD = 260, TEXT = 2;
+
+/** Doubles each element's own text size, as Android's largest text does to px sizes. */
+function bigText(scale) {
+  const els = [...document.querySelectorAll('body *')];
+  const sizes = els.map((el) => parseFloat(getComputedStyle(el).fontSize));
+  els.forEach((el, i) => { if (sizes[i]) el.style.setProperty('font-size', `${sizes[i] * scale}px`, 'important'); });
+}
+
+/** Scrolls to each control that shows and returns a line for each one that cannot be reached. */
+async function reach(page) {
+  return page.evaluate(() => {
+    const out = [];
+    const doc = document.documentElement;
+    if (doc.scrollWidth > doc.clientWidth + 1) {
+      // Names the deepest element that reaches past the screen, so the fix knows where to look.
+      let widest = null;
+      for (const el of document.querySelectorAll('body *')) {
+        const r = el.getBoundingClientRect();
+        if (r.right > doc.clientWidth + 1 && ![...el.children].some((c) => c.getBoundingClientRect().right > doc.clientWidth + 1)) { widest = el; break; }
+      }
+      const what = widest ? `${widest.tagName.toLowerCase()}${widest.className ? `.${String(widest.className).trim().split(/\s+/).join('.')}` : ''} "${(widest.textContent || '').trim().slice(0, 40)}"` : 'unknown';
+      out.push(`page scrolls sideways: ${doc.scrollWidth} px wide on a ${doc.clientWidth} px screen, from ${what}`);
+    }
+    const sel = 'button, a[href], input:not([type=hidden]), textarea, select, [role=button], [role=switch], [role=tab], summary';
+    // With a sheet open, only the sheet is in use: the page behind it is not.
+    const dialogs = [...document.querySelectorAll('[role=dialog], [role=alertdialog]')];
+    const scope = dialogs.at(-1) ?? document;
+    const name = (el) => (el.getAttribute('aria-label') || el.textContent || el.getAttribute('placeholder') || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 50);
+    for (const el of scope.querySelectorAll(sel)) {
+      if (el.disabled || el.closest('[inert], [aria-hidden=true], .print-only')) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || !el.getClientRects().length) continue;
+      if (el.closest('details:not([open])') && el.tagName !== 'SUMMARY') continue;
+      el.scrollIntoView({ block: 'center', inline: 'center' });
+      const r = el.getBoundingClientRect();
+      const vw = window.visualViewport?.width ?? innerWidth, vh = window.visualViewport?.height ?? innerHeight;
+      if (r.width < 1 || r.height < 1) continue;
+      if (r.left < -0.5 || r.right > vw + 0.5) { out.push(`past the side: "${name(el)}" ${Math.round(r.left)} to ${Math.round(r.right)} of ${Math.round(vw)}`); continue; }
+      if (r.top < -0.5 || r.bottom > vh + 0.5) {
+        // Taller than the screen: reachable when some of it shows and can be pressed.
+        if (r.height <= vh) { out.push(`out of reach: "${name(el)}" ${Math.round(r.top)} to ${Math.round(r.bottom)} of ${Math.round(vh)}`); continue; }
+      }
+      const x = Math.min(Math.max(r.left + r.width / 2, 1), vw - 1);
+      const y = Math.min(Math.max(r.top + Math.min(r.height, vh) / 2, 1), vh - 1);
+      const hit = document.elementFromPoint(x, y);
+      if (!hit || !(el === hit || el.contains(hit) || hit.contains(el) || (el.labels && [...el.labels].some((l) => l.contains(hit))))) {
+        out.push(`covered: "${name(el)}" under ${hit ? `${hit.tagName.toLowerCase()}${hit.className ? `.${String(hit.className).split(' ')[0]}` : ''} "${name(hit)}"` : 'nothing'}`);
+      }
+    }
+    return out;
+  });
+}
+
+async function main() {
+  holdIfGameUp('reach_320');
+  if (process.exitCode) return;
+  const notRun = await waitForMemory('reach_320', 8, 10);
+  if (notRun) { console.log(notRun); process.exitCode = 3; return; }
+  const cfg = JSON.parse(readFileSync(join(root, 'layout.routes.json'), 'utf8'));
+  const routes = cfg.routes.filter((r) => !only || r.name === only);
+  const { chromium, error } = loadChromium(join(root, 'web'));
+  if (error) { console.log(`reach_320: SETUP ERROR: ${error}`); process.exitCode = 2; return; }
+  if (!argv.includes('--no-build')) execSync('npm --prefix web run build:test', { cwd: root, stdio: 'ignore', windowsHide: true });
+  const outDir = join(root, 'web', 'test-results', 'reach-320');
+  mkdirSync(outDir, { recursive: true });
+  const server = await startServer('npm --prefix web run preview:test -- --host 127.0.0.1 --port {port} --strictPort', 'http://127.0.0.1:{port}', root);
+  const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
+  const fails = [];
+  try {
+    for (const route of routes) {
+      const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+      const page = await ctx.newPage();
+      try {
+        await page.goto(server.url + route.path);
+        await page.waitForSelector(route.waitFor ?? cfg.waitFor ?? 'main', { timeout: 15_000 });
+        for (const step of route.steps ?? []) await runStep(page, step);
+        await page.waitForTimeout(route.settleMs ?? cfg.settleMs ?? 300);
+        await page.evaluate(bigText, TEXT);
+        const inSheet = (await page.$('[role=dialog], [role=alertdialog]')) ? '[role=dialog] ' : '';
+        const field = await page.$(inSheet ? `${inSheet}textarea, ${inSheet}input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file])` : 'textarea:not([disabled]), input[type=text]:not([disabled]), input[type=search], input[type=tel], input[type=email], input[type=number]:not([disabled]), input:not([type]):not([disabled])');
+        let keyboard = false;
+        if (field && await field.isVisible()) {
+          await field.focus();
+          await page.setViewportSize({ width: W, height: H - KEYBOARD });
+          keyboard = true;
+        }
+        await page.waitForTimeout(150);
+        const lines = await reach(page);
+        if (lines.length) {
+          await page.screenshot({ path: join(outDir, `${slug(route.name)}.png`) });
+          for (const l of lines) fails.push(`${route.name}${keyboard ? ' (keyboard open)' : ''}: ${l}`);
+        }
+      } catch (e) {
+        fails.push(`${route.name}: could not open: ${String(e.message).split('\n')[0]}`);
+      } finally {
+        await ctx.close();
+      }
+    }
+  } finally {
+    await browser.close();
+    stopServer(server);
+  }
+  if (fails.length) {
+    console.log(`reach_320: FAIL (${fails.length})`);
+    for (const f of fails) console.log(`  ${f}`);
+    console.log(`  pictures: ${outDir}`);
+    process.exitCode = 1;
+  } else console.log(`reach_320: PASS (${routes.length} screens at 320 px, text 200%, keyboard open where there is a field)`);
+}
+
+main().catch((e) => { console.log(`reach_320: SETUP ERROR: ${e.message}`); process.exitCode = 2; });
