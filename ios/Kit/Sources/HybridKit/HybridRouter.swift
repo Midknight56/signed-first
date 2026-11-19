@@ -113,10 +113,11 @@ public final class HybridRouter: Sendable {
   public func run(
     _ feature: FeatureSpec,
     prompt: String,
+    files: [FilePart] = [],
     tools: [any Tool] = [],
     check: @escaping @Sendable (String) -> CheckResult = { _ in .pass }
   ) async -> RunOutcome<String> {
-    await execute(feature, prompt: prompt, tools: tools, check: check) { request in
+    await execute(feature, prompt: prompt, files: files, tools: tools, check: check) { request in
       let raw = try await self.backend.respond(request)
       return (raw.text, raw)
     }
@@ -126,11 +127,12 @@ public final class HybridRouter: Sendable {
   public func run<T: Generable>(
     _ feature: FeatureSpec,
     prompt: String,
+    files: [FilePart] = [],
     generating type: T.Type,
     tools: [any Tool] = [],
     check: @escaping @Sendable (T) -> CheckResult = { _ in .pass }
   ) async -> RunOutcome<T> {
-    await execute(feature, prompt: prompt, tools: tools, check: check) { request in
+    await execute(feature, prompt: prompt, files: files, tools: tools, check: check) { request in
       try await self.backend.respond(request, generating: type)
     }
   }
@@ -138,6 +140,7 @@ public final class HybridRouter: Sendable {
   private func execute<V>(
     _ feature: FeatureSpec,
     prompt: String,
+    files: [FilePart],
     tools: [any Tool],
     check: (V) -> CheckResult,
     call: @escaping @Sendable (ModelRequest) async throws -> (V, RawAnswer)
@@ -152,7 +155,7 @@ public final class HybridRouter: Sendable {
     var lastReason: String?
 
     while true {
-      let result = await attempt(feature, prompt: attemptPrompt, tools: tools, pin: pin, call: call)
+      let result = await attempt(feature, prompt: attemptPrompt, files: files, tools: tools, pin: pin, call: call)
       let ms = Int(clock.now().timeIntervalSince(started) * 1000)
       switch result {
       case let .failure(error):
@@ -168,7 +171,7 @@ public final class HybridRouter: Sendable {
         let source = AnswerSource.from(modelVersion: raw.modelVersion)
         let verdict = check(value)
         guard let rejection = verdict.rejection else {
-          let bytes = source == .inCloud ? attemptPrompt.utf8.count : 0
+          let bytes = source == .inCloud ? attemptPrompt.utf8.count + files.reduce(0) { $0 + $1.data.count } : 0
           await ledger.record(LedgerEntry(
             feature: feature.id, source: source, ok: true, rejectReason: lastReason,
             modelName: source == .inCloud ? raw.modelVersion : nil,
@@ -211,6 +214,7 @@ public final class HybridRouter: Sendable {
   private func attempt<V>(
     _ feature: FeatureSpec,
     prompt: String,
+    files: [FilePart],
     tools: [any Tool],
     pin startPin: Pin?,
     call: @escaping @Sendable (ModelRequest) async throws -> (V, RawAnswer)
@@ -221,21 +225,26 @@ public final class HybridRouter: Sendable {
     var busyTries = 0
 
     while true {
-      let route: Route
+      var route: Route
       switch plan(feature, modelIndex: index, pin: pin) {
       case let .success(r): route = r
       case let .failure(e): return .failure(e)
       }
+      // Apple's on device model takes text only (the SDK throws unsupportedPromptContent), so files go to the cloud.
+      if !files.isEmpty, route.startsOnDevice {
+        guard let name = route.cloudModel else { return .failure(HybridError(.deviceMissing, "the device model takes text only")) }
+        route = .cloud(name)
+      }
       let request = ModelRequest(
         prompt: prompt, instructions: feature.instructions, tools: tools, route: route,
-        deviceAnswerTokens: route.startsOnDevice ? feature.deviceAnswerTokens : nil)
+        deviceAnswerTokens: route.startsOnDevice ? feature.deviceAnswerTokens : nil, files: files)
       let limit = route.startsOnDevice ? feature.deviceTimeout : feature.cloudTimeout
       do {
         return .success(try await Self.withTimeout(limit) { try await call(request) })
       } catch {
         var kind = FailureClassifier.tooBigForQuota(
           FailureClassifier.classify(error), limit: FailureClassifier.inputTokenLimit(error),
-          bytes: route.cloudModel != nil ? prompt.utf8.count : 0)
+          bytes: route.cloudModel != nil ? request.bytesUp : 0)
         let detail = String(describing: error)
 
         if kind == .serverBusy {
