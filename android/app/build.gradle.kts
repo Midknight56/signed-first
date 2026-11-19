@@ -88,7 +88,7 @@ android {
     sourceSets {
         getByName("main").assets.srcDir(sharedAssets.get().asFile)
         // The device tests read the shared fixtures (hash.cases.json, workspace.w1.json) from the test app's own assets,
-        // by bare name, in every build; before, only a -Pproof build packed them (fb-kit, 18 Nov: FileNotFoundException).
+        // by bare name, in every build; before, only a -Pproof build packed them (a plain debug run failed with FileNotFoundException).
         getByName("androidTest").assets.srcDir("${rootDir}/../shared/fixtures")
     }
 
