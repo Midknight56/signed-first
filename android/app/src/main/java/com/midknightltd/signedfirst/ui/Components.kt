@@ -298,7 +298,7 @@ fun SyncChip(
 
 @Composable
 fun SourceChip(
-    source: String, // "ON_DEVICE", "IN_CLOUD", "APP", "HAND", "TYPED"
+    source: String, // "ON_DEVICE", "IN_CLOUD", "UNKNOWN", "APP", "HAND", "TYPED"
     factsText: String? = null,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
@@ -309,6 +309,7 @@ fun SourceChip(
         "ON_DEVICE" -> S("chip.onDevice") to ChipStyle.Solid
         "IN_CLOUD" -> S("chip.inCloud") to ChipStyle.Copy
         "TYPED", "HAND" -> S("chip.typed") to ChipStyle.Outline
+        "UNKNOWN" -> S("chip.unknown") to ChipStyle.Outline // R40: the SDK reply named no side; never said as cloud or device
         else -> S("chip.byApp") to ChipStyle.Outline
     }
     // Spec 3.0: a tap shows the model, the time taken, the checks passed and the items dropped (web core.tsx SourceChip).
@@ -320,7 +321,7 @@ fun SourceChip(
             title = { Text(label, style = Type.title) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Tokens.pad)) {
-                    val model = meta?.model ?: when (source) { "ON_DEVICE" -> S("gate.title"); "IN_CLOUD", "TYPED", "HAND" -> label; else -> S("chip.byApp") }
+                    val model = meta?.model ?: when (source) { "ON_DEVICE" -> S("gate.title"); "IN_CLOUD", "TYPED", "HAND", "UNKNOWN" -> label; else -> S("chip.byApp") }
                     listOf(
                         S("chipSheet.model") to model,
                         S("chipSheet.time") to (meta?.let { String.format(java.util.Locale.ROOT, "%.1f s", it.ms / 1000.0) } ?: "0 s"),

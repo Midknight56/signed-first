@@ -65,6 +65,7 @@
       "enum": [
         "ON_DEVICE",
         "IN_CLOUD",
+        "UNKNOWN",
         "HAND",
         "WAITING"
       ]
