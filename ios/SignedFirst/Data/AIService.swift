@@ -84,8 +84,15 @@ struct SentRequest: Identifiable, Equatable {
 }
 
 /// What a source chip sheet shows (spec 3.0): model, time taken, checks passed, items dropped.
+/// R40: the stored side of an answer. An answer whose side the backend did not report is UNKNOWN, never IN_CLOUD
+/// (web ai.ts sourceOf, Android Records.kt).
+func sourceWord(_ source: AnswerSource, reported: Bool) -> String {
+  !reported ? "UNKNOWN" : source == .onDevice ? "ON_DEVICE" : "IN_CLOUD"
+}
+
 struct ChipFacts: Equatable {
   var source: AnswerSource
+  var reported = true
   var model: String?
   var milliseconds: Int
   var checksPassed: Bool
@@ -418,10 +425,10 @@ final class AIService {
       let result = checks.scopeDraft(raw, ctx)
       current.droppedLines = result.droppedLines.isEmpty ? nil : Array(result.droppedLines.prefix(6))
       current.leftOut = result.leftOut.isEmpty ? nil : Array(result.leftOut.prefix(6))
-      current.draftSource = a.source == .onDevice ? .ON_DEVICE : .IN_CLOUD
+      current.draftSource = DraftSource(rawValue: sourceWord(a.source, reported: a.sourceReported))
       current.draftModel = a.modelName.map { String($0.prefix(60)) }
-      app.lastChip[current.id] = ChipFacts(source: a.source, model: a.modelName, milliseconds: a.milliseconds, checksPassed: !result.failed, dropped: result.dropped)
-      let source = a.source == .onDevice ? "ON_DEVICE" : "IN_CLOUD"
+      app.lastChip[current.id] = ChipFacts(source: a.source, reported: a.sourceReported, model: a.modelName, milliseconds: a.milliseconds, checksPassed: !result.failed, dropped: result.dropped)
+      let source = sourceWord(a.source, reported: a.sourceReported)
       let toolCalls = useToolPath ? recorder.accepted.count : 0
       if result.lines.isEmpty {
         end("failed", "empty", source: source, dropped: result.dropped, tools: toolCalls)
@@ -649,11 +656,11 @@ final class AIService {
         c.dropped = min(50, r.dropped)
         c.removed = 0
         c.status = .read
-        c.source = a.source == .onDevice ? .ON_DEVICE : .IN_CLOUD
+        c.source = SourceTag(rawValue: sourceWord(a.source, reported: a.sourceReported))
         c.model = a.modelName.map { String($0.prefix(60)) }
         c.readAt = Dates.stamp()
         c.reviewedRevision = -1
-        span.end("success", ["source": .word(a.source == .onDevice ? "ON_DEVICE" : "IN_CLOUD"), "cards": AppModel.count(r.cards.count), "dropped": AppModel.count(r.dropped)])
+        span.end("success", ["source": .word(sourceWord(a.source, reported: a.sourceReported)), "cards": AppModel.count(r.cards.count), "dropped": AppModel.count(r.dropped)])
         guard self.app.clause?.draftRevision ?? 0 < revision else { return }
         self.app.saveClause(c)
         done(true)
@@ -724,8 +731,8 @@ final class AIService {
     let outcome = await router.run(f, prompt: built.text, check: { checks.summaryIntro($0).ok ? .pass : .fail(rule: "No numbers, prices, dates, hours or days.") })
     if let a = outcome.answer {
       if a.source == .inCloud { logSent(.jobSummary, text: built.text, answer: .inCloud, model: a.modelName, failure: nil) }
-      span.end("success", ["source": .word(a.source == .inCloud ? "IN_CLOUD" : "ON_DEVICE")])
-      saveSummary(job, orders: orders, intro: checks.summaryIntro(a.value).text, source: a.source == .inCloud ? .IN_CLOUD : .ON_DEVICE, model: a.modelName)
+      span.end("success", ["source": .word(sourceWord(a.source, reported: a.sourceReported))])
+      saveSummary(job, orders: orders, intro: checks.summaryIntro(a.value).text, source: SourceTag(rawValue: sourceWord(a.source, reported: a.sourceReported)) ?? .IN_CLOUD, model: a.modelName)
     } else {
       if case .failed(let kind, _) = outcome, kind == .rateLimited { app.cloudQuotaSpent = true }
       span.end("failed", ["source": .word("APP")])

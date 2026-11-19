@@ -141,7 +141,7 @@ struct PriceCardScreen: View {
         Text(job.name).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
         Spacer()
         if let src = o.draftSource, src != .HAND, src != .WAITING {
-          SourceChip(source: src == .ON_DEVICE ? .onDevice : .inCloud, facts: app.lastChip[o.id])
+          SourceChip(source: src == .ON_DEVICE ? .onDevice : .inCloud, unknown: src == .UNKNOWN, facts: app.lastChip[o.id])
         } else if o.draftSource == .HAND {
           SourceChip(source: .byApp, typed: true)
         }
