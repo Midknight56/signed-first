@@ -2,7 +2,8 @@
 // and every shared file the code opens at run time. Token values are never printed: only the file and the offset.
 //  web:     the built folder ("releaseScan", a string or a list; default web/dist): tokens and test model strings;
 //           the source: no alias of import.meta.env (it makes Vite inline every VITE_ value), and every shared file a
-//           fetch() names is in the built folder.
+//           fetch() names is in the built folder. An app with web/vite.config.* must use the kit's requireKeys plugin
+//           and have a prodGuard entry; prod_guard's three builds then run here (prod_guard.mjs).
 //  android: the release APK or AAB ("releaseApk", else android/app/build/outputs/{apk,bundle}/release) is opened and
 //           its dex, assets and resources scanned: tokens, a Fake or Demo engine, the debug App Check provider, every
 //           shared file the code names, and default_web_client_id when the code reads it (R8 can strip it).
@@ -18,6 +19,7 @@ import { join, basename, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { inflateRawSync } from 'node:zlib';
 import { loadConfig, finish, walk } from './_common.mjs';
+import { runProdGuard } from './prod_guard.mjs';
 
 const { root, config, files, flag } = loadConfig();
 // Strings that live only in the kit's test models and test runners, and survive minifying.
@@ -88,6 +90,16 @@ if (want('web', existsSync(join(root, 'web')) || config.releaseScan !== undefine
         problems.push(`${sharedPath(l)}: read at run time (${f}:${lineOf(text, m.index)}) but not in ${webTargets.join(', ')}`);
       }
     }
+  }
+
+  // The build for judges: no key means no build, and no test model in it (prod_guard.mjs).
+  const viteConfig = ['web/vite.config.ts', 'web/vite.config.mts', 'web/vite.config.js', 'web/vite.config.mjs'].find((f) => existsSync(join(root, f)));
+  if (viteConfig) {
+    if (!/(^|[^\w$])requireKeys\s*\(/m.test(readFileSync(join(root, viteConfig), 'utf8'))) {
+      problems.push(`${viteConfig}: no requireKeys plugin (web/kit/requireKeys.mjs): a production build with no Firebase key would still build`);
+    }
+    if (!config.prodGuard) problems.push('web: no prodGuard entry in kit.gates.json (keys, testMode, markers), so nothing proves the release build holds no test model');
+    else for (const f of runProdGuard(root, config.prodGuard).fails) problems.push(`prod_guard: ${f}`);
   }
 }
 
