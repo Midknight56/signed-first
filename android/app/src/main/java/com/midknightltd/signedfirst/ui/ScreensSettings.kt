@@ -363,10 +363,10 @@ fun WhatGoesUpScreen(
         waitingCount = core.waitingCount,
     ) {
         Text(S("wgu.header"), style = Type.body)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
-            PaperButton(text = S("wgu.tab.requests"), onClick = { tab = "req" }, kind = if (tab == "req") PaperButtonKind.Primary else PaperButtonKind.Secondary, modifier = Modifier.weight(1f), tag = "wgu-tab-req")
-            PaperButton(text = S("wgu.tab.sync"), onClick = { tab = "sync" }, kind = if (tab == "sync") PaperButtonKind.Primary else PaperButtonKind.Secondary, modifier = Modifier.weight(1f), tag = "wgu-tab-sync")
-        }
+        SideBySide(
+            { m -> PaperButton(text = S("wgu.tab.requests"), onClick = { tab = "req" }, kind = if (tab == "req") PaperButtonKind.Primary else PaperButtonKind.Secondary, modifier = m, tag = "wgu-tab-req") },
+            { m -> PaperButton(text = S("wgu.tab.sync"), onClick = { tab = "sync" }, kind = if (tab == "sync") PaperButtonKind.Primary else PaperButtonKind.Secondary, modifier = m, tag = "wgu-tab-sync") },
+        )
         if (tab == "req") {
             val waiting = jobs.filter { it.status != com.midknightltd.hybridkit.queue.JobStatus.DONE }
             val sent = core.whatGoesUp.log.entries().takeLast(50).reversed()
