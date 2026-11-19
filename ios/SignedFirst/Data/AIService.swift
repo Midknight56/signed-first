@@ -515,6 +515,13 @@ final class AIService {
       app.saveOrderRaw(current)
       return
     }
+    // I16: a draft for this order that is queued or running replaces these lines, and its answer starts the reader.
+    // Reading the old lines now would be a wasted cloud call, so the reader stays off until then.
+    if draftStillToRun(current.id) {
+      current.secondReader = SecondReaderRecord(status: .off, forRevision: revision)
+      app.saveOrderRaw(current)
+      return
+    }
     guard app.online, app.cloudOn else {
       current.secondReader = SecondReaderRecord(status: .waiting, forRevision: revision)
       app.saveOrderRaw(current)
@@ -527,6 +534,12 @@ final class AIService {
       return
     }
     runSecondReader(current, revision: revision)
+  }
+
+  /// A draft for this order is running, or waits in the queue (web runQueued, Android sendReader).
+  func draftStillToRun(_ orderId: String) -> Bool {
+    if case .running = app.draftRuns[orderId]?.phase { return true }
+    return app.queued.contains { $0.orderId == orderId && $0.feature == Feature.scopeDraft.rawValue && $0.state != .done && $0.state != .removed }
   }
 
   /// The words the second reader sends, for the preview sheet a chip tap opens.
