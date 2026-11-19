@@ -14,8 +14,9 @@ enum PdfRenderer {
     var color: UIColor = Tokens.ui.ink
   }
 
-  private static func font(_ size: CGFloat, bold: Bool = false) -> UIFont {
-    UIFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
+  /// Barlow, the font web and Android embed in the paper; bold is Barlow SemiBold.
+  static func font(_ size: CGFloat, bold: Bool = false) -> UIFont {
+    Glyphs.barlow(size, semiBold: bold) ?? UIFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
   }
 
   private static func para(_ align: NSTextAlignment = .left) -> NSParagraphStyle {

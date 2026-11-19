@@ -8,6 +8,8 @@ enum SigningError: Error, Equatable {
   case badStrokes
   case tooLarge
   case saveFailed
+  /// A character the paper's font cannot print, or a control character (V57).
+  case cantPrint
 }
 
 /// The frozen copy Sign reads. Nothing on the Sign screen reads the live records again (spec 6.8).
@@ -18,6 +20,8 @@ struct SigningSession: Equatable {
   var core: SignedCore
   var replacesLabel: String?
   var signedOffline = false
+  /// What would not print, from the names, works and materials (V57). Sign stays off while it has any.
+  var cantPrint: [String] = []
 }
 
 extension AppModel {
@@ -203,7 +207,10 @@ extension AppModel {
       lines: o.lines, rates: SignedCore.ratesUsed(o.rates, by: o.lines), totals: o.totals, daysAdded: o.daysAdded, noteText: note.text,
       signerName: "", signedAtDevice: "", signedZoneOffsetMinutes: 0, strokesDigest: "")
     let replaces = o.revisionOf.flatMap(order)?.displayLabel
-    return SigningSession(orderId: o.id, jobId: o.jobId, draftRevision: o.draftRevision, core: core, replacesLabel: replaces, signedOffline: !online)
+    // V57: what the paper cannot print is named now, so Sign stays off until it is fixed.
+    let texts = [core.businessName, core.jobName, core.clientName] + o.lines.flatMap { [$0.work] + $0.materials.map(\.name) }
+    return SigningSession(orderId: o.id, jobId: o.jobId, draftRevision: o.draftRevision, core: core, replacesLabel: replaces, signedOffline: !online,
+                          cantPrint: Glyphs.cantPrint(texts))
   }
 
   /// Seals the order: strokes, core, canonical text, hash; then the local journal first, then the records. Returns the
@@ -212,6 +219,7 @@ extension AppModel {
   func sign(_ session: SigningSession, name: String, strokes: [Stroke], at date: Date? = nil, zone: TimeZone = .current) throws -> OrderRecord {
     guard let current = order(session.orderId), current.status == .draft, let job = job(session.jobId) else { throw SigningError.edited }
     guard current.draftRevision == session.draftRevision else { throw SigningError.edited }
+    if !session.cantPrint.isEmpty || !Glyphs.cantPrint([name]).isEmpty { throw SigningError.cantPrint }
     guard Signing.strokesValid(strokes), Signing.strokesPass(strokes), Signing.signOn(name: name, declared: true, strokesOk: true) else {
       throw SigningError.badStrokes
     }
