@@ -146,14 +146,10 @@ fun HomeScreen(
             jobs.forEach { job ->
                 val r = core.rollup(job)
                 PaperCard(onClick = { onNavigate(ScreenDest.JobLedger(job.id)) }) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(job.name, style = Type.heading, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text(Fmt.delta(r.signedTotalCents, job.currency), style = Type.money)
-                    }
+                    TitleAside(
+                        title = { m -> Text(job.name, style = Type.heading, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = m) },
+                        aside = { Text(Fmt.delta(r.signedTotalCents, job.currency), style = Type.money) },
+                    )
                     if (!job.clientName.isNullOrEmpty()) {
                         Text(job.clientName, style = Type.small)
                     }

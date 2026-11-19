@@ -49,6 +49,47 @@ fun Core.syncWords(): String {
     return S(if (online) "sync.saved" else "sync.noSignal")
 }
 
+/** Large text (Android font size over 1.3): parts that sit side by side stack instead, so no word breaks (R-44). */
+@Composable
+fun bigText(): Boolean = LocalDensity.current.fontScale > 1.3f
+
+/**
+ * A title with something beside it (an amount, a chip). At large text the title takes the full width and the other
+ * part goes under it, so the title never breaks inside a word (R-44: 320 wide at 200% text).
+ */
+@Composable
+fun TitleAside(title: @Composable (Modifier) -> Unit, aside: @Composable () -> Unit) {
+    if (bigText()) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Tokens.pad)) {
+            title(Modifier.fillMaxWidth())
+            aside()
+        }
+    } else {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            title(Modifier.weight(1f))
+            aside()
+        }
+    }
+}
+
+/** Parts of equal width side by side; at large text each takes its own full width row (R-44). */
+@Composable
+fun SideBySide(vararg parts: @Composable (Modifier) -> Unit) {
+    if (bigText()) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+            for (part in parts) part(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+            for (part in parts) part(Modifier.weight(1f))
+        }
+    }
+}
+
 @Composable
 fun TopBar(
     title: String,
@@ -64,7 +105,7 @@ fun TopBar(
             .fillMaxWidth()
             .background(Tokens.paper),
     ) {
-        val bigText = LocalDensity.current.fontScale > 1.3f
+        val bigText = bigText()
         Row(
             Modifier
                 .fillMaxWidth()
@@ -89,7 +130,8 @@ fun TopBar(
             Text(
                 text = title,
                 style = Type.title,
-                maxLines = 3,
+                // At large text the whole title shows: the bar then scrolls with the page (ScreenScaffold).
+                maxLines = if (bigText) Int.MAX_VALUE else 3,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
@@ -148,7 +190,7 @@ fun BottomBar(
             Tab.SETTINGS to S("settings.title"),
         )
         // At large font sizes four tabs on one row cut their words short ("Set..."), so they sit two by two.
-        val perRow = if (LocalDensity.current.fontScale > 1.3f) 2 else 4
+        val perRow = if (bigText()) 2 else 4
         Column(
             Modifier
                 .fillMaxWidth()
@@ -214,15 +256,21 @@ fun ScreenScaffold(
             .background(Tokens.paper)
             .imePadding(),
     ) {
-        TopBar(
-            title = title,
-            onBack = onBack,
-            syncWords = syncWords,
-            online = online,
-            waitingCount = waitingCount,
-            onSyncClick = onSyncClick,
-            actions = actions,
-        )
+        val topBar = @Composable {
+            TopBar(
+                title = title,
+                onBack = onBack,
+                syncWords = syncWords,
+                online = online,
+                waitingCount = waitingCount,
+                onSyncClick = onSyncClick,
+                actions = actions,
+            )
+        }
+        // At large text a pinned top bar leaves the page almost no room (320 x 568 at 200%), so it scrolls with the
+        // page, as web's top bar does on a short screen (R-44).
+        val barScrolls = scrollable && bigText()
+        if (!barScrolls) topBar()
 
         var scrollMod: Modifier = Modifier
             .weight(1f)
@@ -232,13 +280,16 @@ fun ScreenScaffold(
         }
 
         Box(scrollMod) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(Tokens.edge),
-                verticalArrangement = Arrangement.spacedBy(Tokens.gap),
-            ) {
-                content()
+            Column(Modifier.fillMaxWidth()) {
+                if (barScrolls) topBar()
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(Tokens.edge),
+                    verticalArrangement = Arrangement.spacedBy(Tokens.gap),
+                ) {
+                    content()
+                }
             }
         }
 
