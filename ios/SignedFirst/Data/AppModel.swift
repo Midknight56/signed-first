@@ -60,7 +60,7 @@ final class AppModel {
   var fake: FakeBackend? { backend as? FakeBackend }
   #endif
   let remote = RemoteValues()
-  let ledgerStore = MemoryLedgerStore()
+  let ledgerStore: DefaultsLedgerStore
   /// Firestore's offline cache and this install's id; nil with no Firebase (tests, debug runs).
   @ObservationIgnored var localCache: (any LocalCache)?
   let defaults: UserDefaults
@@ -144,6 +144,7 @@ final class AppModel {
     guards = (try? SchemaGuard.folder(url.appending(path: "schemas"))) ?? [:]
     store = LocalStore(file: "workspace.json", folder: folder, guards: guards)
     self.defaults = defaults
+    ledgerStore = DefaultsLedgerStore(defaults)
     shareFolder = folder?.appending(path: "share") ?? FileManager.default.temporaryDirectory.appending(path: "share")
     let model = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url.appending(path: "rules/model-defaults.json")))) as? [String: Any] ?? [:]
     let kitDefaults: [String: String] = [

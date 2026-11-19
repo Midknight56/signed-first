@@ -282,7 +282,11 @@ struct ClauseScreen: View {
       if failed { ErrorLine(T("clause.error")) }
       if app.clause?.status == .waiting { Hint(T("clause.queued")) }
       if let c = app.clause, !c.cards.isEmpty || c.status == .read {
-        SectionTitle(T("clause.heading"))
+        HStack {
+          SectionTitle(T("clause.heading"))
+          Spacer()
+          if let side = SourceChip.clause(c.source) { SourceChip(source: side.source, unknown: side.unknown).accessibilityIdentifier("clause-source") }
+        }
         if let d = c.dropped, d > 0 { Hint(d == 1 ? T("clause.droppedOne") : T("clause.dropped", ["n": d])) }
         if (c.removed ?? 0) > 0 { Hint(T("clause.removed")) }
         ForEach(Array(c.cards.enumerated()), id: \.offset) { i, card in

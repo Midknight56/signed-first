@@ -113,6 +113,18 @@ struct SourceChip: View {
     if unknown { return T("chip.unknown") }
     return source == .onDevice ? T("chip.onDevice") : source == .inCloud ? T("chip.inCloud") : T("chip.byApp")
   }
+  struct Side: Equatable { var source: AnswerSource; var unknown: Bool }
+
+  /// The clause cards' side, from the stored tag (web more.tsx, Android ScreensBook.kt). Nil hides the chip.
+  static func clause(_ tag: SourceTag?) -> Side? {
+    switch tag {
+    case .IN_CLOUD: Side(source: .inCloud, unknown: false)
+    case .ON_DEVICE: Side(source: .onDevice, unknown: false)
+    case .UNKNOWN: Side(source: .inCloud, unknown: true)
+    case .APP: Side(source: .byApp, unknown: false)
+    case nil: nil
+    }
+  }
   @State private var open = false
 
   var body: some View {
