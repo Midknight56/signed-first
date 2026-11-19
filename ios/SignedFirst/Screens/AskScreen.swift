@@ -29,7 +29,7 @@ struct AskScreen: View {
     let job = app.job(jobId)
     Screen {
       if let job { Text(job.name).font(Tokens.small).foregroundStyle(Tokens.inkSoft) }
-      TextField(T("ask.placeholder"), text: $text, axis: .vertical)
+      TextField(T("ask.placeholder"), text: $text, prompt: Text(T("ask.placeholder")).foregroundStyle(Tokens.hint), axis: .vertical)
         .lineLimit(5...10)
         .focused($focused)
         .font(Tokens.body)

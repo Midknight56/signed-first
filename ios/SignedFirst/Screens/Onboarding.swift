@@ -76,7 +76,8 @@ struct SetupScreen: View {
   var body: some View {
     NavigationStack {
       Screen {
-        if !app.online { PaperCard(wash: true) { ErrorLine(T("setup.noSignal")); Button(T("common.tryAgain")) {}.buttonStyle(.paper(.secondary)) } }
+        // A plain card: red words on the blue wash are 4.39 to 1.
+        if !app.online { PaperCard { ErrorLine(T("setup.noSignal")); Button(T("common.tryAgain")) {}.buttonStyle(.paper(.secondary)) } }
         Field(label: T("setup.businessName"), text: $form.businessName, limit: 80)
         VStack(alignment: .leading, spacing: Tokens.space.tight) {
           Text(T("setup.currency")).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)

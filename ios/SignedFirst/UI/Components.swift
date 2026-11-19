@@ -15,7 +15,7 @@ struct PaperButtonStyle: ButtonStyle {
     configuration.label
       .font(Tokens.title(17))
       .multilineTextAlignment(.center)
-      .foregroundStyle(foreground)
+      .foregroundStyle(foreground(pressed))
       .padding(.horizontal, Tokens.gap)
       .padding(.vertical, Tokens.pad)
       .frame(maxWidth: full ? .infinity : nil, minHeight: Tokens.touch)
@@ -29,20 +29,22 @@ struct PaperButtonStyle: ButtonStyle {
       .contentShape(Rectangle())
   }
 
-  private var foreground: Color {
+  /// The words and the fill of each kind (nil fill: the page shows through). Disabled kinds other than primary are
+  /// faded, which WCAG does not count.
+  static func colors(_ kind: Kind, enabled: Bool, pressed: Bool) -> (text: UInt32, fill: UInt32?) {
     switch kind {
-    case .primary: enabled ? Tokens.paper : Tokens.inkSoft
-    case .danger: Tokens.stamp
-    default: Tokens.ink
+    case .primary: enabled ? (Tokens.Hex.paper, pressed ? Tokens.Hex.inkSoft : Tokens.Hex.ink) : (Tokens.Hex.inkSoft, Tokens.Hex.ruleWash)
+    // Pressed, red on the blue wash is 4.39 to 1: it turns solid red with white words (5.20), as web and Android.
+    case .danger: pressed ? (Tokens.Hex.sheet, Tokens.Hex.stamp) : (Tokens.Hex.stamp, Tokens.Hex.sheet)
+    case .secondary: (Tokens.Hex.ink, pressed ? Tokens.Hex.ruleWash : Tokens.Hex.sheet)
+    case .text: (Tokens.Hex.ink, pressed ? Tokens.Hex.ruleWash : nil)
     }
   }
 
+  private func foreground(_ pressed: Bool) -> Color { Color(hex: Self.colors(kind, enabled: enabled, pressed: pressed).text) }
+
   private func background(_ pressed: Bool) -> Color {
-    switch kind {
-    case .primary: !enabled ? Tokens.ruleWash : (pressed ? Tokens.inkSoft : Tokens.ink)
-    case .secondary, .danger: pressed ? Tokens.ruleWash : Tokens.sheet
-    case .text: pressed ? Tokens.ruleWash : .clear
-    }
+    Self.colors(kind, enabled: enabled, pressed: pressed).fill.map { Color(hex: $0) } ?? .clear
   }
 
   private var border: Color { kind == .danger ? Tokens.stamp : (kind == .primary && !enabled ? Tokens.rule : Tokens.ink) }
@@ -72,24 +74,20 @@ struct Chip: View {
     .clipShape(RoundedRectangle(cornerRadius: Tokens.corner))
   }
 
-  private var foreground: Color {
+  /// The words and the fill of each chip style.
+  static func colors(_ style: Style) -> (text: UInt32, fill: UInt32) {
     switch style {
-    case .solid: Tokens.paper
-    case .stamp: Tokens.stamp
-    case .pencil: Tokens.pencil
-    default: Tokens.ink
+    case .solid: (Tokens.Hex.paper, Tokens.Hex.ink)
+    case .stamp: (Tokens.Hex.stamp, Tokens.Hex.sheet)
+    case .pencil: (Tokens.Hex.pencil, Tokens.Hex.pencilWash)
+    case .copy: (Tokens.Hex.ink, Tokens.Hex.copyWash)
+    case .wash: (Tokens.Hex.ink, Tokens.Hex.ruleWash)
+    case .outline: (Tokens.Hex.ink, Tokens.Hex.sheet)
     }
   }
 
-  private var background: Color {
-    switch style {
-    case .solid: Tokens.ink
-    case .copy: Tokens.copyWash
-    case .pencil: Tokens.pencilWash
-    case .wash: Tokens.ruleWash
-    default: Tokens.sheet
-    }
-  }
+  private var foreground: Color { Color(hex: Self.colors(style).text) }
+  private var background: Color { Color(hex: Self.colors(style).fill) }
 
   private var border: Color {
     switch style {
@@ -249,6 +247,9 @@ struct ErrorLine: View {
 
 /// A labelled text field with a form blue box and 8 points of padding inside.
 struct Field: View {
+  /// The hint inside an empty field, set here: the system placeholder would be 1.72 to 1 on the white box.
+  static let hint: UInt32 = Tokens.Hex.hint
+
   var label: String
   @Binding var text: String
   var placeholder = ""
@@ -263,7 +264,7 @@ struct Field: View {
   var body: some View {
     VStack(alignment: .leading, spacing: Tokens.space.tight) {
       Text(label).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
-      TextField(placeholder, text: $text, axis: axis)
+      TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(Color(hex: Self.hint)), axis: axis)
         .keyboardType(keyboard)
         .font(Tokens.body)
         .foregroundStyle(Tokens.ink)
