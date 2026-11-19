@@ -143,7 +143,10 @@ export async function renderPdf(...a: Parameters<typeof renderPdfRun>): Promise<
   return within(app.w.telemetry, 'pdf', () => renderPdfRun(...a));
 }
 
-async function renderPdfRun(items: PdfItem[], footer: { label: string; orderKey: string; hash?: string } | null, currency: Currency, title: string): Promise<Uint8Array> {
+/** Where each item landed, top and bottom in points from the page top, so tests can see no row runs past a page (V55). */
+export type PdfPlaced = { page: number; top: number; bottom: number; item: PdfItem; repeat: boolean; limit: number };
+
+export async function renderPdfRun(items: PdfItem[], footer: { label: string; orderKey: string; hash?: string } | null, currency: Currency, title: string, trace?: PdfPlaced[]): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(title);
   doc.setProducer('Signed First');
@@ -177,6 +180,11 @@ async function renderPdfRun(items: PdfItem[], footer: { label: string; orderKey:
     if (it.k === 'row' && it.header && !repeat) header = it;
     const h = heightOf(it);
     if (y - h < bottom && !repeat) newPage();
+    const top = y;
+    drawAt(it);
+    trace?.push({ page: pages.length, top: H - top, bottom: H - y, item: it, repeat, limit: H - bottom });
+  }
+  function drawAt(it: PdfItem): void {
     if (it.k === 'text') {
       const font = it.bold ? f.bold : f.regular;
       for (const line of wrap(it.text, font, it.size, TW)) {
