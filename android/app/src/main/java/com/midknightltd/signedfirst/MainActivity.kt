@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
                     deviceControl = FirebaseDeviceControl(engine),
                     prefs = prefs,
                     signal = AndroidSignal(applicationContext),
+                    fontBytes = { applicationContext.assets.open("fonts/Barlow-Regular.ttf").use { it.readBytes() } },
                     configValue = { kit.configValue(it) },
                     refreshConfig = { kit.refreshConfig() },
                     ledgerStore = FileLedgerStore(File(local, "local/ledger.json")),

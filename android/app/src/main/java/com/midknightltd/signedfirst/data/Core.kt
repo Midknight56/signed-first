@@ -64,6 +64,8 @@ class Env(
     val localCache: com.midknightltd.hybridkit.core.LocalCache? = null,
     /** After an App Check or sign in refusal: refresh the App Check token and the sign in once (kit CloudQueue, V48). */
     val refreshAuth: (suspend () -> Unit)? = null,
+    /** The embedded Barlow Regular (assets/fonts), for the V57 glyph check before signing; null skips the font part. */
+    val fontBytes: () -> ByteArray? = { null },
 )
 
 /**
@@ -155,6 +157,10 @@ class Core(val env: Env) {
     private val problemsFlow = MutableStateFlow<Map<String, List<String>>>(emptyMap())
     val syncProblems: StateFlow<Map<String, List<String>>> = problemsFlow.asStateFlow()
 
+    /** V57: the embedded font's character map, read once; null when the font could not be read. */
+    internal val fontMap: com.midknightltd.signedfirst.logic.FontMap? by lazy {
+        runCatching { env.fontBytes()?.let { com.midknightltd.signedfirst.logic.FontMap(it) } }.getOrNull()
+    }
     private val quotaSpentFlow = MutableStateFlow(false)
     val cloudQuotaSpent: StateFlow<Boolean> = quotaSpentFlow.asStateFlow()
 
