@@ -56,7 +56,7 @@ struct ClauseQueueTests {
     app.saveClause(ClauseRecord(text: clause, cards: [], updatedAt: Dates.stamp()))
     app.ai.queueClause(text: clause, words: nil)
     let reply = fixtureJSON("model/clause_cards/c1.json")["raw"] as! String
-    app.fake!.push(.answer(reply, source: .inCloud, model: "gemini-2.5-flash"))
+    app.fake!.push(.answer(reply, source: .inCloud, model: "gemini-3.8-flash"))
     app.setOffline(false)
     await app.ai.runQueue()
     for _ in 0..<100 where app.clause?.status != .read { try? await Task.sleep(for: .milliseconds(20)) }

@@ -3,6 +3,8 @@
   "allowList": "shared/rules/allow-list.json",
   "modelScan": [
     "web/src",
+    "android/app/src",
+    "ios",
     "shared",
     "remoteconfig.template.json"
   ],

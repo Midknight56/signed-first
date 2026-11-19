@@ -33,9 +33,9 @@ struct ReaderWaitsForDraftTests {
     app.ai.enqueue(feature: .scopeDraft, envelope: env, orderId: o.id, jobId: o.jobId, state: .signal)
 
     let draft = fixtureJSON("model/scope_draft/e1.json")["raw"] as! String
-    app.fake!.push(.answer(draft, source: .inCloud, model: "gemini-2.5-flash"))
-    app.fake!.push(.answer("{\"missed\": []}", source: .inCloud, model: "gemini-2.5-flash"))
-    app.fake!.push(.answer("{\"missed\": []}", source: .inCloud, model: "gemini-2.5-flash"))
+    app.fake!.push(.answer(draft, source: .inCloud, model: "gemini-3.8-flash"))
+    app.fake!.push(.answer("{\"missed\": []}", source: .inCloud, model: "gemini-3.8-flash"))
+    app.fake!.push(.answer("{\"missed\": []}", source: .inCloud, model: "gemini-3.8-flash"))
     app.setOffline(false)
     await app.ai.runQueue()
     for _ in 0..<100 where app.draftRuns[o.id] != nil || app.fake!.requests.count < 2 { try? await Task.sleep(for: .milliseconds(20)) }

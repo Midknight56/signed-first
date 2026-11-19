@@ -27,7 +27,7 @@ struct QueueRestartTests {
 
   func signalBack(_ app: AppModel) async {
     let reply = fixtureJSON("model/clause_cards/c1.json")["raw"] as! String
-    app.fake!.push(.answer(reply, source: .inCloud, model: "gemini-2.5-flash"))
+    app.fake!.push(.answer(reply, source: .inCloud, model: "gemini-3.8-flash"))
     app.setOffline(false)
     await app.ai.runQueue()
     for _ in 0..<50 where app.fake!.requests.isEmpty { try? await Task.sleep(for: .milliseconds(20)) }
