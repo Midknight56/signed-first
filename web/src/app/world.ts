@@ -115,6 +115,8 @@ export async function makeWorld(opts: { store?: KeyValueStore } = {}): Promise<W
   // Test mode only: `seed=ready` opens on the ready workspace; `net=0` starts with no signal (layout checks, captures).
   if (fake && q.get('seed') === 'ready') { await db.setPrefs({ tourDone: true }); await db.loadReadyWorkspace(); }
   if (fake && q.get('seed') === 'setup') await db.setPrefs({ tourDone: true });
+  // Test mode auth=google: a linked account whose signed records are already up (fake builds have no Firestore).
+  if (fake && q.get('auth') === 'google') for (const k of Object.keys(db.state.value.journal)) await db.setJournalState(k, 'synced');
   // Test mode only: `consent=scope_draft,clause_cards` starts with those standing yeses (and the age answer).
   if (fake && q.get('consent')) await db.setPrefs({ adult: true, consent: Object.fromEntries(q.get('consent')!.split(',').map((f) => [f, true])) });
   const sig = fake && q.get('net') === '0' ? createManualSignal(false) : createSignalWatcher();
@@ -134,7 +136,13 @@ export async function makeWorld(opts: { store?: KeyValueStore } = {}): Promise<W
     backend = made.backend;
     languageModel = made.languageModel;
     source = f.fakeRemote(DEFAULTS, q.get('cloud') !== '0');
-    auth = { kind: 'anon', ready: Promise.resolve('signed_in'), linkGoogle: async () => 'cancelled', signOut: async () => {} };
+    // Test mode: auth=google starts with a linked Google account, so Sign out can be reached (SF-PARITY W4). Sign out
+    // reloads the page, so the fake notes it in sessionStorage for the test to read.
+    const google = q.get('auth') === 'google';
+    auth = {
+      kind: google ? 'google' : 'anon', ...(google ? { email: 'owner@example.com' } : {}), ready: Promise.resolve('signed_in'), linkGoogle: async () => 'cancelled',
+      signOut: async () => { try { sessionStorage.setItem('fake.signedOut', '1'); } catch { /* no storage */ } },
+    };
   } else {
     const r = await import('./realWorld');
     const made = await r.makeReal(DEFAULTS);
