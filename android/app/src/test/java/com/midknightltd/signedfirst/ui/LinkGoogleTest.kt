@@ -118,6 +118,31 @@ class LinkGoogleTest {
         rule.onNodeWithTag("btn:account-link").assertExists()
     }
 
+    // V36 to V39 replacement (spec 9.8 line 3297, 4.7 step 3, R E15): a Google account already in use copies nothing.
+    // Both accounts stay as they were: this device keeps its own sign in and its records, and nothing goes up or down.
+    @Test fun v36To39AGoogleAccountAlreadyInUseLeavesBothAccountsUnchangedAndCopiesNothing() {
+        val w = world()
+        runBlocking { w.core.syncNow() }
+        rule.waitForIdle()
+        val stateBefore = w.account.state.value
+        val workspaceBefore = w.core.workspace.value
+        val storedBefore = w.store.workspace
+        val logBefore = w.account.log.size
+        val writesBefore = w.account.orderWrites.size
+        w.account.linkAnswer = LinkOutcome.IN_USE
+        show(w, "token-in-use")
+        tapLink()
+        rule.waitUntil(5_000) { w.core.telemetry.events.value.any { it.name == "link_google_done" } }
+        rule.waitForIdle()
+        rule.onNodeWithTag("account-used").assertExists()
+        assertEquals(stateBefore, w.account.state.value, "this device keeps its own sign in (same uid, no Google address)")
+        assertEquals(workspaceBefore.jobs, w.core.workspace.value.jobs, "no job copied in or out")
+        assertEquals(workspaceBefore.orders, w.core.workspace.value.orders, "no order copied in or out")
+        assertEquals(storedBefore.jobs, w.store.workspace.jobs)
+        assertEquals(logBefore, w.account.log.size, "nothing written to either account")
+        assertEquals(writesBefore, w.account.orderWrites.size)
+    }
+
     @Test fun anyOtherFailureSaysLinkingDidNotWork() {
         val w = world()
         show(w, null, throws = true)
