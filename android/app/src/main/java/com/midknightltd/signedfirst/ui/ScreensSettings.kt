@@ -9,7 +9,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.material3.AlertDialog
 import android.content.ContextWrapper
 import android.content.Context
 import android.app.Activity
@@ -282,7 +281,7 @@ fun AccountScreen(
             )
         }
         if (inUse) {
-            AlertDialog(
+            ThemedDialog(
                 onDismissRequest = { inUse = false },
                 text = { Text(S("account.used"), style = Type.body, modifier = Modifier.testTag("account-used")) },
                 confirmButton = { PaperButton(text = S("common.ok"), onClick = { inUse = false }, tag = "account-usedOk") },
@@ -294,7 +293,7 @@ fun AccountScreen(
                 onYes = { ask = null; scope.launch { core.signOut(removeLocal = false); onSignedOut(false) } },
                 onNo = { ask = null },
             )
-            "signed" -> AlertDialog(
+            "signed" -> ThemedDialog(
                 onDismissRequest = { ask = null },
                 title = { Text(S("account.unsyncedSigned", "n" to askN), style = Type.title) },
                 text = {
@@ -414,7 +413,7 @@ fun WhatGoesUpScreen(
             }
         }
         showText?.let { (title, text) ->
-            AlertDialog(
+            ThemedDialog(
                 onDismissRequest = { showText = null },
                 title = { Text(title, style = Type.title) },
                 text = { Text(text, style = Type.monoSmall) },
@@ -424,7 +423,7 @@ fun WhatGoesUpScreen(
         }
         editing?.let { (id, start) ->
             var words by remember(id) { mutableStateOf(start) }
-            AlertDialog(
+            ThemedDialog(
                 onDismissRequest = { editing = null },
                 title = { Text(S("preview.edit"), style = Type.title) },
                 text = { SFField(label = S("preview.edit"), value = words, onValueChange = { words = it.take(600) }, limit = 600, singleLine = false, tag = "wguWords") },
@@ -501,7 +500,7 @@ fun LedgerScreen(
         Text(S("ledger.failed", "n" to failed), style = Type.body)
 
         runsOf?.let { f ->
-            AlertDialog(
+            ThemedDialog(
                 onDismissRequest = { runsOf = null },
                 title = { Text(S(FEATURE_NAME.getValue(f)), style = Type.title) },
                 text = {

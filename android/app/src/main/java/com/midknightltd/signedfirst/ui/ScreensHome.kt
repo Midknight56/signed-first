@@ -2,7 +2,6 @@ package com.midknightltd.signedfirst.ui
 
 import com.midknightltd.signedfirst.data.exportLedger
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -113,7 +112,7 @@ fun HomeScreen(
         }
         Text(S("home.jobs"), style = Type.title)
         if (pickJob) {
-            AlertDialog(
+            ThemedDialog(
                 onDismissRequest = { pickJob = false },
                 title = { Text(S("home.pickJob"), style = Type.title) },
                 text = {
@@ -357,7 +356,7 @@ fun JobLedgerScreen(
         actions = {
             Box {
                 PaperButton(text = "⋯", onClick = { menu = true }, kind = PaperButtonKind.Text, tag = "job-more", spoken = S("job.editJob"))
-                androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                ThemedMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text(S("job.editJob"), style = Type.body) },
                         onClick = { menu = false; onNavigate(ScreenDest.JobEdit(jobId = jobId)) },
@@ -476,7 +475,7 @@ fun JobLedgerScreen(
         )
         if (exporting) {
             val context = LocalContext.current
-            AlertDialog(
+            ThemedDialog(
                 onDismissRequest = { exporting = false },
                 title = { Text(S("job.export"), style = Type.title) },
                 text = {

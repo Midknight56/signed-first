@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -44,7 +43,7 @@ private fun eventFeature(f: String) = when (f) {
  */
 @Composable
 fun PreviewSheet(core: Core, req: SheetRequest) {
-    AlertDialog(
+    ThemedDialog(
         onDismissRequest = { req.answer.complete(PreviewAnswer("cancel")) },
         modifier = Modifier.testTag("sheet:preview"),
         title = { Text(S("preview.title"), style = Type.title) },
@@ -152,7 +151,7 @@ fun PreviewBody(core: Core, req: SheetRequest) {
 /** "For adults using this for work. Are you 18 or older?" (spec 3.18, R G13). Closing it is No. */
 @Composable
 fun AgeSheet(req: kotlinx.coroutines.CompletableDeferred<Boolean>) {
-    AlertDialog(
+    ThemedDialog(
         onDismissRequest = { req.complete(false) },
         modifier = Modifier.testTag("sheet:age"),
         text = { Text(S("models.age"), style = Type.body) },

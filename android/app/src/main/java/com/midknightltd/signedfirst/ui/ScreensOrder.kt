@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -485,7 +484,7 @@ fun PriceCardScreen(
 
         if (activeLeftGroup != null) {
             val g = activeLeftGroup!!
-            AlertDialog(
+            ThemedDialog(
                 onDismissRequest = { activeLeftGroup = null },
                 title = { Text(g.title, style = Type.title) },
                 text = {
@@ -794,7 +793,7 @@ fun ConfirmDialog(
     danger: Boolean = false,
     onDismiss: () -> Unit = onNo,
 ) {
-    AlertDialog(
+    ThemedDialog(
         onDismissRequest = onDismiss,
         title = { Text(text, style = Type.title) },
         text = detail?.let { { Text(it, style = Type.body) } },
@@ -862,7 +861,7 @@ fun ChecksStrip(
 /** Spec 3.8: each line's how many, add or take off, hours and where they came from, who supplies each material, and the days. */
 @Composable
 fun DetailsSheet(order: OrderRecord, onRight: () -> Unit, onBack: () -> Unit) {
-    AlertDialog(
+    ThemedDialog(
         onDismissRequest = onBack,
         title = { Text(S("card.checkDetails"), style = Type.title) },
         text = {
@@ -923,7 +922,7 @@ fun ClauseSheet(core: Core, order: OrderRecord, onClose: () -> Unit) {
     )
     val r = com.midknightltd.signedfirst.logic.checkClause(cl.cards, facts, today)
     var picking by remember { mutableStateOf(false) }
-    AlertDialog(
+    ThemedDialog(
         onDismissRequest = onClose,
         title = { Text(S("clauseChip", "n" to cl.cards.size), style = Type.title) },
         text = {
@@ -958,7 +957,7 @@ fun ClauseSheet(core: Core, order: OrderRecord, onClose: () -> Unit) {
                 override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= todayMs
             },
         )
-        androidx.compose.material3.DatePickerDialog(
+        ThemedDateDialog(
             onDismissRequest = { picking = false },
             confirmButton = {
                 PaperButton(text = S("common.ok"), onClick = {
@@ -970,7 +969,7 @@ fun ClauseSheet(core: Core, order: OrderRecord, onClose: () -> Unit) {
                 }, tag = "askedOn-ok")
             },
             dismissButton = { PaperButton(text = S("common.back"), onClick = { picking = false }, kind = PaperButtonKind.Secondary, tag = "askedOn-back") },
-        ) { androidx.compose.material3.DatePicker(state = state) }
+        ) { ThemedDatePicker(state = state) }
     }
 }
 

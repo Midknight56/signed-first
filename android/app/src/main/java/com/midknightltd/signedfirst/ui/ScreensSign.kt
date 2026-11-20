@@ -264,7 +264,7 @@ fun SignedExtraScreen(
             if (order.status != "void") {
                 Box {
                     PaperButton(text = "⋯", onClick = { menu = true }, kind = PaperButtonKind.Text, tag = "extra-more", spoken = order.displayLabel)
-                    androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    ThemedMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         if (order.status == "signed") {
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text(S("extra.replace"), style = Type.body) },
@@ -350,7 +350,7 @@ fun SignedExtraScreen(
         if (pdfFailed) ErrorLine(S("signed.pdfFailed"))
 
         if (showVoidDialog) {
-            androidx.compose.material3.AlertDialog(
+            ThemedDialog(
                 onDismissRequest = { voidSpan?.end("cancelled"); showVoidDialog = false },
                 title = { Text(S("extra.void"), style = Type.title) },
                 text = {
