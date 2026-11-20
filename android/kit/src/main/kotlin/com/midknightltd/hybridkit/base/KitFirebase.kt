@@ -108,8 +108,11 @@ class KitFirebase(
             LinkResult.Linked(linkedEmail())
         } catch (e: com.google.firebase.auth.FirebaseAuthUserCollisionException) {
             LinkResult.InUse(e.updatedCredential ?: credential)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            LinkResult.Failed(e.javaClass.simpleName)
+            // The reason is the auth error code (ERROR_...) or the error type: never the message, a token or an email.
+            LinkResult.Failed(GoogleSignIn.reason(e)).also { android.util.Log.w("HybridKit", "Link Google refused: ${it.reason}") }
         }
     }
 

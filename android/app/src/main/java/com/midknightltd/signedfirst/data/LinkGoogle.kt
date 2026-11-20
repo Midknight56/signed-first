@@ -14,9 +14,16 @@ fun serverClientId(context: Context): String? {
     return if (id == 0) null else context.getString(id).takeIf { it.isNotBlank() }
 }
 
-/** A Google ID token from Credential Manager, whose picker needs an Activity. Null when the person cancels. */
+/**
+ * A Google ID token from Credential Manager, whose picker needs an Activity. Null when the picker closes with no
+ * token; a failed picker throws, so the link shows its failure line. The kit logs the reason.
+ */
 suspend fun googleIdToken(activity: Activity): String? =
-    GoogleSignIn.idToken(activity, serverClientId(activity) ?: error("no sign in client"))
+    when (val t = GoogleSignIn.idToken(activity, serverClientId(activity) ?: error("no sign in client"))) {
+        is com.midknightltd.hybridkit.base.GoogleToken.Token -> t.idToken
+        is com.midknightltd.hybridkit.base.GoogleToken.Cancelled -> null
+        is com.midknightltd.hybridkit.base.GoogleToken.Failed -> error("Google sign in failed: ${t.reason}")
+    }
 
 /**
  * "Link Google" (spec 4.7, web Account link): the picker, then the link. In every build, release too. Logs
