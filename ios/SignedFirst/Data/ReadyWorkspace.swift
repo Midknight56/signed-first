@@ -15,6 +15,8 @@ extension AppModel {
   /// extras (one signed, one the client said no to). The signed one goes through the same signing code as a real one.
   @discardableResult
   func loadReadyWorkspace() -> Bool {
+    // First run only: over a saved business it would add a second job and a second price book.
+    guard business == nil else { return false }
     guard let w1 = fixtureObject("workspace.w1.json"), let businessRaw = w1["business"] as? [String: Any],
           let rates: BusinessRates = decodeFixture(businessRaw), let items = w1["priceBook"] as? [[String: Any]],
           let jobRaw = w1["job"] as? [String: Any], let ordersRaw = w1["orders"] as? [[String: Any]] else { return false }

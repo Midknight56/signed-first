@@ -362,7 +362,8 @@ final class AppModel {
 
   @discardableResult
   func saveSetup(_ f: SetupForm) -> Bool {
-    guard setupError(f) == nil else { return false }
+    // First run only: a saved business is never set up again (a second Setup would add a second price book).
+    guard business == nil, setupError(f) == nil else { return false }
     let now = Dates.stamp()
     let rates = f.tradeRatesCents.filter { $0.value > 0 }
     let b = BusinessRecord(businessName: clean(f.businessName), currency: f.currency, taxLabel: f.taxLabel, taxBp: f.taxBp,
