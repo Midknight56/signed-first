@@ -130,6 +130,10 @@ struct SetupScreen: View {
     if app.saveSetup(form) {
       span?.end("success", ["ready_workspace": .word("false")])
       onDone()
+    } else if app.business != nil {
+      // Already set up (Back or a second run): nothing was written; the saved business stays.
+      span?.end("cancelled")
+      onDone()
     } else { showError = true }
     busy = false
   }
@@ -138,6 +142,9 @@ struct SetupScreen: View {
     busy = true
     if app.loadReadyWorkspace() {
       span?.end("success", ["ready_workspace": .word("true")])
+      onDone()
+    } else if app.business != nil {
+      span?.end("cancelled")
       onDone()
     } else { showError = true }
     busy = false

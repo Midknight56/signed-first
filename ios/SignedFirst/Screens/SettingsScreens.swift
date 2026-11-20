@@ -125,7 +125,7 @@ struct ModelsScreen: View {
 struct AccountScreen: View {
   static let titleKey = "account.title"
   @Environment(AppModel.self) private var app
-  @State private var error = false
+  @State private var line: String?
   @State private var linking = false
   @State private var blocked = false
   @State private var confirmRemove = false
@@ -152,7 +152,7 @@ struct AccountScreen: View {
         }.buttonStyle(.paper(.primary, full: true)).disabled(!app.online || linking)
         // Signal is outside the app, so there is no place to open: the line names it right under the button.
         if !app.online && !linking { GreyReason(words: T("account.noSignal"), id: "link-fix", onTap: nil) }
-        if error { ErrorLine(T("account.error")) }
+        if let line { ErrorLine(T(line)) }
       }
     }
     .navigationTitle(T(Self.titleKey))
@@ -189,15 +189,12 @@ struct AccountScreen: View {
 
   private func link() {
     linking = true
-    error = false
+    line = nil
     Task {
       let r = await app.linkGoogle()
       linking = false
-      switch r {
-      case .inUse: used = true
-      case .failed: error = true
-      case .linked, .cancelled: break
-      }
+      used = r == .inUse
+      line = r.lineKey
     }
   }
 

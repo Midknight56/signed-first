@@ -7,6 +7,15 @@ enum LinkOutcome: Equatable {
   case inUse
   case cancelled
   case failed
+
+  /// The line under Link Google: the sign in did not finish, or did not work. Nil when the screen says it another way.
+  var lineKey: String? {
+    switch self {
+    case .cancelled: "account.cancelled"
+    case .failed: "account.error"
+    case .linked, .inUse: nil
+    }
+  }
 }
 
 /// The Google sign in (GoogleLink.swift on Firebase, a fake in tests).
