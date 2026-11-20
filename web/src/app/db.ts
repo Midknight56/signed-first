@@ -187,6 +187,11 @@ export interface NewLine {
   materials?: Material[];
 }
 
+/** Setup or the ready workspace was asked for while a business is already saved. Nothing was written. */
+export class BusinessExistsError extends Error {
+  constructor() { super('a business is already set up'); this.name = 'BusinessExistsError'; }
+}
+
 export class Db {
   readonly state = signal<State>({ items: {}, jobs: {}, orders: {}, journal: {}, clause: EMPTY_CLAUSE, prefs: {} });
   readonly loaded = signal(false);
@@ -284,7 +289,9 @@ export class Db {
     await this.put({ prefs: { ...this.state.value.prefs, ...p } });
   }
 
+  /** First run only: a saved business is never set up again (a second Setup would add a second price book). */
   async setup(b: Omit<Business, 'schemaVersion' | 'createdAt' | 'updatedAt'>, withStarter: boolean): Promise<void> {
+    if (this.business()) throw new BusinessExistsError();
     const at = this.iso();
     const business: Business = { schemaVersion: 1, ...b, createdAt: at, updatedAt: at };
     const items = withStarter ? this.itemsFrom(starter.items as PriceItem[], b.currency, false) : {};
@@ -334,6 +341,7 @@ export class Db {
 
   // ---------- the ready workspace (fixture W1) ----------
   async loadReadyWorkspace(): Promise<void> {
+    if (this.business()) throw new BusinessExistsError();
     const at = this.iso();
     const b = w1.business as unknown as Omit<Business, 'createdAt' | 'updatedAt'>;
     const business: Business = { ...b, schemaVersion: 1, usedReadyWorkspace: true, createdAt: at, updatedAt: at };

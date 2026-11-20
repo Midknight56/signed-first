@@ -141,7 +141,7 @@ describe('review cases on the device store (spec 9.8)', () => {
     const hash = a.signature!.recordHash;
     await db.saveJob({ ...db.job(job.jobKey)!, name: 'New name', siteAddress: '1 Other St' });
     const b = db.business()!;
-    await db.setup({ ...b, businessName: 'Another Name' } as any, false);
+    await db.saveRates({ ...b, businessName: 'Another Name' } as any);
     const now2 = db.order(a.orderKey)!;
     expect(now2.signature!.recordHash).toBe(hash);
     expect(now2.signedCoreJson).toBe(a.signedCoreJson);

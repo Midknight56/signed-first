@@ -113,7 +113,7 @@ export async function makeWorld(opts: { store?: KeyValueStore } = {}): Promise<W
   await db.load();
   failLoad = false;
   // Test mode only: `seed=ready` opens on the ready workspace; `net=0` starts with no signal (layout checks, captures).
-  if (fake && q.get('seed') === 'ready') { await db.setPrefs({ tourDone: true }); await db.loadReadyWorkspace(); }
+  if (fake && q.get('seed') === 'ready') { await db.setPrefs({ tourDone: true }); if (!db.business()) await db.loadReadyWorkspace(); }
   if (fake && q.get('seed') === 'setup') await db.setPrefs({ tourDone: true });
   // Test mode auth=google: a linked account whose signed records are already up (fake builds have no Firestore).
   if (fake && q.get('auth') === 'google') for (const k of Object.keys(db.state.value.journal)) await db.setJournalState(k, 'synced');
