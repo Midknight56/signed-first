@@ -293,7 +293,7 @@ class Core(val env: Env) {
         registerUntilYes()
         router.register(Feature(Features.CLIENT_SUMMARY, Mode.ONLY_ON_DEVICE, { emptyList() }))
         // The reader uses only its own model list, never the draft list: it must never be the model that drafted (V16).
-        router.register(Feature(Features.SECOND_READER, Mode.ONLY_IN_CLOUD, { readerModels() }))
+        router.register(Feature(Features.SECOND_READER, Mode.ONLY_IN_CLOUD, { readerModels() }, answerSchema = answerSchema(Features.SECOND_READER)))
 
         queue.register("scope_draft") { job, _ ->
             runQueuedDraft(job.target ?: return@register HandlerResult.Fail("no target"), job.payload.orEmpty())
@@ -400,7 +400,7 @@ class Core(val env: Env) {
     }
 
     private fun registerUntilYes() {
-        for ((f, mode) in SPEC_MODE) router.register(Feature(f, if (consent(f)) mode else Mode.ONLY_ON_DEVICE, { stepDown() }))
+        for ((f, mode) in SPEC_MODE) router.register(Feature(f, if (consent(f)) mode else Mode.ONLY_ON_DEVICE, { stepDown() }, answerSchema = answerSchema(f)))
     }
 
     fun save(change: (Workspace) -> Workspace, vararg dirty: String): Boolean {
@@ -587,6 +587,15 @@ class Core(val env: Env) {
 
 /** A model run's facts for the source chip's sheet (spec 3.0; web db.ts RunMeta). */
 data class RunMeta(val model: String?, val ms: Long, val kept: Int, val dropped: Int)
+
+/**
+ * The shared schema of a feature that answers in JSON (Prompts.OUTPUT_SCHEMA), null for a plain text one. The kit sends
+ * it with the cloud call, so the cloud answers in exactly these keys; the device has no schema setting and reads the
+ * shape line in the prompt instead.
+ */
+private fun answerSchema(feature: String): String? =
+    com.midknightltd.signedfirst.logic.OUTPUT_SCHEMA[feature]?.takeIf { it.endsWith(".schema.json") }
+        ?.let { com.midknightltd.signedfirst.logic.Shared.text("schemas/$it") }
 
 /** Spec 5: the modes of the three features that wait for the person's yes before they may reach the cloud. */
 private val SPEC_MODE = mapOf(

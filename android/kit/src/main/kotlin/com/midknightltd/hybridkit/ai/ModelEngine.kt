@@ -18,6 +18,9 @@ data class InstanceSpec(
     val temperature: Float? = null,
     /** The device answer cap, set only when this try can start on the device. */
     val deviceAnswerTokens: Int? = null,
+    /** The answer's JSON Schema text (Feature.answerSchema). Set: the cloud gets responseMimeType "application/json"
+     *  and this schema as responseJsonSchema, bounds moved into descriptions (FirebaseEngine.cloudConfig). */
+    val answerSchema: String? = null,
 )
 
 /** One prompt. The same string goes to the device and to the cloud. Android's device model takes at most one Bitmap. */
