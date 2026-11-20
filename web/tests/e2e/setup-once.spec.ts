@@ -21,3 +21,12 @@ test('a closed Google window says the sign in did not finish', async ({ page }) 
   await page.getByRole('button', { name: 'Link Google' }).click();
   await expect(page.getByText('Google sign in did not finish. Try again.')).toBeVisible();
 });
+
+// 20 Nov, his Chrome: a pop-up blocker shut the Google window about 2 s after the click (kit reason blocked).
+test('a Google window the browser blocked says to allow popups', async ({ page }) => {
+  await readyWorkspace(page, 'device=available&link=blocked');
+  await page.evaluate(() => { location.hash = '#/account'; });
+  await page.getByRole('button', { name: 'Link Google' }).click();
+  await expect(page.getByText('Your browser closed the Google window. Allow popups for this site, then try again.')).toBeVisible();
+  await expect(page.getByText('Google sign in did not finish. Try again.')).toHaveCount(0);
+});

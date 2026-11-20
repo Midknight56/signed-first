@@ -161,17 +161,18 @@ export function Account() {
   const w = app.w;
   const db = w.db;
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<'cancelled' | 'other' | null>(null);
+  const [err, setErr] = useState<'blocked' | 'cancelled' | 'other' | null>(null);
   const [, bump] = useState(0);
   const linked = w.auth.kind === 'google';
   const link = async () => {
     setBusy(true); setErr(null);
     const span = begin(w.telemetry, 'link_google');
     const r = await w.auth.linkGoogle();
-    span.end(r === 'linked' ? 'success' : r === 'cancelled' ? 'cancelled' : 'failed');
+    // Outcomes are success, failed or cancelled for every span: a blocked window is a cancel there; the screen tells them apart.
+    span.end(r === 'linked' ? 'success' : r === 'cancelled' || r === 'blocked' ? 'cancelled' : 'failed');
     setBusy(false);
     if (r === 'in_use') await openSheet((close) => <div class="stack"><h2 id="sheet-title">{t('account.used')}</h2><div class="row end"><button class="primary" onClick={() => close()}>{t('common.ok')}</button></div></div>);
-    else if (r === 'other' || r === 'cancelled') setErr(r);
+    else if (r === 'other' || r === 'cancelled' || r === 'blocked') setErr(r);
     bump((x) => x + 1);
   };
   const signOut = async () => {
@@ -213,6 +214,7 @@ export function Account() {
               {!w.online.value ? <p class="why">{t('account.noSignal')}</p> : null}
               {err === 'other' ? <p class="err" role="alert">{t('account.error')}</p> : null}
               {err === 'cancelled' ? <p class="why" role="alert">{t('account.cancelled')}</p> : null}
+              {err === 'blocked' ? <p class="err" role="alert">{t('account.blocked')}</p> : null}
             </>
           )}
         </section>

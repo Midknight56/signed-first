@@ -81,7 +81,7 @@ export interface World {
   /** Counts only: no time, no id, no free text (spec 4.9, PRIVACY.md). */
   events: Array<{ name: string; params: Record<string, string | number> }>;
   backend: AiBackend;
-  auth: { kind: 'anon' | 'google' | 'none'; email?: string; ready: Promise<'signed_in' | 'needs_signal'>; linkGoogle(): Promise<'linked' | 'in_use' | 'cancelled' | 'other'>; signOut(): Promise<void> };
+  auth: { kind: 'anon' | 'google' | 'none'; email?: string; ready: Promise<'signed_in' | 'needs_signal'>; linkGoogle(): Promise<'linked' | 'in_use' | 'blocked' | 'cancelled' | 'other'>; signOut(): Promise<void> };
   cloudAccess: Signal<'ok' | 'failed'>;
   quotaOut: Signal<boolean>;
   /** The second reader's model has used up its free daily limit; its job waits. Drafts are not blocked by it. */
@@ -140,7 +140,9 @@ export async function makeWorld(opts: { store?: KeyValueStore } = {}): Promise<W
     // reloads the page, so the fake notes it in sessionStorage for the test to read.
     const google = q.get('auth') === 'google';
     auth = {
-      kind: google ? 'google' : 'anon', ...(google ? { email: 'owner@example.com' } : {}), ready: Promise.resolve('signed_in'), linkGoogle: async () => 'cancelled',
+      kind: google ? 'google' : 'anon', ...(google ? { email: 'owner@example.com' } : {}), ready: Promise.resolve('signed_in'),
+      // Test mode: link=blocked answers as a pop-up blocker would; the default is a closed Google window.
+      linkGoogle: async () => (q.get('link') === 'blocked' ? 'blocked' : 'cancelled'),
       signOut: async () => { try { sessionStorage.setItem('fake.signedOut', '1'); } catch { /* no storage */ } },
     };
   } else {

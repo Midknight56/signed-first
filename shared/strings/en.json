@@ -17,6 +17,7 @@
   "about.title": "About",
   "about.version": "Version {v}",
   "account.anon": "Your jobs are kept under a sign in made for this device.",
+  "account.blocked": "Your browser closed the Google window. Allow popups for this site, then try again.",
   "account.cancelled": "Google sign in did not finish. Try again.",
   "account.error": "Linking did not work. Try again.",
   "account.exportSaved": "Export saved records",
