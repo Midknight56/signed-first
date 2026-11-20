@@ -358,6 +358,24 @@ class Core(val env: Env) {
     val runMeta: StateFlow<Map<String, RunMeta>> = runMetaFlow.asStateFlow()
     fun setRunMeta(key: String, m: RunMeta) { runMetaFlow.value = runMetaFlow.value + (key to m) }
 
+    private val startJob = java.util.concurrent.atomic.AtomicReference<kotlinx.coroutines.Job?>(null)
+
+    /**
+     * The launch start, once per core, in the core's own scope: an activity made again while it runs does not stop it
+     * (20 Nov emulator: "settings fetch failed: ForgottenCoroutineScopeException"). The screen calls this, not [start].
+     */
+    fun launchStart(): kotlinx.coroutines.Job {
+        startJob.get()?.let { return it }
+        val job = env.scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) { start() }
+        return if (startJob.compareAndSet(null, job)) job.also { it.start() } else { job.cancel(); startJob.get()!! }
+    }
+
+    /**
+     * Signal seen by the screen: [onSignal] in the core's scope, after the launch start, so a launch with signal fetches
+     * the settings once (it fetched twice, 27 ms apart, in 5 of 5 release starts on 20 Nov).
+     */
+    fun launchOnSignal(): kotlinx.coroutines.Job = env.scope.launch { launchStart().join(); onSignal() }
+
     suspend fun start() {
         gate.refresh()
         if (online) {

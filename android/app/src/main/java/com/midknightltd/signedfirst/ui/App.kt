@@ -35,9 +35,9 @@ fun SignedApp(
     LaunchedEffect(Unit) {
         val tourDone = core.workspace.value.preferences?.tourDone ?: core.workspace.value.tourDone
         core.telemetry.log("app_open", mapOf("platform" to "android", "first_run" to (!tourDone).toString()))
-        core.start()
+        core.launchStart()
     }
-    LaunchedEffect(online) { if (online) core.onSignal() }
+    LaunchedEffect(online) { if (online) core.launchOnSignal() }
 
     val sheet by core.sheet.collectAsState()
     Box(Modifier.fillMaxSize().background(Tokens.paper)) {
