@@ -237,7 +237,7 @@ public final class HybridRouter: Sendable {
       }
       let request = ModelRequest(
         prompt: prompt, instructions: feature.instructions, tools: tools, route: route,
-        deviceAnswerTokens: route.startsOnDevice ? feature.deviceAnswerTokens : nil, files: files)
+        deviceAnswerTokens: route.startsOnDevice ? feature.deviceAnswerTokens : nil, files: files, answerSchema: feature.answerSchema)
       let limit = route.startsOnDevice ? feature.deviceTimeout : feature.cloudTimeout
       do {
         return .success(try await Self.withTimeout(limit) { try await call(request) })

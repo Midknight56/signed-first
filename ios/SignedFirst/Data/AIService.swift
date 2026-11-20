@@ -234,7 +234,7 @@ final class AIService {
     // A device draft past 45 s is a runaway (lead pick 18 Nov, web world.ts deviceTimeoutMs): one retry, then it fails.
     let deviceTime: Duration = f == .scopeDraft ? draftDeviceTime : .seconds(90)
     return FeatureSpec(id: f.rawValue, mode: mode ?? defaultMode, allowedModes: allowed, cloudModels: models, instructions: instructions,
-                       deviceTimeout: deviceTime)
+                       deviceTimeout: deviceTime, answerSchema: CloudSchema.schema(f, shared: app.sharedURL))
   }
 
   /// A device draft's time (45 s, lead pick 18 Nov). Tests shorten it to see the clock cut a slow answer off.

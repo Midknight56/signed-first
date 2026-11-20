@@ -1,0 +1,15 @@
+cloud_schema_proof 2026-11-20T02:37:41.545Z signed-first-mk model gemini-3.5-flash-lite
+generationConfig keys sent: responseSchema, responseMimeType
+signed-first-mk: exchangeDebugToken -> HTTP 200
+signed-first-mk: guest sign in (accounts:signUp) -> HTTP 200
+signed-first-mk: generateContent -> HTTP 200
+answer: {
+  "missed": [
+    {
+      "item": "move the kitchen outlet",
+      "quote": "move the kitchen outlet"
+    }
+  ]
+}
+signed-first-mk: shape: every key and enum follows the schema
+result: PASS
