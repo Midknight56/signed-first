@@ -33,6 +33,14 @@ function orderNeeds(needs: string[]): string[] {
 
 const signed = (sign: number, v: number): number => (v === 0 ? 0 : sign * v);
 
+/**
+ * Spec 6.2 step 3: the usual job's own bundled materials for the line, shown as "Other materials supplied by
+ * contractor", apart from the named materials (never the line's whole materialsCents, which counts those too).
+ */
+export function bundledCents(line: Pick<Line, 'bundledUnitCents' | 'qtyMilli'>): number {
+  return roundHalfAway(mul(line.bundledUnitCents, line.qtyMilli), 1000);
+}
+
 export function priceLine(line: Line, rates: Rates, unconfirmed: ReadonlySet<string>): PricedLine {
   const needs: string[] = (line.needs ?? []).filter((n) => KEPT_NEEDS.has(n));
   const sign = line.credit ? -1 : 1;
@@ -48,7 +56,7 @@ export function priceLine(line: Line, rates: Rates, unconfirmed: ReadonlySet<str
     else labour = roundHalfAway(mul(minutes, rate), 60);
   }
 
-  let materials = roundHalfAway(mul(line.bundledUnitCents, line.qtyMilli), 1000);
+  let materials = bundledCents(line);
   line.materials.forEach((m, i) => {
     if (m.clientSupplies) return;
     if ((m.priceFrom === 'book' || m.priceFrom === 'typed') && m.unitPriceCents !== undefined) {

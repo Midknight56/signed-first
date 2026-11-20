@@ -64,13 +64,18 @@ class ClientSuppliesRowTest {
         rule.setContent { SignedApp(w.core, ScreenDest.PriceCard(order.id)) }
     }
 
+    /** The line total, which the Subtotal row also shows when the order has one line. */
+    private fun seen(money: String) =
+        kotlin.test.assertTrue(rule.onAllNodes(hasText(money, substring = true)).fetchSemanticsNodes().isNotEmpty(), "$money on screen")
+
     @Test fun theClientSuppliedFixturesCostNothingAndTheBundledAmountSaysTheContractorSuppliesIt() {
         val priced = priceOrder(listOf(pixelLine(clientSupplies = true)), rates)
         assertEquals(listOf(28800L, 3000L, 600L, 32400L, 4860L, 37260L), priced.totals.let {
             listOf(it.labourCents, it.materialsCents, it.markupCents, it.subtotalCents, it.taxCents, it.totalCents)
         }, "spec E1: labour 288.00, bundled materials 30.00, fixtures 0, markup 6.00, total 372.60")
         show(pixelLine(clientSupplies = true))
-        for (text in listOf("fixtures x 2, client supplies", "Other materials supplied by contractor $30.00", "$324.00")) {
+        seen("$324.00")
+        for (text in listOf("fixtures x 2, client supplies", "Other materials supplied by contractor $30.00")) {
             rule.onNodeWithText(text).performScrollTo().assertIsDisplayed()
         }
         assertEquals(0, rule.onAllNodes(hasText("Materials for this work", substring = true)).fetchSemanticsNodes().size,
@@ -81,10 +86,11 @@ class ClientSuppliesRowTest {
         val priced = priceOrder(listOf(pixelLine(clientSupplies = false)), rates)
         assertEquals(9800L, priced.lines.single().calc!!.materialsCents, "30.00 bundled + 2 x 34.00 fixtures")
         show(pixelLine(clientSupplies = false))
-        for (text in listOf("fixtures x 2, $34.00", "Other materials supplied by contractor $30.00", "$405.60")) {
+        seen("$405.60")
+        for (text in listOf("fixtures x 2, $34.00", "Other materials supplied by contractor $30.00")) {
             rule.onNodeWithText(text).performScrollTo().assertIsDisplayed()
         }
-        assertEquals(0, rule.onAllNodes(hasText("$98.00", substring = true)).fetchSemanticsNodes().size,
+        assertEquals(0, rule.onAllNodes(hasText("Other materials supplied by contractor $98.00", substring = true)).fetchSemanticsNodes().size,
             "the fixtures are on their own row; the bundled row must not count them again")
     }
 }

@@ -214,7 +214,7 @@ fun PriceCardScreen(
                             Text(lineSubText(line), style = Type.small)
                             line.materials.forEach { m -> Text(materialText(m, cur), style = Type.small) }
                             if (line.bundledUnitCents > 0L) {
-                                Text(S("card.bundled", "money" to Fmt.money(line.calc?.materialsCents ?: 0L, cur)), style = Type.small)
+                                Text(S("card.bundled", "money" to Fmt.money(com.midknightltd.signedfirst.logic.bundledCents(line), cur)), style = Type.small)
                             }
                         }
                         val need = line.needs.firstOrNull()

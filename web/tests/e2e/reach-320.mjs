@@ -64,7 +64,10 @@ async function reach(page) {
         if (r.height <= vh) { out.push(`out of reach: "${name(el)}" ${Math.round(r.top)} to ${Math.round(r.bottom)} of ${Math.round(vh)}`); continue; }
       }
       const x = Math.min(Math.max(r.left + r.width / 2, 1), vw - 1);
-      const y = Math.min(Math.max(r.top + Math.min(r.height, vh) / 2, 1), vh - 1);
+      // The middle of the part that shows (for a control inside the screen, its own middle). A control taller than the
+      // screen is centred, so its top is above the screen: r.top + vh / 2 put the probe under the top bar of any
+      // control over about 816 px, though its middle on screen is free (card E1's line at 200% text, 884 px).
+      const y = Math.min(Math.max((Math.max(r.top, 0) + Math.min(r.bottom, vh)) / 2, 1), vh - 1);
       const hit = document.elementFromPoint(x, y);
       if (!hit || !(el === hit || el.contains(hit) || hit.contains(el) || (el.labels && [...el.labels].some((l) => l.contains(hit))))) {
         out.push(`covered: "${name(el)}" under ${hit ? `${hit.tagName.toLowerCase()}${hit.className ? `.${String(hit.className).split(' ')[0]}` : ''} "${name(hit)}"` : 'nothing'}`);

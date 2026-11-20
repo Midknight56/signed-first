@@ -5,7 +5,7 @@ import { app, t, go, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, St
 import { begin } from '../../app/track';
 import { fmtDelta, fmtMoney, fmtHours, fmtQty, fmtPercent, daysPhrase, fmtDate } from '../../domain/format';
 import { moneySentence, signBlocker, introOk } from '../../domain/signing';
-import { priceOrder } from '../../domain/pricing';
+import { bundledCents, priceOrder } from '../../domain/pricing';
 import { checkClause } from '../../domain/clause';
 import { canonicalJson } from '../../domain/canonical';
 import { parseQtyMilli } from '../../domain/numbers';
@@ -360,7 +360,7 @@ export function PriceCard(p: { orderKey: string }) {
               <span class="work">{l.work}</span>
               <span class="muted small">{t('card.lineSub', { qty: fmtQty(l.qtyMilli, l.unit), hours: l.minutes !== undefined ? fmtHours(l.minutes) : '?', trade: t(`trade.${l.trade}`) })}</span>
               {l.materials.map((m) => <span class="muted small" key={m.name}>{m.clientSupplies ? t('card.materialClient', { name: m.name, qty: fmtQty(m.qtyMilli, m.unit) }) : t('card.materialPriced', { name: m.name, qty: fmtQty(m.qtyMilli, m.unit), money: m.unitPriceCents !== undefined ? fmtMoney(m.unitPriceCents, cur) : '?' })}</span>)}
-              {l.bundledUnitCents > 0 ? <span class="muted small">{t('card.bundled', { money: fmtMoney(l.calc?.materialsCents ?? 0, cur) })}</span> : null}
+              {l.bundledUnitCents > 0 ? <span class="muted small">{t('card.bundled', { money: fmtMoney(bundledCents(l), cur) })}</span> : null}
             </span>
           </button>
           {l.needs.length ? <button class="chip warn" onClick={() => lineTap(l)}>{needLabel(l.needs[0]!)}</button> : <span class="amt">{l.credit ? fmtDelta(-(Math.abs(l.calc?.lineCents ?? 0)), cur) : fmtMoney(l.calc?.lineCents ?? 0, cur)}</span>}

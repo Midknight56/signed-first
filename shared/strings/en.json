@@ -76,7 +76,7 @@
   "card.addLine": "Add a line",
   "card.askCloud": "Ask the cloud",
   "card.askedOn": "Asked on {date}",
-  "card.bundled": "Materials for this work {money}",
+  "card.bundled": "Other materials supplied by contractor {money}",
   "card.changeAsk": "Change the ask",
   "card.changeIt": "Change it",
   "card.checkDetails": "Check the details",

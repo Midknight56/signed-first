@@ -20,6 +20,6 @@ test('the bundled amount reads as the contractor supplies, apart from the client
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByText('Pot light fixture x 2, $34.00')).toBeVisible();
   await expect(page.getByText('Other materials supplied by contractor $30.00')).toBeVisible();
-  await expect(page.getByText('$98.00')).toHaveCount(0);
+  await expect(page.getByText('Other materials supplied by contractor $98.00')).toHaveCount(0);
   await expect(page.getByTestId('total')).toHaveText(/\+\$466\.44/);
 });

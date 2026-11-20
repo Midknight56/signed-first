@@ -26,7 +26,7 @@ import kotlin.test.assertEquals
 
 /**
  * Spec 3.8 item 2, as web draws it (web/src/ui/screens/draft.tsx:345): each line shows its work, "2 x 1 h 30 min,
- * Electrical", one sub row per material ("Pot light fixture x 2, client supplies"; "Wire x 3 m, $4.00"), "Materials for
+ * Electrical", one sub row per material ("Pot light fixture x 2, client supplies"; "Wire x 3 m, $4.00"), "Other materials supplied by
  * this work $30.00" when the usual job bundles materials, and at the right the line total ("$324.00", or "-$55.20" for
  * a take off) or one needs chip in words ("Add hours"), never the raw code.
  */
@@ -66,7 +66,7 @@ class PriceCardLinesTest {
             "2 x 1 h 30 min, Electrical",
             "Pot light fixture x 2, client supplies",
             "Wire x 3 m, $4.00",
-            "Materials for this work $30.00",
+            "Other materials supplied by contractor $30.00",
             "$324.00",
             "-$55.20",
             "Add hours",
