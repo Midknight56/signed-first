@@ -1,0 +1,7 @@
+{
+  "feature": "scope_draft",
+  "case": "cloud-shaped",
+  "source": "IN_CLOUD",
+  "note": "gemini-3.5-flash-lite, 19 Nov 2026, the same ask and the same call with no schema, after the prompt showed the answer shape.",
+  "raw": "```json\n{\"lines\": [{\"work\": \"add two pot lights in the hall\", \"source\": \"add two pot lights in the hall, client supplies fixtures, adds one day\", \"trade\": \"electrical\", \"qty\": 2, \"unit\": \"each\", \"days\": 1, \"credit\": false, \"materials\": [{\"name\": \"fixtures\", \"qty\": 2, \"unit\": \"each\", \"clientSupplies\": true}]}]}\n```"
+}

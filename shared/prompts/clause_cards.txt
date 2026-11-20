@@ -12,5 +12,7 @@ Rules:
 - Use each kind at most once, except other.
 - At most 8 cards.
 - Do not explain. Do not give advice.
+- Answer with only JSON in this shape, with these keys and no others ("days" only for notice_within_days):
+{"cards": [{"kind": "...", "quote": "..."}]}
 Clause:
 """{{CLAUSE}}"""

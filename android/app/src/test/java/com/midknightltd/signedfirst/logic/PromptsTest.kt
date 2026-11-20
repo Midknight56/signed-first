@@ -137,6 +137,18 @@ class PromptsTest {
         assertTrue(checkScopeDraft(raw, ctx).failed)
     }
 
+    @Test
+    fun theCloudAnswerAfterTheShapeLineMakesADraft() {
+        val raw = TestShared.fixture("model/scope_draft/cloud-shaped.json").getValue("raw").jsonPrimitive.content
+        val ctx = ScopeContext(askScrubbed = "add two pot lights in the hall, client supplies fixtures, adds one day", tradesWithRate = trades, book = emptyList(), currency = "CAD")
+        val r = checkScopeDraft(raw, ctx)
+        assertFalse(r.failed)
+        assertEquals(1, r.lines.size)
+        assertEquals(2000L, r.lines[0].qtyMilli)
+        assertTrue(r.lines[0].materials.single().clientSupplies)
+        assertEquals(1L, r.daysAdded)
+    }
+
     /** Keys of [shape] against [schema], level by level: every required key there, no key the schema does not have. */
     private fun shapeProblems(schema: kotlinx.serialization.json.JsonObject, shape: kotlinx.serialization.json.JsonElement, at: String): List<String> {
         val out = mutableListOf<String>()
