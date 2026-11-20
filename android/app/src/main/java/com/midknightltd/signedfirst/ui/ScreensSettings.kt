@@ -226,6 +226,7 @@ fun AccountScreen(
         val scope = rememberCoroutineScope()
         var linking by remember { mutableStateOf(false) }
         var linkError by remember { mutableStateOf(false) }
+        var linkCancelled by remember { mutableStateOf(false) }
         var inUse by remember { mutableStateOf(false) }
         // Sign out asks: "signed" (signed records not synced), "changes" (drafts or cloud jobs only), "remove" (second confirm).
         var ask by remember { mutableStateOf<String?>(null) }
@@ -248,10 +249,12 @@ fun AccountScreen(
                     val activity = activityOf(context) ?: return@PaperButton
                     linking = true
                     linkError = false
+                    linkCancelled = false
                     scope.launch {
                         when (core.linkGoogle(activity, token)) {
                             LinkOutcome.IN_USE -> inUse = true
                             LinkOutcome.OTHER -> linkError = true
+                            LinkOutcome.CANCELLED -> linkCancelled = true
                             else -> Unit
                         }
                         linking = false
@@ -263,6 +266,8 @@ fun AccountScreen(
             )
             if (!core.online) Hint(S("account.noSignal"))
             if (linkError) ErrorLine(S("account.error"))
+            // A picker that closed with no token says so (it showed nothing before, 20 Nov).
+            if (linkCancelled) Hint(S("account.cancelled"), Modifier.testTag("account-cancelled"))
         } else {
             PaperButton(
                 text = S("account.signOut"),

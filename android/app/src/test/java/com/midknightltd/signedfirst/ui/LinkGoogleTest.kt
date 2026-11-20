@@ -101,6 +101,9 @@ class LinkGoogleTest {
         rule.waitUntil(5_000) { w.core.telemetry.events.value.any { it.name == "link_google_done" } }
         assertNull(w.account.linkedWith)
         assertEquals("cancelled", outcome(w))
+        // 20 Nov: a picker that closed with no token showed nothing at all; it says so now.
+        rule.waitForIdle()
+        rule.onNodeWithTag("account-cancelled").assertExistsWithText(S("account.cancelled"))
     }
 
     @Test fun aGoogleAccountWithItsOwnJobsSaysSoAndKeepsThisSignIn() {

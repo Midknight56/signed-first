@@ -310,7 +310,9 @@ fun Core.confirmPrice(id: String) {
     }
 }
 
+/** First run only: over a saved business it writes nothing and says false (a second job, 20 Nov; as web db.ts). */
 fun Core.loadReadyWorkspace(): Boolean {
+    if (business != null) return false
     val w1 = runCatching { Shared.json("fixtures/workspace.w1.json") }.getOrNull() ?: return false
     val bRaw = w1["business"]?.jsonObject ?: return false
     val itemsRaw = w1["priceBook"]?.jsonArray ?: return false
