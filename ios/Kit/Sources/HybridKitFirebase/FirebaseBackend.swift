@@ -32,12 +32,12 @@ public final class FirebaseBackend: ModelBackend {
   }
 
   public func respond(_ request: ModelRequest) async throws -> RawAnswer {
-    let response = try await session(request).respond(to: parts(request), options: options(request))
+    let response = try await session(request).respond(to: parts(request), options: try options(request, text: true))
     return RawAnswer(text: response.content, modelVersion: response.rawResponse.modelVersion)
   }
 
   public func respond<T: Generable>(_ request: ModelRequest, generating type: T.Type) async throws -> (T, RawAnswer) {
-    let response = try await session(request).respond(to: parts(request), generating: type, options: options(request))
+    let response = try await session(request).respond(to: parts(request), generating: type, options: try options(request, text: false))
     let raw = RawAnswer(text: response.content.generatedContent.jsonString, modelVersion: response.rawResponse.modelVersion)
     return (response.content, raw)
   }
@@ -52,14 +52,23 @@ public final class FirebaseBackend: ModelBackend {
     request.files.map { InlineDataPart(data: $0.data, mimeType: $0.mimeType) } + [request.prompt]
   }
 
-  /// The device answer cap. A cloud route keeps the model's own limits.
-  private func options(_ request: ModelRequest) -> any GenerationOptionsRepresentable {
-    guard let cap = request.deviceAnswerTokens else { return ResponseGenerationOptions.default }
-    let device = FirebaseAI.GenerationOptions(maximumResponseTokens: cap)
+  /// The cloud config for a JSON feature read as text: JSON in the answer schema's shape (Android FirebaseEngine.cloudConfig).
+  public static func cloudConfig(_ request: ModelRequest) throws -> GenerationConfig? {
+    guard let schema = request.answerSchema else { return nil }
+    return GenerationConfig(responseMIMEType: "application/json", responseSchema: try AnswerSchema.schema(from: schema))
+  }
+
+  /// The device answer cap and, for a text answer, the cloud answer shape. A typed call (`text: false`) sends no
+  /// schema of ours: the SDK sends the `@Generable` one. A route with neither keeps the models' own limits.
+  private func options(_ request: ModelRequest, text: Bool) throws -> any GenerationOptionsRepresentable {
+    let gemini = text ? try Self.cloudConfig(request) : nil
+    let device = request.deviceAnswerTokens.map { FirebaseAI.GenerationOptions(maximumResponseTokens: $0) }
     switch request.route {
-    case .device: return device
-    case .deviceThenCloud: return ResponseGenerationOptions.hybrid(gemini: GenerationConfig(), foundationModels: device)
-    case .cloud: return ResponseGenerationOptions.default
+    case .device: return device ?? ResponseGenerationOptions.default
+    case .deviceThenCloud:
+      if gemini == nil, device == nil { return ResponseGenerationOptions.default }
+      return ResponseGenerationOptions.hybrid(gemini: gemini ?? GenerationConfig(), foundationModels: device ?? FirebaseAI.GenerationOptions())
+    case .cloud: return gemini.map { ResponseGenerationOptions.gemini($0) } ?? ResponseGenerationOptions.default
     }
   }
 

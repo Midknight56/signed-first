@@ -60,15 +60,18 @@ public struct ModelRequest: Sendable {
   public var deviceAnswerTokens: Int?
   /// Image and PDF parts, sent before the prompt text.
   public var files: [FilePart]
+  /// The answer's JSON Schema for a JSON feature read as text (`FeatureSpec.answerSchema`).
+  public var answerSchema: JSONValue?
 
   public init(prompt: String, instructions: String? = nil, tools: [any Tool] = [], route: Route, deviceAnswerTokens: Int? = nil,
-              files: [FilePart] = []) {
+              files: [FilePart] = [], answerSchema: JSONValue? = nil) {
     self.prompt = prompt
     self.instructions = instructions
     self.tools = tools
     self.route = route
     self.deviceAnswerTokens = deviceAnswerTokens
     self.files = files
+    self.answerSchema = answerSchema
   }
 
   /// The bytes this request sends up: the prompt text and every file.

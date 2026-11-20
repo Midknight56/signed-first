@@ -94,6 +94,9 @@ public struct FeatureSpec: Sendable, Equatable {
   /// For `.preferInCloud`: when the cloud cannot answer (no signal, cloud off, every model spent), ask the device model.
   /// false leaves the device step to the app (the web kit's deviceAfterCloud).
   public var deviceAfterCloud: Bool
+  /// The answer's JSON Schema (the shared schema file, flat, no $ref) for a JSON answer read as text. The cloud then
+  /// answers in this shape. A typed call needs none.
+  public var answerSchema: JSONValue?
 
   public init(
     id: String,
@@ -104,7 +107,8 @@ public struct FeatureSpec: Sendable, Equatable {
     deviceTimeout: Duration = .seconds(90),
     cloudTimeout: Duration = .seconds(45),
     deviceAnswerTokens: Int? = nil,
-    deviceAfterCloud: Bool = true
+    deviceAfterCloud: Bool = true,
+    answerSchema: JSONValue? = nil
   ) {
     self.id = id
     self.mode = mode
@@ -115,6 +119,7 @@ public struct FeatureSpec: Sendable, Equatable {
     self.cloudTimeout = cloudTimeout
     self.deviceAnswerTokens = deviceAnswerTokens
     self.deviceAfterCloud = deviceAfterCloud
+    self.answerSchema = answerSchema
   }
 }
 
