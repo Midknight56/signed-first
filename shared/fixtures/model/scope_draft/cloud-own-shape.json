@@ -1,0 +1,7 @@
+{
+  "feature": "scope_draft",
+  "case": "cloud-own-shape",
+  "source": "IN_CLOUD",
+  "note": "gemini-3.5-flash-lite, 19 Nov 2026, the prompt with no answer shape and no schema (as Android and iPhone sent it). The model made up its own keys: changeOrderLines, material. It must stay refused.",
+  "raw": "```json\n{\n  \"changeOrderLines\": [\n    {\n      \"work\": \"add pot lights in the hall\",\n      \"source\": \"add two pot lights in the hall, client supplies fixtures, adds one day\",\n      \"trade\": \"electrical\",\n      \"qty\": 2,\n      \"unit\": \"each\",\n      \"days\": 1,\n      \"credit\": false,\n      \"materials\": [\n        {\n          \"material\": \"fixtures\",\n          \"clientSupplies\": true\n        }\n      ]\n    }\n  ]\n}\n```"
+}
