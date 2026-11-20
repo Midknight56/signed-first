@@ -1,5 +1,6 @@
 // 3.1 Tour, 3.2 Setup, 3.3 Model gate.
 import { useState } from 'preact/hooks';
+import { BusinessExistsError } from '../../app/db';
 import { app, t, go, Field, parseMoney, parsePercent, TopBar, useSpan, useView } from '../core';
 import { begin } from '../../app/track';
 import { TRADES, CURRENCIES, type Currency, type Trade } from '../../domain/types';
@@ -85,7 +86,9 @@ export function Setup() {
       else await w.db.setup({ businessName: name.trim(), currency, tradeRates, markupBp: mk!, taxLabel: taxName.trim() || 'Tax', taxBp: tx! }, starter);
       span?.end('success', { ready_workspace: String(ready) });
       go('/gate?first=1', true);
-    } catch {
+    } catch (e) {
+      // Already set up (Back, an old link or a second tab): nothing was written; the saved business stays.
+      if (e instanceof BusinessExistsError) { span?.end('cancelled'); go('/home', true); return; }
       setError(true);
     }
     setBusy(false);

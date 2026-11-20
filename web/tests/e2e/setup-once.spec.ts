@@ -1,0 +1,23 @@
+// An old Setup link never runs Setup again (20 Nov: the Highwater preview did, and made a
+// second list). Link Google that the person closes says so instead of showing nothing.
+import { expect, test } from '@playwright/test';
+import { open, readyWorkspace } from './helpers';
+
+// Back is not a path here: every first run step replaces its history entry, so Back leaves the page. A link is.
+test('a Setup or Tour link after the ready workspace goes home and keeps one job', async ({ page }) => {
+  await readyWorkspace(page);
+  for (const link of ['#/setup', '#/tour']) {
+    await page.evaluate((h) => { location.hash = h; }, link);
+    await expect(page).toHaveURL(/#\/home$/);
+    await expect(page.getByRole('button', { name: 'Use a ready workspace' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^(Skip|Set up)$/ })).toHaveCount(0);
+    await expect(page.getByText('Whitfield basement').first()).toBeVisible();
+  }
+});
+
+test('a closed Google window says the sign in did not finish', async ({ page }) => {
+  await readyWorkspace(page);
+  await page.evaluate(() => { location.hash = '#/account'; });
+  await page.getByRole('button', { name: 'Link Google' }).click();
+  await expect(page.getByText('Google sign in did not finish. Try again.')).toBeVisible();
+});

@@ -7,6 +7,7 @@ import { Home, JobEdit, JobView } from './screens/jobs';
 import { Ask, PriceCard, LineEdit } from './screens/draft';
 import { Sign, Signed, SignedExtra } from './screens/sign';
 import { PriceBook, ItemEdit, Rates } from './screens/book';
+import { firstRunRoute } from './firstRun';
 import { Clause, Settings, Models, Account, WhatGoesUp, LedgerScreen, DeleteData, About } from './screens/more';
 import type { PreviewAsk, PreviewAnswer, Ui } from '../app/ai';
 
@@ -76,14 +77,10 @@ function screen(): preact.JSX.Element | null {
   const db = app.w.db;
   const pr = db.prefs();
   const [a, b, c] = parts();
-  // The cache could not be read: nothing is known yet, so this is not a first run. Home and Price book show the
-  // error with "Try again" (spec 3.4, 3.13); every other screen waits on Home.
-  if (db.loadError.value && a !== 'home' && a !== 'book') { go('/home', true); return null; }
-  // First run: Tour, then Setup, then the Model gate (spec 3.1 to 3.3).
-  if (!db.loadError.value) {
-    if (!pr.tourDone && a !== 'tour') { go('/tour', true); return null; }
-    if (pr.tourDone && !db.business() && a !== 'setup' && a !== 'tour') { go('/setup', true); return null; }
-  }
+  // The cache could not be read: Home and Price book show the error with "Try again" (spec 3.4, 3.13). First run: Tour,
+  // then Setup, then the Model gate (spec 3.1 to 3.3). A saved business closes Tour and Setup (firstRun.ts).
+  const to = firstRunRoute({ loadError: !!db.loadError.value, tourDone: !!pr.tourDone, hasBusiness: !!db.business(), route: a });
+  if (to) { go(to, true); return null; }
   switch (a) {
     case undefined: go('/home', true); return null;
     case 'tour': return <Tour />;
