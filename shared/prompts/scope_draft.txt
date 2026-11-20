@@ -14,5 +14,7 @@ Rules:
 - "credit" is true only when the note removes or cancels work.
 - "materials" lists only materials the note names. "clientSupplies" is true when the note says the client supplies them.
 - Never write a price.
+- Answer with only JSON in this shape, with these keys and no others ("hours" and "days" go on a line only as the rules say):
+{"lines": [{"work": "...", "source": "...", "trade": "...", "qty": 1, "unit": "each", "credit": false, "materials": [{"name": "...", "qty": 1, "unit": "each", "clientSupplies": false}]}]}
 Note:
 """{{ASK}}"""

@@ -94,6 +94,35 @@ describe('strings and events', () => {
   });
 });
 
+describe('answer shape in the prompt', () => {
+  // Every prompt whose answer is JSON shows that JSON's shape, keys exactly as its schema has them. Android and iPhone
+  // send no schema with the call; without the shape the cloud model made up its own keys (fixture cloud-own-shape).
+  type S = { type?: string; properties?: Record<string, S>; required?: string[]; items?: S };
+  const problems = (schema: S, shape: unknown, at: string): string[] => {
+    if (schema.type === 'object') {
+      if (!shape || typeof shape !== 'object' || Array.isArray(shape)) return [`${at}: not an object`];
+      const o = shape as Record<string, unknown>;
+      return [
+        ...(schema.required ?? []).filter((k) => !(k in o)).map((k) => `${at}: missing "${k}"`),
+        ...Object.entries(o).flatMap(([k, v]) => (schema.properties?.[k] ? problems(schema.properties[k]!, v, `${at}.${k}`) : [`${at}: "${k}" is not in the schema`])),
+      ];
+    }
+    if (schema.type === 'array') {
+      if (!Array.isArray(shape)) return [`${at}: not a list`];
+      if (!shape.length) return [`${at}: show one item`];
+      return shape.flatMap((x) => (schema.items ? problems(schema.items, x, `${at}[]`) : []));
+    }
+    return [];
+  };
+  it.each([['scope_draft', 'scope-draft'], ['second_reader', 'second-reader'], ['clause_cards', 'clause-cards']] as const)('%s shows its answer shape', async (feature, schema) => {
+    const { buildPrompt } = await import('../../src/domain/prompts');
+    const p = buildPrompt(feature, { ask: 'add two pot lights in the hall', trades: ['electrical'], works: ['Install pot lights'], lineRows: [{ work: 'Install pot lights', source: 'add two pot lights' }], clause: 'Changes must be in writing.' } as never);
+    const line = p.instructions.split('\n').find((l) => l.trimStart().startsWith('{'));
+    expect(line, `${feature}: the prompt shows no answer shape`).toBeTruthy();
+    expect(problems(loadShared(`schemas/${schema}.schema.json`) as S, JSON.parse(line!), feature)).toEqual([]);
+  });
+});
+
 describe('request envelope', () => {
   it('a built envelope passes request-envelope.schema.json and counts its bytes', async () => {
     const { buildPrompt, buildEnvelope, envelopeBytes } = await import('../../src/domain/prompts');

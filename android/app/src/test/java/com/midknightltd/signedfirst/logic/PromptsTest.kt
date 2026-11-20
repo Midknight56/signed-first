@@ -109,4 +109,67 @@ class PromptsTest {
         for (f in listOf("scope_draft", "client_summary", "second_reader", "clause_cards", "job_summary")) {
             assertFalse(buildPrompt(f, facts).text.contains("price_line"), "$f must not ask for a tool call")
         }
-    }}
+    }
+
+    /**
+     * Every prompt whose answer is JSON shows that JSON's shape, keys exactly as its schema has them. Without it the
+     * cloud model made up its own keys on Android and iPhone (no schema goes with the call there): the captured
+     * answer in fixtures/model/scope_draft/cloud-own-shape.json, refused on both tries on his Pixel 6, 19 Nov.
+     */
+    @Test
+    fun everyJsonPromptShowsItsAnswerShape() {
+        val facts = PromptFacts(ask = "add two pot lights in the hall", trades = trades, works = listOf("Install pot lights"),
+            lineRows = listOf(PromptLineRow(work = "Install pot lights", source = "add two pot lights")), clause = "Changes must be in writing.")
+        for ((feature, schemaFile) in mapOf("scope_draft" to "scope-draft", "second_reader" to "second-reader", "clause_cards" to "clause-cards")) {
+            val p = buildPrompt(feature, facts)
+            val shapeLine = p.instructions.lines().firstOrNull { it.trimStart().startsWith("{") }
+                ?: kotlin.test.fail("$feature: the prompt shows no answer shape")
+            val shape = kotlinx.serialization.json.Json.parseToJsonElement(shapeLine.trim())
+            val problems = shapeProblems(Shared.json("schemas/$schemaFile.schema.json"), shape, "$feature")
+            assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+        }
+    }
+
+    @Test
+    fun theCloudAnswerInItsOwnShapeStaysRefused() {
+        val raw = TestShared.fixture("model/scope_draft/cloud-own-shape.json").getValue("raw").jsonPrimitive.content
+        val ctx = ScopeContext(askScrubbed = "add two pot lights in the hall, client supplies fixtures, adds one day", tradesWithRate = trades, book = emptyList(), currency = "CAD")
+        assertTrue(checkScopeDraft(raw, ctx).failed)
+    }
+
+    @Test
+    fun theCloudAnswerAfterTheShapeLineMakesADraft() {
+        val raw = TestShared.fixture("model/scope_draft/cloud-shaped.json").getValue("raw").jsonPrimitive.content
+        val ctx = ScopeContext(askScrubbed = "add two pot lights in the hall, client supplies fixtures, adds one day", tradesWithRate = trades, book = emptyList(), currency = "CAD")
+        val r = checkScopeDraft(raw, ctx)
+        assertFalse(r.failed)
+        assertEquals(1, r.lines.size)
+        assertEquals(2000L, r.lines[0].qtyMilli)
+        assertTrue(r.lines[0].materials.single().clientSupplies)
+        assertEquals(1L, r.daysAdded)
+    }
+
+    /** Keys of [shape] against [schema], level by level: every required key there, no key the schema does not have. */
+    private fun shapeProblems(schema: kotlinx.serialization.json.JsonObject, shape: kotlinx.serialization.json.JsonElement, at: String): List<String> {
+        val out = mutableListOf<String>()
+        when (schema["type"]?.jsonPrimitive?.content) {
+            "object" -> {
+                val obj = shape as? kotlinx.serialization.json.JsonObject ?: return listOf("$at: not an object")
+                val props = schema["properties"]?.jsonObject ?: kotlinx.serialization.json.JsonObject(emptyMap())
+                val required = schema["required"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
+                for (k in required) if (k !in obj) out += "$at: missing \"$k\""
+                for ((k, v) in obj) {
+                    val sub = props[k]?.jsonObject
+                    if (sub == null) out += "$at: \"$k\" is not in the schema" else out += shapeProblems(sub, v, "$at.$k")
+                }
+            }
+            "array" -> {
+                val arr = shape as? kotlinx.serialization.json.JsonArray ?: return listOf("$at: not a list")
+                val items = schema["items"]?.jsonObject ?: return out
+                if (arr.isEmpty()) out += "$at: show one item"
+                arr.forEach { out += shapeProblems(items, it, "$at[]") }
+            }
+        }
+        return out
+    }
+}

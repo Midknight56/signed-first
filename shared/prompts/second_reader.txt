@@ -7,6 +7,8 @@ Rules:
 - "item" is that work in 2 to 6 plain words.
 - If the list covers everything, return an empty list.
 - At most 5 items.
+- Answer with only JSON in this shape, with these keys and no others:
+{"missed": [{"item": "...", "quote": "..."}]}
 Note:
 """{{ASK}}"""
 List:
