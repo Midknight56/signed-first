@@ -204,19 +204,17 @@ public struct PdfModel: Equatable, Sendable {
     b.append(.small("Asked \(Fmt.date(c.askedOn))"))
     b.append(.rule)
     b.append(.tableHeader(["Work", "How many", "Hours", "Amount"]))
-    var bundled = 0
     for l in c.lines {
       let calc = l.calc
       let amount = calc.map { money($0.lineCents) } ?? ""
       let sign = l.credit ? "Take off: " : ""
       b.append(.row(work: sign + l.work, qty: Fmt.qty(l.qtyMilli, l.unit), hours: l.minutes.map(Fmt.hours) ?? "", amount: amount, indent: false))
-      bundled += (try? Num.roundHalfAway(try Num.mul(l.bundledUnitCents, l.qtyMilli), 1000)) ?? 0
       for m in l.materials {
         let tail = m.clientSupplies ? "client supplies" : (m.unitPriceCents.map { "\(Fmt.money($0, c.currency)) each" } ?? "")
         b.append(.row(work: "\(m.name) x \(Fmt.milliText(m.qtyMilli))" + (tail.isEmpty ? "" : ", \(tail)"), qty: "", hours: "", amount: "", indent: true))
       }
+      if l.bundledUnitCents > 0 { b.append(.row(work: "Other materials supplied by contractor", qty: "", hours: "", amount: "", indent: true)) }
     }
-    if bundled != 0 { b.append(.row(work: "Other materials supplied by contractor", qty: "", hours: "", amount: money(bundled), indent: true)) }
     let t = c.totals
     b.append(.total(label: "Labour", amount: money(t.labourCents), big: false))
     b.append(.total(label: "Materials", amount: money(t.materialsCents), big: false))

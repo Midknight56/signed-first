@@ -325,6 +325,18 @@ struct ExportTests {
     #expect(PdfModel.fileName(number: 3, orderKey: "33333333333333333333") == "change-order-3-33333333333333333333.pdf")
   }
 
+  @Test func thePdfTableMatchesTheSharedFixture() throws {
+    let e1 = fixture("hash.cases.json")["e1"] as! Row
+    let core: SignedCore = decode(e1["core"]!)
+    let src = PdfSource(kind: .signed, core: SignedCoreLike(core), strokes: [], signedAtText: "", recordHash: e1["recordHash"] as! String)
+    let t = PdfModel.build(src).texts.filter { !$0.isEmpty }
+    let want = fixture("pdf/e1.texts.json")["texts"] as! [String]
+    // Header through the last line row: one bundled row per line, after its materials, with no amount.
+    let from = try #require(want.firstIndex(of: "Work")), to = try #require(want.firstIndex { $0.hasPrefix("Labour") })
+    let start = try #require(t.firstIndex(of: "Work")), end = try #require(t.firstIndex(of: "Labour"))
+    #expect(Array(t[start..<end]) == Array(want[from..<to]))
+  }
+
   @Test func aREfusedPdfHasNoSignatureBlock() throws {
     let e1 = fixture("hash.cases.json")["e1"] as! Row
     let core: SignedCore = decode(e1["core"]!)
