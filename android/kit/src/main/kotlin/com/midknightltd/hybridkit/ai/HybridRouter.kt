@@ -45,6 +45,14 @@ data class Feature(
      * [maxOutputTokens]. The cloud never gets this cap (the iPhone kit's FeatureSpec.deviceAnswerTokens).
      */
     val deviceAnswerTokens: Int? = null,
+    /**
+     * The answer's JSON Schema text, for a feature whose answer is JSON read through [HybridRouter.text] (the web
+     * kit's output 'json' with its schemaId). The cloud model then answers in this shape: responseMimeType
+     * "application/json" and the schema as responseJsonSchema. The device model has no schema setting (OnDeviceConfig
+     * in firebase-ai 18.2.0), so the prompt must still show the answer shape. A typed call ([HybridRouter.obj]) needs
+     * none: the SDK's generateObject sends the @Generable schema itself. The schema guard still checks every answer.
+     */
+    val answerSchema: String? = null,
 )
 
 /** A model answer the app can show. [side] comes only from the SDK's response. */
@@ -327,7 +335,7 @@ class HybridRouter(
 
     private fun spec(f: Feature, mode: Mode, model: String, option: DeviceOption) =
         InstanceSpec(f.id, mode, model, option, f.maxOutputTokens, f.temperature,
-            deviceAnswerTokens = if (mode == Mode.ONLY_IN_CLOUD) null else f.deviceAnswerTokens).also { specs += it }
+            deviceAnswerTokens = if (mode == Mode.ONLY_IN_CLOUD) null else f.deviceAnswerTokens, answerSchema = f.answerSchema).also { specs += it }
 
     private fun timeoutFor(f: Feature, mode: Mode): Long = when (mode) {
         Mode.ONLY_ON_DEVICE -> f.deviceTimeoutMs

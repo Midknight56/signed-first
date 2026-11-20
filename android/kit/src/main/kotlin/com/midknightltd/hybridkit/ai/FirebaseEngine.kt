@@ -9,6 +9,7 @@ import com.google.firebase.ai.OnDeviceModelOption
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.GenerateContentResponse
+import com.google.firebase.ai.type.GenerationConfig
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
@@ -67,10 +68,7 @@ class FirebaseEngine(
         flow { emitAll(modelOffMain(spec).generateContentStream(prompt.toContent())) }.map { EngineChunk(it.text.orEmpty(), it.side()) }
 
     private fun build(spec: InstanceSpec): GenerativeModel {
-        val cloudConfig = generationConfig {
-            spec.maxOutputTokens?.let { maxOutputTokens = it }
-            spec.temperature?.let { temperature = it }
-        }
+        val cloudConfig = cloudConfig(spec)
         val deviceConfig = OnDeviceConfig(
             mode = spec.mode.toSdk(),
             maxOutputTokens = deviceTokens(spec),
@@ -98,6 +96,21 @@ class FirebaseEngine(
         if (inferenceSource == InferenceSource.ON_DEVICE) Side.DEVICE else Side.CLOUD
 
     companion object {
+        /**
+         * The cloud model's generation config for [spec]. A spec with an answer schema asks for JSON in that shape, as
+         * the web kit does (firebaseBackend.ts: responseMimeType and responseJsonSchema). OnDeviceConfig has no schema
+         * setting, so this reaches the cloud side only. A typed call overrides it with its own schema (the SDK's
+         * generateObject sets both fields on a copy of this config).
+         */
+        fun cloudConfig(spec: InstanceSpec): GenerationConfig = generationConfig {
+            spec.maxOutputTokens?.let { maxOutputTokens = it }
+            spec.temperature?.let { temperature = it }
+            spec.answerSchema?.let {
+                responseMimeType = "application/json"
+                responseJsonSchema = answerSchemaFromText(it).withoutBounds()
+            }
+        }
+
         /** OnDeviceConfig.maxOutputTokens (firebase-ai 18.2.0): the device cap first, else the feature's own limit. */
         fun deviceTokens(spec: InstanceSpec): Int? = spec.deviceAnswerTokens ?: spec.maxOutputTokens
 
