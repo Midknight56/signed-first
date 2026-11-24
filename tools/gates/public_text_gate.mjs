@@ -16,7 +16,7 @@ const skip = config.publicTextSkip ?? ['docs/receipts/'];
 const idEntries = config.publicTextIds ?? [];
 const badIds = idEntries.filter((e) => !e || typeof e !== 'object' || typeof e.text !== 'string' || !e.text.trim() || typeof e.why !== 'string' || !e.why.trim());
 const ownIds = [config.projectId, ...idEntries.filter((e) => !badIds.includes(e)).map((e) => e.text)].filter(Boolean);
-// A contest entry must quote the judging criteria word for word, and the rules' own words may hold a dash
+// An entry must quote the judging criteria word for word, and the rules' own words may hold a dash
 // ("non-obvious"). "publicTextQuoteSource" names the saved rules file. A quote of five or more words that holds a
 // dash is let through only when it is in that file exactly (spaces and curly apostrophes aside). Any other dash fails.
 const quoteSource = config.publicTextQuoteSource;

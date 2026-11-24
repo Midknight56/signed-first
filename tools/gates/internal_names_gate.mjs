@@ -1,5 +1,5 @@
 // internal_names_gate: no internal planning names in an app repo (plan file names, old working names,
-// planning repo names, work stream names, the contest site). Scans every tracked text file, code included.
+// planning repo names, work stream names, the entry site). Scans every tracked text file, code included.
 // Usage: node tools/gates/internal_names_gate.mjs [--root <repo>]
 // Config in kit.gates.json: "internalNamesIgnore" lists folders to skip (the private kit skips its docs);
 // "internalNamesAllow" lists exact phrases that may stay, each with "text" and "why".

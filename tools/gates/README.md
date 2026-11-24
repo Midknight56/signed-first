@@ -11,7 +11,7 @@ in hybrid-kit, each with a planted fault that must fail.
 | `secrets_gate.mjs` | No secrets, config files, debug tokens, coding tool files or trace words in the tree or commit messages; no paid plan SDK. |
 | `kit_copy_gate.mjs` | The tracked files in `web/kit/` and `android/kit/` match the copies made from `kit-shell.json`'s `kit_commit`. Run from the kit checkout with `--root <app>`. The gate reports the first difference and the total count. |
 | `public_text_gate.mjs` | No dash between words and no banned word in public text. |
-| `internal_names_gate.mjs` | No internal planning names (plan file names, old working names, planning repo names, work stream names, the contest site) in any tracked file, code included. The private kit skips `docs/` and its INTERFACE.md hand off notes with `internalNamesIgnore`. |
+| `internal_names_gate.mjs` | No internal planning names (plan file names, old working names, planning repo names, work stream names, the entry site) in any tracked file, code included. The private kit skips `docs/` and its INTERFACE.md hand off notes with `internalNamesIgnore`. |
 | `release_gate.mjs` | The built release holds no test model and no debug token. |
 | Unfilled string slots | layout_gate fails a screen whose text or labels show a `{name}` slot. Screen tests call `assertNoUnfilledSlots` (web `kit/testing`), `UnfilledSlots.assertNone` (Android `a11y`) or `UnfilledSlots.assertNone` (iPhone `HybridKitTesting`) on each screen. |
 | `prod_guard.mjs` | Three web builds into a temp folder: production with no `VITE_` value must exit non-zero (the `requireKeys` plugin); production with stand-in `prodGuard.keys` must exit 0 and hold none of `prodGuard.markers`; the app's `prodGuard.testMode` build must hold a marker (the control). release_gate runs it for any app with `web/vite.config.*`, and fails one with no `requireKeys` or no `prodGuard` entry. |
@@ -67,7 +67,7 @@ This list never allows matching file contents or secret files.
 
 - `publicText`: files and folders to read (default `README.md` and `docs`).
 - `publicTextAllow`: quoted names let through, such as another product's setting name.
-- `publicTextQuoteSource`: the saved contest rules file (for example `tools/gates/contest/judging-criteria.md`). A
+- `publicTextQuoteSource`: the saved rules file (for example `tools/gates/contest/judging-criteria.md`). A
   quote of five or more words that holds a dash passes only when it is in that file word for word, so a judging
   criterion can be quoted exactly ("non-obvious"). The same word outside the quote, or in a quote one word off, still
   fails. A missing file fails the gate.
