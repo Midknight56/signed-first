@@ -1,5 +1,5 @@
 {
-  "kit_commit": "2aebcdba6029eba541ee560bdfdbae3be627a112",
+  "kit_commit": "3b81815839f05eb396017a08f976891da3d3e466",
   "name": "Signed First",
   "short": "Signed",
   "slug": "signed-first",
@@ -7,5 +7,11 @@
   "class": "SignedFirst",
   "project": "signed-first-mk",
   "ios": false,
-  "resolved": {}
+  "resolved": {
+    "android/app/src/main/java/com/midknightltd/signedfirst/ui/Frame.kt": "3b81815839f05eb396017a08f976891da3d3e466",
+    "android/app/src/test/java/com/midknightltd/signedfirst/ui/FrameTest.kt": "3b81815839f05eb396017a08f976891da3d3e466",
+    "web/src/ui/frame.tsx": "3b81815839f05eb396017a08f976891da3d3e466",
+    "web/src/ui/tokens.css": "3b81815839f05eb396017a08f976891da3d3e466",
+    "web/tests/unit/frame-spacing.test.ts": "3b81815839f05eb396017a08f976891da3d3e466"
+  }
 }
