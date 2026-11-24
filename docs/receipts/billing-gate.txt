@@ -1,0 +1,3 @@
+billing_gate 2026-11-24T10:26:25.740Z
+signed-first-mk: HTTP 200 billingEnabled=false billingAccountName=none
+result: PASS

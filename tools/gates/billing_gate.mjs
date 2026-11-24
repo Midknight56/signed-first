@@ -51,7 +51,13 @@ for (const id of projects) {
 const receipt = flag('receipt') ?? (config.receipts ? join(config.receipts, 'billing-gate.txt') : null);
 if (receipt) {
   const p = join(root, receipt);
-  mkdirSync(dirname(p), { recursive: true });
-  writeFileSync(p, `${lines.join('\n')}\nresult: ${problems.length ? 'FAIL' : 'PASS'}\n`);
+  const text = `${lines.join('\n')}\nresult: ${problems.length ? 'FAIL' : 'PASS'}\n`;
+  // Rewrite only when the answer changed. The first line is the time stamp; a rewrite for it alone left every clean
+  // clone dirty after the gates ran.
+  const body = (t) => t.replace(/\r\n/g, '\n').split('\n').slice(1).join('\n');
+  if (!existsSync(p) || body(readFileSync(p, 'utf8')) !== body(text)) {
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(p, text);
+  }
 }
 finish('billing_gate', problems, `${projects.join(', ')}: no billing linked`, { soft: true });
