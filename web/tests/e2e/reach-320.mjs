@@ -44,6 +44,33 @@ async function reach(page) {
       const what = widest ? `${widest.tagName.toLowerCase()}${widest.className ? `.${String(widest.className).trim().split(/\s+/).join('.')}` : ''} "${(widest.textContent || '').trim().slice(0, 40)}"` : 'unknown';
       out.push(`page scrolls sideways: ${doc.scrollWidth} px wide on a ${doc.clientWidth} px screen, from ${what}`);
     }
+    // A chip wraps as a whole item: its words break across lines only when the chip is wider than a whole line of its card (board).
+    for (const chip of document.querySelectorAll('.chip, .pill')) {
+      if (chip.closest('[inert], [aria-hidden=true], .print-only')) continue;
+      const cs = getComputedStyle(chip);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || !chip.getClientRects().length) continue;
+      const lines = new Set();
+      const walker = document.createTreeWalker(chip, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!n.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        for (const rect of range.getClientRects()) if (rect.width > 0) lines.add(Math.round(rect.top));
+      }
+      if (lines.size < 2) continue;
+      const before = chip.getAttribute('style');
+      chip.style.setProperty('white-space', 'nowrap', 'important');
+      chip.style.setProperty('width', 'max-content', 'important');
+      chip.style.setProperty('max-width', 'none', 'important');
+      chip.style.setProperty('flex', 'none', 'important');
+      const natural = chip.getBoundingClientRect().width;
+      if (before === null) chip.removeAttribute('style'); else chip.setAttribute('style', before);
+      // The room a whole line of its card has, not the part a neighbour (the ... button) left: the neighbour drops below.
+      const parent = chip.closest('.page, .card, .subcard, .listcard, .banner, main') ?? chip.parentElement;
+      const pcs = getComputedStyle(parent);
+      const room = parent.clientWidth - parseFloat(pcs.paddingLeft) - parseFloat(pcs.paddingRight);
+      if (natural <= room + 0.5) out.push(`chip breaks inside its words though it fits on one line (${Math.round(natural)} of ${Math.round(room)} px): "${(chip.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`);
+    }
     const sel = 'button, a[href], input:not([type=hidden]), textarea, select, [role=button], [role=switch], [role=tab], summary';
     // With a sheet open, only the sheet is in use: the page behind it is not.
     const dialogs = [...document.querySelectorAll('[role=dialog], [role=alertdialog]')];

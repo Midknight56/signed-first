@@ -162,8 +162,10 @@ button.text.addline { align-self: center; }
 .wrapbtns { display: flex; flex-wrap: wrap; gap: var(--sp-m); }
 .wrapbtns > * { flex: 1 1 var(--btn-basis); }
 .wrapbtns > .wide { flex-basis: 100%; }
-.cardhead { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-m); }
-.cardhead > .stack { min-width: 0; flex: 1 1 auto; }
+/* The ... button drops under the chips when they would not fit on one line beside it (12em at the chips' text size), so a
+   chip keeps its words together instead of breaking inside. */
+.cardhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--sp-m); }
+.cardhead > .stack { min-width: 0; flex: 1 1 12em; }
 .prow { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--sp-m); padding: var(--sp-chip-y) 0; border-bottom: var(--line-thin) solid var(--rule); }
 .prow:last-child { border-bottom: 0; }
 .withicon { display: inline-flex; align-items: center; gap: var(--sp-chip-gap); }
