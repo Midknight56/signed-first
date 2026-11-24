@@ -3,8 +3,7 @@
 // Usage: node tools/gates/secrets_gate.mjs [--tokens-file <path>]
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { homedir } from 'node:os';
-import { loadConfig, repoFiles, commitMessages, read, isText, finish, decodeList } from './_common.mjs';
+import { loadConfig, repoFiles, commitMessages, read, isText, finish, decodeList, appCheckTokenFiles } from './_common.mjs';
 
 const { root, config, flag } = loadConfig();
 const ignore = config.secretsIgnore ?? [];
@@ -37,10 +36,9 @@ const CONTENT = [
 const FORBIDDEN_IMPORTS = config.forbidImports ?? ['firebase/storage', 'firebase/functions', 'firebase-storage', 'firebase-functions', 'FirebaseStorage', 'FirebaseFunctions'];
 
 // Debug tokens registered for these projects, read from the private file outside every repo.
-const tokensFile = flag('tokens-file') ?? process.env.APPCHECK_DEBUG_TOKENS_FILE ?? join(homedir(), '.cloudflare', 'buildhybridai-appcheck-debug.local.txt');
-const knownTokens = existsSync(tokensFile)
-  ? [...readFileSync(tokensFile, 'utf8').matchAll(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi)].map((m) => m[0].toLowerCase())
-  : [];
+const tokensFiles = flag('tokens-file')?.split(',') ?? appCheckTokenFiles();
+const knownTokens = tokensFiles.filter((f) => existsSync(f)).flatMap((f) =>
+  [...readFileSync(f, 'utf8').matchAll(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi)].map((m) => m[0].toLowerCase()));
 
 for (const f of files) {
   const lower = f.toLowerCase();

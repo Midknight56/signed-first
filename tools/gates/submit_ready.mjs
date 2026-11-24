@@ -7,7 +7,7 @@ import { join, relative, dirname, resolve, basename, isAbsolute } from 'node:pat
 import { homedir, tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { readText } from './_common.mjs';
+import { readText, appCheckTokenFiles } from './_common.mjs';
 import { runAppGates } from './run-app-gates.mjs';
 
 // ---------- the checks: pure, so a fake input can show each one going red ----------
@@ -381,7 +381,8 @@ async function main() {
   const cfg = JSON.parse(readFileSync(cfgFile, 'utf8'));
   const apps = cfg.apps.filter((a) => !flag('only') || a.name === flag('only'));
   const token = firebaseToken();
-  const tokensFile = cfg.tokensFile ?? join(homedir(), '.cloudflare', 'buildhybridai-appcheck-debug.local.txt');
+  const tokenFiles = appCheckTokenFiles();
+  const tokensFile = tokenFiles[0];
   const rows = [];
   for (const app of apps) {
     const pv = token ? await previewFacts(app, token) : { channelUrl: null, mainNote: 'no Firebase login token' };
@@ -394,7 +395,7 @@ async function main() {
       'firebase config': checkConfig({ ...key, files: served.scripts, found: served.keyFound }),
       'debug tokens': checkTokens(served),
       'release APK': token ? checkApk(await apkFacts(app, token, cfg.apksigner)) : verdict(false, 'no Firebase login token'),
-      'release scan': checkReleaseScan(releaseScanFacts(app, [tokensFile, cfg.iosTokensFile ?? join(homedir(), '.cloudflare', 'buildhybridai-ios-appcheck-debug.local.txt')])),
+      'release scan': checkReleaseScan(releaseScanFacts(app, tokenFiles)),
       'secrets in git': checkSecretsInGit(gf),
       'session trailer': checkSessions(gf),
       'public text': checkPublicText(publicTextFacts(app)),

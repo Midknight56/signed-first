@@ -49,7 +49,7 @@ export function withKitSource(commit, use, extraPaths = []) {
 export function writeKitCopies(source, to) {
   run(process.execPath, ['tools/vendor.mjs', to], { cwd: source });
   const python = interpreter(
-    ['python3', 'python', 'C:/Users/adria/AppData/Local/Programs/Python/Python312/python.exe'],
+    [process.env.PYTHON, 'python3', 'python'].filter(Boolean),
     ['--version'], source,
   );
   run(python, ['android/tools/vendor.py', to], { cwd: source });

@@ -122,3 +122,22 @@ export function holdIfGameUp(name) {
     if (lines) console.log(lines);
   }
 }
+
+/** The private files that list the App Check debug tokens (web, then iOS), never a path in a tracked file:
+ *  APPCHECK_DEBUG_TOKENS_FILE (comma separated) and APPCHECK_IOS_DEBUG_TOKENS_FILE, else "appcheckDebugTokensFiles"
+ *  in kit.local.json at the kit root (git ignores it). Exits with a clear message when neither names one. */
+export function appCheckTokenFiles(kitRoot = process.env.HYBRID_KIT ?? resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')) {
+  const env = [process.env.APPCHECK_DEBUG_TOKENS_FILE, process.env.APPCHECK_IOS_DEBUG_TOKENS_FILE]
+    .filter(Boolean).flatMap((v) => v.split(',')).map((v) => v.trim()).filter(Boolean);
+  if (env.length) return env;
+  // A worktree of the kit reads the file of the main kit folder too.
+  let common = null;
+  try { common = dirname(resolve(kitRoot, execFileSync('git', ['-c', 'safe.directory=*', 'rev-parse', '--git-common-dir'], { cwd: kitRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim())); } catch { /* not a git folder */ }
+  for (const dir of [kitRoot, common].filter(Boolean)) {
+    const local = join(dir, 'kit.local.json');
+    const files = existsSync(local) ? JSON.parse(readFileSync(local, 'utf8')).appcheckDebugTokensFiles ?? [] : [];
+    if (files.length) return files;
+  }
+  console.error('No App Check debug token file named. Set APPCHECK_DEBUG_TOKENS_FILE to the private token file (comma separated for more), or put "appcheckDebugTokensFiles": ["<path>"] in kit.local.json at the kit root (git ignores it).');
+  process.exit(2);
+}

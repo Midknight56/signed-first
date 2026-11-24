@@ -16,9 +16,8 @@
 // Usage: node tools/gates/release_gate.mjs [--platform web,android,ios] [--tokens-file a.txt,b.txt] [--ios-bundle dir] [built folder ...]
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, basename, relative, resolve } from 'node:path';
-import { homedir } from 'node:os';
 import { inflateRawSync } from 'node:zlib';
-import { loadConfig, finish, readText, walk } from './_common.mjs';
+import { loadConfig, finish, readText, walk, appCheckTokenFiles } from './_common.mjs';
 import { runProdGuard } from './prod_guard.mjs';
 
 const { root, config, files, flag } = loadConfig();
@@ -28,8 +27,7 @@ const FAKE_CLASS = /[/.$](Fake|Demo)(Engine|Backend|World|Model|Script)(?=[;$\0.
 const DEBUG_PROVIDER = /DebugAppCheckProviderFactory|AppCheckDebugProvider(?:Factory)?\b/;
 const SHARED_EXT = /\.(json|txt|csv|md|ttf|otf)$/i;
 
-const tokenFiles = (flag('tokens-file') ?? process.env.APPCHECK_DEBUG_TOKENS_FILE
-  ?? ['buildhybridai-appcheck-debug.local.txt', 'buildhybridai-ios-appcheck-debug.local.txt'].map((f) => join(homedir(), '.cloudflare', f)).join(',')).split(',');
+const tokenFiles = flag('tokens-file')?.split(',') ?? appCheckTokenFiles();
 const tokens = [...new Set(tokenFiles.filter((f) => existsSync(f)).flatMap((f) =>
   [...readFileSync(f, 'utf8').matchAll(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi)].map((m) => m[0].toLowerCase())))];
 
