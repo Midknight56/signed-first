@@ -434,11 +434,11 @@ fun SignedExtraScreen(
 /** The lines and their materials, read only (Sign and Signed extra; web: sign.tsx LinesReadOnly). */
 @Composable
 private fun ReadOnlyLines(lines: List<com.midknightltd.signedfirst.logic.Line>, cur: String) {
-    PaperCard(wash = true) {
+    PaperCard(stripe = true) {
         lines.forEach { l ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
                 Column(Modifier.weight(1f)) {
-                    Text(l.work, style = Type.bodyStrong)
+                    Text(l.work, style = Type.rowName)
                     Text(
                         S(
                             "card.lineSub",
@@ -458,7 +458,7 @@ private fun ReadOnlyLines(lines: List<com.midknightltd.signedfirst.logic.Line>, 
                     }
                 }
                 val c = l.calc?.lineCents
-                if (c != null) Text(if (l.credit) Fmt.delta(-kotlin.math.abs(c), cur) else Fmt.money(c, cur), style = Type.body)
+                if (c != null) Text(if (l.credit) Fmt.delta(-kotlin.math.abs(c), cur) else Fmt.money(c, cur), style = Type.money)
             }
         }
     }
