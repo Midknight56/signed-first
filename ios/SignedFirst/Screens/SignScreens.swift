@@ -300,21 +300,20 @@ struct SignedScreen: View {
           Text(o.displayLabel).font(Tokens.title(32)).foregroundStyle(Tokens.ink).accessibilityAddTraits(.isHeader)
           PaperCard(top: true) {
             VStack(spacing: Tokens.pad) {
-              ZStack(alignment: .top) {
-                VStack(spacing: Tokens.pad) {
-                  Text("\(Fmt.delta(o.totals.totalCents, o.rates.currency)), \(Fmt.daysDelta(o.daysAdded))").font(Tokens.money(34)).foregroundStyle(Tokens.ink)
-                    .minimumScaleFactor(0.6).lineLimit(1)
-                    .accessibilityLabel("\(Spoken.money(o.totals.totalCents, o.rates.currency)), \(Fmt.daysDelta(o.daysAdded))")
-                  Text(T("signed.by", ["name": sig.signerName])).font(Tokens.body).foregroundStyle(Tokens.inkSoft)
-                }.padding(.top, Tokens.size.stampRoom)
-                Stamp(time: Fmt.time(sig.signedAtDevice, offsetMinutes: sig.signedZoneOffsetMinutes), date: Fmt.date(sig.signedAtDevice))
-                  .rotationEffect(.degrees(stamped ? -5 : -30))
-                  .scaleEffect(stamped ? 1 : 1.8)
-                  .opacity(stamped ? 1 : 0)
-              }
+              // The stamp sits above the money, never over it: at large text it grows with the words.
+              Stamp(time: Fmt.time(sig.signedAtDevice, offsetMinutes: sig.signedZoneOffsetMinutes), date: Fmt.date(sig.signedAtDevice))
+                .rotationEffect(.degrees(stamped ? -5 : -30))
+                .scaleEffect(stamped ? 1 : 1.8)
+                .opacity(stamped ? 1 : 0)
+                .padding(.vertical, Tokens.gap)
+              Text("\(Fmt.delta(o.totals.totalCents, o.rates.currency)), \(Fmt.daysDelta(o.daysAdded))").font(Tokens.money(34)).foregroundStyle(Tokens.ink)
+                .multilineTextAlignment(.center)
+                .accessibilityLabel("\(Spoken.money(o.totals.totalCents, o.rates.currency)), \(Fmt.daysDelta(o.daysAdded))")
+              Text(T("signed.by", ["name": sig.signerName])).font(Tokens.body).foregroundStyle(Tokens.inkSoft).multilineTextAlignment(.center)
               Perforation().padding(.horizontal, -Tokens.edge)
               Label(saveLine(o), systemImage: Tokens.icon.device).font(Tokens.small).foregroundStyle(Tokens.inkSoft).multilineTextAlignment(.center)
               Text(T("signed.jobNow", ["money": Fmt.money(app.jobNowCents(job), job.currency)])).font(Tokens.money(22)).foregroundStyle(Tokens.ink)
+                .multilineTextAlignment(.center)
               Text(T("signed.recordCode", ["code": Fmt.recordCode(sig.recordHash)])).font(Tokens.small.monospacedDigit()).foregroundStyle(Tokens.inkSoft)
             }
             .frame(maxWidth: .infinity)

@@ -121,8 +121,6 @@ enum Tokens {
     static let textBox: CGFloat = 120
     static let loadingBar: CGFloat = 56
     static let signedCard: CGFloat = 230
-    /// Room above the signed money for the stamp.
-    static let stampRoom: CGFloat = 92
     /// The dash of the line under "Sign here".
     static let signDash: CGFloat = 8
     static let divider: CGFloat = 1

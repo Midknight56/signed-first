@@ -51,8 +51,12 @@ struct SignedFirstApp: App {
     let ink = UIColor(Tokens.ink)
     let nav = UINavigationBarAppearance()
     nav.configureWithTransparentBackground()
-    nav.titleTextAttributes = [.foregroundColor: ink]
-    nav.largeTitleTextAttributes = [.foregroundColor: ink]
+    // The board's titles: Barlow Condensed SemiBold, scaled with the text size like the rest of the page.
+    let condensed = { (size: CGFloat, style: UIFont.TextStyle) -> UIFont in
+      UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(name: Fonts.condensed, size: size) ?? .systemFont(ofSize: size, weight: .semibold))
+    }
+    nav.titleTextAttributes = [.foregroundColor: ink, .font: condensed(20, .headline)]
+    nav.largeTitleTextAttributes = [.foregroundColor: ink, .font: condensed(34, .largeTitle)]
     UINavigationBar.appearance().standardAppearance = nav
     UINavigationBar.appearance().scrollEdgeAppearance = nav
     let tab = UITabBarAppearance()
@@ -127,9 +131,12 @@ struct RootView: View {
     .sheet(isPresented: $nav.showGate) { ModelGateScreen(inSheet: true) }
     .sheet(isPresented: $nav.pickJob) { JobPickerSheet() }
     .fullScreenCover(item: $nav.cover) { cover in
-      switch cover {
-      case .sign(let s): SignFlow(session: s)
-      case .signed(let id): SignedScreen(orderId: id)
+      // A cover is its own window, so the 320 point debug width wraps it too.
+      Narrow {
+        switch cover {
+        case .sign(let s): SignFlow(session: s)
+        case .signed(let id): SignedScreen(orderId: id)
+        }
       }
     }
     // The 18 or older question, once, before the first cloud send on any path (spec B 3.18).
