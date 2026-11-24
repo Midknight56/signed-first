@@ -77,7 +77,8 @@ struct SetupScreen: View {
     NavigationStack {
       Screen {
         // A plain card: red words on the blue wash are 4.39 to 1.
-        if !app.online { PaperCard { ErrorLine(T("setup.noSignal")); Button(T("common.tryAgain")) {}.buttonStyle(.paper(.secondary)) } }
+        // The signal comes back by itself and setup goes on, so the card only says what to do: there is nothing to retry.
+        if !app.online { PaperCard { ErrorLine(T("setup.noSignal")) } }
         Field(label: T("setup.businessName"), text: $form.businessName, limit: 80)
         VStack(alignment: .leading, spacing: Tokens.space.tight) {
           Text(T("setup.currency")).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
@@ -162,6 +163,8 @@ struct ModelGateScreen: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.openURL) private var openURL
   var inSheet: Bool
+  /// Check again was pressed and there is still no model: the line under the button says so, and VoiceOver reads it.
+  @State private var stillNone = false
 
   var body: some View {
     let state = app.gateState
@@ -181,7 +184,15 @@ struct ModelGateScreen: View {
         }.buttonStyle(.paper(.secondary, full: true))
       }
       if state != .ready && state != .missing(.appleIntelligenceOff) {
-        Button(T("common.tryAgain")) { app.refreshGate() }.buttonStyle(.paper(.secondary, full: true))
+        Button(T("common.tryAgain")) {
+          stillNone = false
+          app.refreshGate()
+          stillNone = app.gateState != .ready
+          if stillNone { UIAccessibility.post(notification: .announcement, argument: T("gate.stillNone")) }
+        }.buttonStyle(.paper(.secondary, full: true))
+        if stillNone && state != .ready {
+          Text(T("gate.stillNone")).font(Tokens.body).foregroundStyle(Tokens.inkSoft).accessibilityIdentifier("gate.still_none")
+        }
       }
       Button(T("common.continue")) { dismiss() }.buttonStyle(.paper(.primary, full: true))
     }
