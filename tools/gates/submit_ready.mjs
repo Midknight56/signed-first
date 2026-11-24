@@ -62,12 +62,33 @@ export function releaseEnv(text) {
 export const RELEASE_DROP = /DEBUG_TOKEN|TEST_MODEL|USE_EMULATORS/;
 
 /** The release APK exists and its signing SHA-1 is registered on the Firebase Android app. */
-export function checkApk({ apk, exists, sha1, registered, error }) {
+export function checkApk({ apk, exists, sha1, registered, error, kept }) {
+  if (kept?.stale) return verdict(false, `${apk}: stale, ${kept.note}`);
   if (!exists) return verdict(false, `${apk}: not built`);
   if (!sha1) return verdict(false, `apksigner gave no SHA-1${error ? ': ' + error : ''}`);
   if (!registered) return verdict(false, `APK SHA-1 ${sha1}; Firebase SHA-1 list not read${error ? ': ' + error : ''}`);
   const ok = registered.includes(sha1);
-  return verdict(ok, `APK SHA-1 ${sha1} ${ok ? 'is' : 'is NOT'} among ${registered.length} registered (${registered.join(', ') || 'none'})`);
+  return verdict(ok, `${kept ? `${apk} (${kept.note}): ` : ''}APK SHA-1 ${sha1} ${ok ? 'is' : 'is NOT'} among ${registered.length} registered (${registered.join(', ') || 'none'})`);
+}
+
+/**
+ * The kept release APK for an app: `<dir>/<name>-<version>-<commit>.apk` (the file that gets uploaded).
+ * `files` are the names in the folder; `head` is the full origin/main commit; `changedSince(commit)` lists the files
+ * changed from that commit to head. A file for head is current. An older one is stale unless only docs changed since.
+ * Returns { file, commit, stale, note } or null when no kept file has this app's name.
+ */
+export function pickReleaseApk({ name, files, head, changedSince }) {
+  const mine = files.map((f) => ({ f, m: f.match(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-(\\d[\\w.]*)-([0-9a-f]{7,40})\\.apk$`)) }))
+    .filter((x) => x.m).map((x) => ({ file: x.f, commit: x.m[2] }));
+  if (!mine.length) return null;
+  const current = mine.find((x) => head.startsWith(x.commit));
+  if (current) return { ...current, stale: false, note: `built from origin/main ${current.commit}` };
+  const code = (c) => (changedSince(c) ?? null)?.filter((f) => !f.startsWith('docs/') && !/\.md$/i.test(f));
+  const ranked = mine.map((x) => ({ ...x, code: code(x.commit) })).filter((x) => x.code).sort((a, b) => a.code.length - b.code.length);
+  const best = ranked[0];
+  if (!best) return { ...mine[0], stale: true, note: `no kept APK is from a commit on origin/main ${head.slice(0, 7)}` };
+  if (!best.code.length) return { ...best, stale: false, note: `built from ${best.commit}; only docs changed up to origin/main ${head.slice(0, 7)}` };
+  return { ...best, stale: true, note: `built from ${best.commit}; ${best.code.length} app files changed up to origin/main ${head.slice(0, 7)} (${best.code.slice(0, 3).join(', ')})` };
 }
 
 const SECRET = /(^|\/)\.env(\.(?!example$|sample$)[^/]*)?$|\.(jks|keystore|p8|p12)$/i;
@@ -263,6 +284,19 @@ function removeWorktree(repo, tmp) {
   try { git(repo, ['worktree', 'prune']); } catch { /* nothing to prune */ }
 }
 
+/**
+ * The served files one file names: assets/ names from the site root, and, inside a file under assets/, a name
+ * relative to its own folder ("./firebase-<hash>.js": Vite writes lazy chunks as import(`./name.js`)).
+ */
+export function scriptLinks(path, body) {
+  const links = [...body.matchAll(/assets\/[\w.-]+\.(?:js|css|json)/g)].map((m) => m[0]);
+  if (path.startsWith('assets/')) {
+    const folder = path.slice(0, path.lastIndexOf('/') + 1);
+    for (const m of body.matchAll(/(?<![\w/.:-])\.\/([\w.-]+\.(?:js|css|json))(?=[`'"])/g)) links.push(folder + m[1]);
+  }
+  return [...new Set(links)];
+}
+
 async function tokenFacts(url, tokensFile, apiKey = null) {
   const tokens = existsSync(tokensFile)
     ? [...readFileSync(tokensFile, 'utf8').matchAll(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi)].map((m) => m[0].toLowerCase())
@@ -283,14 +317,22 @@ async function tokenFacts(url, tokensFile, apiKey = null) {
     const lower = body.toLowerCase();
     for (const t of tokens) if (lower.includes(t)) hits.push(`${t.slice(0, 8)}… in /${path}`);
     if (path === '' || path.endsWith('.js')) { scripts++; if (apiKey && body.includes(apiKey)) keyFound.push(`/${path}`); }
-    for (const m of body.matchAll(/assets\/[\w.-]+\.(?:js|css|json)/g)) if (!seen.has(m[0])) { seen.add(m[0]); queue.push(m[0]); }
+    for (const link of scriptLinks(path, body)) if (!seen.has(link)) { seen.add(link); queue.push(link); }
   }
   return { files, tokensKnown: tokens.length, hits, keyFound, scripts };
 }
 
-async function apkFacts(app, token, apksigner) {
-  const apk = join(app.repo, 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
-  const out = { apk: relative(app.repo, apk).split('\\').join('/'), exists: existsSync(apk), sha1: null, registered: null, error: '' };
+async function apkFacts(app, token, apksigner, releaseApkDir) {
+  // The kept file in releaseApkDir (the one that gets uploaded) comes first; the build folder is the fallback.
+  let apk = join(app.repo, 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
+  let kept = null;
+  if (releaseApkDir && existsSync(releaseApkDir)) {
+    const head = git(app.repo, ['rev-parse', 'origin/main']).trim();
+    const changedSince = (c) => { try { return git(app.repo, ['diff', '--name-only', c, head]).split('\n').filter(Boolean); } catch { return null; } };
+    kept = pickReleaseApk({ name: basename(app.repo), files: readdirSync(releaseApkDir), head, changedSince });
+    if (kept) apk = join(releaseApkDir, kept.file);
+  }
+  const out = { apk: kept ? `${basename(releaseApkDir)}/${kept.file}` : relative(app.repo, apk).split('\\').join('/'), exists: existsSync(apk), sha1: null, registered: null, error: '', kept };
   if (!out.exists) return out;
   // apksigner is a .bat on Windows, so it runs through the shell with both paths quoted.
   const r = spawnSync(`"${apksigner}" verify --print-certs "${apk}"`, { shell: true, encoding: 'utf8', timeout: 120000 });
@@ -394,7 +436,7 @@ async function main() {
       'preview is main': checkPreview(pv),
       'firebase config': checkConfig({ ...key, files: served.scripts, found: served.keyFound }),
       'debug tokens': checkTokens(served),
-      'release APK': token ? checkApk(await apkFacts(app, token, cfg.apksigner)) : verdict(false, 'no Firebase login token'),
+      'release APK': token ? checkApk(await apkFacts(app, token, cfg.apksigner, cfg.releaseApkDir)) : verdict(false, 'no Firebase login token'),
       'release scan': checkReleaseScan(releaseScanFacts(app, tokenFiles)),
       'secrets in git': checkSecretsInGit(gf),
       'session trailer': checkSessions(gf),

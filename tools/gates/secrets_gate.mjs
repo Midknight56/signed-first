@@ -17,6 +17,11 @@ const TRACE_WORDS = decodeList('WyJjbGF1ZGUiLCJhbnRocm9waWMiLCJjb2RleCIsImNoYXRn
 const TRACE_FILES = decodeList('WyJjbGF1ZGUubWQiLCJhZ2VudHMubWQiLCJnZW1pbmkubWQiLCIuY2xhdWRlLyIsIi5jb2RleC8iLCIuZ2VtaW5pLyIsIi5jdXJzb3IvIiwiLmFpZGVyIiwiLndpbmRzdXJmIl0=');
 const traceRe = new RegExp(`\\b(${TRACE_WORDS.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')).join('|')})\\b`, 'i');
 
+// Content credentials: a C2PA manifest, kept in a JUMBF box (a "jumb" box whose first child is a "jumd" box). It names
+// the tool that made a picture, PDF or font and carries the maker's signature. Words kept encoded, as above.
+const CREDENTIAL_WORDS = decodeList('WyJjMnBhIiwianVtYmYiLCJjb20uYW50aHJvcGljIl0=');
+const JUMBF_BOX = /jumb[\s\S]{4}jumd/;
+
 const SECRET_FILES = [
   [/(^|\/)\.env($|\.)/i, (f) => !/\.env\.example$/i.test(f), 'an env file'],
   [/\.(keystore|jks|p8|p12|pem|key|mobileprovision)$/i, () => true, 'a key or keystore'],
@@ -47,7 +52,15 @@ for (const f of files) {
     if (hit) problems.push(`${f}: a tool trace file`);
   }
   for (const [re, keep, what] of SECRET_FILES) if (re.test(f) && keep(f)) problems.push(`${f}: ${what}`);
-  if (self.has(f) || !isText(f)) continue;
+  if (self.has(f)) continue;
+  // Every file, binary too (pictures, PDFs, fonts): read as bytes.
+  let bytes = '';
+  try { bytes = readFileSync(join(root, f)).toString('latin1'); } catch { /* a removed file */ }
+  const lowerBytes = bytes.toLowerCase();
+  if (CREDENTIAL_WORDS.some((w) => lowerBytes.includes(w)) || JUMBF_BOX.test(bytes)) {
+    problems.push(`${f}: content credentials (C2PA or JUMBF metadata that names the tool that made the file); remove the block`);
+  }
+  if (!isText(f)) continue;
   const text = read(root, f);
   for (const [re, what] of CONTENT) if (re.test(text)) problems.push(`${f}: ${what}`);
   const lowerText = text.toLowerCase();
