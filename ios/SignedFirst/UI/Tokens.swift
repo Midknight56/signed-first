@@ -107,6 +107,8 @@ enum Tokens {
     static let button: CGFloat = 52
     static let cardTop: CGFloat = 6
     static let cardY: CGFloat = 14
+    /// The board's square icon button beside a block of text (Edit on the client card).
+    static let iconSquare: CGFloat = 48
     static let book = CGSize(width: 96, height: 72)
     static let bookBox = CGSize(width: 110, height: 86)
     static let bookLine = CGSize(width: 60, height: 2)

@@ -58,7 +58,7 @@ struct PriceCardScreen: View {
             PaperCard(wash: true) { Text(T("card.waitingSignal")).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink) }
               .accessibilityIdentifier("card-waiting")
           }
-          lines(o)
+          page(o, job)
           ForEach(Array(LeftOutGroup.groups(o).enumerated()), id: \.offset) { i, g in
             Button { sheet = .leftOut(group: i) } label: {
               Text(g.title).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
@@ -71,15 +71,12 @@ struct PriceCardScreen: View {
             }.buttonStyle(.paper(.secondary, full: true))
           }
           if !o.lines.isEmpty {
-            totals(o)
-            daysStepper(o)
             forClient(o, job)
             checksStrip(o)
           }
           if app.ratesAreStale(o) {
             Button(T("card.reviewRates")) { app.reviewNewRates(o) }.buttonStyle(.paper(.secondary))
           }
-          Button(T("card.clientNo")) { declineSpan = app.begin("decline"); confirmDecline = true }.buttonStyle(.paper(.text, full: true))
         }
       }
       .safeAreaInset(edge: .bottom) {
@@ -88,15 +85,10 @@ struct PriceCardScreen: View {
       }
       .navigationTitle(app.title(o))
       .navigationBarTitleDisplayMode(.inline)
+      // A task screen: no tab bar, the next step is pinned at the bottom.
+      .toolbar(.hidden, for: .tabBar)
       .toolbar {
-        ToolbarItem(placement: .topBarTrailing) { SyncChip() }
-        ToolbarItem(placement: .topBarTrailing) {
-          Menu {
-            Button(T("card.deleteDraft"), role: .destructive) { confirmDelete = true }
-            Button(T("card.startAgain")) { startAgain(o, job) }
-          } label: { Image(systemName: Tokens.icon.more).frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
-            .accessibilityLabel("More")
-        }
+        SyncChipItem()
       }
       .sheet(item: $sheet) { s in sheetView(s, o, job) }
       .confirmationDialog(T("card.declineConfirm"), isPresented: $confirmDecline, titleVisibility: .visible) {
@@ -135,18 +127,35 @@ struct PriceCardScreen: View {
   // MARK: Parts
 
   private func header(_ o: OrderRecord, _ job: JobRecord) -> some View {
-    VStack(alignment: .leading, spacing: Tokens.space.tight) {
-      Text(app.title(o)).font(Tokens.title(28)).foregroundStyle(Tokens.ink)
-      HStack {
-        Text(job.name).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
-        Spacer()
-        if let src = o.draftSource, src != .HAND, src != .WAITING {
-          SourceChip(source: src == .ON_DEVICE ? .onDevice : .inCloud, unknown: src == .UNKNOWN, facts: app.lastChip[o.id])
-        } else if o.draftSource == .HAND {
-          SourceChip(source: .byApp, typed: true)
+    Text(app.title(o)).font(Tokens.title(32)).foregroundStyle(Tokens.ink).accessibilityAddTraits(.isHeader)
+  }
+
+  /// The change order page, as the board draws it: where it came from and the menu, the lines, Add a line, the
+  /// totals between perforations, the total and the days.
+  private func page(_ o: OrderRecord, _ job: JobRecord) -> some View {
+    PaperCard(top: true) {
+      HStack(alignment: .top, spacing: Tokens.gap) {
+        VStack(alignment: .leading, spacing: Tokens.space.tight) {
+          if let src = o.draftSource, src != .HAND, src != .WAITING {
+            SourceChip(source: src == .ON_DEVICE ? .onDevice : .inCloud, unknown: src == .UNKNOWN, facts: app.lastChip[o.id])
+          } else if o.draftSource == .HAND {
+            SourceChip(source: .byApp, typed: true)
+          }
+          Text(job.name).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
         }
+        Spacer(minLength: 0)
+        Menu {
+          Button(T("card.deleteDraft"), role: .destructive) { confirmDelete = true }
+          Button(T("card.startAgain")) { startAgain(o, job) }
+        } label: { IconSquare(icon: Tokens.icon.more) }
+          .accessibilityLabel("More")
       }
-      Perforation().padding(.top, Tokens.space.perforationGap)
+      lines(o)
+      if !o.lines.isEmpty {
+        Perforation().padding(.horizontal, -Tokens.edge)
+        totals(o)
+        daysStepper(o)
+      }
     }
   }
 
@@ -202,23 +211,25 @@ struct PriceCardScreen: View {
       Text(T("card.empty")).font(Tokens.body).foregroundStyle(Tokens.inkSoft)
     }
     ForEach(Array(o.lines.enumerated()), id: \.element.id) { _, l in
+      Rectangle().fill(Tokens.rule).frame(height: Tokens.line.hair)
       LineCard(order: o, line: l, onNeed: { need in
         if need == "confirm" { sheet = .price(lineId: l.id) } else { nav.home.append(.line(orderId: o.id, lineId: l.id)) }
       }, onOpen: { nav.home.append(.line(orderId: o.id, lineId: l.id)) })
     }
-    Button(T("card.addLine")) { nav.home.append(.line(orderId: o.id, lineId: nil)) }.buttonStyle(.paper(.secondary))
+    Button { nav.home.append(.line(orderId: o.id, lineId: nil)) } label: { Label(T("card.addLine"), systemImage: Tokens.icon.add) }
+      .buttonStyle(.paper(.text)).frame(maxWidth: .infinity)
   }
 
   private func totals(_ o: OrderRecord) -> some View {
     let c = o.rates.currency
     let t = o.totals
-    return PaperCard {
+    return VStack(alignment: .leading, spacing: Tokens.pad) {
       totalRow(T("card.labour"), Fmt.money(t.labourCents, c))
       totalRow(T("card.materials"), Fmt.money(t.materialsCents, c))
       totalRow(T("card.markup", ["pct": Fmt.percent(o.rates.markupBp)]), Fmt.money(t.markupCents, c))
       totalRow(T("card.subtotal"), Fmt.money(t.subtotalCents, c))
-      totalRow(T("card.taxLine", ["label": o.rates.taxLabel, "pct": Fmt.percent(o.rates.taxBp)]), Fmt.money(t.taxCents, c))
-      Rectangle().fill(Tokens.rule).frame(height: Tokens.line.rule)
+      totalRow(T("card.taxLine", ["label": o.rates.taxLabel, "pct": Fmt.percent(o.rates.taxBp)]), Fmt.money(t.taxCents, c), last: true)
+      Perforation().padding(.horizontal, -Tokens.edge)
       HStack {
         Text(T("card.total")).font(Tokens.title(22)).foregroundStyle(Tokens.ink)
         Spacer()
@@ -228,19 +239,23 @@ struct PriceCardScreen: View {
     }
   }
 
-  private func totalRow(_ k: String, _ v: String) -> some View {
-    HStack { Text(k).font(Tokens.body).foregroundStyle(Tokens.inkSoft); Spacer(); Text(v).font(Tokens.money(17)).foregroundStyle(Tokens.ink) }
+  /// A total's words at the left and the money at the right, a rule under each but the last.
+  private func totalRow(_ k: String, _ v: String, last: Bool = false) -> some View {
+    VStack(spacing: Tokens.pad) {
+      HStack { Text(k).font(Tokens.body).foregroundStyle(Tokens.inkSoft); Spacer(); Text(v).font(Tokens.money(17)).foregroundStyle(Tokens.ink) }
+      if !last { Rectangle().fill(Tokens.rule).frame(height: Tokens.line.hair) }
+    }
   }
 
   private func daysStepper(_ o: OrderRecord) -> some View {
     HStack {
       Text(T("card.days")).font(Tokens.body).foregroundStyle(Tokens.ink)
       Spacer()
-      Button { setDays(o, o.daysAdded - 1) } label: { Image(systemName: Tokens.icon.minus).frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
-        .buttonStyle(.paper(.secondary)).disabled(o.daysAdded <= 0).accessibilityLabel("Fewer days")
+      Button { setDays(o, o.daysAdded - 1) } label: { IconSquare(icon: Tokens.icon.minus) }
+        .buttonStyle(.plain).disabled(o.daysAdded <= 0).accessibilityLabel("Fewer days")
       Text("\(o.daysAdded)").font(Tokens.money(22)).foregroundStyle(Tokens.ink).frame(minWidth: Tokens.size.daysValue)
-      Button { setDays(o, o.daysAdded + 1) } label: { Image(systemName: Tokens.icon.plus).frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
-        .buttonStyle(.paper(.secondary)).disabled(o.daysAdded >= 60).accessibilityLabel("More days")
+      Button { setDays(o, o.daysAdded + 1) } label: { IconSquare(icon: Tokens.icon.plus) }
+        .buttonStyle(.plain).disabled(o.daysAdded >= 60).accessibilityLabel("More days")
     }
   }
 
@@ -252,12 +267,14 @@ struct PriceCardScreen: View {
 
   private func forClient(_ o: OrderRecord, _ job: JobRecord) -> some View {
     PaperCard {
-      SectionTitle(T("card.forClient"))
-      if let note = o.note {
-        HStack {
+      HStack(alignment: .center) {
+        SectionTitle(T("card.forClient"))
+        Spacer(minLength: Tokens.pad)
+        if let note = o.note {
           SourceChip(source: note.introSource == .ON_DEVICE ? .onDevice : .byApp, typed: note.introSource == .TYPED, facts: app.lastChip[o.id + ".intro"])
-          Spacer()
         }
+      }
+      if let note = o.note {
         if editingIntro {
           Field(label: T("card.forClient"), text: $introText, axis: .vertical, error: introError ? T("card.introFail") : nil)
           FlowRow {
@@ -268,8 +285,8 @@ struct PriceCardScreen: View {
           Text(note.intro).font(Tokens.body).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true)
           FlowRow {
             Button(T("job.writeAgain")) { app.ai.scheduleIntro(o, force: true) }.buttonStyle(.paper(.secondary)).disabled(!app.ai.deviceReady)
-            Button { introText = note.intro; editingIntro = true } label: { Image(systemName: Tokens.icon.edit).frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
-              .buttonStyle(.paper(.secondary)).accessibilityLabel("Edit the introduction")
+            Button { introText = note.intro; editingIntro = true } label: { IconSquare(icon: Tokens.icon.edit, size: Tokens.size.iconSquare) }
+              .buttonStyle(.plain).accessibilityLabel("Edit the introduction")
           }
         }
         // The two fixed sentences are written by code: no model and no hand edit can change them.
@@ -294,9 +311,9 @@ struct PriceCardScreen: View {
   }
 
   @ViewBuilder private func checksStrip(_ o: OrderRecord) -> some View {
-    VStack(alignment: .leading, spacing: Tokens.pad) {
+    FlowRow {
       let approved = o.detailsApprovedRevision == o.draftRevision
-      Button { sheet = .details } label: { Chip(text: approved ? T("card.detailsChecked") : T("card.checkDetails"), icon: approved ? Tokens.icon.done : nil, style: approved ? .pencil : .copy) }
+      Button { sheet = .details } label: { Chip(text: approved ? T("card.detailsChecked") : T("card.checkDetails"), icon: approved ? Tokens.icon.done : Tokens.icon.check, style: approved ? .pencil : .outline) }
         .buttonStyle(.plain)
         .frame(minHeight: Tokens.touch, alignment: .leading)
       readerChip(o)
@@ -375,10 +392,12 @@ struct PriceCardScreen: View {
           Text(blocker).font(Tokens.small).foregroundStyle(Tokens.stamp).fixedSize(horizontal: false, vertical: true)
         }
       }
+      Button(T("card.clientNo")) { declineSpan = app.begin("decline"); confirmDecline = true }.buttonStyle(.paper(.text, full: true))
     }
+    // The board's task bar: padding 12 16, the surface colour, a rule on top.
     .padding(.horizontal, Tokens.edge)
-    .padding(.vertical, Tokens.pad)
-    .background(Tokens.paper)
+    .padding(.top, Tokens.gap)
+    .background(Tokens.sheet)
     .overlay(alignment: .top) { Rectangle().fill(Tokens.rule).frame(height: Tokens.line.hair) }
   }
 
@@ -466,7 +485,7 @@ struct LineCard: View {
   var body: some View {
     let c = order.rates.currency
     Button(action: onOpen) {
-      PaperCard {
+      VStack(alignment: .leading, spacing: Tokens.space.tight) {
         HStack(alignment: .top, spacing: Tokens.pad) {
           VStack(alignment: .leading, spacing: Tokens.space.tight) {
             Text("\(line.credit ? "\(T("line.take")): " : "")\(line.work)").font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)

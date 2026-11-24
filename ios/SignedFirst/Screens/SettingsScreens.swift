@@ -20,7 +20,7 @@ struct SettingsScreen: View {
       if let url = Privacy.url { Link(destination: url) { row(T("settings.privacy"), Tokens.icon.privacy) }.buttonStyle(.plain) }
     }
     .navigationTitle(T("settings.title"))
-    .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    .toolbar { SyncChipItem() }
   }
 
   private func link(_ r: SettingsRoute, _ key: String, _ icon: String) -> some View {
@@ -78,7 +78,7 @@ struct ModelsScreen: View {
     }
     .navigationTitle(T("settings.models"))
     .navigationBarTitleDisplayMode(.inline)
-    .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    .toolbar { SyncChipItem() }
     .alert(T("models.age"), isPresented: $asking) {
       Button(T("common.yes")) { app.saveAdult(true) }
       Button(T("common.no"), role: .cancel) { app.saveAdult(false) }
@@ -157,7 +157,7 @@ struct AccountScreen: View {
     }
     .navigationTitle(T(Self.titleKey))
     .navigationBarTitleDisplayMode(.inline)
-    .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    .toolbar { SyncChipItem() }
     // Web more.tsx: that Google account already has its own jobs; this device keeps its own sign in.
     .sheet(isPresented: $used) {
       VStack(alignment: .leading, spacing: Tokens.gap) {
@@ -231,7 +231,7 @@ struct WhatGoesUpScreen: View {
     .navigationTitle(T("wgu.title"))
     .logView("what_goes_up_view")
     .navigationBarTitleDisplayMode(.inline)
-    .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    .toolbar { SyncChipItem() }
     .sheet(item: $open) { s in
       ScrollView {
         VStack(alignment: .leading, spacing: Tokens.gap) {
@@ -374,7 +374,7 @@ struct LedgerScreen: View {
     }
     .navigationTitle(T("ledger.title"))
     .logView("ledger_view")
-    .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    .toolbar { SyncChipItem() }
     .task { await load() }
     .sheet(item: Binding(get: { showRuns.map { RunsKey(id: $0) } }, set: { showRuns = $0?.id })) { k in
       let list = Array(entries.filter { $0.feature == k.id }.suffix(20).reversed())
@@ -439,7 +439,7 @@ struct DeleteScreen: View {
     }
     .navigationTitle(T("delete.title"))
     .navigationBarTitleDisplayMode(.inline)
-    .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    .toolbar { SyncChipItem() }
     .confirmationDialog(T("delete.confirm"), isPresented: $second, titleVisibility: .visible) {
       Button(T("delete.go"), role: .destructive) {
         deleting = true

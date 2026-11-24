@@ -165,6 +165,14 @@ struct SourceChip: View {
   }
 }
 
+/// The sync chip at the top right. The bar's glass would wash the chip's own fill (navy read as grey blue in dark),
+/// so the chip draws its pill without it.
+struct SyncChipItem: ToolbarContent {
+  var body: some ToolbarContent {
+    ToolbarItem(placement: .topBarTrailing) { SyncChip() }.sharedBackgroundVisibility(.hidden)
+  }
+}
+
 struct ChipSheet: View {
   var source: AnswerSource
   var unknown = false

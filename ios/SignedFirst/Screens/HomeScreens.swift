@@ -85,7 +85,7 @@ struct HomeScreen: View {
         }
     }
     .navigationTitle(T("home.title"))
-    .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    .toolbar { SyncChipItem() }
     .onAppear {
       pulse = true
       if app.prefs.coachCount < 3, app.business != nil {
@@ -224,7 +224,7 @@ struct JobEditScreen: View {
     .trackSpan("job_create", $span, on: jobId == nil)
     .navigationTitle(existing == nil ? T("jobEdit.titleNew") : T("jobEdit.title"))
     .navigationBarTitleDisplayMode(.inline)
-    .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    .toolbar { SyncChipItem() }
     .confirmationDialog(T("jobEdit.deleteConfirm"), isPresented: $confirmDelete, titleVisibility: .visible) {
       Button(T("common.delete"), role: .destructive) {
         if let job = existing { app.deleteJob(job) }
@@ -360,7 +360,7 @@ struct JobScreen: View {
                      onHand: { ask.answer(.hand) })
       }
       .toolbar {
-        ToolbarItem(placement: .topBarTrailing) { SyncChip() }
+        SyncChipItem()
       }
       .sheet(isPresented: $exporting) { ExportSheet(job: job) }
     } else {

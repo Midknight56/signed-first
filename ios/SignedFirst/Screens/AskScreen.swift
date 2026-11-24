@@ -62,7 +62,7 @@ struct AskScreen: View {
     .trackSpan("extra", $span)
     .navigationTitle(T("ask.title"))
     .navigationBarTitleDisplayMode(.inline)
-    .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    .toolbar { SyncChipItem() }
     .onAppear {
       if text.isEmpty { text = prefill }
       focused = true

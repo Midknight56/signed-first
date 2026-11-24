@@ -63,7 +63,7 @@ struct SignedExtraScreen: View {
       .navigationTitle(app.title(o))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        ToolbarItem(placement: .topBarTrailing) { SyncChip() }
+        SyncChipItem()
         if o.status == .signed {
           ToolbarItem(placement: .topBarTrailing) {
             Menu {

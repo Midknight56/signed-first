@@ -40,7 +40,7 @@ struct PriceBookScreen: View {
       }
     }
     .navigationTitle(T("book.title"))
-    .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    .toolbar { SyncChipItem() }
     .onAppear {
       #if DEBUG
       if Launch.screen == "item", editing == nil { editing = app.book.first }
@@ -305,7 +305,7 @@ struct ClauseScreen: View {
     }
     .navigationTitle(T("settings.clause"))
     .navigationBarTitleDisplayMode(.inline)
-    .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    .toolbar { SyncChipItem() }
     .sheet(item: Binding(get: { preview.map { Wrapper(env: $0) } }, set: { preview = $0?.env })) { w in
       PreviewSheet(envelope: w.env, askText: text, hasDevice: app.ai.deviceReady, feature: .clauseCards,
                    onSend: { edited, always in
