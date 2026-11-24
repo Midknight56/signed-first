@@ -69,7 +69,7 @@ struct SignedExtraScreen: View {
             Menu {
               Button(T("extra.replace")) { if let d = app.startReplace(o) { nav.home.append(.card(d.id)) } }
               Button(T("extra.void"), role: .destructive) { voiding = true }
-            } label: { Image(systemName: Tokens.icon.more).frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
+            } label: { SymbolIcon(Tokens.icon.more).frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
               .accessibilityLabel("More")
           }
         }
@@ -93,7 +93,7 @@ struct SignedExtraScreen: View {
           Button(T("extra.verify")) { verified = app.verify(o) }.buttonStyle(.paper(.secondary))
         }
         if let verified {
-          Label(verified ? T("extra.matches") : T("extra.noMatch"), systemImage: verified ? Tokens.icon.matches : Tokens.icon.noMatch)
+          IconLabel(verified ? T("extra.matches") : T("extra.noMatch"), icon: verified ? Tokens.icon.matches : Tokens.icon.noMatch)
             .font(Tokens.body.weight(.semibold)).foregroundStyle(verified ? Tokens.pencil : Tokens.stamp)
           Hint(T("extra.verifyNote"))
         }

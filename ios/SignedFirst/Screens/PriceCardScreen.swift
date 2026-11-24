@@ -216,7 +216,7 @@ struct PriceCardScreen: View {
         if need == "confirm" { sheet = .price(lineId: l.id) } else { nav.home.append(.line(orderId: o.id, lineId: l.id)) }
       }, onOpen: { nav.home.append(.line(orderId: o.id, lineId: l.id)) })
     }
-    Button { nav.home.append(.line(orderId: o.id, lineId: nil)) } label: { Label(T("card.addLine"), systemImage: Tokens.icon.add) }
+    Button { nav.home.append(.line(orderId: o.id, lineId: nil)) } label: { IconLabel(T("card.addLine"), icon: Tokens.icon.add) }
       .buttonStyle(.paper(.text)).frame(maxWidth: .infinity)
   }
 
@@ -381,7 +381,7 @@ struct PriceCardScreen: View {
           Button { go(fix, o) } label: {
             HStack(spacing: Tokens.pad) {
               Text(blocker).fixedSize(horizontal: false, vertical: true)
-              Image(systemName: Tokens.icon.next)
+              SymbolIcon(Tokens.icon.next)
             }
             .font(Tokens.small).foregroundStyle(Tokens.stamp)
             .frame(maxWidth: .infinity, minHeight: Tokens.touch, alignment: .leading)
@@ -486,19 +486,11 @@ struct LineCard: View {
     let c = order.rates.currency
     Button(action: onOpen) {
       VStack(alignment: .leading, spacing: Tokens.space.tight) {
-        HStack(alignment: .top, spacing: Tokens.pad) {
-          VStack(alignment: .leading, spacing: Tokens.space.tight) {
-            Text("\(line.credit ? "\(T("line.take")): " : "")\(line.work)").font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
-              .multilineTextAlignment(.leading)
-            Text(sub).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
-          }
-          Spacer(minLength: Tokens.pad)
-          if let need = line.needs.first(where: { $0 != "credit" || true }) {
-            Chip(text: needWords(need), style: .copy)
-          } else if let calc = line.calc {
-            Text(Fmt.money(calc.lineCents, c)).font(Tokens.money(18)).foregroundStyle(Tokens.ink)
-              .accessibilityLabel(Spoken.money(calc.lineCents, c))
-          }
+        // The kit ListRow rule: the price sits beside the name only when the name fits on one line; else it drops
+        // under it, so a narrow screen never breaks the name after each word.
+        ViewThatFits(in: .horizontal) {
+          HStack(alignment: .top, spacing: Tokens.pad) { words; Spacer(minLength: Tokens.pad); trailing(c).fixedSize() }
+          VStack(alignment: .leading, spacing: Tokens.space.tight) { words; trailing(c) }
         }
         ForEach(Array(line.materials.enumerated()), id: \.offset) { _, m in
           Text(materialLine(m, c)).font(Tokens.small).foregroundStyle(Tokens.inkSoft).padding(.leading, Tokens.gap)
@@ -513,6 +505,23 @@ struct LineCard: View {
       }
     }
     .buttonStyle(.plain)
+  }
+
+  private var words: some View {
+    VStack(alignment: .leading, spacing: Tokens.space.tight) {
+      Text("\(line.credit ? "\(T("line.take")): " : "")\(line.work)").font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+        .multilineTextAlignment(.leading)
+      Text(sub).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+    }
+  }
+
+  @ViewBuilder private func trailing(_ c: Currency) -> some View {
+    if let need = line.needs.first(where: { $0 != "credit" || true }) {
+      Chip(text: needWords(need), style: .copy)
+    } else if let calc = line.calc {
+      Text(Fmt.money(calc.lineCents, c)).font(Tokens.money(18)).foregroundStyle(Tokens.ink)
+        .accessibilityLabel(Spoken.money(calc.lineCents, c))
+    }
   }
 
   private var sub: String { Self.sub(line, app) }

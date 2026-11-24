@@ -51,7 +51,7 @@ struct HomeScreen: View {
         HStack {
           SectionTitle(T("home.jobs"))
           Spacer()
-          Button { nav.home.append(.jobEdit(id: nil, thenAsk: false)) } label: { Label(T("home.newJob"), systemImage: Tokens.icon.add) }
+          Button { nav.home.append(.jobEdit(id: nil, thenAsk: false)) } label: { IconLabel(T("home.newJob"), icon: Tokens.icon.add) }
             .buttonStyle(.paper(.text))
         }
         if jobs.isEmpty {
@@ -71,7 +71,7 @@ struct HomeScreen: View {
     }
     .background(Tokens.paper)
     .safeAreaInset(edge: .bottom) {
-      Button { newExtra() } label: { Label(T("home.newExtra"), systemImage: Tokens.icon.add) }
+      Button { newExtra() } label: { IconLabel(T("home.newExtra"), icon: Tokens.icon.add) }
         .buttonStyle(.paper(.primary, full: true))
         .padding(Tokens.edge)
         .background(Tokens.paper)
@@ -135,7 +135,7 @@ struct JobRow: View {
           if job.status == .closed { Chip(text: T("job.closed"), style: .wash) }
         }
         Spacer(minLength: Tokens.pad)
-        Image(systemName: Tokens.icon.open).font(Tokens.small.weight(.semibold)).foregroundStyle(Tokens.inkSoft).accessibilityHidden(true)
+        SymbolIcon(Tokens.icon.open).font(Tokens.small.weight(.semibold)).foregroundStyle(Tokens.inkSoft).accessibilityHidden(true)
       }
     }
   }
@@ -323,13 +323,13 @@ struct JobScreen: View {
               .font(Tokens.small).foregroundStyle(Tokens.inkSoft)
           }
           // One filled button; the other two share a row and wrap at large text.
-          Button { nav.home.append(.ask(jobId: job.id, prefill: "")) } label: { Label(T("job.newExtra"), systemImage: Tokens.icon.add) }
+          Button { nav.home.append(.ask(jobId: job.id, prefill: "")) } label: { IconLabel(T("job.newExtra"), icon: Tokens.icon.add) }
             .buttonStyle(.paper(.primary, full: true))
           WrapRow {
             Button { runSummary(job) } label: {
               if summaryBusy { ProgressView() } else { Text(T("job.jobSummary")) }
             }.buttonStyle(.paper(.secondary, full: true)).disabled(r.signedCount < 1 || summaryBusy)
-            Button { exporting = true } label: { Label(T("job.export"), systemImage: Tokens.icon.share) }.buttonStyle(.paper(.secondary, full: true))
+            Button { exporting = true } label: { IconLabel(T("job.export"), icon: Tokens.icon.share) }.buttonStyle(.paper(.secondary, full: true))
           }
         }
         if let s = job.summary {

@@ -30,10 +30,10 @@ struct SettingsScreen: View {
 
   private func row(_ title: String, _ icon: String) -> some View {
     HStack(spacing: Tokens.gap) {
-      Image(systemName: icon).frame(width: Tokens.size.settingsIcon).foregroundStyle(Tokens.ink)
+      SymbolIcon(icon).frame(width: Tokens.size.settingsIcon).foregroundStyle(Tokens.ink)
       Text(title).font(Tokens.body).foregroundStyle(Tokens.ink)
       Spacer()
-      Image(systemName: Tokens.icon.next).font(.footnote).foregroundStyle(Tokens.inkSoft)
+      SymbolIcon(Tokens.icon.next).font(.footnote).foregroundStyle(Tokens.inkSoft)
     }
     .padding(Tokens.gap)
     .frame(minHeight: Tokens.touch)
@@ -302,13 +302,13 @@ struct WhatGoesUpScreen: View {
   @ViewBuilder private var sync: some View {
     PaperCard {
       ForEach(["wgu.sync.jobs", "wgu.sync.client", "wgu.sync.signed", "wgu.sync.book"], id: \.self) { k in
-        Label(T(k), systemImage: Tokens.icon.syncing).font(Tokens.body).foregroundStyle(Tokens.ink)
+        IconLabel(T(k), icon: Tokens.icon.syncing).font(Tokens.body).foregroundStyle(Tokens.ink)
       }
     }
     PaperCard(wash: true) {
-      Label(T("wgu.sync.local"), systemImage: Tokens.icon.thisPhone).font(Tokens.body).foregroundStyle(Tokens.ink)
+      IconLabel(T("wgu.sync.local"), icon: Tokens.icon.thisPhone).font(Tokens.body).foregroundStyle(Tokens.ink)
       let n = app.journal.filter { $0.state == .local || $0.state == .pending }.count
-      Label("\(T("wgu.sync.pending")): \(n)", systemImage: Tokens.icon.waiting).font(Tokens.body).foregroundStyle(Tokens.ink)
+      IconLabel("\(T("wgu.sync.pending")): \(n)", icon: Tokens.icon.waiting).font(Tokens.body).foregroundStyle(Tokens.ink)
     }
   }
 }
