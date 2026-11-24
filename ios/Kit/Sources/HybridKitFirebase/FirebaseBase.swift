@@ -36,7 +36,10 @@ public enum FirebaseBase {
       #endif
     case .appAttest: AppCheck.setAppCheckProviderFactory(AppAttestFactory())
     }
+    // Read before Firebase writes into the data folder.
+    let firstStart = FreshInstall.firstStart()
     FirebaseApp.configure()
+    signOutKeptUser(firstStart: firstStart)
 
     Firestore.firestore().settings = firestoreSettings()
 
@@ -45,6 +48,15 @@ public enum FirebaseBase {
     rcSettings.minimumFetchInterval = 3600
     config.configSettings = rcSettings
     config.setDefaults(remoteDefaults.mapValues { $0 as NSObject })
+  }
+
+  /// A reinstall keeps the last install's anonymous sign in (the keychain survives it). This new setup must not sync
+  /// to that install's record, so it gets a new anonymous user at `signInQuietly()`.
+  static func signOutKeptUser(firstStart: Bool) {
+    let user = Auth.auth().currentUser
+    guard FreshInstall.shouldSignOut(firstStart: firstStart, hasUser: user != nil,
+                                     isAnonymous: user?.isAnonymous ?? false) else { return }
+    try? Auth.auth().signOut()
   }
 
   static func firestoreSettings() -> FirestoreSettings {
