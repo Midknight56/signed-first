@@ -85,6 +85,28 @@ class CloudQueueTest {
         assertEquals(listOf(15_000L, 30_000L, 60_000L, 120_000L, 240_000L, 480_000L, 900_000L, 900_000L), waits)
     }
 
+    // A model that is busy or slow is skipped on the next try, in the config's order, wrapping at the end; before, the
+    // job kept the same model, so a busy first model left it waiting and never reached the next one.
+    @Test fun exponentialBackoffMovesToTheNextModelOnTimeoutAndBusyAndWraps() {
+        val p = ExponentialBackoff(random = Random(1), jitterMs = 0)
+        var job = CloudJob("j", "k")
+        job = p.afterFailure(job, KitFailure(FailureKind.TIMEOUT), 3, 0)
+        assertEquals(1, job.modelIndex)
+        assertEquals(JobStatus.WAITING, job.status)
+        job = p.afterFailure(job, KitFailure(FailureKind.SERVER_BUSY), 3, 0)
+        assertEquals(2, job.modelIndex)
+        job = p.afterFailure(job, KitFailure(FailureKind.TIMEOUT), 3, 0)
+        assertEquals(0, job.modelIndex)
+        assertEquals(3, job.tries)
+    }
+
+    @Test fun exponentialBackoffStillCapsTriesOnTimeouts() {
+        val p = ExponentialBackoff(random = Random(1), jitterMs = 0, failAfterTries = 2)
+        var job = p.afterFailure(CloudJob("j", "k"), KitFailure(FailureKind.TIMEOUT), 3, 0)
+        job = p.afterFailure(job, KitFailure(FailureKind.TIMEOUT), 3, 0)
+        assertEquals(JobStatus.FAILED, job.status)
+    }
+
     @Test fun exponentialBackoffStepsAfterTwo429sThenWaitsForTheNextHour() {
         val p = ExponentialBackoff(random = Random(1), jitterMs = 0)
         val q = KitFailure(FailureKind.RATE_LIMITED)

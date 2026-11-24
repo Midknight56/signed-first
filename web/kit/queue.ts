@@ -201,6 +201,11 @@ export function createCloudQueue(o: {
         }
       }
       if (err.retryAfterMs !== null && !(spentNow && modelIndex !== before)) wait = Math.max(wait, err.retryAfterMs);
+    } else if (kind === 'server_busy' || kind === 'timeout') {
+      // Busy past its quick retries, or too slow: the next try uses the next model in the config's order, wrapping at the
+      // end. Before, the job kept a busy first model and never reached the next one. maxAttempts still caps the tries.
+      modelIndex = (modelIndex + 1) % Math.max(1, o.modelCount(job.feature));
+      quotaHits = 0;
     }
     if (attempts >= p.maxAttempts) {
       await finish(job, { status: 'failed', attempts, modelIndex, quotaHits, lastError: kind, nextTryAt: null });

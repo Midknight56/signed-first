@@ -86,9 +86,13 @@ class ExponentialBackoff(
                 updatedAt = nowMs,
             )
         }
+        // Busy past its quick retries, or too slow: the next try uses the next model in the config's order, wrapping at
+        // the end. Before, the job kept a busy first model and never reached the next one. failAfterTries still caps it.
+        val busyOrSlow = failure.kind == FailureKind.SERVER_BUSY || failure.kind == FailureKind.TIMEOUT
         return job.copy(
             tries = tries,
             status = JobStatus.WAITING,
+            modelIndex = if (busyOrSlow) (job.modelIndex + 1) % maxOf(1, modelCount) else job.modelIndex,
             quotaHits = 0,
             nextTryAt = nowMs + waitFor(job.tries),
             lastError = failure.kind.word,
