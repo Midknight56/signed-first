@@ -36,3 +36,6 @@ docs/receipts/private/
 test-results/
 # Device proof receipts: raw model answers from local test runs, never committed.
 web/tests/real/.receipts/
+
+# Raw board and app shots behind the composed receipt pictures (web/tests/capture/overhaul.mjs writes them)
+docs/receipts/ui-overhaul/raw/
