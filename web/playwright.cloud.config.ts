@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { defineConfig, devices } from '@playwright/test';
 import { delimiter, join } from 'node:path';
 
-const java = process.env.JAVA21_HOME ?? 'C:/Users/adria/Tools/jdk21/jdk-21.0.13.0.2+1';
+// The Firestore emulator needs Java 21: JAVA21_HOME names it, else the java on PATH is used.
+const java = process.env.JAVA21_HOME;
 // A free port of this run's own, so two apps' browser tests can run at once. It is kept in E2E_PORT, so Playwright's
 // worker processes (which load this file again) use the same port. Set E2E_PORT to choose one.
 process.env.E2E_PORT ||= execFileSync(process.execPath, ['-e',
@@ -29,7 +30,7 @@ export default defineConfig({
       url: 'http://127.0.0.1:8082',
       reuseExistingServer: true,
       timeout: 120_000,
-      env: { JAVA_HOME: java, PATH: join(java, 'bin') + delimiter + (process.env.PATH ?? process.env.Path ?? '') },
+      env: java ? { JAVA_HOME: java, PATH: join(java, 'bin') + delimiter + (process.env.PATH ?? process.env.Path ?? '') } : {},
     },
     {
       command: `npx --no-install vite --port ${PORT} --strictPort --host 127.0.0.1`,

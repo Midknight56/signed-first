@@ -1,5 +1,5 @@
 // Shared types of the web kit. Every other kit module imports from here.
-// Stable after "kit interface ready": a change is messaged to the three app lanes.
+// Stable after "kit interface ready": a change is announced to every app that uses the kit.
 
 /** The four inference modes, named as in the Firebase docs and the specs. */
 export type Mode = 'PREFER_ON_DEVICE' | 'ONLY_ON_DEVICE' | 'PREFER_IN_CLOUD' | 'ONLY_IN_CLOUD';

@@ -55,7 +55,7 @@ when a clean checkout has no Playwright).
 `secretsIgnore` in `kit.gates.json` lists folders `secrets_gate` does not read.
 
 In hybrid-kit itself the list is `tools/gates/test/` (planted faults), `configs/` (the Firebase config files, on
-purpose) and `docs/`. `docs/` holds the lanes' briefs, which name the coding tools. That is fine there: hybrid-kit is
+purpose) and `docs/`. `docs/` holds internal working notes. That is fine there: hybrid-kit is
 private and `tools/vendor.mjs` copies only `web/src` and `tools/gates`, never `docs/`. App repos do not skip `docs/`:
 their docs go public.
 
