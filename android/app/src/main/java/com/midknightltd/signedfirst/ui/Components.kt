@@ -1,7 +1,17 @@
 package com.midknightltd.signedfirst.ui
 
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.vector.group
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,11 +23,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -53,12 +65,65 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.midknightltd.signedfirst.logic.Currency
 import com.midknightltd.signedfirst.logic.Stroke
+
+// ---------- Icons ----------
+
+private val iconCache = HashMap<String, ImageVector>()
+
+/** Material Symbols Sharp 500 path data from Icons.kt (made by hybrid-kit tools/icons.mjs), as a vector in one colour. */
+internal fun iconVector(key: String, color: Color): ImageVector? {
+    val d = IconPaths[key] ?: return null
+    return iconCache.getOrPut("$key@${color.value}") {
+        ImageVector.Builder(name = key, defaultWidth = Tokens.iconBox, defaultHeight = Tokens.iconBox, viewportWidth = 960f, viewportHeight = 960f)
+            .apply { group(translationY = 960f) { addPath(pathData = PathParser().parsePathString(d).toNodes(), fill = SolidColor(color)) } }
+            .build()
+    }
+}
+
+/** An icon, sized with the text (22 sp at normal text, so it grows with the phone's font size). A word sits beside it. */
+@Composable
+fun AppIcon(name: String, tint: Color, modifier: Modifier = Modifier, fill: Boolean = false, size: TextUnit = Type.iconSize) {
+    val key = if (fill && IconPaths.containsKey("$name-fill")) "$name-fill" else name
+    val vector = iconVector(key, tint) ?: return
+    val side = with(LocalDensity.current) { size.toDp() }
+    Image(
+        painter = rememberVectorPainter(vector),
+        contentDescription = null,
+        modifier = modifier.size(side).testTag("icon:$key"),
+    )
+}
+
+/** The page title: Barlow Condensed 600 at 32, never wider than 15% of the screen once the text has grown (the board's cap). */
+@Composable
+fun pageTitleStyle(): TextStyle {
+    val scale = LocalDensity.current.fontScale
+    val widthDp = LocalConfiguration.current.screenWidthDp
+    val dp = minOf(32f * scale, widthDp * 0.15f)
+    val sp = dp / scale
+    return Type.title.copy(fontSize = sp.sp, lineHeight = (sp * 1.08f).sp)
+}
+
+/** Lets a control reach [h] past each side of its slot, so a tap area can have padding while its words keep their place. */
+fun Modifier.bleed(h: Dp): Modifier = this.layout { measurable, constraints ->
+    val px = h.roundToPx()
+    val placeable = measurable.measure(
+        constraints.copy(
+            minWidth = constraints.minWidth + 2 * px,
+            maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + 2 * px else constraints.maxWidth,
+        ),
+    )
+    layout(placeable.width - 2 * px, placeable.height) { placeable.place(-px, 0) }
+}
 
 enum class PaperButtonKind { Primary, Secondary, Text, Danger }
 
@@ -120,6 +185,8 @@ fun PaperButton(
     tapWhenGreyed: Boolean = false,
     /** What TalkBack says when the face is only a mark ("+"), as web's aria-label. Null: the face text. */
     spoken: String? = null,
+    /** A Material Symbols name drawn before the words (web and iPhone draw the same icon). */
+    icon: String? = null,
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -130,9 +197,10 @@ fun PaperButton(
     val borderCol = look.border
     val borderW = if (kind == PaperButtonKind.Text && enabled) 0.dp else Tokens.outline
 
+    // Filled, outlined and danger buttons are 52 high; a link is a 48 high target (the board).
     var m = modifier
         .testTag("btn:$tag")
-        .heightIn(min = Tokens.touch)
+        .heightIn(min = if (kind == PaperButtonKind.Text) Tokens.touch else Tokens.bigButton)
         .widthIn(min = Tokens.touch)
     if (fullWidth) m = m.fillMaxWidth()
 
@@ -152,25 +220,34 @@ fun PaperButton(
             } else Modifier.border(borderW, borderCol, buttonShape))
             .drawBehind {
                 if (kind == PaperButtonKind.Primary && enabled) {
-                    val barH = 3.dp.toPx()
+                    // The copy yellow underline, inside the edge: the board's inset 0 -4px.
+                    val barH = 4.dp.toPx()
+                    val edge = Tokens.outline.toPx()
                     drawRect(
                         color = Tokens.copy,
-                        topLeft = Offset(2.dp.toPx(), size.height - barH - 1.dp.toPx()),
-                        size = androidx.compose.ui.geometry.Size(size.width - 4.dp.toPx(), barH),
+                        topLeft = Offset(edge, size.height - barH - edge),
+                        size = androidx.compose.ui.geometry.Size(size.width - 2 * edge, barH),
                     )
                 }
             }
             .clickable(interactionSource = source, indication = null, enabled = enabled || tapWhenGreyed, role = Role.Button, onClick = onClick)
             .then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = if (kind == PaperButtonKind.Text) Tokens.pad else 16.dp, vertical = Tokens.pad),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text,
-            style = Type.title.copy(fontSize = 17.sp, color = fg),
-            textAlign = TextAlign.Center,
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Tokens.pad, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
             modifier = if (spoken != null) Modifier.clearAndSetSemantics {} else Modifier,
-        )
+        ) {
+            if (icon != null) AppIcon(icon, tint = fg)
+            Text(
+                text,
+                style = Type.button.copy(color = fg, textDecoration = if (kind == PaperButtonKind.Text) TextDecoration.Underline else null),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+        }
     }
 }
 
@@ -182,20 +259,31 @@ enum class ChipStyle { Solid, Outline, Copy, Pencil, Stamp, Wash }
  */
 @Composable
 fun StatusPill(status: String, text: String, modifier: Modifier = Modifier) {
+    // Signed: the green edge with no fill (the board). Declined: the pink fill. Draft: the yellow fill. Void: the red fill.
     val (bg, fg) = when (status) {
-        "signed" -> Tokens.pencil to Tokens.sheet
+        "signed" -> Color.Transparent to Tokens.pencil
         "void" -> Tokens.stamp to Tokens.sheet
         "declined" -> Tokens.refused to Tokens.ink
-        else -> Tokens.copy to Tokens.ink
+        else -> Tokens.copy to Tokens.onCopy
     }
-    Box(
+    val icon = when (status) {
+        "signed" -> "check"
+        "declined" -> "block"
+        "void" -> null
+        else -> "edit"
+    }
+    val pill = RoundedCornerShape(percent = 50)
+    Row(
         modifier
             .testTag("pill:$status")
-            .background(bg, RoundedCornerShape(percent = 50))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center,
+            .background(bg, pill)
+            .then(if (status == "signed") Modifier.border(Tokens.outline, Tokens.pencil, pill) else Modifier)
+            .padding(start = if (icon != null) Tokens.pad else Tokens.gap, end = Tokens.gap, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(text, style = Type.title.copy(fontSize = 13.sp, color = fg), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (icon != null) AppIcon(icon, tint = fg, size = Type.iconSizeChip)
+        Text(text, style = Type.chip.copy(color = fg), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -224,37 +312,45 @@ fun Chip(
     style: ChipStyle = ChipStyle.Outline,
     onClick: (() -> Unit)? = null,
     tag: String = text,
+    /** A Material Symbols name drawn before the words, at 80% of the usual icon size. */
+    icon: String? = null,
+    /** The icon's colour when it is not the words' colour (the green check on a quiet chip). */
+    iconTint: Color? = null,
 ) {
     val fg = when (style) {
         ChipStyle.Solid -> Tokens.paper
         ChipStyle.Stamp -> Tokens.stamp
         ChipStyle.Pencil -> Tokens.pencil
+        ChipStyle.Copy -> Tokens.onCopy
         else -> Tokens.ink
     }
+    // A filled chip has no edge; a chip with no fill keeps the board's 2 dp edge.
     val bg = when (style) {
         ChipStyle.Solid -> Tokens.ink
-        ChipStyle.Copy -> Tokens.copyWash
-        ChipStyle.Pencil -> Tokens.pencilWash
+        ChipStyle.Copy -> Tokens.copy
         ChipStyle.Wash -> Tokens.ruleWash
-        else -> Tokens.sheet
+        ChipStyle.Outline -> Tokens.sheet
+        else -> Color.Transparent
     }
-    val borderCol = when (style) {
+    val borderCol: Color? = when (style) {
         ChipStyle.Stamp -> Tokens.stamp
         ChipStyle.Pencil -> Tokens.pencil
-        ChipStyle.Copy -> Tokens.copy
-        ChipStyle.Wash -> Tokens.rule
-        else -> Tokens.ink
+        ChipStyle.Outline -> Tokens.rule
+        else -> null
     }
+    val pill = RoundedCornerShape(percent = 50)
 
     val chipContent: @Composable () -> Unit = {
-        Box(
+        Row(
             Modifier
-                .background(bg, RoundedCornerShape(Tokens.corner))
-                .border(Tokens.outline, borderCol, RoundedCornerShape(Tokens.corner))
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center,
+                .background(bg, pill)
+                .then(if (borderCol != null) Modifier.border(Tokens.outline, borderCol, pill) else Modifier)
+                .padding(start = if (icon != null) Tokens.pad else Tokens.gap, end = Tokens.gap, top = 5.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(text, style = Type.title.copy(fontSize = 13.sp, color = fg), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (icon != null) AppIcon(icon, tint = iconTint ?: fg, size = Type.iconSizeChip)
+            Text(text, style = Type.chip.copy(color = fg), maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
 
@@ -265,14 +361,14 @@ fun Chip(
                 .heightIn(min = Tokens.touch)
                 .widthIn(min = Tokens.touch)
                 .clickable(role = Role.Button, onClick = onClick),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.CenterStart,
         ) {
             chipContent()
         }
     } else {
         Box(
             modifier.testTag("chip:$tag"),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.CenterStart,
         ) {
             chipContent()
         }
@@ -287,12 +383,18 @@ fun SyncChip(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
+    // Saved is the quiet chip with a green check; waiting is the yellow chip; no signal is the red one (icon and words).
     val style = when {
         !online -> ChipStyle.Stamp
         waiting > 0 -> ChipStyle.Copy
-        else -> ChipStyle.Pencil
+        else -> ChipStyle.Outline
     }
-    Chip(text = words, modifier = modifier, style = style, onClick = onClick, tag = "sync")
+    val icon = when {
+        !online -> "wifi_off"
+        waiting > 0 -> "hourglass_empty"
+        else -> "check"
+    }
+    Chip(text = words, modifier = modifier, style = style, onClick = onClick, tag = "sync", icon = icon, iconTint = if (online && waiting == 0) Tokens.pencil else null)
 }
 
 @Composable
@@ -304,6 +406,7 @@ fun SourceChip(
     meta: com.midknightltd.signedfirst.data.RunMeta? = null,
     tag: String = "source:$source",
 ) {
+    val icon = when (source) { "ON_DEVICE" -> "mobile"; "IN_CLOUD" -> "cloud"; else -> null }
     val (label, style) = when (source) {
         "ON_DEVICE" -> S("chip.onDevice") to ChipStyle.Solid
         "IN_CLOUD" -> S("chip.inCloud") to ChipStyle.Copy
@@ -313,7 +416,7 @@ fun SourceChip(
     }
     // Spec 3.0: a tap shows the model, the time taken, the checks passed and the items dropped (web core.tsx SourceChip).
     var open by remember { mutableStateOf(false) }
-    Chip(text = label, modifier = modifier, style = style, onClick = onClick ?: { open = true }, tag = tag)
+    Chip(text = label, modifier = modifier, style = style, onClick = onClick ?: { open = true }, tag = tag, icon = icon)
     if (open) {
         ThemedDialog(
             onDismissRequest = { open = false },
@@ -346,51 +449,99 @@ fun PaperCard(
     modifier: Modifier = Modifier,
     wash: Boolean = false,
     onClick: (() -> Unit)? = null,
+    /** The copy yellow bar along the top of a sheet (the board's job and price sheets). */
+    stripe: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(Tokens.corner)
-    var m = modifier
-        .fillMaxWidth()
-        .background(if (wash) Tokens.ruleWash else Tokens.sheet, shape)
-        .border(Tokens.outline, Tokens.rule, shape)
+    var m = modifier.fillMaxWidth()
+    m = if (wash) m.background(Tokens.ruleWash, shape).border(Tokens.outline, Tokens.rule, shape)
+    else m.shadow(1.dp, shape).background(Tokens.sheet, shape)
     if (onClick != null) {
-        m = m.heightIn(min = Tokens.touch).clickable(role = Role.Button, onClick = onClick)
+        m = m.heightIn(min = Tokens.touch).clip(shape).clickable(role = Role.Button, onClick = onClick)
     }
-    Box(m.padding(Tokens.gap)) {
-        Column(verticalArrangement = Arrangement.spacedBy(Tokens.pad)) {
-            content()
+    Column(m) {
+        if (stripe) Spacer(Modifier.fillMaxWidth().height(6.dp).background(Tokens.copy, RoundedCornerShape(topStart = Tokens.corner, topEnd = Tokens.corner)))
+        Box(Modifier.padding(horizontal = Tokens.edge, vertical = 14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+                content()
+            }
         }
+    }
+}
+
+/** An icon only button: 48 square, the 2 dp ink edge (the board's ... and plus and minus). [spoken] is what TalkBack says. */
+@Composable
+fun IconButton(icon: String, spoken: String, onClick: () -> Unit, tag: String, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val shape = RoundedCornerShape(Tokens.corner)
+    Box(
+        modifier
+            .testTag("btn:$tag")
+            .size(Tokens.touch)
+            .background(if (enabled) Tokens.sheet else Tokens.offFill, shape)
+            .border(Tokens.outline, Tokens.ink, shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = spoken },
+        contentAlignment = Alignment.Center,
+    ) {
+        AppIcon(icon, tint = Tokens.ink, modifier = Modifier.clearAndSetSemantics {})
+    }
+}
+
+/** Rows in one sheet: the rows are 12 apart with the hairline in the gap (kit 3b81815), each a 48 or taller target. */
+@Composable
+fun ListCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(Tokens.corner)
+    Column(modifier.fillMaxWidth().shadow(1.dp, shape).background(Tokens.sheet, shape).clip(shape)) { content() }
+}
+
+/** One row of a [ListCard]. [divider] is true for every row after the first. */
+@Composable
+fun ListRowBox(onClick: () -> Unit, tag: String, divider: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(modifier.fillMaxWidth().padding(vertical = Tokens.tight)) {
+        if (divider) Spacer(Modifier.padding(start = Tokens.edge).offset(y = -Tokens.tight).fillMaxWidth().height(1.dp).background(Tokens.rule))
+        Column(
+            Modifier
+                .testTag("row:$tag")
+                .fillMaxWidth()
+                .heightIn(min = Tokens.rowMin)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = Tokens.edge, vertical = Tokens.pad),
+            verticalArrangement = Arrangement.spacedBy(Tokens.tight),
+        ) { content() }
     }
 }
 
 @Composable
 fun Perforation(modifier: Modifier = Modifier) {
-    Canvas(modifier.fillMaxWidth().height(3.dp)) {
+    Canvas(modifier.fillMaxWidth().height(10.dp)) {
         drawLine(
             color = Tokens.rule,
-            start = Offset(0f, 1.5f),
-            end = Offset(size.width, 1.5f),
-            strokeWidth = 3.dp.toPx(),
+            start = Offset(2.5.dp.toPx(), size.height / 2),
+            end = Offset(size.width, size.height / 2),
+            strokeWidth = 5.dp.toPx(),
             cap = StrokeCap.Round,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.dp.toPx(), 8.dp.toPx())),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.1f, 14.dp.toPx())),
         )
     }
 }
 
 @Composable
 fun StampBox(text: String, subtext: String? = null, modifier: Modifier = Modifier) {
+    // The red stamp, a little crooked as a rubber stamp lands: a 4 dp edge, wide letters (the board).
     val shape = RoundedCornerShape(Tokens.corner)
     Column(
         modifier
+            .rotate(-4f)
             .background(Tokens.sheet, shape)
-            .border(2.dp, Tokens.stamp, shape)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .border(4.dp, Tokens.stamp, shape)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(text.uppercase(), style = Type.title.copy(fontSize = 18.sp, color = Tokens.stamp))
+        Text(text.uppercase(), style = Type.title.copy(fontSize = 34.sp, lineHeight = 36.sp, letterSpacing = 0.08.em, color = Tokens.stamp))
         if (!subtext.isNullOrEmpty()) {
-            Text(subtext, style = Type.small.copy(color = Tokens.stamp, fontSize = 11.sp))
+            Text(subtext, style = Type.chip.copy(color = Tokens.stamp, fontSize = 15.sp, fontFamily = Faces.title))
         }
     }
 }
@@ -585,35 +736,20 @@ fun SFCounter(
     modifier: Modifier = Modifier,
     tag: String = "counter",
 ) {
-    Row(
-        modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(label, style = Type.body)
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("$value", style = Type.title, modifier = Modifier.padding(horizontal = 4.dp))
-            PaperButton(
-                text = "-",
-                onClick = { if (value - step >= min) onValueChange(value - step) },
-                kind = PaperButtonKind.Secondary,
-                enabled = value - step >= min,
-                tag = "$tag-minus",
-                spoken = "$label -$step",
-            )
-            PaperButton(
-                text = "+",
-                onClick = { if (value + step <= max) onValueChange(value + step) },
-                kind = PaperButtonKind.Secondary,
-                enabled = value + step <= max,
-                tag = "$tag-plus",
-                spoken = "$label +$step",
-            )
-        }
-    }
+    // The label at the left; minus, the number and plus at the right (the board). Each button is 48 square.
+    TitleAside(
+        title = { m -> Text(label, style = Type.small.copy(fontSize = 17.sp, lineHeight = 22.sp), modifier = m) },
+        aside = {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(icon = "remove", spoken = "$label -$step", onClick = { if (value - step >= min) onValueChange(value - step) }, tag = "$tag-minus", enabled = value - step >= min)
+                Text("$value", style = Type.title, modifier = Modifier.padding(horizontal = 4.dp))
+                IconButton(icon = "add", spoken = "$label +$step", onClick = { if (value + step <= max) onValueChange(value + step) }, tag = "$tag-plus", enabled = value + step <= max)
+            }
+        },
+    )
 }
 
 @Composable

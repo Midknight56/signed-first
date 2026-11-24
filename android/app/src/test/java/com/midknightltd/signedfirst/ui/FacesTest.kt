@@ -28,8 +28,17 @@ class FacesTest {
         assertEquals(R.font.barlow_regular, body[FontWeight.Normal])
         assertEquals(R.font.barlow_medium, body[FontWeight.Medium])
         assertEquals(R.font.barlow_semibold, body[FontWeight.SemiBold])
-        for (style in listOf(Type.heading, Type.bodyStrong, Type.small, Type.label, Type.money, Type.moneyLarge, Type.chip)) {
+        for (style in listOf(Type.heading, Type.bodyStrong, Type.small, Type.label, Type.button, Type.tab, Type.chip)) {
             assertEquals(body, fonts(style.fontFamily), "every non title style uses Barlow")
+        }
+    }
+
+    // Redesign of 24 Nov 2026: money is Barlow Condensed with tabular figures, in every row.
+    @Test fun moneyUsesBarlowCondensedWithTabularFigures() {
+        val title = fonts(Type.title.fontFamily)
+        for (style in listOf(Type.money, Type.moneyLarge, Type.moneyBig)) {
+            assertEquals(title, fonts(style.fontFamily), "money uses Barlow Condensed")
+            assertEquals("tnum", style.fontFeatureSettings)
         }
     }
 }

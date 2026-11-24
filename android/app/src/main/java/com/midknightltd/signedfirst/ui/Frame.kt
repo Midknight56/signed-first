@@ -1,5 +1,21 @@
 package com.midknightltd.signedfirst.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.vector.group
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -90,6 +106,31 @@ fun SideBySide(vararg parts: @Composable (Modifier) -> Unit) {
     }
 }
 
+/** Back: an icon and the word, a 48 high target with 8 of padding each side. */
+@Composable
+fun BackButton(onBack: () -> Unit) {
+    val backLabel = S("common.back")
+    Row(
+        Modifier
+            .testTag("btn:back")
+            .heightIn(min = Tokens.touch)
+            .clip(RoundedCornerShape(Tokens.corner))
+            .clickable(role = Role.Button, onClick = onBack)
+            .semantics { contentDescription = backLabel }
+            .padding(horizontal = Tokens.pad),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Tokens.tight),
+    ) {
+        AppIcon("arrow_back", tint = Tokens.ink, modifier = Modifier.clearAndSetSemantics {})
+        Text(backLabel, style = Type.button, modifier = Modifier.clearAndSetSemantics {})
+    }
+}
+
+/**
+ * The header in two rows (redesign of 24 Nov 2026). Row 1: Back, or [lead] (the business name on Home), and the sync
+ * chip; they wrap under each other when there is no room. Row 2: the large title, with [actions] beside it. [kicker]
+ * is a quiet line between the two (the business name on the sign screen).
+ */
 @Composable
 fun TopBar(
     title: String,
@@ -99,43 +140,46 @@ fun TopBar(
     waitingCount: Int = 0,
     onSyncClick: (() -> Unit)? = null,
     actions: (@Composable () -> Unit)? = null,
+    lead: String? = null,
+    kicker: String? = null,
 ) {
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Tokens.paper),
+            .background(Tokens.paper)
+            .padding(horizontal = Tokens.edge),
     ) {
         val bigText = bigText()
+        FlowRow(
+            Modifier.fillMaxWidth().padding(top = Tokens.edge),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onBack != null) BackButton(onBack)
+            else Text(
+                lead.orEmpty(),
+                style = Type.meta,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = Tokens.gap).widthIn(max = Tokens.leadMax),
+            )
+            if (syncWords != null) {
+                SyncChip(words = syncWords, online = online, waiting = waitingCount, onClick = onSyncClick)
+            }
+        }
+        if (!kicker.isNullOrEmpty()) Text(kicker, style = Type.meta)
         Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Tokens.edge, vertical = Tokens.tight),
+            Modifier.fillMaxWidth().padding(top = Tokens.nudge, bottom = Tokens.gap),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
         ) {
-            if (onBack != null) {
-                val backLabel = S("common.back")
-                Box(
-                    Modifier
-                        .testTag("btn:back")
-                        .size(Tokens.touch)
-                        .clickable(role = Role.Button, onClick = onBack)
-                        .semantics { contentDescription = backLabel },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // The mark is drawn only; TalkBack says "Back" (common.back, as web's aria-label).
-                    Text("‹", style = Type.backMark, modifier = Modifier.clearAndSetSemantics {})
-                }
-            }
             Text(
                 text = title,
-                style = Type.title,
+                style = pageTitleStyle(),
                 // At large text the whole title shows: the bar then scrolls with the page (ScreenScaffold).
                 maxLines = if (bigText) Int.MAX_VALUE else 3,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = if (onBack == null) Tokens.nudge else Tokens.none),
+                modifier = Modifier.weight(1f).semantics { heading() },
             )
             if (!bigText) actions?.invoke()
         }
@@ -143,46 +187,37 @@ fun TopBar(
         // their own row under it.
         if (bigText && actions != null) {
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Tokens.edge),
+                Modifier.fillMaxWidth().padding(bottom = Tokens.gap),
                 horizontalArrangement = Arrangement.spacedBy(Tokens.gap, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) { actions() }
         }
-        // The sync chip has its own row, so a long title is never cut short on a small phone.
-        if (syncWords != null) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = Tokens.edge, end = Tokens.edge, bottom = Tokens.pad),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                SyncChip(
-                    words = syncWords,
-                    online = online,
-                    waiting = waitingCount,
-                    onClick = onSyncClick,
-                )
-            }
-        }
-        Perforation(Modifier.padding(horizontal = Tokens.edge))
     }
 }
 
+/** The tab icons, in tab order. The active tab draws the filled cut. */
+private fun Tab.icon(): String = when (this) {
+    Tab.HOME -> "home"
+    Tab.BOOK -> "menu_book"
+    Tab.LEDGER -> "receipt_long"
+    Tab.SETTINGS -> "settings"
+}
+
+/** Icon over label, 12 dp between tabs; the active tab is the filled icon on the yellow tint. */
 @Composable
 fun BottomBar(
     currentTab: Tab,
     onTab: (Tab) -> Unit,
 ) {
+    // A label grows with the phone's font size up to 1.1 times, so a long bold label still fits a 320 dp phone.
+    val label = Type.tabFit(LocalDensity.current.fontScale)
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Tokens.paper)
+            .background(Tokens.sheet)
             .navigationBarsPadding(),
     ) {
-        Perforation(Modifier.padding(horizontal = Tokens.edge))
-        Spacer(Modifier.height(Tokens.gap))
+        Spacer(Modifier.fillMaxWidth().height(Tokens.outline).background(Tokens.rule))
         val tabs = listOf(
             Tab.HOME to S("home.title"),
             Tab.BOOK to S("book.title"),
@@ -195,7 +230,7 @@ fun BottomBar(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Tokens.edge)
-                .padding(bottom = Tokens.tight),
+                .padding(top = Tokens.gap, bottom = Tokens.tight),
             verticalArrangement = Arrangement.spacedBy(Tokens.gap),
         ) {
             for (row in tabs.chunked(perRow)) {
@@ -204,31 +239,32 @@ fun BottomBar(
                     horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                for ((tab, label) in row) {
-                    val selected = tab == currentTab
-                    val shape = RoundedCornerShape(Tokens.corner)
-                    val bg = if (selected) Tokens.copyWash else Tokens.sheet
-                    val borderCol = if (selected) Tokens.copy else Tokens.rule
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .heightIn(min = Tokens.touch)
-                            .background(bg, shape)
-                            .border(Tokens.outline, borderCol, shape)
-                            .selectable(selected = selected, role = Role.Tab) { onTab(tab) }
-                            .testTag("tab:${tab.name.lowercase()}")
-                            .padding(horizontal = Tokens.pad, vertical = Tokens.tight),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = label,
-                            style = Type.chip.copy(color = Tokens.ink),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                        )
+                    for ((tab, text) in row) {
+                        val selected = tab == currentTab
+                        val tint = if (selected) Tokens.ink else Tokens.inkSoft
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .heightIn(min = Tokens.rowMin)
+                                .clip(RoundedCornerShape(Tokens.corner))
+                                .background(if (selected) Tokens.copyWash else Color.Transparent)
+                                .semantics(mergeDescendants = true) { role = Role.Tab; this.selected = selected }
+                                .clickable(role = Role.Tab) { onTab(tab) }
+                                .testTag("tab:${tab.name.lowercase()}")
+                                .padding(horizontal = Tokens.pad, vertical = Tokens.tight),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            AppIcon(tab.icon(), tint = tint, fill = selected)
+                            Text(
+                                text = text,
+                                style = label.copy(color = tint, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
-                }
                 }
             }
         }
@@ -246,6 +282,8 @@ fun ScreenScaffold(
     waitingCount: Int = 0,
     onSyncClick: (() -> Unit)? = null,
     actions: (@Composable () -> Unit)? = null,
+    lead: String? = null,
+    kicker: String? = null,
     bottomBarAction: (@Composable () -> Unit)? = null,
     scrollable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
@@ -265,6 +303,8 @@ fun ScreenScaffold(
                 waitingCount = waitingCount,
                 onSyncClick = onSyncClick,
                 actions = actions,
+                lead = lead,
+                kicker = kicker,
             )
         }
         // At large text a pinned top bar leaves the page almost no room (320 x 568 at 200%), so it scrolls with the
@@ -294,13 +334,15 @@ fun ScreenScaffold(
         }
 
         if (bottomBarAction != null) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Tokens.paper)
-                    .padding(start = Tokens.edge, end = Tokens.edge, top = Tokens.gap, bottom = Tokens.pad),
-            ) {
-                bottomBarAction()
+            // The next step of the screen, pinned: the sheet colour with a rule above it (the tab bar, or nothing, under it).
+            Column(Modifier.fillMaxWidth().background(Tokens.sheet).testTag("bottom-action")) {
+                Spacer(Modifier.fillMaxWidth().height(Tokens.outline).background(Tokens.rule))
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = Tokens.edge, vertical = Tokens.gap),
+                    verticalArrangement = Arrangement.spacedBy(Tokens.gap),
+                ) {
+                    bottomBarAction()
+                }
             }
         }
 

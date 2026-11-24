@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,17 +73,11 @@ fun HomeScreen(
         syncWords = core.syncWords(),
         online = core.online,
         waitingCount = core.waitingCount,
-        actions = {
-            PaperButton(
-                text = S("home.newJob"),
-                onClick = { onNavigate(ScreenDest.JobEdit(jobId = null, thenAsk = false)) },
-                kind = PaperButtonKind.Text,
-                tag = "home-newJob",
-            )
-        },
+        lead = b?.businessName,
         bottomBarAction = {
             PaperButton(
                 text = S("home.newExtra"),
+                icon = "add",
                 onClick = {
                     val open = core.openJobs()
                     when {
@@ -107,10 +104,19 @@ fun HomeScreen(
             val total = d.bytesTotal
             if (total != null && total > 0L) Text(S("home.downloading", "pct" to (d.bytesDownloaded * 100L / total).coerceIn(0L, 100L)), style = Type.small)
         }
-        if (b != null) {
-            Text(b.businessName, style = Type.small)
-        }
-        Text(S("home.jobs"), style = Type.title)
+        // The Jobs heading with New job beside it (the board); at large text the link drops under the heading.
+        TitleAside(
+            title = { m -> Text(S("home.jobs"), style = Type.title, modifier = m) },
+            aside = {
+                PaperButton(
+                    text = S("home.newJob"),
+                    icon = "add",
+                    onClick = { onNavigate(ScreenDest.JobEdit(jobId = null, thenAsk = false)) },
+                    kind = PaperButtonKind.Text,
+                    tag = "home-newJob",
+                )
+            },
+        )
         if (pickJob) {
             ThemedDialog(
                 onDismissRequest = { pickJob = false },
@@ -144,18 +150,21 @@ fun HomeScreen(
         } else {
             jobs.forEach { job ->
                 val r = core.rollup(job)
-                PaperCard(onClick = { onNavigate(ScreenDest.JobLedger(job.id)) }) {
+                PaperCard(onClick = { onNavigate(ScreenDest.JobLedger(job.id)) }, stripe = true) {
                     TitleAside(
-                        title = { m -> Text(job.name, style = Type.heading, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = m) },
+                        title = { m -> Text(job.name, style = Type.rowName, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = m) },
                         aside = { Text(Fmt.delta(r.signedTotalCents, job.currency), style = Type.money) },
                     )
                     if (!job.clientName.isNullOrEmpty()) {
-                        Text(job.clientName, style = Type.small)
+                        Text(job.clientName, style = Type.meta)
                     }
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.pad), verticalArrangement = Arrangement.spacedBy(Tokens.pad)) {
-                        if (r.signedCount > 0) Chip(text = S("home.signedCount", "n" to r.signedCount), style = ChipStyle.Pencil, tag = "job-signed-${job.id}")
-                        if (r.draftCount > 0) Chip(text = S("home.draftCount", "n" to r.draftCount), style = ChipStyle.Copy, tag = "job-drafts-${job.id}")
-                        if (job.status == "closed") Chip(text = S("job.closed"), style = ChipStyle.Wash, tag = "job-closed-${job.id}")
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+                        androidx.compose.foundation.layout.FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Tokens.pad), verticalArrangement = Arrangement.spacedBy(Tokens.pad)) {
+                            if (r.signedCount > 0) Chip(text = S("home.signedCount", "n" to r.signedCount), style = ChipStyle.Pencil, icon = "check", tag = "job-signed-${job.id}")
+                            if (r.draftCount > 0) Chip(text = S("home.draftCount", "n" to r.draftCount), style = ChipStyle.Copy, icon = "edit", tag = "job-drafts-${job.id}")
+                            if (job.status == "closed") Chip(text = S("job.closed"), style = ChipStyle.Wash, tag = "job-closed-${job.id}")
+                        }
+                        AppIcon("chevron_right", tint = Tokens.inkSoft)
                     }
                 }
             }
@@ -337,6 +346,7 @@ fun JobLedgerScreen(
     jobId: String,
     onNavigate: (ScreenDest) -> Unit,
     onBack: () -> Unit,
+    onTab: ((Tab) -> Unit)? = null,
 ) {
     val workspace by core.workspace.collectAsState()
     val job = workspace.jobs[jobId]
@@ -353,16 +363,31 @@ fun JobLedgerScreen(
         syncWords = core.syncWords(),
         online = core.online,
         waitingCount = core.waitingCount,
-        actions = {
-            Box {
-                PaperButton(text = "⋯", onClick = { menu = true }, kind = PaperButtonKind.Text, tag = "job-more", spoken = S("job.editJob"))
-                ThemedMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(S("job.editJob"), style = Type.body) },
-                        onClick = { menu = false; onNavigate(ScreenDest.JobEdit(jobId = jobId)) },
-                        modifier = Modifier.testTag("btn:job-edit"),
-                    )
-                    if (job != null) {
+        currentTab = if (onTab != null) Tab.HOME else null,
+        onTab = onTab,
+    ) {
+        if (job == null) {
+            ErrorLine(S("job.error"))
+            PaperButton(text = S("common.tryAgain"), onClick = { core.reload() }, fullWidth = true, tag = "job-retry")
+            return@ScreenScaffold
+        }
+        val r = core.rollup(job)
+        PaperCard(stripe = true) {
+            // The client and the ... menu in the head of the sheet, then a dotted rule (the board).
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Tokens.nudge)) {
+                    if (!job.clientName.isNullOrEmpty()) Text(job.clientName, style = Type.rowName)
+                    if (!job.siteAddress.isNullOrEmpty()) Text(job.siteAddress, style = Type.meta)
+                    job.contractCents?.let { Text(S("job.contract", "money" to Fmt.money(it, job.currency)), style = Type.meta) }
+                }
+                Box {
+                    IconButton(icon = "more_horiz", spoken = S("job.editJob"), onClick = { menu = true }, tag = "job-more")
+                    ThemedMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(S("job.editJob"), style = Type.body) },
+                            onClick = { menu = false; onNavigate(ScreenDest.JobEdit(jobId = jobId)) },
+                            modifier = Modifier.testTag("btn:job-edit"),
+                        )
                         val open = job.status == "open"
                         androidx.compose.material3.DropdownMenuItem(
                             text = { Text(if (open) S("job.close") else S("job.reopen"), style = Type.body) },
@@ -372,29 +397,24 @@ fun JobLedgerScreen(
                     }
                 }
             }
-        },
-        bottomBarAction = {
-            PaperButton(
-                text = S("home.newExtra"),
-                onClick = { onNavigate(ScreenDest.Ask(jobId = jobId)) },
-                enabled = job?.status == "open",
-                fullWidth = true,
-                tag = "job-newExtra",
-            )
-        },
-    ) {
-        if (job == null) {
-            ErrorLine(S("job.error"))
-            PaperButton(text = S("common.tryAgain"), onClick = { core.reload() }, fullWidth = true, tag = "job-retry")
-            return@ScreenScaffold
-        }
-        val r = core.rollup(job)
-        PaperCard {
-            if (!job.clientName.isNullOrEmpty()) Text(job.clientName, style = Type.bodyStrong)
-            if (!job.siteAddress.isNullOrEmpty()) Text(job.siteAddress, style = Type.small)
-            job.contractCents?.let { Text(S("job.contract", "money" to Fmt.money(it, job.currency)), style = Type.small) }
-            if (job.contractCents != null) Text(S("job.now", "money" to Fmt.money(core.jobNowCents(job), job.currency)), style = Type.moneyLarge)
-            else Text("${S("job.signedExtras")} ${Fmt.delta(r.signedTotalCents, job.currency)}", style = Type.moneyLarge)
+            Perforation()
+            if (job.contractCents != null) {
+                val now = Fmt.money(core.jobNowCents(job), job.currency)
+                val full = S("job.now", "money" to now)
+                // One text with the amount drawn large, so the words stay one line of text for a screen reader.
+                Text(
+                    buildAnnotatedString {
+                        val at = full.indexOf(now)
+                        if (at < 0) append(full) else {
+                            withStyle(Type.rowText.toSpanStyle()) { append(full.substring(0, at).trimEnd()) }
+                            append("\n")
+                            withStyle(Type.moneyBigSpan) { append(now) }
+                            append(full.substring(at + now.length))
+                        }
+                    },
+                    style = Type.body.copy(lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified),
+                )
+            } else Text("${S("job.signedExtras")} ${Fmt.delta(r.signedTotalCents, job.currency)}", style = Type.moneyLarge)
             if (r.signedCount > 0) {
                 val days = "+" + com.midknightltd.signedfirst.logic.daysPhrase(r.signedDays)
                 val delta = Fmt.delta(r.signedTotalCents, job.currency)
@@ -405,6 +425,40 @@ fun JobLedgerScreen(
                 )
             }
             if (job.status == "closed") Chip(text = S("job.closed"), style = ChipStyle.Wash, tag = "job-closed")
+            PaperButton(
+                text = S("home.newExtra"),
+                icon = "add",
+                onClick = { onNavigate(ScreenDest.Ask(jobId = jobId)) },
+                enabled = job.status == "open",
+                fullWidth = true,
+                tag = "job-newExtra",
+            )
+            if (job.summary == null) {
+                SideBySide(
+                    { m ->
+                        PaperButton(
+                            text = S("job.jobSummary"),
+                            onClick = {
+                                writingSummary = true
+                                summaryError = null
+                                core.env.scope.launch {
+                                    val ok = core.runJobSummary(jobId)
+                                    if (!ok) summaryError = S("card.failed")
+                                    writingSummary = false
+                                }
+                            },
+                            enabled = !writingSummary && signedCount > 0,
+                            kind = PaperButtonKind.Secondary,
+                            fullWidth = true,
+                            modifier = m,
+                            tag = "job-summary",
+                        )
+                    },
+                    { m -> PaperButton(text = S("job.export"), icon = "ios_share", onClick = { exporting = true }, kind = PaperButtonKind.Secondary, fullWidth = true, modifier = m, tag = "job-export") },
+                )
+            } else {
+                PaperButton(text = S("job.export"), icon = "ios_share", onClick = { exporting = true }, kind = PaperButtonKind.Secondary, fullWidth = true, tag = "job-export")
+            }
         }
 
         // Summary Card
@@ -443,22 +497,6 @@ fun JobLedgerScreen(
                     tag = "job-summary-again",
                 )
             }
-        } else {
-            PaperButton(
-                text = S("job.jobSummary"),
-                onClick = {
-                    writingSummary = true
-                    summaryError = null
-                    core.env.scope.launch {
-                        val ok = core.runJobSummary(jobId)
-                        if (!ok) summaryError = S("card.failed")
-                        writingSummary = false
-                    }
-                },
-                enabled = !writingSummary && signedCount > 0,
-                fullWidth = true,
-                tag = "job-summary",
-            )
         }
 
         if (summaryError != null) {
@@ -466,13 +504,6 @@ fun JobLedgerScreen(
         }
 
         // Export (spec 3.6 and 6.9, web JobView): the ledger as a PDF or a CSV, through the share sheet.
-        PaperButton(
-            text = S("job.export"),
-            onClick = { exporting = true },
-            kind = PaperButtonKind.Secondary,
-            fullWidth = true,
-            tag = "job-export",
-        )
         if (exporting) {
             val context = LocalContext.current
             ThemedDialog(
@@ -507,35 +538,27 @@ fun JobLedgerScreen(
         if (orders.isEmpty()) {
             Text(S("job.empty"), style = Type.small)
         } else {
-            orders.forEach { o ->
-                val isDraft = o.status == "draft"
-                PaperCard(onClick = {
-                    if (isDraft) onNavigate(ScreenDest.PriceCard(o.id))
-                    else onNavigate(ScreenDest.SignedExtra(o.id))
-                }) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+            ListCard {
+                orders.forEachIndexed { index, o ->
+                    val isDraft = o.status == "draft"
+                    ListRowBox(
+                        onClick = {
+                            if (isDraft) onNavigate(ScreenDest.PriceCard(o.id))
+                            else onNavigate(ScreenDest.SignedExtra(o.id))
+                        },
+                        tag = o.id,
+                        divider = index > 0,
                     ) {
-                        Text(o.displayLabel, style = Type.heading)
+                        TitleAside(
+                            title = { m -> Text(o.displayLabel, style = Type.rowName, modifier = m) },
+                            aside = { Text(Fmt.delta(o.totals.totalCents, o.rates.currency), style = Type.money) },
+                        )
                         StatusPill(status = o.status, text = orderChipLabel(o))
-                    }
-
-                    Text(
-                        text = o.lines.firstOrNull()?.work ?: o.ask,
-                        style = Type.body,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
                         Text(
-                            text = Fmt.delta(o.totals.totalCents, o.rates.currency),
-                            style = Type.label,
+                            text = o.lines.firstOrNull()?.work ?: o.ask,
+                            style = Type.rowText,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         val dateLabel = if (o.status == "signed" && o.signature != null) {
                             Fmt.dayText(o.signature.signedAtDevice)

@@ -88,7 +88,8 @@ class PriceCardChecksTest {
         w.core.saveOrder(w.core.workspace.value.orders[d.id]!!, bumpRevision = false)
         rule.setContent { SignedApp(w.core, ScreenDest.PriceCard(d.id)) }
         rule.onNodeWithText("Requirements found: 3").performScrollTo().performClick()
-        rule.onNodeWithText("\"No verbal agreements are binding\"").assertIsDisplayed()
+        // Redesign of 24 Nov 2026: the cards in the sheet have more room round their words, so the third quote sits below the fold; it is one scroll away.
+        rule.onNodeWithText("\"No verbal agreements are binding\"").performScrollTo().assertIsDisplayed()
         assertEquals(true, count("Dates entered:") > 0, "the notice card shows how far apart the dates are")
         rule.onNodeWithText("OK").performClick()
         rule.waitForIdle()

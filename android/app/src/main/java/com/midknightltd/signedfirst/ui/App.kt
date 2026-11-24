@@ -104,6 +104,7 @@ fun SignedApp(
             jobId = dest.jobId,
             onNavigate = { nav.navigate(it) },
             onBack = { nav.goBack() },
+            onTab = { nav.switchTab(it) },
         )
         // 3.7 Ask
         is ScreenDest.Ask -> AskScreen(
@@ -149,6 +150,7 @@ fun SignedApp(
                 else nav.resetTo(ScreenDest.Home)
             },
             onNewExtra = { jobId -> nav.replace(ScreenDest.Ask(jobId)) },
+            onTab = { nav.switchTab(it) },
         )
         // 3.12 Signed Extra
         is ScreenDest.SignedExtra -> SignedExtraScreen(

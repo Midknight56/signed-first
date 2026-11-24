@@ -1,4 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The app icon's front layer (redesign of 24 Nov 2026): the red stamp ring and the navy check on a squiggle. The art is
+     drawn in a 1024 box, scaled to the 108 dp canvas and pulled in to the safe zone. Colours match shared design tokens. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="@color/mark" android:pathData="M34,34h40v40h-40z" />
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.86" android:scaleY="0.86">
+        <group android:scaleX="0.10547" android:scaleY="0.10547">
+            <path
+                android:pathData="M430,528a222,222 0 1,0 444,0a222,222 0 1,0 -444,0"
+                android:strokeColor="#C8372D"
+                android:strokeWidth="30" />
+            <path
+                android:pathData="M196,600C256,548 308,648 380,606S462,566 496,624L590,726L822,368"
+                android:strokeColor="#16324F"
+                android:strokeWidth="58"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round" />
+        </group>
+    </group>
 </vector>

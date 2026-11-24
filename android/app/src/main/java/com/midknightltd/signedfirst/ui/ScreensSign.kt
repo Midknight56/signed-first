@@ -19,6 +19,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,7 +85,45 @@ fun SignScreen(
     val cantPrint = (session.cantPrint + nameCant).distinct()
     val canSign = signOn(name = signerName.trim(), declared = declared, strokesOk = strokesOk) && cantPrint.isEmpty() && !once
 
-    ScreenScaffold(title = snap.displayLabel, onBack = onBack) {
+    val signable = order != null && order.status == "draft" && order.draftRevision == session.draftRevision
+    ScreenScaffold(
+        title = snap.displayLabel,
+        onBack = onBack,
+        syncWords = core.syncWords(),
+        online = core.online,
+        waitingCount = core.waitingCount,
+        kicker = snap.businessName,
+        // Clear and Sign are the next step of this screen, pinned at the bottom with no tab bar (the board).
+        bottomBarAction = if (!signable) null else ({
+            SideBySide(
+                { m -> PaperButton(text = S("sign.clear"), onClick = { strokes = emptyList() }, kind = PaperButtonKind.Secondary, fullWidth = true, modifier = m, tag = "sign-clear") },
+                { m ->
+                    PaperButton(
+                        text = S("sign.sign"),
+                        icon = "draw",
+                        onClick = {
+                            if (!canSign) return@PaperButton
+                            once = true
+                            failed = false
+                            val signed = runCatching { core.sign(session, signerName.trim(), strokes) }.getOrNull()
+                            if (signed == null) {
+                                failed = true
+                                once = false
+                                return@PaperButton
+                            }
+                            signSpan?.end("success", mapOf("signal" to if (core.online) "online" else "offline"))
+                            if (signed.revisionOf != null) core.telemetry.log("replace_done", mapOf("outcome" to "success"))
+                            onSigned(signed.id)
+                        },
+                        enabled = canSign,
+                        fullWidth = true,
+                        modifier = m,
+                        tag = "sign-accept",
+                    )
+                },
+            )
+        }),
+    ) {
         if (order == null) {
             ErrorLine(S("job.error"))
             return@ScreenScaffold
@@ -96,55 +135,35 @@ fun SignScreen(
         }
         if (order.status != "draft") return@ScreenScaffold
 
-        Text(snap.businessName, style = Type.label)
         session.replacesLabel?.let { Text(S("sign.replaces", "label" to it), style = Type.bodyStrong) }
-        Text(snap.noteText, style = Type.title)
-        Text(
-            Fmt.delta(snap.totals.totalCents, cur),
-            style = Type.moneyLarge,
-            modifier = Modifier.semantics { contentDescription = com.midknightltd.signedfirst.logic.moneySentence(snap.totals.totalCents, cur) },
-        )
-        Text(com.midknightltd.signedfirst.logic.fmtDaysDelta(snap.daysAdded), style = Type.heading)
+        Text(snap.noteText, style = Type.noteBody)
+        // The amount large with the days beside it on one baseline; the days drop under it when there is no room.
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
+            itemVerticalAlignment = Alignment.Bottom,
+        ) {
+            Text(
+                Fmt.delta(snap.totals.totalCents, cur),
+                style = Type.moneyBig,
+                modifier = Modifier.semantics { contentDescription = com.midknightltd.signedfirst.logic.moneySentence(snap.totals.totalCents, cur) },
+            )
+            Text(com.midknightltd.signedfirst.logic.fmtDaysDelta(snap.daysAdded), style = Type.daysBeside)
+        }
 
         ReadOnlyLines(snap.lines, cur)
 
-        Text(snap.approvalText, style = Type.bodyStrong)
+        Text(snap.approvalText, style = Type.approval)
         SFCheckbox(checked = declared, onCheckedChange = { declared = it }, label = S("sign.notStarted"), tag = "check:declared")
         SFField(label = S("sign.name"), value = signerName, onValueChange = { signerName = it.take(80) }, limit = 80, tag = "signerName")
 
-        // The pad's label and Clear above it, then one full width Sign under it (web sign.tsx .padhead, .signdock).
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap), verticalAlignment = Alignment.CenterVertically) {
-            Text(S("sign.boxLabel"), style = Type.small, modifier = Modifier.weight(1f))
-            PaperButton(text = S("sign.clear"), onClick = { strokes = emptyList() }, kind = PaperButtonKind.Secondary, tag = "sign-clear")
-        }
+        // The pad's label above it; Clear and Sign are pinned under it (web sign.tsx .padhead, .signdock).
+        Text(S("sign.boxLabel"), style = Type.small)
         SignaturePad(
             strokes = strokes,
             onStrokesChanged = { strokes = it; failed = false },
             live = true,
             modifier = Modifier.testTag("signature-pad"),
         )
-        run {
-            PaperButton(
-                text = S("sign.sign"),
-                onClick = {
-                    if (!canSign) return@PaperButton
-                    once = true
-                    failed = false
-                    val signed = runCatching { core.sign(session, signerName.trim(), strokes) }.getOrNull()
-                    if (signed == null) {
-                        failed = true
-                        once = false
-                        return@PaperButton
-                    }
-                    signSpan?.end("success", mapOf("signal" to if (core.online) "online" else "offline"))
-                    if (signed.revisionOf != null) core.telemetry.log("replace_done", mapOf("outcome" to "success"))
-                    onSigned(signed.id)
-                },
-                enabled = canSign,
-                fullWidth = true,
-                tag = "sign-accept",
-            )
-        }
         if (cantPrint.isNotEmpty()) ErrorLine(S("pdf.cantPrint") + " " + cantPrint.joinToString(" ") { c -> if (c.codePointAt(0) < 32 || c == "") "U+%04X".format(c.codePointAt(0)) else c })
         if (!canSign && !once && cantPrint.isEmpty()) ErrorLine(S("sign.offReason"))
         if (!core.online) Text(S("sign.noSignal"), style = Type.small)
@@ -159,11 +178,20 @@ fun SignedScreen(
     orderId: String,
     onDone: () -> Unit,
     onNewExtra: (String) -> Unit = {},
+    onTab: ((Tab) -> Unit)? = null,
 ) {
     val workspace by core.workspace.collectAsState()
     val order = workspace.orders[orderId]
 
-    ScreenScaffold(title = order?.displayLabel ?: S("signed.stamp"), onBack = onDone) {
+    ScreenScaffold(
+        title = order?.displayLabel ?: S("signed.stamp"),
+        onBack = onDone,
+        syncWords = core.syncWords(),
+        online = core.online,
+        waitingCount = core.waitingCount,
+        currentTab = if (onTab != null) Tab.HOME else null,
+        onTab = onTab,
+    ) {
         val sig = order?.signature
         if (order == null || sig == null) {
             ErrorLine(S("job.error"))
@@ -171,21 +199,30 @@ fun SignedScreen(
         }
         val cur = order.rates.currency
         val job = workspace.jobs[order.jobId]
-        Column(
-            Modifier.fillMaxWidth().padding(vertical = Tokens.hero),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Tokens.edge),
-        ) {
-            StampBox(
-                text = S("signed.stamp"),
-                subtext = "${Fmt.timeText(sig.signedAtDevice, sig.signedZoneOffsetMinutes)}, ${Fmt.dateText(sig.signedAtDevice)}",
-            )
-            Text("${Fmt.delta(order.totals.totalCents, cur)}, ${com.midknightltd.signedfirst.logic.fmtDaysDelta(order.daysAdded)}", style = Type.moneyLarge)
-            Text(S("signed.by", "name" to sig.signerName), style = Type.title)
-            Perforation()
-            Text(signedSaveLine(core, workspace, order.id), style = Type.body)
-            if (job?.contractCents != null) Text(S("signed.jobNow", "money" to Fmt.money(core.jobNowCents(job), cur)), style = Type.bodyStrong)
-            Text(S("signed.recordCode", "code" to com.midknightltd.signedfirst.logic.recordCode(sig.recordHash)), style = Type.monoSmall)
+        PaperCard(stripe = true) {
+            Column(
+                Modifier.fillMaxWidth().padding(vertical = Tokens.edge),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Tokens.edge),
+            ) {
+                StampBox(
+                    text = S("signed.stamp"),
+                    subtext = "${Fmt.timeText(sig.signedAtDevice, sig.signedZoneOffsetMinutes)}, ${Fmt.dateText(sig.signedAtDevice)}",
+                )
+                Text(
+                    "${Fmt.delta(order.totals.totalCents, cur)}, ${com.midknightltd.signedfirst.logic.fmtDaysDelta(order.daysAdded)}",
+                    style = Type.moneyBig,
+                    textAlign = TextAlign.Center,
+                )
+                Text(S("signed.by", "name" to sig.signerName), style = Type.noteBody, textAlign = TextAlign.Center)
+                Perforation()
+                Row(horizontalArrangement = Arrangement.spacedBy(Tokens.pad), verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon("mobile", tint = Tokens.ink)
+                    Text(signedSaveLine(core, workspace, order.id), style = Type.body, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
+                }
+                if (job?.contractCents != null) Text(S("signed.jobNow", "money" to Fmt.money(core.jobNowCents(job), cur)), style = Type.approval, textAlign = TextAlign.Center)
+                Text(S("signed.recordCode", "code" to com.midknightltd.signedfirst.logic.recordCode(sig.recordHash)), style = Type.monoSmall, textAlign = TextAlign.Center)
+            }
         }
 
         val context = LocalContext.current
@@ -198,6 +235,7 @@ fun SignedScreen(
                 pdfFailed = !core.shareOrderPdf(context, order)
                 making = false
             },
+            icon = "ios_share",
             enabled = !making,
             fullWidth = true,
             tag = "signed-sharePdf",

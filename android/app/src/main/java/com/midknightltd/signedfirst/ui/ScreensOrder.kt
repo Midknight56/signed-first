@@ -94,26 +94,62 @@ fun PriceCardScreen(
         syncWords = core.syncWords(),
         online = core.online,
         waitingCount = core.waitingCount,
+        bottomBarAction = if (order == null || job == null) null else ({
+            // Blocker / Approval / Signing action
+                val block = core.signBlock(order)
+            val blocker = block?.key
+            if (blocker != null) {
+                // Get it signed stays on screen, greyed. The reason names the place, and a tap on the button or on the
+                // reason opens that place (a line, a new line). Details are approved on the button above.
+                val fix = core.signFix(order)
+                val go: (() -> Unit)? = when (fix) {
+                    SignFix.AddLine -> ({ onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = null)) })
+                    is SignFix.OnLine -> ({ onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = fix.id)) })
+                    SignFix.Details -> ({ askDetails = core.telemetry.begin("details_check") })
+                    null -> null
+                }
+                PaperButton(
+                    text = S("card.getSigned"),
+                    onClick = { go?.invoke() },
+                    enabled = false,
+                    tapWhenGreyed = go != null,
+                    fullWidth = true,
+                    tag = "card-handToClient",
+                )
+                val reason = S(blocker, "n" to block.line)
+                if (go != null) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = Tokens.touch).testTag("sign-fix").clickable(onClick = go), contentAlignment = Alignment.CenterStart) {
+                        ErrorLine(reason, Modifier.padding(horizontal = Tokens.pad))
+                    }
+                } else {
+                    ErrorLine(reason, Modifier.testTag("sign-reason"))
+                }
+            } else {
+                PaperButton(
+                    text = S("card.getSigned"),
+                    onClick = {
+                        val session = core.beginSigning(order)
+                        if (session != null) {
+                            onNavigate(ScreenDest.Sign(session))
+                        }
+                    },
+                    fullWidth = true,
+                    tag = "card-handToClient",
+                )
+            }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                PaperButton(
+                    text = S("card.clientNo"),
+                    onClick = { askDecline = core.telemetry.begin("decline") },
+                    kind = PaperButtonKind.Text,
+                    tag = "card-decline",
+                )
+            }
+        }),
     ) {
         if (order == null || job == null) {
             ErrorLine(S("job.error"))
             return@ScreenScaffold
-        }
-
-        // Job header
-        // Status pill, then the job and the asked date side by side (web draft.tsx .facts).
-        StatusPill(status = "draft", text = S("job.status.draft"))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
-            Text(job.name, style = Type.bodyStrong, modifier = Modifier.weight(1f).testTag("facts-job"))
-            if (order.askedOn.isNotBlank()) {
-                Text(S("card.askedOn", "date" to com.midknightltd.signedfirst.logic.fmtDate(order.askedOn)), style = Type.small, modifier = Modifier.weight(1f).testTag("facts-asked"))
-            }
-        }
-        val runs by core.runMeta.collectAsState()
-        when (val ds = order.draftSource) {
-            "WAITING" -> Chip(text = S("card.waitingSignal"), style = ChipStyle.Copy, tag = "draft-source")
-            null -> Unit
-            else -> SourceChip(source = ds, meta = runs["draft/${order.id}"], tag = "draft-source")
         }
 
         if (draftRun != null) {
@@ -185,57 +221,97 @@ fun PriceCardScreen(
             }
         }
 
-        // Lines
-        if (order.lines.isEmpty() && draftRun == null) {
-            PaperCard {
-                Text(S("card.empty"), style = Type.body)
-            }
-        } else if (order.lines.isNotEmpty()) {
-            order.lines.forEach { line ->
-                val cur = order.rates.currency
-                PaperCard(onClick = {
-                    // A "Check price" line asks about its first unconfirmed price book item; else Line edit.
-                    val unconfirmed = if ("confirm" in line.needs) {
-                        (listOfNotNull(line.taskItemId) + line.materials.mapNotNull { it.itemId })
-                            .mapNotNull { workspace.book[it] }.firstOrNull { !it.confirmed }
-                    } else null
-                    if (unconfirmed != null) askPrice = unconfirmed
-                    else onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = line.id))
-                }) {
-                    // Spec 3.8 item 2, as web draws it: the work and its sub rows on the left, the line total or one
-                    // needs chip on the right.
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Tokens.tight)) {
-                            Text(line.work, style = Type.bodyStrong)
-                            Text(lineSubText(line), style = Type.small)
-                            line.materials.forEach { m -> Text(materialText(m, cur), style = Type.small) }
-                            if (line.bundledUnitCents > 0L) {
-                                Text(S("card.bundled", "money" to Fmt.money(com.midknightltd.signedfirst.logic.bundledCents(line), cur)), style = Type.small)
-                            }
+        // One sheet, as the board draws it: the chips and the job, the lines, Add a line, then the prices, the total and
+        // the days (the price rows and the days are in the sheet at the end of this block).
+        PaperCard(stripe = true) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Tokens.tight)) {
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.pad), verticalArrangement = Arrangement.spacedBy(Tokens.pad)) {
+                        StatusPill(status = "draft", text = S("job.status.draft"))
+                        val runs by core.runMeta.collectAsState()
+                        when (val ds = order.draftSource) {
+                            "WAITING" -> Chip(text = S("card.waitingSignal"), style = ChipStyle.Copy, tag = "draft-source")
+                            null -> Unit
+                            else -> SourceChip(source = ds, meta = runs["draft/${order.id}"], tag = "draft-source")
                         }
-                        val need = line.needs.firstOrNull()
-                        if (need != null) {
-                            Chip(text = needWords(need), style = ChipStyle.Stamp)
-                        } else {
-                            val cents = line.calc?.lineCents ?: 0L
-                            Text(if (line.credit) Fmt.delta(-kotlin.math.abs(cents), cur) else Fmt.money(cents, cur), style = Type.label)
-                        }
+                    }
+                    // The job and the asked date (web draft.tsx .facts).
+                    Text(job.name, style = Type.meta, modifier = Modifier.testTag("facts-job"))
+                    if (order.askedOn.isNotBlank()) {
+                        Text(S("card.askedOn", "date" to com.midknightltd.signedfirst.logic.fmtDate(order.askedOn)), style = Type.meta, modifier = Modifier.testTag("facts-asked"))
                     }
                 }
             }
+            if (order.lines.isEmpty() && draftRun == null) {
+                Text(S("card.empty"), style = Type.body)
+            } else if (order.lines.isNotEmpty()) {
+                order.lines.forEach { line ->
+                    val cur = order.rates.currency
+                    Spacer(Modifier.fillMaxWidth().height(Tokens.hair).background(Tokens.rule))
+                    Box(
+                        Modifier
+                            .bleed(Tokens.pad)
+                            .fillMaxWidth()
+                            .heightIn(min = Tokens.touch)
+                            .clickable(role = Role.Button) {
+                                // A "Check price" line asks about its first unconfirmed price book item; else Line edit.
+                                val unconfirmed = if ("confirm" in line.needs) {
+                                    (listOfNotNull(line.taskItemId) + line.materials.mapNotNull { it.itemId })
+                                        .mapNotNull { workspace.book[it] }.firstOrNull { !it.confirmed }
+                                } else null
+                                if (unconfirmed != null) askPrice = unconfirmed
+                                else onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = line.id))
+                            }
+                            .padding(Tokens.pad),
+                    ) {
+                        // Spec 3.8 item 2, as web draws it: the work and its sub rows on the left, the line total or one
+                        // needs chip on the right.
+                        TitleAside(
+                            title = { m ->
+                                Column(m, verticalArrangement = Arrangement.spacedBy(Tokens.tight)) {
+                                    Text(line.work, style = Type.rowName)
+                                    Text(lineSubText(line), style = Type.small)
+                                    line.materials.forEach { m2 -> Text(materialText(m2, cur), style = Type.small) }
+                                    if (line.bundledUnitCents > 0L) {
+                                        Text(S("card.bundled", "money" to Fmt.money(com.midknightltd.signedfirst.logic.bundledCents(line), cur)), style = Type.small)
+                                    }
+                                }
+                            },
+                            aside = {
+                                val need = line.needs.firstOrNull()
+                                if (need != null) {
+                                    Chip(text = needWords(need), style = ChipStyle.Stamp)
+                                } else {
+                                    val cents = line.calc?.lineCents ?: 0L
+                                    Text(if (line.credit) Fmt.delta(-kotlin.math.abs(cents), cur) else Fmt.money(cents, cur), style = Type.money)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.fillMaxWidth().height(Tokens.hair).background(Tokens.rule))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                PaperButton(
+                    text = S("card.addLine"),
+                    icon = "add",
+                    onClick = { onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = null)) },
+                    kind = PaperButtonKind.Text,
+                    tag = "card-addLine",
+                )
+            }
+            if (order.lines.isNotEmpty()) {
+                Perforation()
+                PriceRowsBody(order)
+                SFCounter(
+                    label = S("card.days"),
+                    value = order.daysAdded,
+                    onValueChange = { d -> core.saveOrder(order.copy(daysAdded = d)) },
+                    min = 0L,
+                    max = 60L,
+                )
+            }
         }
-
-        PaperButton(
-            text = S("card.addLine"),
-            onClick = { onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = null)) },
-            kind = PaperButtonKind.Secondary,
-            fullWidth = true,
-            tag = "card-addLine",
-        )
 
         val dropped = order.droppedLines.orEmpty()
         if (dropped.isNotEmpty()) {
@@ -273,28 +349,13 @@ fun PriceCardScreen(
 
         // Totals
         if (order.lines.isNotEmpty()) {
-            PriceRows(order)
-
-            // Days added stepper
-            SFCounter(
-                label = S("card.days"),
-                value = order.daysAdded,
-                onValueChange = { d -> core.saveOrder(order.copy(daysAdded = d)) },
-                min = 0L,
-                max = 60L,
-            )
-
             // Client Note preview
             if (order.note != null) {
-                PaperCard(wash = true) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(S("card.forClient"), style = Type.label)
-                        SourceChip(source = order.note.introSource)
-                    }
+                PaperCard {
+                    TitleAside(
+                        title = { m -> Text(S("card.forClient"), style = Type.title, modifier = m) },
+                        aside = { SourceChip(source = order.note.introSource) },
+                    )
                     val intro = editIntro
                     if (intro == null) {
                         Text(order.note.text, style = Type.body)
@@ -306,12 +367,11 @@ fun PriceCardScreen(
                                 kind = PaperButtonKind.Secondary,
                                 tag = "card-writeAgain",
                             )
-                            PaperButton(
-                                text = S("common.change"),
-                                onClick = { editIntro = order.note.intro; introErr = false },
-                                kind = PaperButtonKind.Secondary,
-                                tag = "card-editIntro",
+                            IconButton(
+                                icon = "edit",
                                 spoken = "${S("common.change")} ${S("card.forClient")}",
+                                onClick = { editIntro = order.note.intro; introErr = false },
+                                tag = "card-editIntro",
                             )
                         }
                     } else {
@@ -346,69 +406,14 @@ fun PriceCardScreen(
             )
         }
 
-        // Blocker / Approval / Signing action
-        val block = core.signBlock(order)
-        val blocker = block?.key
-        if (blocker != null) {
-            // Get it signed stays on screen, greyed. The reason names the place, and a tap on the button or on the
-            // reason opens that place (a line, a new line). Details are approved on the button above.
-            val fix = core.signFix(order)
-            val go: (() -> Unit)? = when (fix) {
-                SignFix.AddLine -> ({ onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = null)) })
-                is SignFix.OnLine -> ({ onNavigate(ScreenDest.LineEdit(orderId = order.id, lineId = fix.id)) })
-                SignFix.Details -> ({ askDetails = core.telemetry.begin("details_check") })
-                null -> null
-            }
-            PaperButton(
-                text = S("card.getSigned"),
-                onClick = { go?.invoke() },
-                enabled = false,
-                tapWhenGreyed = go != null,
-                fullWidth = true,
-                tag = "card-handToClient",
-            )
-            val reason = S(blocker, "n" to block.line)
-            if (go != null) {
-                Box(Modifier.fillMaxWidth().heightIn(min = Tokens.touch).testTag("sign-fix").clickable(onClick = go), contentAlignment = Alignment.CenterStart) {
-                    ErrorLine(reason, Modifier.padding(horizontal = Tokens.pad))
-                }
-            } else {
-                ErrorLine(reason, Modifier.testTag("sign-reason"))
-            }
-        } else {
-            PaperButton(
-                text = S("card.getSigned"),
-                onClick = {
-                    val session = core.beginSigning(order)
-                    if (session != null) {
-                        onNavigate(ScreenDest.Sign(session))
-                    }
-                },
-                fullWidth = true,
-                tag = "card-handToClient",
-            )
-        }
-
-        // Actions: Decline or delete
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
-        ) {
-            PaperButton(
-                text = S("card.clientNo"),
-                onClick = { askDecline = core.telemetry.begin("decline") },
-                kind = PaperButtonKind.Secondary,
-                modifier = Modifier.weight(1f),
-                tag = "card-decline",
-            )
-            PaperButton(
-                text = S("card.deleteDraft"),
-                onClick = { askDelete = true },
-                kind = PaperButtonKind.Danger,
-                modifier = Modifier.weight(1f),
-                tag = "card-deleteDraft",
-            )
-        }
+        // Delete the draft and Start again stay in the page; Get it signed and Client said no are pinned (the board).
+        PaperButton(
+            text = S("card.deleteDraft"),
+            onClick = { askDelete = true },
+            kind = PaperButtonKind.Danger,
+            fullWidth = true,
+            tag = "card-deleteDraft",
+        )
         PaperButton(
             text = S("card.startAgain"),
             onClick = { onNavigate(ScreenDest.Ask(jobId = order.jobId, prefill = order.ask)) },
@@ -827,9 +832,9 @@ fun ChecksStrip(
     ) {
         if (order.status == "draft") {
             if (order.detailsApprovedRevision == order.draftRevision) {
-                Chip(text = S("card.detailsChecked"), style = ChipStyle.Pencil, tag = "details-chip")
+                Chip(text = S("card.detailsChecked"), style = ChipStyle.Pencil, icon = "check", tag = "details-chip")
             } else {
-                Chip(text = S("card.checkDetails"), onClick = if (order.lines.isNotEmpty()) onDetails else null, tag = "details-chip")
+                Chip(text = S("card.checkDetails"), onClick = if (order.lines.isNotEmpty()) onDetails else null, icon = "fact_check", tag = "details-chip")
             }
         }
         val sr = order.secondReader ?: com.midknightltd.signedfirst.data.SecondReaderRecord(status = "off")
@@ -843,10 +848,10 @@ fun ChecksStrip(
             val (lbl, st) = when {
                 sr.status == "waiting" -> (if (readerQuota) S("cloud.quota") else S("reader.waiting")) to ChipStyle.Copy
                 sr.status == "agrees" && !stale -> S("reader.agrees") to ChipStyle.Pencil
-                sr.status == "seen" -> S("reader.seen") to ChipStyle.Wash
-                sr.status == "failed" -> S("reader.failed") to ChipStyle.Wash
-                sr.status == "unavailable" -> S("reader.unavailable") to ChipStyle.Wash
-                else -> S("reader.off") to ChipStyle.Wash
+                sr.status == "seen" -> S("reader.seen") to ChipStyle.Outline
+                sr.status == "failed" -> S("reader.failed") to ChipStyle.Outline
+                sr.status == "unavailable" -> S("reader.unavailable") to ChipStyle.Outline
+                else -> S("reader.off") to ChipStyle.Outline
             }
             val canRun = order.status == "draft" && order.lines.isNotEmpty() && (sr.status == "off" || stale || sr.status == "failed")
             Chip(text = lbl, style = st, onClick = if (canRun) ({ core.runSecondReader(order.id, fromTap = true) }) else null, tag = "reader-chip")
@@ -989,28 +994,27 @@ private fun Seconds(core: Core, startedAt: Long) {
 /** Price rows (web .pricerows): labour, materials, markup, subtotal, tax, then the ruled bold total. Draft and signed. */
 @Composable
 fun PriceRows(order: com.midknightltd.signedfirst.data.OrderRecord) {
-    PaperCard {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(S("card.labour"), style = Type.small)
-            Text(Fmt.money(order.totals.labourCents, order.rates.currency), style = Type.small)
+    PaperCard { PriceRowsBody(order) }
+}
+
+/** The rows without a card around them, for a sheet that holds more (the price card). */
+@Composable
+fun PriceRowsBody(order: com.midknightltd.signedfirst.data.OrderRecord) {
+    val cur = order.rates.currency
+    @Composable fun row(label: String, amount: String) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(vertical = Tokens.tight), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(label, style = Type.rowText)
+                Text(amount, style = Type.money)
+            }
+            Spacer(Modifier.fillMaxWidth().height(Tokens.hair).background(Tokens.rule))
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(S("card.materials"), style = Type.small)
-            Text(Fmt.money(order.totals.materialsCents, order.rates.currency), style = Type.small)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(S("card.markup", "pct" to com.midknightltd.signedfirst.logic.fmtPercent(order.rates.markupBp)), style = Type.small)
-            Text(Fmt.money(order.totals.markupCents, order.rates.currency), style = Type.small)
-        }
-        Perforation()
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(S("card.subtotal"), style = Type.body)
-            Text(Fmt.money(order.totals.subtotalCents, order.rates.currency), style = Type.body)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(S("card.taxLine", "label" to order.rates.taxLabel, "pct" to com.midknightltd.signedfirst.logic.fmtPercent(order.rates.taxBp)), style = Type.small)
-            Text(Fmt.money(order.totals.taxCents, order.rates.currency), style = Type.small)
-        }
-        TotalRow(S("card.total"), if (order.totals.complete) Fmt.delta(order.totals.totalCents, order.rates.currency) else S("card.totalNotReady"))
     }
+    row(S("card.labour"), Fmt.money(order.totals.labourCents, cur))
+    row(S("card.materials"), Fmt.money(order.totals.materialsCents, cur))
+    row(S("card.markup", "pct" to com.midknightltd.signedfirst.logic.fmtPercent(order.rates.markupBp)), Fmt.money(order.totals.markupCents, cur))
+    row(S("card.subtotal"), Fmt.money(order.totals.subtotalCents, cur))
+    row(S("card.taxLine", "label" to order.rates.taxLabel, "pct" to com.midknightltd.signedfirst.logic.fmtPercent(order.rates.taxBp)), Fmt.money(order.totals.taxCents, cur))
+    Perforation()
+    TotalRow(S("card.total"), if (order.totals.complete) Fmt.delta(order.totals.totalCents, cur) else S("card.totalNotReady"))
 }

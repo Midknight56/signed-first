@@ -303,7 +303,7 @@ class JourneyTest {
         rule.onNodeWithTag("signature-pad").performScrollTo().performTouchInput { swipe(Offset(width * 0.1f, height * 0.5f), Offset(width * 0.12f, height * 0.5f), 30) }
         rule.waitForIdle()
         rule.onNodeWithTag("btn:sign-accept").assertIsNotEnabled()
-        rule.onNodeWithTag("btn:sign-clear").performScrollTo().performClick()
+        rule.onNodeWithTag("btn:sign-clear").performClick()
         draw()
         rule.onNodeWithTag("btn:sign-accept").assertIsNotEnabled()
         tap("The work has not started.", "B8")

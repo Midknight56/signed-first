@@ -50,7 +50,8 @@ class DesignBatchTest {
         }
     }
 
-    @Test fun theDraftHasAPillTheJobAndAskedDateSideBySideAndARuledTotal() {
+    // Redesign of 24 Nov 2026: the job and the asked date are two lines under the chips (before: side by side).
+    @Test fun theDraftHasAPillTheJobAndAskedDateOnTwoLinesAndARuledTotal() {
         val w = world()
         val d = Seed.draft(w.core)
         rule.setContent { SignedApp(w.core, ScreenDest.PriceCard(d.id)) }
@@ -58,7 +59,7 @@ class DesignBatchTest {
         val job = w.core.workspace.value.jobs[d.jobId]!!
         val name = rule.onNodeWithTag("facts-job").getBoundsInRoot()
         val asked = rule.onNodeWithTag("facts-asked").getBoundsInRoot()
-        assertTrue(name.top == asked.top && asked.left > name.left, "job and asked date side by side: $name $asked")
+        assertTrue(asked.top >= name.bottom && asked.left == name.left, "job above the asked date: $name $asked")
         assertTrue(rule.onAllNodes(hasText(job.name)).fetchSemanticsNodes().isNotEmpty())
         rule.onNodeWithTag("total-row").performScrollTo()
     }
@@ -73,19 +74,20 @@ class DesignBatchTest {
         rule.onNodeWithTag("total-row").performScrollTo()
     }
 
-    @Test fun clearSitsAboveThePadAndSignIsFullWidthUnderIt() {
+    // Redesign of 24 Nov 2026: Clear and Sign are one row pinned under the pad (before: Clear above the pad, Sign under it).
+    @Test fun clearAndSignSitSideBySideUnderThePadAndFillTheWidth() {
         val w = world()
         val d = Seed.draft(w.core)
         w.core.approveDetails(d)
         val s = w.core.beginSigning(w.core.workspace.value.orders[d.id]!!)!!
         rule.setContent { SignedApp(w.core, ScreenDest.Sign(s)) }
-        rule.onNodeWithTag("btn:sign-accept").performScrollTo()
+        rule.onNodeWithTag("btn:sign-accept")
         val pad = rule.onNodeWithTag("signature-pad").getBoundsInRoot()
         val clear = rule.onNodeWithTag("btn:sign-clear").getBoundsInRoot()
         val sign = rule.onNodeWithTag("btn:sign-accept").getBoundsInRoot()
         val root = rule.onRoot().getBoundsInRoot()
-        assertTrue(clear.bottom <= pad.top, "Clear above the pad: $clear $pad")
-        assertTrue(sign.top >= pad.bottom, "Sign under the pad: $sign $pad")
-        assertTrue(sign.right - sign.left >= root.right - root.left - 33.dp, "Sign full width: $sign of $root")
+        assertTrue(clear.top >= pad.bottom && sign.top >= pad.bottom, "Clear and Sign under the pad: $clear $sign $pad")
+        assertTrue(clear.top == sign.top && sign.left > clear.left, "Clear and Sign on one row: $clear $sign")
+        assertTrue(sign.right - clear.left >= root.right - root.left - 33.dp, "Clear and Sign fill the width: $clear $sign of $root")
     }
 }

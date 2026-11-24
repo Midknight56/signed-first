@@ -1,5 +1,6 @@
 package com.midknightltd.signedfirst
 
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -20,6 +21,7 @@ import com.midknightltd.signedfirst.data.FirestoreAccount
 import com.midknightltd.signedfirst.debug.DebugHook
 import com.midknightltd.signedfirst.logic.Shared
 import com.midknightltd.signedfirst.ui.SignedApp
+import com.midknightltd.signedfirst.ui.Tokens
 import com.google.firebase.appcheck.appCheck
 import java.io.File
 import kotlinx.coroutines.tasks.await
@@ -30,6 +32,8 @@ import kotlinx.serialization.json.jsonPrimitive
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The palette follows the phone's light or dark setting. A change recreates the activity, so this runs again.
+        Tokens.dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val core = DebugHook.core(this, lifecycleScope) ?: realCore()
         setContent {
             SignedApp(core = core)

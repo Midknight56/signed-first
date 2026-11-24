@@ -81,8 +81,8 @@ class SignTest {
         open(w)
         rule.onNodeWithTag("check:declared").performScrollTo().performClick()
         draw()
-        rule.onNodeWithTag("btn:sign-accept").performScrollTo().assertIsEnabled()
-        rule.onNodeWithTag("btn:sign-clear").performScrollTo().performClick()
+        rule.onNodeWithTag("btn:sign-accept").assertIsEnabled()
+        rule.onNodeWithTag("btn:sign-clear").performClick()
         rule.onNodeWithText("Sign here").assertExists()
         rule.onNodeWithTag("btn:sign-accept").assertIsNotEnabled()
         rule.onNodeWithTag("signature-pad").performScrollTo().performTouchInput { swipe(Offset(width * 0.1f, height * 0.5f), Offset(width * 0.2f, height * 0.5f), 100) }
@@ -110,7 +110,7 @@ class SignTest {
         rule.onNodeWithTag("check:declared").performScrollTo().performClick()
         draw()
         w.store.failWrites = true
-        rule.onNodeWithTag("btn:sign-accept").performScrollTo().performClick()
+        rule.onNodeWithTag("btn:sign-accept").performClick()
         rule.waitForIdle()
         assertTrue(count("This could not be saved. Try again.") > 0)
         assertEquals("draft", w.core.workspace.value.orders[id]!!.status)

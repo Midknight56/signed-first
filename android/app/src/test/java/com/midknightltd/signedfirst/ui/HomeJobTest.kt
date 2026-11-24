@@ -93,7 +93,7 @@ class HomeJobTest {
         val job = w.core.workspace.value.jobs[o.jobId]!!
         rule.setContent { SignedApp(w.core, ScreenDest.JobLedger(job.id)) }
         rule.waitForIdle()
-        assertTrue(count("Now ${Fmt.money(w.core.jobNowCents(job), job.currency)}") > 0, "Now")
+        assertTrue(count("Now\n${Fmt.money(w.core.jobNowCents(job), job.currency)}") > 0, "Now")
         assertTrue(count("${Fmt.delta(o.totals.totalCents, job.currency)}, +${daysPhrase(o.daysAdded)} from 1 signed extra") > 0, "summary line")
         val day = Fmt.dateText(s.signedAtDevice).replace(Regex(" \\d{4}$"), "")
         assertTrue(count("Signed ${Fmt.timeText(s.signedAtDevice, s.signedZoneOffsetMinutes)}, $day") > 0, "signed chip")
