@@ -260,7 +260,8 @@ fun SignedExtraScreen(
                 "declined" -> S("job.status.declined")
                 else -> S("job.status.void")
             }
-            StatusPill(status = order.status, text = chip)
+            // The pill shares the row so the menu button keeps its 48 dp at 320 wide with 200% text.
+            StatusPill(status = order.status, text = chip, modifier = Modifier.weight(1f, fill = false))
             if (order.status != "void") {
                 Box {
                     PaperButton(text = "⋯", onClick = { menu = true }, kind = PaperButtonKind.Text, tag = "extra-more", spoken = order.displayLabel)
