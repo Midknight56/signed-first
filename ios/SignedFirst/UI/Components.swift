@@ -12,42 +12,52 @@ struct PaperButtonStyle: ButtonStyle {
 
   func makeBody(configuration: Configuration) -> some View {
     let pressed = configuration.isPressed
+    // The board: filled and outlined buttons are 52 high with a 2 point edge; a link is underlined words, 44 high.
     configuration.label
-      .font(Tokens.title(17))
+      .font(Tokens.button)
       .multilineTextAlignment(.center)
+      .underline(kind == .text, pattern: .solid)
       .foregroundStyle(foreground(pressed))
-      .padding(.horizontal, Tokens.gap)
+      .padding(.horizontal, kind == .text ? Tokens.space.none : Tokens.edge)
       .padding(.vertical, Tokens.pad)
-      .frame(maxWidth: full ? .infinity : nil, minHeight: Tokens.touch)
+      .frame(maxWidth: full && kind != .text ? .infinity : nil, minHeight: kind == .text ? Tokens.touch : Tokens.size.button)
       .background(background(pressed))
       .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(border, lineWidth: kind == .text ? Tokens.line.none : Tokens.line.strong))
       .overlay(alignment: .bottom) {
-        if kind == .primary && enabled { Rectangle().fill(Tokens.copy).frame(height: Tokens.size.copyBar).padding(.horizontal, Tokens.space.hair).offset(y: -1) }
+        // The copy yellow under the one filled button, inside its edge.
+        if kind == .primary && enabled { Rectangle().fill(Tokens.copy).frame(height: Tokens.size.copyBar) }
       }
       .clipShape(RoundedRectangle(cornerRadius: Tokens.corner))
       .opacity(enabled || kind == .primary ? 1 : 0.5)
+      .frame(maxWidth: full && kind == .text ? .infinity : nil)
       .contentShape(Rectangle())
   }
 
   /// The words and the fill of each kind (nil fill: the page shows through). Disabled kinds other than primary are
   /// faded, which WCAG does not count.
-  static func colors(_ kind: Kind, enabled: Bool, pressed: Bool) -> (text: UInt32, fill: UInt32?) {
+  static func colors(_ kind: Kind, enabled: Bool, pressed: Bool, _ p: Tokens.Palette = .light) -> (text: UInt32, fill: UInt32?) {
     switch kind {
-    case .primary: enabled ? (Tokens.Hex.paper, pressed ? Tokens.Hex.inkSoft : Tokens.Hex.ink) : (Tokens.Hex.inkSoft, Tokens.Hex.ruleWash)
-    // Pressed, red on the blue wash is 4.39 to 1: it turns solid red with white words (5.20), as web and Android.
-    case .danger: pressed ? (Tokens.Hex.sheet, Tokens.Hex.stamp) : (Tokens.Hex.stamp, Tokens.Hex.sheet)
-    case .secondary: (Tokens.Hex.ink, pressed ? Tokens.Hex.ruleWash : Tokens.Hex.sheet)
-    case .text: (Tokens.Hex.ink, pressed ? Tokens.Hex.ruleWash : nil)
+    // Off is never grey: the form blue tint with ink words, as the board's --off-fill.
+    case .primary: enabled ? (p.onPrimary, pressed ? p.inkSoft : p.ink) : (p.ink, p.offFill)
+    // Pressed, red on the blue wash is 4.39 to 1: it turns solid red with sheet words (5.20), as web and Android.
+    case .danger: pressed ? (p.sheet, p.stamp) : (p.stamp, p.sheet)
+    case .secondary: (p.ink, pressed ? p.ruleWash : p.sheet)
+    case .text: (p.ink, pressed ? p.ruleWash : nil)
     }
   }
 
-  private func foreground(_ pressed: Bool) -> Color { Color(hex: Self.colors(kind, enabled: enabled, pressed: pressed).text) }
-
-  private func background(_ pressed: Bool) -> Color {
-    Self.colors(kind, enabled: enabled, pressed: pressed).fill.map { Color(hex: $0) } ?? .clear
+  private func foreground(_ pressed: Bool) -> Color {
+    Color(light: Self.colors(kind, enabled: enabled, pressed: pressed).text, dark: Self.colors(kind, enabled: enabled, pressed: pressed, .dark).text)
   }
 
-  private var border: Color { kind == .danger ? Tokens.stamp : (kind == .primary && !enabled ? Tokens.rule : Tokens.ink) }
+  private func background(_ pressed: Bool) -> Color {
+    guard let light = Self.colors(kind, enabled: enabled, pressed: pressed).fill,
+          let dark = Self.colors(kind, enabled: enabled, pressed: pressed, .dark).fill else { return .clear }
+    return Color(light: light, dark: dark)
+  }
+
+  /// Off keeps the ink edge on the form blue tint: no grey, and the edge is not the rule colour alone.
+  private var border: Color { kind == .danger ? Tokens.stamp : Tokens.ink }
 }
 
 extension ButtonStyle where Self == PaperButtonStyle {
@@ -56,45 +66,51 @@ extension ButtonStyle where Self == PaperButtonStyle {
 }
 
 struct Chip: View {
-  enum Style { case solid, outline, copy, pencil, stamp, wash }
+  enum Style { case solid, outline, copy, pencil, stamp, wash, refused }
   var text: String
   var icon: String?
   var style: Style = .outline
 
   var body: some View {
-    HStack(spacing: Tokens.space.tight) {
-      if let icon { Image(systemName: icon).font(.caption2.weight(.bold)) }
-      if !text.isEmpty { Text(text).font(Tokens.title(13)).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
+    // The board's pill: an icon and a word, Barlow SemiBold 14, a 2 point edge.
+    HStack(spacing: Tokens.space.chipGap) {
+      if let icon { Image(systemName: icon).font(Tokens.small.weight(.bold)).imageScale(.small) }
+      if !text.isEmpty { Text(text).font(Tokens.chip).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
     }
     .foregroundStyle(foreground)
-    .padding(.horizontal, Tokens.pad)
+    .padding(.leading, icon == nil ? Tokens.gap : Tokens.pad)
+    .padding(.trailing, Tokens.gap)
     .padding(.vertical, Tokens.space.chipY)
     .background(background)
-    .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(border, lineWidth: Tokens.line.rule))
-    .clipShape(RoundedRectangle(cornerRadius: Tokens.corner))
+    .clipShape(Capsule())
+    .overlay(Capsule().stroke(border, lineWidth: Tokens.line.strong))
   }
 
   /// The words and the fill of each chip style.
-  static func colors(_ style: Style) -> (text: UInt32, fill: UInt32) {
+  static func colors(_ style: Style, _ p: Tokens.Palette = .light) -> (text: UInt32, fill: UInt32) {
     switch style {
-    case .solid: (Tokens.Hex.paper, Tokens.Hex.ink)
-    case .stamp: (Tokens.Hex.stamp, Tokens.Hex.sheet)
-    case .pencil: (Tokens.Hex.pencil, Tokens.Hex.pencilWash)
-    case .copy: (Tokens.Hex.ink, Tokens.Hex.copyWash)
-    case .wash: (Tokens.Hex.ink, Tokens.Hex.ruleWash)
-    case .outline: (Tokens.Hex.ink, Tokens.Hex.sheet)
+    case .solid: (p.onPrimary, p.ink)
+    case .stamp: (p.stamp, p.sheet)
+    // Green words on the card with a green edge, as the board's "1 signed" (the green wash was 4.20 to 1).
+    case .pencil: (p.pencil, p.sheet)
+    case .copy: (p.ink, p.copyWash)
+    case .wash: (p.ink, p.ruleWash)
+    case .outline: (p.ink, p.sheet)
+    // Client said no: ink words on the carbon pink band (red words on pink were under 4.5 to 1).
+    case .refused: (p.ink, p.refused)
     }
   }
 
-  private var foreground: Color { Color(hex: Self.colors(style).text) }
-  private var background: Color { Color(hex: Self.colors(style).fill) }
+  private var foreground: Color { Color(light: Self.colors(style).text, dark: Self.colors(style, .dark).text) }
+  private var background: Color { Color(light: Self.colors(style).fill, dark: Self.colors(style, .dark).fill) }
 
   private var border: Color {
     switch style {
     case .stamp: Tokens.stamp
     case .pencil: Tokens.pencil
     case .copy: Tokens.copy
-    case .wash: Tokens.rule
+    case .wash, .outline: Tokens.rule
+    case .refused: Tokens.refused
     default: Tokens.ink
     }
   }
@@ -146,6 +162,14 @@ struct SourceChip: View {
       case .byApp: Chip(text: T("chip.byApp"), style: .outline)
       }
     }
+  }
+}
+
+/// The sync chip at the top right. The bar's glass would wash the chip's own fill (navy read as grey blue in dark),
+/// so the chip draws its pill without it.
+struct SyncChipItem: ToolbarContent {
+  var body: some ToolbarContent {
+    ToolbarItem(placement: .topBarTrailing) { SyncChip() }.sharedBackgroundVisibility(.hidden)
   }
 }
 
@@ -216,14 +240,22 @@ extension EnvironmentValues {
 /// A white sheet of the duplicate book: a form blue edge.
 struct PaperCard<Content: View>: View {
   var wash = false
+  /// The copy yellow along the top: the page that heads a screen (a job, a change order).
+  var top = false
   @ViewBuilder var content: Content
 
   var body: some View {
     VStack(alignment: .leading, spacing: Tokens.pad) { content }
-      .padding(Tokens.gap)
+      .padding(.horizontal, Tokens.edge)
+      .padding(.vertical, Tokens.size.cardY)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(wash ? Tokens.ruleWash : Tokens.sheet)
-      .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: Tokens.line.rule))
+      .overlay(alignment: .top) { if top { Rectangle().fill(Tokens.copy).frame(height: Tokens.size.cardTop) } }
+      .clipShape(RoundedRectangle(cornerRadius: Tokens.corner))
+      // The board's card shadow; a wash card keeps a rule edge as well, so its edge is never the tint alone.
+      .shadow(color: Tokens.shadow, radius: 0, y: 1)
+      .shadow(color: Tokens.shadowSoft, radius: 4, y: 2)
+      .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(wash ? Tokens.rule : .clear, lineWidth: Tokens.line.hair))
   }
 }
 
@@ -235,7 +267,8 @@ struct Perforation: View {
         p.move(to: CGPoint(x: 0, y: 1))
         p.addLine(to: CGPoint(x: g.size.width, y: 1))
       }
-      .stroke(Tokens.rule, style: StrokeStyle(lineWidth: Tokens.line.perforation, lineCap: .round, dash: [0.1, 8]))
+      // Dots 5 across, 14 apart, as the board's perforation.
+      .stroke(Tokens.rule, style: StrokeStyle(lineWidth: Tokens.line.perforation, lineCap: .round, dash: [0.1, 14]))
     }
     .frame(height: Tokens.size.perforation)
     .accessibilityHidden(true)
@@ -247,7 +280,7 @@ struct SectionTitle: View {
   init(_ text: String) { self.text = text }
 
   var body: some View {
-    Text(text).font(Tokens.title(18)).foregroundStyle(Tokens.ink).accessibilityAddTraits(.isHeader)
+    Text(text).font(Tokens.title(22)).foregroundStyle(Tokens.ink).accessibilityAddTraits(.isHeader)
   }
 }
 
@@ -289,7 +322,7 @@ struct Field: View {
   var body: some View {
     VStack(alignment: .leading, spacing: Tokens.space.tight) {
       Text(label).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
-      TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(Color(hex: Self.hint)), axis: axis)
+      TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(Tokens.hint), axis: axis)
         // The label above is its own text, so the field says it too (a search box has no placeholder to say).
         .accessibilityLabel(label)
         .keyboardType(keyboard)
@@ -299,8 +332,9 @@ struct Field: View {
         .modifier(OptionalFocus(binding: focus))
         .padding(Tokens.pad)
         .frame(minHeight: Tokens.touch, alignment: .topLeading)
-        .background(Tokens.sheet)
-        .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(error == nil ? Tokens.rule : Tokens.stamp, lineWidth: Tokens.line.rule))
+        .background(Tokens.field)
+        // The form blue rule is never an input's only edge: the border is the second text colour.
+        .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(error == nil ? Tokens.inkSoft : Tokens.stamp, lineWidth: Tokens.line.rule))
         .needOutline(need)
         .onChange(of: text) { _, new in if let limit, new.count > limit { text = String(new.prefix(limit)) } }
       if let error { ErrorLine(error) }
@@ -472,5 +506,51 @@ struct Counter: View {
         .buttonStyle(.paper(.secondary)).disabled(value >= range.upperBound).accessibilityLabel("More")
     }
     .accessibilityElement(children: .contain)
+  }
+}
+
+/// Rows in one card, a 1 point rule between them (the board's grouped list).
+struct RowCard<Item: Identifiable, Row: View>: View {
+  var items: [Item]
+  @ViewBuilder var row: (Item) -> Row
+  init(_ items: [Item], @ViewBuilder row: @escaping (Item) -> Row) { self.items = items; self.row = row }
+
+  var body: some View {
+    VStack(spacing: 0) {
+      ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+        if i > 0 { Rectangle().fill(Tokens.rule).frame(height: Tokens.line.hair) }
+        row(item)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Tokens.sheet)
+    .clipShape(RoundedRectangle(cornerRadius: Tokens.corner))
+    .shadow(color: Tokens.shadow, radius: 0, y: 1)
+    .shadow(color: Tokens.shadowSoft, radius: 4, y: 2)
+  }
+}
+
+/// An icon only control: an outlined square, 44 points (48 where the board says).
+struct IconSquare: View {
+  var icon: String
+  var size: CGFloat = Tokens.touch
+
+  var body: some View {
+    Image(systemName: icon).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+      .frame(width: size, height: size)
+      .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.ink, lineWidth: Tokens.line.strong))
+      .contentShape(Rectangle())
+  }
+}
+
+/// Buttons that share a row, each at least 110 points (scaled with the text), and wrap when they do not fit.
+struct WrapRow<Content: View>: View {
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: Tokens.gap) { content }
+      VStack(spacing: Tokens.gap) { content }
+    }
   }
 }

@@ -42,6 +42,15 @@ final class LeftOutListTests: XCTestCase {
     app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", text)).firstMatch
   }
 
+  /// Scrolls until the button can be tapped: the left out list sits under the page card, below the pinned bar at load.
+  private func reach(_ app: XCUIApplication, _ e: XCUIElement) -> XCUIElement {
+    // On screen is not enough: the bar covers the bottom of the list, and a tap there lands on the bar.
+    let bar = app.otherElements["pinned-bar"].firstMatch
+    let clear = { e.isHittable && (!bar.exists || e.frame.maxY <= bar.frame.minY) }
+    for _ in 0..<6 where !clear() { app.swipeUp(velocity: .slow) }
+    return e
+  }
+
   private func chip(_ app: XCUIApplication, _ words: String) -> XCUIElement {
     app.buttons.matching(NSPredicate(format: "label == %@", words)).firstMatch
   }
@@ -55,10 +64,10 @@ final class LeftOutListTests: XCTestCase {
     XCTAssertTrue(time.exists, "no time chip")
     sleep(1)
     shot("L01-left-out-list")
-    supplies.tap()
+    reach(app, supplies).tap()
     XCTAssertTrue(words(app, "install fixtures").waitForExistence(timeout: 5), "the supplies sheet does not show the line")
     app.buttons["OK"].tap()
-    time.tap()
+    reach(app, time).tap()
     XCTAssertTrue(words(app, "adds one day").waitForExistence(timeout: 5), "the time sheet does not show the line")
     shot("L02-left-out-time-sheet")
     app.buttons["OK"].tap()
@@ -70,7 +79,7 @@ final class LeftOutListTests: XCTestCase {
     let again = chip(app, "1 line left out. It repeats line 1.")
     XCTAssertTrue(again.waitForExistence(timeout: 30), "no repeat chip; buttons: \(app.buttons.allElementsBoundByIndex.map(\.label))")
     app.swipeUp() // the chip may sit under the pinned Get it signed bar until the card is scrolled
-    again.tap()
+    reach(app, again).tap()
     let there = words(app, "Install fixtures").waitForExistence(timeout: 5)
     shot("L03-left-out-repeat-sheet")
     XCTAssertTrue(there, "the repeat sheet does not show the line")

@@ -117,7 +117,7 @@ struct SetupScreen: View {
       }
       .navigationTitle(T("setup.title"))
       .navigationBarTitleDisplayMode(.large)
-      .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+      .toolbar { SyncChipItem() }
     }
     .trackSpan("setup", $span)
   }

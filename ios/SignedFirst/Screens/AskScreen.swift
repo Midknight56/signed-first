@@ -37,8 +37,8 @@ struct AskScreen: View {
         .tint(Tokens.ink)
         .padding(Tokens.pad)
         .frame(minHeight: Tokens.size.textBox, alignment: .topLeading)
-        .background(Tokens.sheet)
-        .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: Tokens.line.rule))
+        .background(Tokens.field)
+        .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.inkSoft, lineWidth: Tokens.line.rule))
         .needOutline(pointed ? need.map { NeedMark(id: "ask-text-needed", words: $0) } : nil)
         .onChange(of: text) { _, new in if new.count > 600 { text = String(new.prefix(600)) } }
         .onChange(of: ready) { _, now in if now { pointed = false } }
@@ -62,7 +62,7 @@ struct AskScreen: View {
     .trackSpan("extra", $span)
     .navigationTitle(T("ask.title"))
     .navigationBarTitleDisplayMode(.inline)
-    .toolbar { ToolbarItem(placement: .topBarTrailing) { SyncChip() } }
+    .toolbar { SyncChipItem() }
     .onAppear {
       if text.isEmpty { text = prefill }
       focused = true

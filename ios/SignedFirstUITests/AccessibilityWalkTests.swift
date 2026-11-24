@@ -30,7 +30,9 @@ final class AccessibilityWalkTests: XCTestCase {
     var faults: [String] = []
     let window = app.windows.firstMatch.frame
     let tabs = tabNames()
-    let barTop = tabs.map { tabButton($0).frame.minY }.min() ?? window.maxY
+    // A pinned bar (solid paper over the scrolled list) ends the visible area like the tab bar does.
+    let pinned = app.otherElements["pinned-bar"].firstMatch
+    let barTop = min(tabs.map { tabButton($0).frame.minY }.min() ?? window.maxY, pinned.exists ? pinned.frame.minY : window.maxY)
     let buttons = app.buttons.allElementsBoundByIndex.filter(\.exists)
     for b in buttons where hit(b) {
       let f = b.frame
