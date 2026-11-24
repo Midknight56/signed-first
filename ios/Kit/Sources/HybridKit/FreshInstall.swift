@@ -21,6 +21,17 @@ public enum FreshInstall {
     return items.isEmpty
   }
 
+  /// A Debug launch with "-fresh" stands in for a reinstall: the app starts on a new temp data folder, but the
+  /// keychain and UserDefaults stay, so `firstStart` cannot see it. Always false in a Release build.
+  public static func debugFreshLaunch(_ arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
+    #if DEBUG
+    // This app's test runs start clean with "-reset" (it erases the local store), which is the same reinstall.
+    arguments.contains("-fresh") || arguments.contains("-reset")
+    #else
+    false
+    #endif
+  }
+
   /// Sign out only a kept anonymous user. A kept Google account is the person's own and stays.
   public static func shouldSignOut(firstStart: Bool, hasUser: Bool, isAnonymous: Bool) -> Bool {
     firstStart && hasUser && isAnonymous

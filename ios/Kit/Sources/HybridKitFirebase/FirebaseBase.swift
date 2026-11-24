@@ -37,7 +37,7 @@ public enum FirebaseBase {
     case .appAttest: AppCheck.setAppCheckProviderFactory(AppAttestFactory())
     }
     // Read before Firebase writes into the data folder.
-    let firstStart = FreshInstall.firstStart()
+    let firstStart = FreshInstall.firstStart() || FreshInstall.debugFreshLaunch()
     FirebaseApp.configure()
     signOutKeptUser(firstStart: firstStart)
 

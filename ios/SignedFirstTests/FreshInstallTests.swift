@@ -39,6 +39,12 @@ import Testing
     #expect(!FreshInstall.firstStart(defaults: d, dataFolder: f))
   }
 
+  @Test func aDebugFreshLaunchCountsAsAReinstall() {
+    #expect(FreshInstall.debugFreshLaunch(["app", "-fresh", "-offline"]))
+    #expect(FreshInstall.debugFreshLaunch(["app", "-reset", "-seed"]))
+    #expect(!FreshInstall.debugFreshLaunch(["app", "-offline"]))
+  }
+
   @Test func onlyAKeptAnonymousUserIsSignedOut() {
     #expect(FreshInstall.shouldSignOut(firstStart: true, hasUser: true, isAnonymous: true))
     #expect(!FreshInstall.shouldSignOut(firstStart: true, hasUser: true, isAnonymous: false))
