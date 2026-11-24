@@ -6,7 +6,9 @@
 @font-face { font-family: 'Barlow'; src: url('/fonts/Barlow-SemiBold.ttf') format('truetype'); font-weight: 600; font-display: swap; }
 @font-face { font-family: 'Barlow Condensed'; src: url('/fonts/BarlowCondensed-SemiBold.ttf') format('truetype'); font-weight: 600; font-display: swap; }
 
-/* Duplicate book. Contrast checked: ink on paper 12.4:1, white on ink 13.0:1, red on sheet 5.3:1. */
+/* Duplicate book, tightened (redesign of 24 Nov 2026, design hand-off tokens). Light and dark.
+   Contrast checked: ink on paper 12.4:1, white on ink 13.0:1, red on sheet 5.3:1; dark: paper ink on carbon navy 15.4:1,
+   stamp on sheet 6.0:1, green on sheet 9.4:1. */
 :root {
   color-scheme: light;
 
@@ -18,6 +20,8 @@
   --primary: #16324F;
   --on-primary: #FFFFFF;
   --accent: #F6D55C;
+  --on-accent: #16324F;
+  --tint: #FCF0C2;
   --stamp: #C8372D;
   --ok: #2E7D5B;
   --rule: #9DB7D5;
@@ -28,11 +32,12 @@
   --off-text: var(--primary);
   --off-border: var(--primary);
   --scrim: rgba(10, 20, 30, 0.45);
-  --shadow: 0 1px 0 rgba(22, 50, 79, 0.12), 0 2px 8px rgba(22, 50, 79, 0.08);
+  --shadow: 0 1px 0 rgba(22, 50, 79, 0.14), 0 2px 8px rgba(22, 50, 79, 0.08);
 
   /* type */
   --title-font: 'Barlow Condensed', 'Arial Narrow', sans-serif;
   --body-font: 'Barlow', system-ui, sans-serif;
+  --fs-tab: 13px;
   --fs-xs: 14px;
   --fs-s: 15px;
   --fs-body: 17px;
@@ -40,7 +45,7 @@
   --fs-amount: 20px;
   --fs-h2: 22px;
   --fs-bar: 24px;
-  --fs-h1: 28px;
+  --fs-h1: 32px;
   --fs-total: 30px;
   --fs-stamp: 34px;
   --fs-big: 44px;
@@ -51,6 +56,8 @@
   --lh-tight: 1.15;
   --lh-control: 1.2;
   --lh-big: 1.05;
+  --lh-title: 1.08;
+  --lh-row: 1.25;
   --track-title: 0.01em;
   --track-stamp: 0.08em;
 
@@ -59,11 +66,14 @@
   --nav-label-fit: 4.4vw;
   --sp-xxs: 2px;
   --sp-xs: 4px;
+  --sp-chip-y: 5px;
+  --sp-pill-y: 3px;
   --sp-chip-gap: 6px;
   --sp-s: 8px;
   --sp-chip-x: 10px;
   --sp-m: 12px;
   --sp-chip-btn-x: 14px;
+  --sp-row: 14px;
   --sp-l: 16px;
   --sp-stamp-x: 18px;
   --sp-xl: 24px;
@@ -85,10 +95,25 @@
   --focus-offset: 2px;
   --underline-offset: 3px;
   --btn-border: var(--line) solid var(--primary);
-  --btn-under: inset 0 -3px 0 var(--accent);
+  --btn-under: inset 0 -4px 0 var(--accent);
 
   /* fixed sizes */
   --tap: 48px;
+  --hit: 44px;
+  --btn-big: 52px;
+  --tab-min: 52px;
+  --box: 28px;
+  /* Icons: 22 at normal text and 33 at 200% (11 + 11 times the text size); the em part grows with the text. */
+  --icon: calc(11px + 0.647em);
+  /* Button groups wrap: each button starts at about 110 (90, 120) times the text size. */
+  --btn-basis: 6.5em;
+  --btn-basis-s: 5.3em;
+  --btn-basis-l: 7em;
+  --line-basis: 9em;
+  /* Large numerals and the title are capped at a share of the screen width, as on the board, so they stay on a 320 screen. */
+  --cap-big: 14vw;
+  --cap-h1: 15vw;
+  --cap-total: 12vw;
   --check: 24px;
   --nav-item: 60px;
   --nav-item-wide: 64px;
@@ -124,7 +149,7 @@
      under it: one row at normal text on a 320 wide phone, two rows at 200% text. */
   --bar-title-room: 7em;
   /* A bar column is at least this wide, in the label's own size: 4 columns at normal text (61.6 at 320 wide), 2 at 200%. */
-  --nav-col: 4.4em;
+  --nav-col: 4.6em;
   --empty-art-w: 120px;
   --empty-art-h: 90px;
   --tour-art-w: 160px;
@@ -135,8 +160,33 @@
   --sheet-h: 92dvh;
   --pre-h: 40dvh;
 
+  /* The bottom bar of a task screen (price card): 0 until it shows, then its measured height. */
+  --act-h: 0px;
+  --room-under-act: calc(var(--act-h) + 16px);
+
   /* motion */
   --shimmer: 1.4s;
   --stamp-in: 0.5s;
   --tear: 0.9s;
+}
+
+/* Dark: carbon navy with paper coloured ink. Yellow and the stamp keep their jobs. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0F1B28;
+    --card: #182A3D;
+    --text: #F4EFE1;
+    --muted: #AFC0D1;
+    --primary: #F4EFE1;
+    --on-primary: #0F1B28;
+    --tint: #3A3314;
+    --stamp: #FF9385;
+    --ok: #84D9B0;
+    --rule: #3F5D7E;
+    --refused: #5B2A38;
+    --field: #0F1B28;
+    --scrim: rgba(0, 0, 0, 0.6);
+    --shadow: 0 1px 0 rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+  }
 }

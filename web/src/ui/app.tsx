@@ -108,7 +108,8 @@ function screen(): preact.JSX.Element | null {
   }
 }
 
-const NO_NAV = new Set(['tour', 'setup', 'gate', 'sign']);
+// Task screens have no tab bar: the price card pins its next step at the bottom instead, the sign screen ends with it.
+const NO_NAV = new Set(['tour', 'setup', 'gate', 'sign', 'card']);
 
 export function App() {
   void route.value;
