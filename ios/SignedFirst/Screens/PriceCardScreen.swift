@@ -515,7 +515,10 @@ struct LineCard: View {
     .buttonStyle(.plain)
   }
 
-  private var sub: String {
+  private var sub: String { Self.sub(line, app) }
+
+  /// "2 x 3 h, Electrical": the count, the hours and the trade, as the card and the sign screen show it.
+  static func sub(_ line: Line, _ app: AppModel) -> String {
     let hours = line.minutes.map(Fmt.hours)
     let trade = app.rules.tradeLabel(line.trade.rawValue)
     if let hours { return T("card.lineSub", ["qty": Fmt.qty(line.qtyMilli, line.unit), "hours": hours, "trade": trade]) }

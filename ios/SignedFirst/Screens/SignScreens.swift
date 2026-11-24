@@ -67,11 +67,14 @@ struct SignaturePad: View {
       ZStack {
         Rectangle().fill(Tokens.field)
         Path { p in
-          p.move(to: CGPoint(x: Tokens.space.signLineInset, y: h * 0.72))
-          p.addLine(to: CGPoint(x: w - Tokens.space.signLineInset, y: h * 0.72))
-        }.stroke(Tokens.rule, lineWidth: Tokens.line.rule)
+          p.move(to: CGPoint(x: Tokens.space.signLineInset, y: h * 0.8))
+          p.addLine(to: CGPoint(x: w - Tokens.space.signLineInset, y: h * 0.8))
+        }.stroke(Tokens.rule, style: StrokeStyle(lineWidth: Tokens.line.hair, dash: [Tokens.size.signDash, Tokens.size.signDash / 2]))
         if live && model.pointCount == 0 {
-          Text(T("sign.here")).font(Tokens.title(20)).foregroundStyle(Tokens.hint)
+          Text(T("sign.here")).font(Tokens.small).foregroundStyle(Tokens.hint)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            .padding(.leading, Tokens.space.signLineInset)
+            .padding(.bottom, h * 0.2 + Tokens.space.tight)
         }
         Canvas { ctx, size in
           let all: [[(Double, Double)]] = strokes.map { $0.map { s in stride(from: 0, to: s.p.count - 2, by: 3).map { (Double(s.p[$0]), Double(s.p[$0 + 1])) } } }
@@ -93,7 +96,7 @@ struct SignaturePad: View {
         if abs(v.translation.width) < 0.5 && abs(v.translation.height) < 0.5 && v.startLocation == v.location { model.begin(x, y) } else { model.add(x, y) }
       }.onEnded { _ in model.end() } : nil)
     }
-    .aspectRatio(3, contentMode: .fit)
+    .aspectRatio(2.4, contentMode: .fit)
     .overlay(Rectangle().stroke(Tokens.ink, lineWidth: Tokens.line.strong))
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(T("sign.boxLabel"))
@@ -167,25 +170,18 @@ struct SignScreen: View {
         HStack {
           Button { nav.cover = nil } label: { Label(T("common.back"), systemImage: Tokens.icon.back) }.buttonStyle(.paper(.text))
           Spacer()
+          SyncChip()
         }
         if let label = session.replacesLabel { Text(T("sign.replaces", ["label": label])).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.stamp) }
         Text(core.businessName).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
-        Text(core.displayLabel).font(Tokens.title(28)).foregroundStyle(Tokens.ink)
-        Perforation()
+        Text(core.displayLabel).font(Tokens.title(32)).foregroundStyle(Tokens.ink).accessibilityAddTraits(.isHeader)
         Text(core.noteText).font(Tokens.font.noteText).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true)
-        Text(Fmt.delta(core.totals.totalCents, core.currency)).font(Tokens.money(46)).foregroundStyle(Tokens.ink)
-          .minimumScaleFactor(0.6).lineLimit(1)
-          .accessibilityLabel(Spoken.money(core.totals.totalCents, core.currency))
-        Text(Fmt.daysDelta(core.daysAdded)).font(Tokens.money(24)).foregroundStyle(Tokens.ink)
-        ForEach(Array(core.lines.enumerated()), id: \.element.id) { _, l in
-          PaperCard {
-            Text("\(l.credit ? "\(T("line.take")): " : "")\(l.work)").font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
-            ForEach(Array(l.materials.enumerated()), id: \.offset) { _, m in
-              Text(m.clientSupplies ? T("card.materialClient", ["name": m.name, "qty": Fmt.milliText(m.qtyMilli)]) : "\(m.name) x \(Fmt.milliText(m.qtyMilli))")
-                .font(Tokens.small).foregroundStyle(Tokens.inkSoft)
-            }
-          }
+        // The money and the days on one line, the days small beside it; they stack when the words are large.
+        ViewThatFits(in: .horizontal) {
+          HStack(alignment: .firstTextBaseline, spacing: Tokens.gap) { signMoney; signDays }
+          VStack(alignment: .leading, spacing: Tokens.space.tight) { signMoney; signDays }
         }
+        ForEach(core.lines, id: \.id) { l in lineCard(l) }
         Text(T("sign.approval")).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true)
         Button { declared.toggle() } label: {
           HStack(alignment: .top, spacing: Tokens.pad) {
@@ -204,13 +200,14 @@ struct SignScreen: View {
         SignaturePad(model: pad)
           .needOutline(mark(.signature), radius: 0)
           .id(Signing.SignNeed.signature)
+        // Clear takes one part of the row, Sign two, as the board's flex 1 and 2.
         HStack(spacing: Tokens.gap) {
-          Button(T("sign.clear")) { pad.clear() }.buttonStyle(.paper(.secondary))
-          Spacer()
+          Button(T("sign.clear")) { pad.clear() }.buttonStyle(.paper(.secondary, full: true))
+            .containerRelativeFrame(.horizontal) { w, _ in (w - 2 * Tokens.edge - Tokens.gap) / 3 }
           Button { sign() } label: {
-            if busy { HStack { ProgressView().tint(Tokens.inkSoft); Text("Signing") /* words-ok: no key */ } } else { Text(T("sign.sign")) }
+            if busy { HStack { ProgressView().tint(Tokens.inkSoft); Text("Signing") /* words-ok: no key */ } } else { Label(T("sign.sign"), systemImage: Tokens.icon.draw) }
           }
-          .buttonStyle(.paper(.primary)).disabled(!canSign || busy)
+          .buttonStyle(.paper(.primary, full: true)).disabled(!canSign || busy)
           .accessibilityIdentifier("sign-go")
           .greyTap(need.map { n in { point(n, proxy) } })
         }
@@ -231,6 +228,35 @@ struct SignScreen: View {
     }
     .alert(T("sign.edited"), isPresented: $edited) { Button(T("common.ok")) { nav.cover = nil } }
     }
+  }
+
+  /// One line of the change as the client reads it: the work and its price, then the hours and the supplies.
+  private func lineCard(_ l: Line) -> some View {
+    PaperCard(top: true) {
+      HStack(alignment: .top, spacing: Tokens.pad) {
+        Text("\(l.credit ? "\(T("line.take")): " : "")\(l.work)").font(Tokens.rowTitle).foregroundStyle(Tokens.ink)
+        Spacer(minLength: Tokens.pad)
+        if let calc = l.calc {
+          Text(Fmt.money(calc.lineCents, core.currency)).font(Tokens.money(18)).foregroundStyle(Tokens.ink)
+            .accessibilityLabel(Spoken.money(calc.lineCents, core.currency))
+        }
+      }
+      Text(LineCard.sub(l, app)).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+      ForEach(Array(l.materials.enumerated()), id: \.offset) { _, m in
+        Text(m.clientSupplies ? T("card.materialClient", ["name": m.name, "qty": Fmt.milliText(m.qtyMilli)]) : "\(m.name) x \(Fmt.milliText(m.qtyMilli))")
+          .font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+      }
+    }
+  }
+
+  private var signMoney: some View {
+    Text(Fmt.delta(core.totals.totalCents, core.currency)).font(Tokens.big).foregroundStyle(Tokens.ink)
+      .minimumScaleFactor(0.6).lineLimit(1)
+      .accessibilityLabel(Spoken.money(core.totals.totalCents, core.currency))
+  }
+
+  private var signDays: some View {
+    Text(Fmt.daysDelta(core.daysAdded)).font(Tokens.money(22)).foregroundStyle(Tokens.ink)
   }
 
   private func sign() {
@@ -265,21 +291,33 @@ struct SignedScreen: View {
   var body: some View {
     if let o = app.order(orderId), let job = app.job(o.jobId), let sig = o.signature {
       ScrollView {
-        VStack(spacing: Tokens.edge) {
-          ZStack {
-            RoundedRectangle(cornerRadius: Tokens.corner).fill(Tokens.sheet)
-              .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: Tokens.line.rule))
+        VStack(alignment: .leading, spacing: Tokens.gap) {
+          HStack {
+            Button { nav.cover = nil; nav.home = [.job(job.id)] } label: { Label(T("common.back"), systemImage: Tokens.icon.back) }.buttonStyle(.paper(.text))
+            Spacer()
+            SyncChip()
+          }
+          Text(o.displayLabel).font(Tokens.title(32)).foregroundStyle(Tokens.ink).accessibilityAddTraits(.isHeader)
+          PaperCard(top: true) {
             VStack(spacing: Tokens.pad) {
-              Text(o.displayLabel).font(Tokens.title(22)).foregroundStyle(Tokens.ink)
-              Text("\(Fmt.delta(o.totals.totalCents, o.rates.currency)), \(Fmt.daysDelta(o.daysAdded))").font(Tokens.money(34)).foregroundStyle(Tokens.ink)
-                .minimumScaleFactor(0.6).lineLimit(1)
-                .accessibilityLabel("\(Spoken.money(o.totals.totalCents, o.rates.currency)), \(Fmt.daysDelta(o.daysAdded))")
-            }.padding(.top, Tokens.space.stampedTop).padding(.bottom, Tokens.space.stampedBottom)
-            Stamp(time: Fmt.time(sig.signedAtDevice, offsetMinutes: sig.signedZoneOffsetMinutes), date: Fmt.date(sig.signedAtDevice))
-              .rotationEffect(.degrees(stamped ? -8 : -30))
-              .scaleEffect(stamped ? 1 : 1.8)
-              .opacity(stamped ? 1 : 0)
-              .offset(y: 62)
+              ZStack(alignment: .top) {
+                VStack(spacing: Tokens.pad) {
+                  Text("\(Fmt.delta(o.totals.totalCents, o.rates.currency)), \(Fmt.daysDelta(o.daysAdded))").font(Tokens.money(34)).foregroundStyle(Tokens.ink)
+                    .minimumScaleFactor(0.6).lineLimit(1)
+                    .accessibilityLabel("\(Spoken.money(o.totals.totalCents, o.rates.currency)), \(Fmt.daysDelta(o.daysAdded))")
+                  Text(T("signed.by", ["name": sig.signerName])).font(Tokens.body).foregroundStyle(Tokens.inkSoft)
+                }.padding(.top, Tokens.size.stampRoom)
+                Stamp(time: Fmt.time(sig.signedAtDevice, offsetMinutes: sig.signedZoneOffsetMinutes), date: Fmt.date(sig.signedAtDevice))
+                  .rotationEffect(.degrees(stamped ? -5 : -30))
+                  .scaleEffect(stamped ? 1 : 1.8)
+                  .opacity(stamped ? 1 : 0)
+              }
+              Perforation().padding(.horizontal, -Tokens.edge)
+              Label(saveLine(o), systemImage: Tokens.icon.device).font(Tokens.small).foregroundStyle(Tokens.inkSoft).multilineTextAlignment(.center)
+              Text(T("signed.jobNow", ["money": Fmt.money(app.jobNowCents(job), job.currency)])).font(Tokens.money(22)).foregroundStyle(Tokens.ink)
+              Text(T("signed.recordCode", ["code": Fmt.recordCode(sig.recordHash)])).font(Tokens.small.monospacedDigit()).foregroundStyle(Tokens.inkSoft)
+            }
+            .frame(maxWidth: .infinity)
           }
           .overlay(alignment: .bottomTrailing) {
             // The yellow copy tears off along the perforation.
@@ -289,16 +327,14 @@ struct SignedScreen: View {
               .opacity(torn ? 0.0 : 1)
               .accessibilityHidden(true)
           }
-          .frame(height: Tokens.size.signedCard)
-          Text(T("signed.by", ["name": sig.signerName])).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
-          Text(saveLine(o)).font(Tokens.body).foregroundStyle(Tokens.inkSoft).multilineTextAlignment(.center)
-          Text(T("signed.jobNow", ["money": Fmt.money(app.jobNowCents(job), job.currency)])).font(Tokens.money(22)).foregroundStyle(Tokens.ink)
-          Text(T("signed.recordCode", ["code": Fmt.recordCode(sig.recordHash)])).font(.system(.body, design: .monospaced)).foregroundStyle(Tokens.ink)
-          Button { share(o) } label: { if pdfBusy { HStack { ProgressView().tint(Tokens.inkSoft); Text(T("signed.makingPdf")) } } else { Text(T("signed.share")) } }
+          Button { share(o) } label: { if pdfBusy { HStack { ProgressView().tint(Tokens.inkSoft); Text(T("signed.makingPdf")) } } else { Label(T("signed.share"), systemImage: Tokens.icon.share) } }
             .buttonStyle(.paper(.primary, full: true)).disabled(pdfBusy)
           if pdfError { ErrorLine(T("signed.pdfFailed")) }
-          Button(T("signed.backToJob")) { nav.cover = nil; nav.home = [.job(job.id)] }.buttonStyle(.paper(.text, full: true))
-          Button(T("signed.newExtra")) { nav.cover = nil; nav.home = [.job(job.id), .ask(jobId: job.id, prefill: "")] }.buttonStyle(.paper(.text, full: true))
+          // The two ways on, at the left and the right; one under the other when they do not fit.
+          ViewThatFits(in: .horizontal) {
+            HStack { backToJob(job); Spacer(minLength: Tokens.gap); newExtra(job) }
+            VStack(alignment: .leading, spacing: Tokens.space.none) { backToJob(job); newExtra(job) }
+          }
         }
         .padding(Tokens.edge)
       }
@@ -311,6 +347,14 @@ struct SignedScreen: View {
         }
       }
     }
+  }
+
+  private func backToJob(_ job: JobRecord) -> some View {
+    Button(T("signed.backToJob")) { nav.cover = nil; nav.home = [.job(job.id)] }.buttonStyle(.paper(.text))
+  }
+
+  private func newExtra(_ job: JobRecord) -> some View {
+    Button(T("signed.newExtra")) { nav.cover = nil; nav.home = [.job(job.id), .ask(jobId: job.id, prefill: "")] }.buttonStyle(.paper(.text))
   }
 
   private func saveLine(_ o: OrderRecord) -> String {
