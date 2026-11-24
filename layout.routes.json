@@ -1,6 +1,6 @@
 {
   "serve": {
-    "command": "npm --prefix web run preview:test -- --host 127.0.0.1 --port {port} --strictPort",
+    "command": "npm --prefix web run build:test && npm --prefix web run preview:test -- --host 127.0.0.1 --port {port} --strictPort",
     "url": "http://127.0.0.1:{port}"
   },
   "playwrightFrom": "web",
