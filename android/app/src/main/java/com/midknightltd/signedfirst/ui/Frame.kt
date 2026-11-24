@@ -108,10 +108,10 @@ fun SideBySide(vararg parts: @Composable (Modifier) -> Unit) {
 
 /** Back: an icon and the word, a 48 high target with 8 of padding each side. */
 @Composable
-fun BackButton(onBack: () -> Unit) {
+fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val backLabel = S("common.back")
     Row(
-        Modifier
+        modifier
             .testTag("btn:back")
             .heightIn(min = Tokens.touch)
             .clip(RoundedCornerShape(Tokens.corner))
@@ -155,7 +155,9 @@ fun TopBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            if (onBack != null) BackButton(onBack)
+            // 12 after Back (outside its tap area): the row spreads Back and the chip apart, so with no gap of its own
+            // they met when they only just fit (10 dp at 320 dp with a true 200% text size).
+            if (onBack != null) BackButton(onBack, modifier = Modifier.padding(end = Tokens.gap))
             else Text(
                 lead.orEmpty(),
                 style = Type.meta,
