@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
 import { delimiter, join } from 'node:path';
 
 const java = process.env.JAVA21_HOME ?? 'C:/Users/adria/Tools/jdk21/jdk-21.0.13.0.2+1';
-const PORT = 4182; // lane B uses 4180 to 4189
+const PORT = 4182;
 
 export default defineConfig({
   testDir: 'tests/e2e-cloud',

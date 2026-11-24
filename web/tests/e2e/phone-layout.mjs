@@ -1,5 +1,5 @@
 // Phone size for the judge walks, and a layout check for each screen.
-// A judge often opens the Devpost link on a phone: 390 x 844, touch, a phone browser name, no built in model.
+// A judge often opens the link from the entry form on a phone: 390 x 844, touch, a phone browser name, no built in model.
 
 export const PHONE = {
   viewport: { width: 390, height: 844 },

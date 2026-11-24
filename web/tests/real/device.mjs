@@ -20,7 +20,7 @@ const BASE = (URL_FLAG ?? 'http://127.0.0.1:4182').replace(/\/$/, '');
 if (!profile || !outDir) throw new Error('usage: device.mjs <profile dir> <picture folder>');
 mkdirSync(outDir, { recursive: true });
 const log = (...a) => console.log(new Date().toLocaleTimeString('en-US'), ...a);
-const PORT = Number(flag('port', 4185)); // lane B uses 4180 to 4189
+const PORT = Number(flag('port', 4185));
 // The shared launcher: headless real Chrome, muted, never takes focus (tools/gates/chrome_side.mjs).
 const chrome = await startSideChrome({ profile, port: PORT, name: 'device proof' });
 let browser;

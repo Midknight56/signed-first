@@ -16,7 +16,7 @@ A second call with no App Check token, the same minute, answered:
 HTTP 200, text "ready", modelVersion gemini-3.5-flash-lite
 ```
 
-So App Check is not enforced for Firebase AI Logic on this project yet. The kit lane and the lead were told. The call with a token works.
+At the time of this check, Firebase AI Logic accepted calls without App Check. The team that maintains the kit and the project lead were told. The call with a token worked.
 
 ## Enforcement proof, 17 Nov 2026, 4:47 PM
 

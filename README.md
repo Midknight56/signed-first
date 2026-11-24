@@ -51,6 +51,48 @@ the change clause in the contractor's own contract into cards beside each extra.
 
 ## Build it
 
+Open PowerShell in the app checkout. Keep the filled web and Android settings files out of Git.
+
+### Web
+
+Copy `.env.example` to `.env.local` in the app root. Fill in the Firebase project and App Check settings.
+Install the web dependencies and build. The web build is written to `web/dist`.
+
+```powershell
+npm --prefix web ci
+npm --prefix web run build
+```
+
+Install Chromium for Playwright, then run the web unit and browser tests.
+
+```powershell
+npm --prefix web exec -- playwright install chromium
+npm --prefix web test
+npm --prefix web run e2e
+```
+
+To test the Firestore access rules, install the Firebase CLI and use Java 21 or newer in the test terminal.
+The command starts a local Firestore emulator.
+
+```powershell
+npm run rules
+```
+
+### Android
+
+Install JDK 17 and the Android SDK for API 37. Point `JAVA_HOME` at JDK 17 and set `ANDROID_HOME` to the Android SDK
+location, or set `sdk.dir` in `android/local.properties` for the SDK location.
+Put the Firebase Android settings file at `android/app/google-services.json`.
+
+Build the debug app and run its unit tests. The app package is written to
+`android/app/build/outputs/apk/debug/app-debug.apk`.
+
+```powershell
+Push-Location android
+.\gradlew.bat --no-daemon :app:assembleDebug :app:testDebugUnitTest
+Pop-Location
+```
+
 ### iPhone
 
 You need a Mac with Xcode (built and tested with Xcode 27.2) and XcodeGen (`brew install xcodegen`). The Xcode

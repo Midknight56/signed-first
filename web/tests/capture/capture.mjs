@@ -1,6 +1,6 @@
 // Pictures of every web screen and state, at phone and desktop size, from the routes in layout.routes.json.
 // Build first (npm run build), then from web/: node tests/capture/capture.mjs [outDir] [route name filter]
-// Headless, muted. Uses the test model (?fake=1). Port 4183 (lane B uses 4180 to 4189).
+// Headless, muted. Uses the test model (?fake=1) on port 4183.
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
