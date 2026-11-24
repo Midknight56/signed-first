@@ -165,49 +165,59 @@ enum Tokens {
 
   /// Symbol names, by what they mean.
   enum icon {
-    // The board's Material Symbols, by the nearest system symbol until the kit's icon font lands.
-    static let add = "plus"
-    static let open = "chevron.right"
-    static let refused = "nosign"
-    static let device = "iphone"
-    static let check = "checklist"
-    static let share = "square.and.arrow.up"
-    static let draw = "signature"
-    static let minus = "minus"
-    static let plus = "plus"
-    static let more = "ellipsis"
-    static let edit = "pencil"
-    static let next = "chevron.right"
+    // The board's Material Symbols Sharp names (UI/symbols.txt, drawn by SymbolIcon). A name ending in ".fill" draws
+    // the filled cut.
+    static let add = "add"
+    static let open = "chevron_right"
+    static let refused = "block"
+    static let device = "smartphone"
+    static let check = "fact_check"
+    static let share = "ios_share"
+    static let draw = "draw"
+    static let minus = "remove"
+    static let plus = "add"
+    static let more = "more_horiz"
+    static let edit = "edit"
+    static let next = "chevron_right"
     static let dot = "circle.fill"
-    static let done = "checkmark"
-    static let ready = "checkmark.seal"
-    static let model = "cpu"
-    static let waiting = "clock"
+    static let done = "check"
+    static let ready = "verified"
+    static let model = "memory"
+    static let waiting = "schedule"
     static let cloud = "cloud"
-    static let offline = "wifi.slash"
-    static let boxOn = "checkmark.square.fill"
-    static let boxOff = "square"
-    static let tourPhone = "iphone.gen3"
-    static let tourSign = "signature"
-    static let tourOffline = "antenna.radiowaves.left.and.right.slash"
-    static let rates = "slider.horizontal.3"
-    static let book = "list.bullet.rectangle"
-    static let clause = "doc.text"
-    static let account = "person.crop.circle"
-    static let goesUp = "arrow.up.circle"
-    static let ledger = "chart.bar.doc.horizontal"
-    static let delete = "trash"
-    static let about = "info.circle"
-    static let privacy = "hand.raised"
-    static let tabHome = "house"
-    static let tabSettings = "gearshape"
-    static let problem = "exclamationmark.circle"
-    static let syncing = "arrow.triangle.2.circlepath"
-    static let thisPhone = "iphone"
-    static let back = "chevron.left"
-    static let matches = "checkmark.circle"
-    static let noMatch = "xmark.octagon"
+    static let offline = "wifi_off"
+    static let boxOn = "check_box.fill"
+    static let boxOff = "check_box_outline_blank"
+    static let tourPhone = "smartphone"
+    static let tourSign = "draw"
+    static let tourOffline = "signal_wifi_off"
+    static let rates = "tune"
+    static let book = "menu_book"
+    static let clause = "description"
+    static let account = "account_circle"
+    static let goesUp = "cloud_upload"
+    static let ledger = "receipt_long"
+    static let delete = "delete"
+    static let about = "info"
+    static let privacy = "back_hand"
+    static let tabHome = "home"
+    static let tabSettings = "settings"
+    static let problem = "error"
+    static let syncing = "sync"
+    static let thisPhone = "smartphone"
+    static let back = "arrow_back"
+    static let matches = "check_circle"
+    static let noMatch = "dangerous"
   }
+
+  /// Icon size: 22 at normal text and 33 at 200% (11 + 11 times the text size). Chips use 80% of it.
+  enum iconSize {
+    static let base: CGFloat = 11
+    static let chip: CGFloat = 0.8
+    /// The big picture on a tour card.
+    static let tour: CGFloat = 3
+  }
+
 
   /// Button words: Barlow SemiBold 17 (the board's --f-btn).
   static let button = TypeSize(size: 17, weight: .semibold)
@@ -274,7 +284,7 @@ enum Fonts {
   /// The family name: SwiftUI picks Regular, Medium or SemiBold from it by weight.
   static let body = "Barlow"
   static let condensed = "BarlowCondensed-SemiBold"
-  static let files = ["Barlow-Regular", "Barlow-Medium", "Barlow-SemiBold", "BarlowCondensed-SemiBold"]
+  static let files = ["Barlow-Regular", "Barlow-Medium", "Barlow-SemiBold", "BarlowCondensed-SemiBold", "AppSymbols", "AppSymbolsFill"]
 
   /// The files that did not register (none in a whole build).
   @discardableResult static func register() -> [String] {

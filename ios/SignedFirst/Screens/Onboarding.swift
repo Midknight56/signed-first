@@ -26,7 +26,7 @@ struct TourScreen: View {
             ZStack {
               RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.ink, lineWidth: Tokens.line.strong).background(Tokens.sheet)
               RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.copy, lineWidth: Tokens.line.copy).offset(x: 6, y: 6)
-              Image(systemName: c.icon).symbolRenderingMode(.monochrome).font(Tokens.font.tourIcon).foregroundStyle(Tokens.ink)
+              SymbolIcon(c.icon, scale: Tokens.iconSize.tour).foregroundStyle(Tokens.ink)
             }
             .frame(Tokens.size.tourArt)
             .accessibilityHidden(true)
@@ -171,7 +171,7 @@ struct ModelGateScreen: View {
     let content = Screen {
       PaperCard {
         HStack(alignment: .top, spacing: Tokens.gap) {
-          Image(systemName: state == .ready ? Tokens.icon.ready : Tokens.icon.model).font(.title).foregroundStyle(state == .ready ? Tokens.pencil : Tokens.ink)
+          SymbolIcon(state == .ready ? Tokens.icon.ready : Tokens.icon.model, scale: 1.4).foregroundStyle(state == .ready ? Tokens.pencil : Tokens.ink)
           VStack(alignment: .leading, spacing: Tokens.space.tight) {
             Text(T("gate.title")).font(Tokens.title(22)).foregroundStyle(Tokens.ink)
             Text(sentence(state)).font(Tokens.body).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true)

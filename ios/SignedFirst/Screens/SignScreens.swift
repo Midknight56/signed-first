@@ -167,11 +167,7 @@ struct SignScreen: View {
     ScrollViewReader { proxy in
     ScrollView {
       VStack(alignment: .leading, spacing: Tokens.gap) {
-        HStack {
-          Button { nav.cover = nil } label: { Label(T("common.back"), systemImage: Tokens.icon.back) }.buttonStyle(.paper(.text))
-          Spacer()
-          SyncChip()
-        }
+        TaskHeader { nav.cover = nil }
         if let label = session.replacesLabel { Text(T("sign.replaces", ["label": label])).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.stamp) }
         Text(core.businessName).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
         Text(core.displayLabel).font(Tokens.title(32)).foregroundStyle(Tokens.ink).accessibilityAddTraits(.isHeader)
@@ -185,7 +181,7 @@ struct SignScreen: View {
         Text(T("sign.approval")).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true)
         Button { declared.toggle() } label: {
           HStack(alignment: .top, spacing: Tokens.pad) {
-            Image(systemName: declared ? Tokens.icon.boxOn : Tokens.icon.boxOff).font(.title2).foregroundStyle(Tokens.ink)
+            SymbolIcon(declared ? Tokens.icon.boxOn : Tokens.icon.boxOff, scale: 1.2).foregroundStyle(Tokens.ink)
             Text(T("sign.notStarted")).font(Tokens.body).foregroundStyle(Tokens.ink).multilineTextAlignment(.leading)
             Spacer()
           }.frame(minHeight: Tokens.touch)
@@ -205,7 +201,7 @@ struct SignScreen: View {
           Button(T("sign.clear")) { pad.clear() }.buttonStyle(.paper(.secondary, full: true))
             .containerRelativeFrame(.horizontal) { w, _ in (w - 2 * Tokens.edge - Tokens.gap) / 3 }
           Button { sign() } label: {
-            if busy { HStack { ProgressView().tint(Tokens.inkSoft); Text("Signing") /* words-ok: no key */ } } else { Label(T("sign.sign"), systemImage: Tokens.icon.draw) }
+            if busy { HStack { ProgressView().tint(Tokens.inkSoft); Text("Signing") /* words-ok: no key */ } } else { IconLabel(T("sign.sign"), icon: Tokens.icon.draw) }
           }
           .buttonStyle(.paper(.primary, full: true)).disabled(!canSign || busy)
           .accessibilityIdentifier("sign-go")
@@ -233,13 +229,15 @@ struct SignScreen: View {
   /// One line of the change as the client reads it: the work and its price, then the hours and the supplies.
   private func lineCard(_ l: Line) -> some View {
     PaperCard(top: true) {
-      HStack(alignment: .top, spacing: Tokens.pad) {
-        Text("\(l.credit ? "\(T("line.take")): " : "")\(l.work)").font(Tokens.rowTitle).foregroundStyle(Tokens.ink)
-        Spacer(minLength: Tokens.pad)
-        if let calc = l.calc {
-          Text(Fmt.money(calc.lineCents, core.currency)).font(Tokens.money(18)).foregroundStyle(Tokens.ink)
-            .accessibilityLabel(Spoken.money(calc.lineCents, core.currency))
-        }
+      // The price beside the name when the name fits on one line, else under it (the kit ListRow rule).
+      let name = Text("\(l.credit ? "\(T("line.take")): " : "")\(l.work)").font(Tokens.rowTitle).foregroundStyle(Tokens.ink)
+      let price = l.calc.map { calc in
+        Text(Fmt.money(calc.lineCents, core.currency)).font(Tokens.money(18)).foregroundStyle(Tokens.ink)
+          .accessibilityLabel(Spoken.money(calc.lineCents, core.currency))
+      }
+      ViewThatFits(in: .horizontal) {
+        HStack(alignment: .top, spacing: Tokens.pad) { name; Spacer(minLength: Tokens.pad); price.fixedSize() }
+        VStack(alignment: .leading, spacing: Tokens.space.tight) { name; price }
       }
       Text(LineCard.sub(l, app)).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
       ForEach(Array(l.materials.enumerated()), id: \.offset) { _, m in
@@ -292,11 +290,7 @@ struct SignedScreen: View {
     if let o = app.order(orderId), let job = app.job(o.jobId), let sig = o.signature {
       ScrollView {
         VStack(alignment: .leading, spacing: Tokens.gap) {
-          HStack {
-            Button { nav.cover = nil; nav.home = [.job(job.id)] } label: { Label(T("common.back"), systemImage: Tokens.icon.back) }.buttonStyle(.paper(.text))
-            Spacer()
-            SyncChip()
-          }
+          TaskHeader { nav.cover = nil; nav.home = [.job(job.id)] }
           Text(o.displayLabel).font(Tokens.title(32)).foregroundStyle(Tokens.ink).accessibilityAddTraits(.isHeader)
           PaperCard(top: true) {
             VStack(spacing: Tokens.pad) {
@@ -311,7 +305,7 @@ struct SignedScreen: View {
                 .accessibilityLabel("\(Spoken.money(o.totals.totalCents, o.rates.currency)), \(Fmt.daysDelta(o.daysAdded))")
               Text(T("signed.by", ["name": sig.signerName])).font(Tokens.body).foregroundStyle(Tokens.inkSoft).multilineTextAlignment(.center)
               Perforation().padding(.horizontal, -Tokens.edge)
-              Label(saveLine(o), systemImage: Tokens.icon.device).font(Tokens.small).foregroundStyle(Tokens.inkSoft).multilineTextAlignment(.center)
+              IconLabel(saveLine(o), icon: Tokens.icon.device).font(Tokens.small).foregroundStyle(Tokens.inkSoft).multilineTextAlignment(.center)
               Text(T("signed.jobNow", ["money": Fmt.money(app.jobNowCents(job), job.currency)])).font(Tokens.money(22)).foregroundStyle(Tokens.ink)
                 .multilineTextAlignment(.center)
               Text(T("signed.recordCode", ["code": Fmt.recordCode(sig.recordHash)])).font(Tokens.small.monospacedDigit()).foregroundStyle(Tokens.inkSoft)
@@ -326,7 +320,7 @@ struct SignedScreen: View {
               .opacity(torn ? 0.0 : 1)
               .accessibilityHidden(true)
           }
-          Button { share(o) } label: { if pdfBusy { HStack { ProgressView().tint(Tokens.inkSoft); Text(T("signed.makingPdf")) } } else { Label(T("signed.share"), systemImage: Tokens.icon.share) } }
+          Button { share(o) } label: { if pdfBusy { HStack { ProgressView().tint(Tokens.inkSoft); Text(T("signed.makingPdf")) } } else { IconLabel(T("signed.share"), icon: Tokens.icon.share) } }
             .buttonStyle(.paper(.primary, full: true)).disabled(pdfBusy)
           if pdfError { ErrorLine(T("signed.pdfFailed")) }
           // The two ways on, at the left and the right; one under the other when they do not fit.

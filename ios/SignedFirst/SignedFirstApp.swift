@@ -57,6 +57,9 @@ struct SignedFirstApp: App {
     }
     nav.titleTextAttributes = [.foregroundColor: ink, .font: condensed(20, .headline)]
     nav.largeTitleTextAttributes = [.foregroundColor: ink, .font: condensed(34, .largeTitle)]
+    // The board's back arrow in place of the system chevron.
+    let back = Sym.image(Tokens.icon.back, size: 22)
+    nav.setBackIndicatorImage(back, transitionMaskImage: back)
     UINavigationBar.appearance().standardAppearance = nav
     UINavigationBar.appearance().scrollEdgeAppearance = nav
     let tab = UITabBarAppearance()
@@ -97,6 +100,11 @@ struct RootView: View {
   @Environment(Navigator.self) private var nav
   @State private var tourShown = false
 
+  /// A tab's words over its icon, the active tab in the filled cut (the board's tab bar).
+  private func tabLabel(_ title: String, _ icon: String, _ tab: AppTab) -> some View {
+    Label { Text(title) } icon: { Image(uiImage: Sym.image(icon, filled: nav.tab == tab)) }
+  }
+
   var body: some View {
     @Bindable var nav = nav
     Group {
@@ -115,15 +123,15 @@ struct RootView: View {
           NavigationStack(path: $nav.home) {
             HomeScreen().navigationDestination(for: HomeRoute.self) { RouteView(route: $0) }
           }
-          .tabItem { Label(T("nav.home"), systemImage: Tokens.icon.tabHome) }.tag(AppTab.home)
+          .tabItem { tabLabel(T("nav.home"), Tokens.icon.tabHome, AppTab.home) }.tag(AppTab.home)
           NavigationStack { PriceBookScreen() }
-            .tabItem { Label(T("nav.priceBook"), systemImage: Tokens.icon.book) }.tag(AppTab.book)
+            .tabItem { tabLabel(T("nav.priceBook"), Tokens.icon.book, AppTab.book) }.tag(AppTab.book)
           NavigationStack { LedgerScreen() }
-            .tabItem { Label(T("nav.ledger"), systemImage: Tokens.icon.ledger) }.tag(AppTab.ledger)
+            .tabItem { tabLabel(T("nav.ledger"), Tokens.icon.ledger, AppTab.ledger) }.tag(AppTab.ledger)
           NavigationStack(path: $nav.settings) {
             SettingsScreen().navigationDestination(for: SettingsRoute.self) { SettingsRouteView(route: $0) }
           }
-          .tabItem { Label(T("nav.settings"), systemImage: Tokens.icon.tabSettings) }.tag(AppTab.settings)
+          .tabItem { tabLabel(T("nav.settings"), Tokens.icon.tabSettings, AppTab.settings) }.tag(AppTab.settings)
         }
       }
     }

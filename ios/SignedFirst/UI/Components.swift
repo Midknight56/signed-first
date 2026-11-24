@@ -74,7 +74,7 @@ struct Chip: View {
   var body: some View {
     // The board's pill: an icon and a word, Barlow SemiBold 14, a 2 point edge.
     HStack(spacing: Tokens.space.chipGap) {
-      if let icon { Image(systemName: icon).font(Tokens.small.weight(.bold)).imageScale(.small) }
+      if let icon { SymbolIcon(icon, scale: Tokens.iconSize.chip) }
       if !text.isEmpty { Text(text).font(Tokens.chip).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
     }
     .foregroundStyle(foreground)
@@ -173,6 +173,34 @@ struct SyncChipItem: ToolbarContent {
   }
 }
 
+/// Row 1 of a full screen task (Sign, Signed), as the kit Header: Back with the arrow at the left and the sync chip at
+/// the right. The chip keeps its words; when both do not fit on one row, the chip moves under Back.
+struct TaskHeader: View {
+  var back: () -> Void
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: Tokens.gap) { backButton; Spacer(minLength: 0); SyncChip(words: true).fixedSize() }
+      VStack(alignment: .leading, spacing: Tokens.space.none) { backButton; SyncChip(words: true) }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  private var backButton: some View {
+    Button(action: back) {
+      HStack(spacing: Tokens.space.tight) {
+        SymbolIcon(Tokens.icon.back)
+        Text(T("common.back")).font(Tokens.button)
+      }
+      .foregroundStyle(Tokens.ink)
+      .frame(minHeight: Tokens.touch)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityElement(children: .combine)
+  }
+}
+
 struct ChipSheet: View {
   var source: AnswerSource
   var unknown = false
@@ -203,6 +231,9 @@ struct ChipSheet: View {
 /// The top bar's sync state. A tap opens What goes up (spec 3.0) as a sheet, so no screen's work is left behind;
 /// inside that sheet the chip only shows.
 struct SyncChip: View {
+  /// Always the words (a header row that wraps the chip under Back has room for them); else a narrow top bar shows
+  /// the icon only.
+  var words = false
   @Environment(AppModel.self) private var app
   @Environment(\.insideWhatGoesUp) private var inside
   @State private var open = false
@@ -214,7 +245,7 @@ struct SyncChip: View {
       .accessibilityIdentifier("sync-chip")
       .accessibilityLabel(app.syncWords)
       // The top bar caps how far its text grows, so a press and hold shows the words large (Large Content Viewer).
-      .accessibilityShowsLargeContentViewer { Label(app.syncWords, systemImage: Tokens.icon.syncing) }
+      .accessibilityShowsLargeContentViewer { IconLabel(app.syncWords, icon: Tokens.icon.syncing) }
       .sheet(isPresented: $open) {
         NavigationStack { WhatGoesUpScreen() }
           .environment(\.insideWhatGoesUp, true)
@@ -225,10 +256,14 @@ struct SyncChip: View {
     let words = app.syncWords
     let icon = !app.online ? Tokens.icon.offline : (app.waitingCount > 0 ? Tokens.icon.waiting : Tokens.icon.done)
     let style: Chip.Style = !app.online ? .stamp : (app.waitingCount > 0 ? .copy : .pencil)
-    // On a narrow top bar the words would be cut, so the chip falls back to its icon (and the count while waiting).
-    ViewThatFits(in: .horizontal) {
-      Chip(text: words, icon: icon, style: style).fixedSize()
-      Chip(text: app.online && app.waitingCount > 0 ? "\(app.waitingCount)" : "", icon: icon, style: style).fixedSize()
+    if self.words {
+      Chip(text: words, icon: icon, style: style)
+    } else {
+      // On a narrow top bar the words would be cut, so the chip falls back to its icon (and the count while waiting).
+      ViewThatFits(in: .horizontal) {
+        Chip(text: words, icon: icon, style: style).fixedSize()
+        Chip(text: app.online && app.waitingCount > 0 ? "\(app.waitingCount)" : "", icon: icon, style: style).fixedSize()
+      }
     }
   }
 }
@@ -298,7 +333,7 @@ struct ErrorLine: View {
   init(_ text: String) { self.text = text }
 
   var body: some View {
-    Label(text, systemImage: Tokens.icon.problem).font(Tokens.small).foregroundStyle(Tokens.stamp)
+    IconLabel(text, icon: Tokens.icon.problem).font(Tokens.small).foregroundStyle(Tokens.stamp)
       .fixedSize(horizontal: false, vertical: true)
   }
 }
@@ -389,7 +424,7 @@ struct GreyReason: View {
       Button(action: onTap) {
         HStack(spacing: Tokens.pad) {
           Text(words).fixedSize(horizontal: false, vertical: true)
-          Image(systemName: Tokens.icon.next)
+          SymbolIcon(Tokens.icon.next)
         }
         .font(Tokens.small).foregroundStyle(Tokens.stamp)
         .frame(maxWidth: .infinity, minHeight: Tokens.touch, alignment: .leading)
@@ -500,9 +535,9 @@ struct Counter: View {
   var body: some View {
     HStack(spacing: Tokens.pad) {
       Text(label).font(Tokens.body).foregroundStyle(Tokens.ink).frame(minWidth: Tokens.size.counterLabel, alignment: .leading)
-      Button { value = max(range.lowerBound, value - step) } label: { Image(systemName: Tokens.icon.minus).frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
+      Button { value = max(range.lowerBound, value - step) } label: { SymbolIcon(Tokens.icon.minus).frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
         .buttonStyle(.paper(.secondary)).disabled(value <= range.lowerBound).accessibilityLabel("Less")
-      Button { value = min(range.upperBound, value + step) } label: { Image(systemName: Tokens.icon.plus).frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
+      Button { value = min(range.upperBound, value + step) } label: { SymbolIcon(Tokens.icon.plus).frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
         .buttonStyle(.paper(.secondary)).disabled(value >= range.upperBound).accessibilityLabel("More")
     }
     .accessibilityElement(children: .contain)
@@ -536,7 +571,7 @@ struct IconSquare: View {
   var size: CGFloat = Tokens.touch
 
   var body: some View {
-    Image(systemName: icon).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+    SymbolIcon(icon).foregroundStyle(Tokens.ink)
       .frame(width: size, height: size)
       .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.ink, lineWidth: Tokens.line.strong))
       .contentShape(Rectangle())
