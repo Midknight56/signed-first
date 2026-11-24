@@ -3,7 +3,7 @@ import HybridKit
 import Testing
 @testable import Signed_First
 
-/// A damaged or unreadable local file must never be written over (lane B found Android started empty and the next
+/// A damaged or unreadable local file must never be written over (Android once started empty and the next
 /// save wrote the empty workspace over every record). The store keeps the load error and writes nothing until the
 /// file reads; Delete my data may still clear it.
 @MainActor

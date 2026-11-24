@@ -23,6 +23,9 @@
   "secretsIgnore": [
     "tools/gates/"
   ],
+  "internalNamesAllow": [
+    { "text": "drive|lane|ln", "why": "a street word in the address scrub (web, Android and iPhone), not a planning name" }
+  ],
   "wiringAllow": [],
   "deviceUntilYes": [
     { "feature": "scope_draft", "why": "spec 5 A1, line 1764: PREFER_ON_DEVICE with standing consent; ONLY_ON_DEVICE without it" },

@@ -352,7 +352,7 @@ public actor CloudQueue {
   @discardableResult
   public func runDue() async throws -> [String] {
     let now = clock.now()
-    // Held before the signal and cloud checks, so the app can show the job as uncertain offline too (lane A).
+    // Held before the signal and cloud checks, so the app can show the job as uncertain offline too.
     if policy.holdLapsed {
       for var job in try await store.all() where job.status == .running && (job.claimUntil ?? .distantPast) <= now {
         job.status = .failed

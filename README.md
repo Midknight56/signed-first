@@ -48,3 +48,31 @@ price has to be agreed. The model never sets a price or an hour. It only turns t
 The contractor's own price book supplies the hours and costs, and code does the sums. The cloud is the back office:
 when signal returns it reads the ask a second time and says "Also asked" if the draft missed something, and it reads
 the change clause in the contractor's own contract into cards beside each extra.
+
+## Build it
+
+### iPhone
+
+You need a Mac with Xcode (built and tested with Xcode 27.2) and XcodeGen (`brew install xcodegen`). The Xcode
+project is not in the repo. XcodeGen makes it from `ios/project.yml`. The app needs iOS 26.0 or newer.
+
+Firebase config: the real `GoogleService-Info.plist` is never in the repo. Copy the example, then fill it from your
+own Firebase project (Project settings, Your apps, an iOS app with the bundle id `com.midknightltd.signedfirst`):
+
+```sh
+cp ios/Config/GoogleService-Info.example.plist ios/Config/GoogleService-Info.plist
+```
+
+A build step copies that file into the built app. Without it the app still builds and opens, but Firebase does not
+start, so no model answers and the app shows that no model is ready.
+
+Make the project, then run the tests on a simulator:
+
+```sh
+cd ios
+xcodegen
+xcodebuild test -project SignedFirst.xcodeproj -scheme SignedFirst -destination 'platform=iOS Simulator,name=iPhone 17'
+```
+
+To run it, open `ios/SignedFirst.xcodeproj` in Xcode, pick the `SignedFirst` scheme and an iPhone simulator, and press Run. The
+on device model is Apple Foundation Models, so on device answers need a device with Apple Intelligence turned on.

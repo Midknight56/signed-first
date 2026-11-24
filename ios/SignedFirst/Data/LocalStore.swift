@@ -16,7 +16,7 @@ final class LocalStore {
   private(set) var records: [String: JSONValue] = [:]
   private let guards: [String: SchemaGuard]
   /// Set when the file is there but could not be read or is damaged. Saves are refused until `load()` reads it, so a
-  /// damaged file is never written over with an empty store (lane B, 18 Nov). Delete my data may still clear it.
+  /// damaged file is never written over with an empty store (found 18 Nov). Delete my data may still clear it.
   private(set) var loadError: String?
 
   init(file: String, folder: URL? = nil, guards: [String: SchemaGuard]) {

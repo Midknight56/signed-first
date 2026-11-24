@@ -1,5 +1,5 @@
 #!/bin/bash
-# Takes one picture of a screen in the lane's own simulator: tools/screens.sh <name> <out.png> [launch args...]
+# Takes one picture of a screen in its own simulator: tools/screens.sh <name> <out.png> [launch args...]
 # The app is started fresh with `-reset`, so each picture starts from the same place.
 set -euo pipefail
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
