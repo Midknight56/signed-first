@@ -234,7 +234,7 @@ class CloudQueue(
 
     /** Runs every due job once, oldest first. Returns how many ran. Does nothing when [online] or [isCloudOn] is false. */
     suspend fun runDue(online: Boolean): Int {
-        // Held before the signal and cloud checks, so the app can show the job as uncertain offline too (lane A).
+        // Held before the signal and cloud checks, so the app can show the job as uncertain offline too.
         if (holdLapsed) runLock.withLock {
             val now = clock.nowMs()
             val lapsed = store.all().filter { it.status == JobStatus.RUNNING && it.leaseUntil <= now }

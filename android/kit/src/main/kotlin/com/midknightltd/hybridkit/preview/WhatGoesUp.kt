@@ -20,7 +20,43 @@ data class Payload(val feature: String, val text: String, val attachments: List<
 }
 
 /** A pattern that must never reach the cloud (a policy number, a booking code, a phone number). */
-data class DenyRule(val name: String, val regex: Regex)
+data class DenyRule(val name: String, val regex: Regex, val allow: List<Regex> = emptyList()) {
+    @Serializable
+    private data class CodeEntry(val name: String, val pattern: String, val allow: List<String> = emptyList())
+
+    companion object {
+        private val escapedBoundary = Regex("""\\(\\|b)""")
+        private const val word = "(?-i:[A-Za-z0-9_])"
+        private const val boundary = "(?:(?<!$word)(?=$word)|(?<=$word)(?!$word))"
+        private val recordToken = Regex("""[\p{L}\p{Nd}-]+""")
+        private val recordId = Regex(
+            """[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9A-HJKMNP-TV-Z]{26}""",
+        )
+
+        /** The shared phone rule. Its space characters match the web pattern's \s. */
+        val phone = DenyRule("phone", Regex("""\+?[0-9](?:[\u0009-\u000D\p{Z}\uFEFF.()-]*[0-9]){9,}+"""))
+
+        /** Compile the app's shared code table, including its whole-match exceptions. */
+        fun fromCodeTable(json: String): List<DenyRule> =
+            Json.decodeFromString<List<CodeEntry>>(json).map { entry ->
+                DenyRule(entry.name, codeRegex(entry.pattern), entry.allow.map(::codeRegex))
+            }
+
+        // Use ASCII word boundaries on every Android version, as on the web.
+        private fun codeRegex(pattern: String): Regex = Regex(
+            escapedBoundary.replace(pattern) { if (it.value == "\\b") boundary else it.value },
+            RegexOption.IGNORE_CASE,
+        )
+    }
+
+    internal fun finds(text: String): Boolean {
+        val scanned = if (regex === phone.regex) {
+            // Leave a separator the phone pattern cannot cross.
+            recordToken.replace(text) { if (recordId.matches(it.value)) "\u0000" else it.value }
+        } else text
+        return regex.findAll(scanned).any { match -> allow.none { it.matches(match.value) } }
+    }
+}
 
 class PersonalDataLeak(val findings: List<String>) : IllegalStateException("personal data in payload: $findings")
 
@@ -29,16 +65,56 @@ class PersonalDataLeak(val findings: List<String>) : IllegalStateException("pers
  * (for example "policy_number"); [rules] are patterns in the text.
  */
 class DenyList(val rules: List<DenyRule>, val forbiddenKeys: Set<String> = emptySet()) {
+    @Volatile private var values: List<String> = emptyList()
+
+    /** Replace the current personal values. Each scan reads the latest list. */
+    fun setValues(values: List<String>) {
+        this.values = values.toList()
+    }
+
     fun findings(payload: Payload): List<String> {
+        val text = payload.text
         val out = mutableListOf<String>()
-        forbiddenKeys.forEach { key -> if (payload.text.contains("\"$key\"")) out += "key:$key" }
-        rules.forEach { rule -> if (rule.regex.containsMatchIn(payload.text)) out += rule.name }
+        forbiddenKeys.forEach { key -> if (text.contains("\"$key\"")) out += "key:$key" }
+        if (containsValue(text, values)) out += "value"
+        for (rule in rules) {
+            if (rule.finds(text)) {
+                out += rule.name
+            }
+        }
         return out
     }
 
     fun assertClean(payload: Payload) {
         val found = findings(payload)
         if (found.isNotEmpty()) throw PersonalDataLeak(found)
+    }
+
+    private fun containsValue(text: String, values: List<String>): Boolean {
+        if (values.isEmpty()) return false
+        val lower = text.lowercase()
+        val textWords = words(lower)
+        val squashed = lower.replace(nonWord, "")
+        val runs = digitRun.findAll(text).map { it.value.replace(nonDigit, "") }.toList()
+        return values.any { value ->
+            val lowerValue = value.lowercase()
+            val valueWords = words(lowerValue)
+            val compact = lowerValue.replace(nonWord, "")
+            val digits = value.replace(nonDigit, "")
+            compact.isNotEmpty() && (
+                valueWords in textWords ||
+                    (compact.length >= 5 && compact in squashed) ||
+                    (digits.length >= 4 && runs.any { it == digits || (digits.length >= 7 && digits in it) })
+                )
+        }
+    }
+
+    private companion object {
+        val nonWord = Regex("""[^\p{L}\p{N}]+""")
+        val digitRun = Regex("""[0-9](?:[ ./-]?[0-9])*""")
+        val nonDigit = Regex("""[^0-9]""")
+
+        fun words(lower: String) = " " + lower.replace(nonWord, " ").trim() + " "
     }
 }
 

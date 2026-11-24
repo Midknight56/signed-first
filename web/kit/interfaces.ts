@@ -79,7 +79,7 @@ export interface ModelGate {
   /** From a tap only. */
   get(onProgress?: (p: number) => void): Promise<GateState>;
   /** State for one set of inputs (a photo feature needs image input). Updates `current()` only for the default set. */
-  check(expectedInputs: Array<'text' | 'image'>): Promise<GateState>;
+  check(expectedInputs: Array<'text' | 'image'>, signal?: AbortSignal): Promise<GateState>;
   subscribe(cb: (s: GateState) => void): () => void;
 }
 
@@ -122,6 +122,8 @@ export interface SchemaGuard {
 export interface Preview {
   describe(feature: string, kind: PayloadKind, input: CallInput, modelName: string | null): PayloadDescription;
   confirm(d: PayloadDescription): Promise<PreviewDecision>;
+  /** Checks the current payload and personal values just before a call can send. */
+  assertClean?(text: string): void | Promise<void>;
   setDontAsk(feature: string, on: boolean): Promise<void>;
   dontAsk(feature: string): boolean;
   /** False when the app declared that this feature's yes is given for each payload (no "do not ask again"). */
@@ -252,7 +254,7 @@ export interface CloudQueue {
 
 // ---- telemetry ----
 
-export type EventsTable = Record<string, Record<string, 'int' | string[]>>;
+export type EventsTable = Record<string, Record<string, 'int' | 'feature' | string[]>>;
 
 export interface Telemetry {
   log(name: string, params?: Record<string, string | number>): boolean;

@@ -3,6 +3,8 @@ import type { EventsTable, Telemetry } from './interfaces';
 
 export function createTelemetry(o: {
   events: EventsTable;
+  /** Current app feature IDs. The built-in model_test is always allowed by the feature rule. */
+  featureIds?: () => readonly string[];
   sink: (name: string, params: Record<string, string | number>) => void;
   /** Throw on a refused event (debug builds and tests). */
   strict: boolean;
@@ -22,6 +24,10 @@ export function createTelemetry(o: {
         if (rule === undefined) return refuse(`"${name}" has no parameter "${k}"`);
         if (rule === 'int') {
           if (typeof v !== 'number' || !Number.isInteger(v)) return refuse(`"${name}.${k}" must be a whole number`);
+        } else if (rule === 'feature') {
+          if (typeof v !== 'string' || (v !== 'model_test' && !o.featureIds?.().includes(v))) {
+            return refuse(`"${name}.${k}" must be a registered feature`);
+          }
         } else if (!rule.includes(String(v))) {
           return refuse(`"${name}.${k}" must be one of ${rule.join(', ')}`);
         }

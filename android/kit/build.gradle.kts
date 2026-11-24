@@ -22,7 +22,13 @@ android {
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
-        unitTests.all { it.systemProperty("kit.fixtures", project.findProperty("kit.fixtures") ?: "") }
+        val fixtures = (project.findProperty("kit.fixtures") as? String)?.let(rootProject::file)
+            ?: rootProject.file("../shared/fixtures").takeIf { it.isDirectory }
+            ?: rootProject.file("../shell/shared/fixtures")
+        unitTests.all {
+            it.systemProperty("kit.fixtures", fixtures.absolutePath)
+            it.inputs.file(fixtures.resolve("logic/personal_scan.json"))
+        }
     }
 }
 

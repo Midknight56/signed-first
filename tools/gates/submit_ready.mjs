@@ -1,12 +1,14 @@
-// submit_ready: read only. For each app, is it ready to submit? Nine checks, each PASS or FAIL with its receipt.
+// submit_ready: for each app, is it ready to submit? Each check prints PASS or FAIL with its receipt.
 // Usage: node tools/gates/submit_ready.mjs [--apps <file>] [--only <app>]
 // The app list (paths on this PC) is configs/submit_ready.apps.json unless --apps names another file.
-// It changes nothing: it reads the live sites, the Firebase APIs, the git history, the APK and the public text.
+// It reads the live sites, Firebase, git history, the APK and public text, and runs local app gates.
 import { readFileSync, existsSync, writeFileSync, mkdirSync, mkdtempSync, readdirSync, lstatSync, unlinkSync, rmdirSync, rmSync } from 'node:fs';
-import { join, relative, dirname, resolve, basename } from 'node:path';
+import { join, relative, dirname, resolve, basename, isAbsolute } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { readText } from './_common.mjs';
+import { runAppGates } from './run-app-gates.mjs';
 
 // ---------- the checks: pure, so a fake input can show each one going red ----------
 const verdict = (pass, receipt) => ({ pass: Boolean(pass), receipt });
@@ -82,13 +84,21 @@ export function checkSessions({ count }) {
   return verdict(count === 0, `session trailer lines in git log --all: ${count}`);
 }
 
-/** The public text gate passes on README and JUDGES.md; it and the internal names gate pass on the Devpost field text. */
+/** The public text gate passes on README and JUDGES.md; it and the internal names gate pass on the entry form text. */
 export function checkPublicText({ missing, exit, output }) {
   if (missing.length) return verdict(false, `missing: ${missing.join(', ')}`);
   const lines = output.trim().split('\n').map((l) => l.trim()).filter(Boolean);
   const hits = lines.filter((l) => /:\d+: /.test(l));
-  if (exit === 0) return verdict(true, 'README, JUDGES.md and the Devpost field text pass the public text and internal names gates');
+  if (exit === 0) return verdict(true, 'README, JUDGES.md and the entry form text pass the public text and internal names gates');
   return verdict(false, `gates exit ${exit}: ${hits.join(' / ') || lines.slice(-2).join(' / ')}`);
+}
+
+export function checkAppGates(results) {
+  const failed = results.filter(({ pass }) => !pass);
+  const pass = results.length > 0 && failed.length === 0;
+  const count = `${results.length - failed.length} of ${results.length} app gates passed`;
+  const failures = failed.map(({ name }) => `${name}: FAIL`);
+  return verdict(pass, [count, ...failures].join(' / '));
 }
 
 export function checkReleaseScan({ exit, output }) {
@@ -157,8 +167,9 @@ export function buildMain(app, run = spawnSync, onBuilt = null) {
   // A fresh worktree has no ignored files, so the web build gets the app's env file (Firebase web settings) as a
   // release copy. Without it the build has no Firebase settings and is not the app the judges should get.
   if (!app.env?.from || !app.env?.to) return { entry: null, note: note('no env file named for the build (apps.json "env": {"from", "to"})') };
-  if (!existsSync(app.env.from)) return { entry: null, note: note(`env file ${app.env.from} not found`) };
-  const env = releaseEnv(readFileSync(app.env.from, 'utf8'));
+  const envFrom = envFromPath(app.env.from);
+  if (!existsSync(envFrom)) return { entry: null, note: note(`env file ${envFrom} not found`) };
+  const env = releaseEnv(readFileSync(envFrom, 'utf8'));
   const tmp = mkdtempSync(join(tmpdir(), 'submit-ready-'));
   rmdirSync(tmp); // git worktree add makes the folder itself
   try {
@@ -172,6 +183,12 @@ export function buildMain(app, run = spawnSync, onBuilt = null) {
     const web = join(tmp, 'web');
     const blank = Object.fromEntries([...env.dropped, ...Object.keys(process.env).filter((k) => RELEASE_DROP.test(k))].map((k) => [k, '']));
     try {
+      // An app that tracks its kit in git (KIT-TRACKED) already holds it, and a fill would need a kit checkout.
+      const kitTracked = git(tmp, ['ls-files', '--', 'web/kit']).trim() !== '';
+      if (!kitTracked && existsSync(join(tmp, 'tools', 'fill-kit.mjs'))) {
+        const r = run('node tools/fill-kit.mjs', { cwd: tmp, shell: true, encoding: 'utf8', timeout: 120000, env: { ...process.env, ...blank } });
+        if (r.status !== 0) return { entry: null, note: note(`kit fill failed, exit ${r.status}: ${String(r.stderr || r.stdout).trim().split('\n').slice(-1)[0]}`) };
+      }
       for (const [cmd, label] of [['npm ci --no-audit --no-fund', 'npm ci'], ['npm run build', 'web build']]) {
         const r = run(cmd, { cwd: web, shell: true, encoding: 'utf8', timeout: 900000, env: { ...process.env, ...blank } });
         if (r.status !== 0) return { entry: null, note: note(`${label} failed, exit ${r.status}: ${String(r.stderr || r.stdout).trim().split('\n').slice(-1)[0]}`) };
@@ -181,7 +198,7 @@ export function buildMain(app, run = spawnSync, onBuilt = null) {
     }
     const index = join(web, 'dist', 'index.html');
     if (!existsSync(index)) return { entry: null, note: note('the build made no web/dist/index.html') };
-    const out = { entry: entryOf(readFileSync(index, 'utf8')), note: note('fresh build'), main, dist: join(web, 'dist') };
+    const out = { entry: entryOf(readText(index)), note: note('fresh build'), main, dist: join(web, 'dist') };
     if (onBuilt) out.after = onBuilt({ tmp, web, dist: out.dist, main });
     delete out.dist;
     return out;
@@ -191,6 +208,13 @@ export function buildMain(app, run = spawnSync, onBuilt = null) {
 }
 
 const KIT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/** An apps.json env.from that is relative is read from the kit root (configs/<app>/web.env.local, git ignored), so no
+ *  row depends on an app's own main folder or on the folder a tool runs from. An absolute path stays as written. */
+export function envFromPath(from, kit = KIT) {
+  if (!from) return null;
+  return isAbsolute(from) ? from : resolve(kit, from);
+}
 
 /** The app's Firebase web apiKey, from the kit's configs/<kitConfig>/web-config.json. */
 export function apiKeyOf(app, kit = KIT) {
@@ -209,7 +233,7 @@ export function distKeyFacts(dist, apiKey) {
       if (e.isDirectory()) visit(q);
       else if (/\.(m?js|html)$/.test(e.name)) {
         files++;
-        if (apiKey && readFileSync(q, 'utf8').includes(apiKey)) found.push(relative(dist, q).replace(/\\/g, '/'));
+        if (apiKey && readText(q).includes(apiKey)) found.push(relative(dist, q).replace(/\\/g, '/'));
       }
     }
   };
@@ -290,25 +314,32 @@ export function gitFacts(app) {
 }
 
 /**
- * The text of a Devpost draft that goes into the form: everything under the field headings. Blank in its place (so
+ * The text of an entry form draft that goes into the form: everything under the field headings. Blank in its place (so
  * line numbers stay the draft's): the notes above the first "## " heading, the field label headings ("## 3.1 ..."),
  * and lines that start with **OWED** (who owes a field). Headings inside a field's text (the story's own) stay.
  */
 export function fieldText(md) {
-  const lines = md.split(/\r?\n/);
+  // Source notes for us sit in HTML comments; they are blanked line by line so line numbers stay the same.
+  const bare = md.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\r\n]/g, ''));
+  const lines = bare.split(/\r?\n/);
   const first = lines.findIndex((l) => l.startsWith('## '));
-  return lines.map((l, i) => (first < 0 || i < first || /^## \d+(\.\d+)*\s/.test(l) || l.startsWith('**OWED**') ? '' : l)).join('\n');
+  return lines.map((l, i) => (first < 0 || i < first || /^## \d+(\.\d+)*\s/.test(l) || l.startsWith('**OWED') ? '' : l)).join('\n');
+}
+
+/** Lines of the field text that still hold an OWED mark: the draft is not ready to paste. */
+export function owedLines(text, name) {
+  return text.split('\n').flatMap((l, i) => (/\bOWED\b/.test(l) ? [`${name}:${i + 1}: OWED left in the field text`] : []));
 }
 
 /**
- * public_text_gate on README and docs/JUDGES.md in the repo; public_text_gate and internal_names_gate on the Devpost
+ * public_text_gate on README and docs/JUDGES.md in the repo; public_text_gate and internal_names_gate on the entry form
  * field text, written to a temp folder with the app's gate config (the draft itself is never changed).
  */
 export function publicTextFacts(app) {
-  const files = [join(app.repo, 'README.md'), join(app.repo, 'docs', 'JUDGES.md'), app.devpost];
+  const files = [join(app.repo, 'README.md'), join(app.repo, 'docs', 'JUDGES.md'), app.entryText];
   const missing = files.filter((f) => !existsSync(f));
   if (missing.length) return { missing, exit: null, output: '' };
-  const gates = app.gates ?? join(app.repo, 'tools', 'gates');
+  const gates = app.gates ?? join(KIT, 'tools', 'gates');
   const node = (gate, args, cwd) => spawnSync(process.execPath, [join(gates, gate), ...args], { encoding: 'utf8', cwd });
   const outputs = [];
   let exit = 0;
@@ -321,13 +352,20 @@ export function publicTextFacts(app) {
     // The quote source the gate reads (the rules' own words) comes along at its own path.
     if (cfg.publicTextQuoteSource && existsSync(join(app.repo, cfg.publicTextQuoteSource))) {
       mkdirSync(dirname(join(tmp, cfg.publicTextQuoteSource)), { recursive: true });
-      writeFileSync(join(tmp, cfg.publicTextQuoteSource), readFileSync(join(app.repo, cfg.publicTextQuoteSource)));
+      writeFileSync(join(tmp, cfg.publicTextQuoteSource), readText(join(app.repo, cfg.publicTextQuoteSource)));
     }
     writeFileSync(join(tmp, 'kit.gates.json'), JSON.stringify({ ...cfg, internalNamesIgnore: ['kit.gates.json', 'tools/'] }));
-    const name = basename(app.devpost);
-    writeFileSync(join(tmp, name), fieldText(readFileSync(app.devpost, 'utf8')));
-    note(node('public_text_gate.mjs', ['--root', tmp, name], tmp), `Devpost fields (${name})`);
-    note(node('internal_names_gate.mjs', ['--root', tmp], tmp), `Devpost fields (${name})`);
+    const name = basename(app.entryText);
+    const fields = fieldText(readText(app.entryText));
+    writeFileSync(join(tmp, name), fields);
+    // OWED is read from the draft itself (after the first field heading), comments and OWED lines included: a field
+    // that still waits on something is not ready, even when the paste step would skip the mark.
+    const draft = readText(app.entryText).split(/\r?\n/);
+    const firstField = draft.findIndex((l) => l.startsWith('## '));
+    const owed = owedLines(draft.map((l, i) => (i < firstField ? '' : l)).join('\n'), name);
+    if (owed.length) { exit = Math.max(exit, 1); outputs.push(`entry form fields (${name}): ${owed.length} OWED\n${owed.join('\n')}`); }
+    note(node('public_text_gate.mjs', ['--root', tmp, name], tmp), `entry form fields (${name})`);
+    note(node('internal_names_gate.mjs', ['--root', tmp], tmp), `entry form fields (${name})`);
   } finally {
     rmSync(tmp, { recursive: true, force: true }); // a folder this run made with mkdtemp, holding only plain files
   }
@@ -360,6 +398,7 @@ async function main() {
       'secrets in git': checkSecretsInGit(gf),
       'session trailer': checkSessions(gf),
       'public text': checkPublicText(publicTextFacts(app)),
+      'app gates': checkAppGates([...runAppGates(app.repo)]),
     };
     for (const [name, v] of Object.entries(checks)) rows.push([app.name, name, v.pass ? 'PASS' : 'FAIL', v.receipt]);
   }

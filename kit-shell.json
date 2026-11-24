@@ -1,0 +1,11 @@
+{
+  "kit_commit": "8c83ba4c04d227a111f3477697d920191e6dbc2e",
+  "name": "Signed First",
+  "short": "Signed",
+  "slug": "signed-first",
+  "pkg": "signedfirst",
+  "class": "SignedFirst",
+  "project": "signed-first-mk",
+  "ios": false,
+  "resolved": {}
+}

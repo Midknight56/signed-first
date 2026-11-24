@@ -1,0 +1,29 @@
+{
+  "default": "Shell",
+  "palettes": {
+    "Shell": {
+      "light": {
+        "background": "#F6F4EF",
+        "surface": "#FFFDFA",
+        "raised": "#E5ECF5",
+        "text": "#1F3A5F",
+        "second_text": "#465C76",
+        "second_on_raised": "#45536A",
+        "line": "#465C76",
+        "main": "#E07A3F",
+        "main_text": "#191A26",
+        "device": "#D9F1E5",
+        "device_text": "#19513E",
+        "cloud": "#DDECFB",
+        "cloud_text": "#1F3A5F",
+        "wait": "#F9E5B4",
+        "wait_text": "#693B12",
+        "error": "#9B352C",
+        "error_on_raised": "#972B2B",
+        "accent": "#CC6833",
+        "focus": "#1F3A5F",
+        "shade": "#000000"
+      }
+    }
+  }
+}

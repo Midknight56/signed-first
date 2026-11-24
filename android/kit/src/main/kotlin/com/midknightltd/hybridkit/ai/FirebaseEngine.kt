@@ -43,7 +43,7 @@ class FirebaseEngine(
     fun model(spec: InstanceSpec): GenerativeModel = instances.getOrPut(spec) { build(spec) }
 
     /** The model for [spec], built off the main thread the first time (an "app not responding" otherwise). */
-    private suspend fun modelOffMain(spec: InstanceSpec): GenerativeModel = instances[spec] ?: withContext(buildOn) { model(spec) }
+    internal suspend fun modelOffMain(spec: InstanceSpec): GenerativeModel = instances[spec] ?: withContext(buildOn) { model(spec) }
 
     override suspend fun generateText(spec: InstanceSpec, prompt: KitPrompt): EngineReply<String> {
         val model = modelOffMain(spec)
@@ -79,8 +79,16 @@ class FirebaseEngine(
             .generativeModel(modelName = spec.cloudModel, generationConfig = cloudConfig, onDeviceConfig = deviceConfig)
     }
 
-    private suspend fun deviceName(model: GenerativeModel, side: Side): String? =
-        if (side == Side.DEVICE) runCatching { model.onDeviceExtension?.getModelName() }.getOrNull() else null
+    private suspend fun deviceName(model: GenerativeModel, side: Side): String? {
+        if (side != Side.DEVICE) return null
+        return try {
+            model.onDeviceExtension?.getModelName()
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     private fun KitPrompt.toContent(): Content {
         val img = image

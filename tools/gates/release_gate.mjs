@@ -18,7 +18,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, basename, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { inflateRawSync } from 'node:zlib';
-import { loadConfig, finish, walk } from './_common.mjs';
+import { loadConfig, finish, readText, walk } from './_common.mjs';
 import { runProdGuard } from './prod_guard.mjs';
 
 const { root, config, files, flag } = loadConfig();
@@ -80,7 +80,7 @@ if (want('web', existsSync(join(root, 'web')) || config.releaseScan !== undefine
   }
   const src = existsSync(join(root, 'web/src')) ? walk(root, 'web/src').filter((f) => /\.(ts|tsx|js|jsx|mjs)$/.test(f)) : [];
   for (const f of src) {
-    const text = readFileSync(join(root, f), 'utf8');
+    const text = readText(join(root, f));
     for (const m of text.matchAll(/=\s*import\.meta\.env(?![\w$.])/g)) {
       problems.push(`${f}:${lineOf(text, m.index)}: an alias of import.meta.env (Vite then puts every VITE_ value in the build; read import.meta.env.VITE_X directly)`);
     }
@@ -95,7 +95,7 @@ if (want('web', existsSync(join(root, 'web')) || config.releaseScan !== undefine
   // The build for judges: no key means no build, and no test model in it (prod_guard.mjs).
   const viteConfig = ['web/vite.config.ts', 'web/vite.config.mts', 'web/vite.config.js', 'web/vite.config.mjs'].find((f) => existsSync(join(root, f)));
   if (viteConfig) {
-    if (!/(^|[^\w$])requireKeys\s*\(/m.test(readFileSync(join(root, viteConfig), 'utf8'))) {
+    if (!/(^|[^\w$])requireKeys\s*\(/m.test(readText(join(root, viteConfig)))) {
       problems.push(`${viteConfig}: no requireKeys plugin (web/kit/requireKeys.mjs): a production build with no Firebase key would still build`);
     }
     if (!config.prodGuard) problems.push('web: no prodGuard entry in kit.gates.json (keys, testMode, markers), so nothing proves the release build holds no test model');
@@ -106,7 +106,7 @@ if (want('web', existsSync(join(root, 'web')) || config.releaseScan !== undefine
 // ---- android ----
 const androidSrc = 'android/app/src/main';
 if (want('android', existsSync(join(root, androidSrc)))) {
-  const code = existsSync(join(root, androidSrc)) ? walk(root, androidSrc).filter((f) => /\.(kt|java)$/.test(f)).map((f) => ({ f, text: readFileSync(join(root, f), 'utf8') })) : [];
+  const code = existsSync(join(root, androidSrc)) ? walk(root, androidSrc).filter((f) => /\.(kt|java)$/.test(f)).map((f) => ({ f, text: readText(join(root, f)) })) : [];
   const archives = config.releaseApk !== undefined ? [].concat(config.releaseApk)
     : ['android/app/build/outputs/apk/release', 'android/app/build/outputs/bundle/release'].flatMap((d) => listAll(d).filter((f) => /\.(apk|aab)$/i.test(f)));
   if (!archives.length) problems.push('android: no release APK or AAB built (android/app/build/outputs/apk/release or bundle/release)');
@@ -150,7 +150,7 @@ if (want('ios', existsSync(join(root, 'ios')))) {
   // The vendored kit ships too: its sources (not its tests) are read for the debug provider.
   const kit = existsSync(join(root, 'ios')) ? walk(root, 'ios').filter((f) => /(^|\/)Kit\/Sources\/.*\.(swift|m|mm|h|c)$/.test(f)) : [];
   for (const f of kit) {
-    stripDebug(readFileSync(join(root, f), 'utf8')).split('\n').forEach((l, i) => { if (DEBUG_PROVIDER.test(l)) problems.push(`${f}:${i + 1}: the debug App Check provider outside #if DEBUG`); });
+    stripDebug(readText(join(root, f))).split('\n').forEach((l, i) => { if (DEBUG_PROVIDER.test(l)) problems.push(`${f}:${i + 1}: the debug App Check provider outside #if DEBUG`); });
   }
   // A launch flag is a "-word" literal on a line that reads the launch arguments (value("-x"), has("-x"), arguments).
   const FLAG_READ = /\b(value|has|firstIndex)\s*\(|\barguments\b/;
@@ -159,7 +159,7 @@ if (want('ios', existsSync(join(root, 'ios')))) {
   // The shipped readers: each func or var whose shipped body reads the arguments. A release Launch whose value() is a
   // plain nil reads none, so its call sites obey no flag.
   const readers = new Set();
-  const shippedText = swift.map((f) => [f, stripDebug(readFileSync(join(root, f), 'utf8'))]);
+  const shippedText = swift.map((f) => [f, stripDebug(readText(join(root, f)))]);
   for (const [, text] of shippedText) {
     let owner = null;
     for (const l of text.split('\n')) {
@@ -170,14 +170,14 @@ if (want('ios', existsSync(join(root, 'ios')))) {
   }
   const reads = (l) => /\.arguments\b/.test(l) || [...readers].some((r) => new RegExp(`\\b${r}\\b`).test(l));
   for (const [f, text] of shippedText) {
-    for (const x of flagsIn(readFileSync(join(root, f), 'utf8'))) launchFlags.add(x);
+    for (const x of flagsIn(readText(join(root, f)))) launchFlags.add(x);
     text.split('\n').forEach((l, i) => {
       if (reads(l)) for (const x of [...l.matchAll(/"(-[A-Za-z][A-Za-z0-9]*)"/g)].map((m) => m[1])) problems.push(`${f}:${i + 1}: the launch flag ${x} is read outside #if DEBUG, so a release build obeys it`);
     });
   }
   for (const f of swift) {
     counts.ios++;
-    const shipped = stripDebug(readFileSync(join(root, f), 'utf8'));
+    const shipped = stripDebug(readText(join(root, f)));
     shipped.split('\n').forEach((l, i) => { if (DEBUG_PROVIDER.test(l)) problems.push(`${f}:${i + 1}: the debug App Check provider outside #if DEBUG`); });
     scanBytes(f, shipped);
     for (const m of shipped.matchAll(/forResource:\s*"([^"]+)"\s*,\s*withExtension:\s*"([^"]+)"/g)) opens.push({ file: `${m[1]}.${m[2]}`, where: `${f}:${lineOf(shipped, m.index)}` });

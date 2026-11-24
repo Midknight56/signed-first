@@ -4,11 +4,12 @@
 //   - 16 px from the screen edge (left and right; top and bottom too for fixed bars)
 //   - 12 px or more between neighbouring controls, and no two controls overlapping
 //   - nothing past the screen edge, no sideways page scroll, no control covered by another element
+//   - no words split across lines in visible text
 //   - no list row seen through a gap between two bars pinned to the bottom, at any scroll position, and the last row
 //     ends above those bars at the end of the scroll
 // It fails naming the route, the size and the control, and saves a picture of each failing screen.
 //
-// Routes: `layout.routes.json` at the app root (the app lane fills it). See tools/gates/README.md.
+// Routes: `layout.routes.json` at the app root (each app fills it). See tools/gates/README.md.
 // Usage: node tools/gates/layout_gate.mjs [--root <app>] [--routes <file>] [--only <route name>]
 //        [--min-free-gb 8] [--wait-mem <minutes, default 10>]
 // Exit: 0 pass, 1 fail, 2 setup error, 3 not run (a game is up, or free memory under the floor).
@@ -16,6 +17,7 @@
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { holdIfGameUp } from './_common.mjs';
+import { fixedPorts } from './free_ports.mjs';
 import { waitForMemory, packagesDir, loadChromium, runStep, startServer, stopServer, slug, withDeadline } from './_browser.mjs';
 
 const argv = process.argv.slice(2);
@@ -39,8 +41,16 @@ const RULES = { padding: 8, edge: 16, gap: 12 };
 
 async function main() {
   holdIfGameUp('layout_gate'); // no browser while he games
-  if (!existsSync(routesFile)) return setupError(`no routes file at ${routesFile} (the app lane fills layout.routes.json)`);
+  if (!existsSync(routesFile)) return setupError(`no routes file at ${routesFile} (each app fills layout.routes.json)`);
   const cfg = JSON.parse(readFileSync(routesFile, 'utf8'));
+  // A fixed test server port lets two apps' gates meet each other's server; each one takes a free port.
+  const portFaults = fixedPorts(root);
+  if (portFaults.length) {
+    console.log(`layout_gate: FAIL (${portFaults.length} fixed test server ports)`);
+    for (const f of portFaults) console.log('  ' + f);
+    process.exitCode = 1;
+    return;
+  }
   const routes = (cfg.routes ?? []).filter((r) => !flags.only || r.name === flags.only);
   if (routes.length === 0) return setupError('the routes file lists no routes');
   const sizes = cfg.sizes ?? DEFAULT_SIZES;
@@ -205,6 +215,31 @@ function measure({ rules, ignore }) {
   // Page level: sideways scroll.
   const docW = document.documentElement.scrollWidth;
   if (docW > vw + 1) add(null, `the page scrolls sideways (${docW} px wide on a ${vw} px screen)`);
+
+  const range = document.createRange();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const el = node.parentElement;
+    if (!node.data.trim() || el.closest('script, style, noscript, svg title, svg desc')) continue;
+    const style = getComputedStyle(el);
+    if (style.visibility !== 'visible') continue;
+    // A display: contents parent can have visible text despite having no box of its own.
+    let box = el;
+    while (box && getComputedStyle(box).display === 'contents') box = box.parentElement;
+    if (!box?.checkVisibility({ opacityProperty: true })) continue;
+    range.selectNodeContents(node);
+    const textRects = [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
+    if (textRects.length < 2) continue;
+    for (const word of node.data.matchAll(/\S+/gu)) {
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      const rects = [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
+      if (rects.some((rect) => Math.abs(rect.top - rects[0].top) > 1)) {
+        const control = el.closest('[data-layout-id]');
+        add({ i: control?.getAttribute('data-layout-id') ?? null, name: name(control ?? el) }, `wraps inside word ${JSON.stringify(word[0])}`);
+      }
+    }
+  }
 
   for (const c of info) {
     const { el, vr } = c;

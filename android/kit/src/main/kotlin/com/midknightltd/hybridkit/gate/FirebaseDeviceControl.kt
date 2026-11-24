@@ -10,8 +10,10 @@ import com.midknightltd.hybridkit.core.FailureKind
 import com.midknightltd.hybridkit.core.Failures
 import com.midknightltd.hybridkit.core.KitFailure
 import com.midknightltd.hybridkit.core.Mode
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 
 /**
@@ -20,8 +22,8 @@ import kotlinx.coroutines.flow.map
  * (firebase-ai-ondevice 16.0.0-beta08) while the extension belongs to an instance that has one.
  */
 class FirebaseDeviceControl(private val engine: FirebaseEngine) : DeviceModelControl {
-    private fun extension(option: DeviceOption): OnDeviceExtension? =
-        engine.model(InstanceSpec(GATE_FEATURE, Mode.ONLY_ON_DEVICE, GATE_MODEL, option)).onDeviceExtension
+    private suspend fun extension(option: DeviceOption): OnDeviceExtension? =
+        engine.modelOffMain(InstanceSpec(GATE_FEATURE, Mode.ONLY_ON_DEVICE, GATE_MODEL, option)).onDeviceExtension
 
     override suspend fun status(option: DeviceOption): DeviceStatus {
         val ext = extension(option) ?: return DeviceStatus.UNAVAILABLE
@@ -33,25 +35,33 @@ class FirebaseDeviceControl(private val engine: FirebaseEngine) : DeviceModelCon
         }
     }
 
-    override fun download(option: DeviceOption): Flow<DownloadEvent> {
+    override fun download(option: DeviceOption): Flow<DownloadEvent> = flow {
         val ext = extension(option)
-            ?: return flowOf(DownloadEvent.Failed(KitFailure(FailureKind.DEVICE_MISSING, "no on device library")))
-        return ext.download().map { s ->
+        if (ext == null) {
+            emit(DownloadEvent.Failed(KitFailure(FailureKind.DEVICE_MISSING, "no on device library")))
+            return@flow
+        }
+        emitAll(ext.download().map { s ->
             when (s) {
                 is SdkDownload.DownloadStarted -> DownloadEvent.Started(s.bytesToDownload)
                 is SdkDownload.DownloadInProgress -> DownloadEvent.Progress(s.totalBytesDownloaded)
                 is SdkDownload.DownloadFailed -> DownloadEvent.Failed(Failures.classify(s.exception))
                 else -> DownloadEvent.Completed
             }
-        }
+        })
     }
 
     override suspend fun warmUp(option: DeviceOption) {
         extension(option)?.warmUp()
     }
 
-    override suspend fun modelName(option: DeviceOption): String? =
-        runCatching { extension(option)?.getModelName() }.getOrNull()
+    override suspend fun modelName(option: DeviceOption): String? = try {
+        extension(option)?.getModelName()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
 
     private companion object {
         const val GATE_FEATURE = "model_gate"

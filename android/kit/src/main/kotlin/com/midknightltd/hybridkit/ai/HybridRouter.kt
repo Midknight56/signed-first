@@ -15,13 +15,12 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * One AI feature of an app. [cloudModels] is read on every call, so a Remote Config change takes effect at once;
@@ -136,6 +135,7 @@ class HybridRouter(
     /** The waits before each retry after a busy device (Android ErrorCode.BUSY); one more busy answer fails. Each app
      *  sets the waits its spec names; the default is 1, 2, 4 s. */
     private val deviceBusyWaitsMs: List<Long> = listOf(1_000L, 2_000L, 4_000L),
+    private val deviceClock: Clock = Clock { System.nanoTime() / 1_000_000 },
 ) {
     /** The line added to a prompt when a model answer broke a rule. */
     var retryLine: String = "Your last answer broke this rule: {rule}. Follow every rule."
@@ -148,6 +148,9 @@ class HybridRouter(
     }
 
     fun feature(id: String): Feature = features[id] ?: error("feature not registered: $id")
+
+    /** The IDs currently registered on this router. */
+    fun featureIds(): Set<String> = features.keys.toSet()
 
     /** Answers before the call: will this feature's next call (with this prompt) go to the cloud? */
     fun willUseCloud(featureId: String, prompt: KitPrompt? = null): Boolean {
@@ -174,7 +177,8 @@ class HybridRouter(
      */
     fun stream(featureId: String, prompt: KitPrompt): Flow<EngineChunk> = flow {
         val f = feature(featureId)
-        val plan = plan(f, null)
+        val deviceDeadline = deviceClock.nowMs() + f.deviceTimeoutMs
+        val plan = plan(f, null, deviceDeadline)
         if (plan is Plan.Refuse) throw plan.failure
         plan as Plan.Go
         val model = plan.models.firstOrNull() ?: DEVICE_ONLY_MODEL
@@ -182,9 +186,16 @@ class HybridRouter(
         val started = clock.nowMs()
         var side: Side? = null
         try {
-            engine.streamText(spec, prompt).collect { chunk ->
-                if (side == null) side = chunk.side
-                emit(chunk)
+            val collectAnswer: suspend () -> Unit = {
+                engine.streamText(spec, prompt).collect { chunk ->
+                    if (side == null) side = chunk.side
+                    emit(chunk)
+                }
+            }
+            if (startsOnDevice(plan.mode, plan.deviceReady)) {
+                withTimeoutOrNull(deviceTimeLeft(deviceDeadline)) { collectAnswer() } ?: throw timedOut()
+            } else {
+                collectAnswer()
             }
             emitRecord(RunRecord(f.id, side, true, null, null, model.takeIf { side == Side.CLOUD }, clock.nowMs() - started,
                 if (side == Side.CLOUD) prompt.textBytes + prompt.fileBytes else 0, 1))
@@ -300,12 +311,12 @@ class HybridRouter(
     // ---- the call itself ----
 
     private sealed interface Plan {
-        data class Go(val mode: Mode, val models: List<String>) : Plan
+        data class Go(val mode: Mode, val models: List<String>, val deviceReady: Boolean) : Plan
         data class Refuse(val failure: KitFailure) : Plan
     }
 
     /** Picks the mode for this call from the feature, the forced side, the cloud switch, the signal and the gate. */
-    private fun plan(f: Feature, force: Side?): Plan {
+    private suspend fun plan(f: Feature, force: Side?, deviceDeadline: Long): Plan {
         val cloudOk = cloud.cloudOn()
         val online = signal.online.value
         var mode = when (force) {
@@ -317,32 +328,41 @@ class HybridRouter(
             if (mode == Mode.ONLY_IN_CLOUD) return Plan.Refuse(KitFailure(FailureKind.CLOUD_OFF))
             mode = Mode.ONLY_ON_DEVICE
         }
-        val ready = gate.isReady
-        when (mode) {
-            Mode.ONLY_ON_DEVICE -> if (!ready) return Plan.Refuse(KitFailure(FailureKind.DEVICE_MISSING))
-            Mode.ONLY_IN_CLOUD -> if (!online) return Plan.Refuse(KitFailure(FailureKind.OFFLINE))
-            Mode.PREFER_ON_DEVICE, Mode.PREFER_IN_CLOUD ->
-                if (!ready && !online) return Plan.Refuse(KitFailure(FailureKind.OFFLINE))
-        }
+        if (mode == Mode.ONLY_IN_CLOUD && !online) return Plan.Refuse(KitFailure(FailureKind.OFFLINE))
         val models = f.cloudModels()
         if (mode.canUseCloud && models.isEmpty()) {
             if (mode == Mode.ONLY_IN_CLOUD) return Plan.Refuse(KitFailure(FailureKind.CLOUD_OFF, "no cloud model"))
             mode = Mode.ONLY_ON_DEVICE
-            if (!ready) return Plan.Refuse(KitFailure(FailureKind.DEVICE_MISSING))
         }
-        return Plan.Go(mode, models)
+        if (mode == Mode.ONLY_IN_CLOUD) return Plan.Go(mode, models, deviceReady = false)
+        val ready = withTimeoutOrNull(deviceTimeLeft(deviceDeadline)) { gate.checkReady() }
+        if (ready == null) {
+            if (mode == Mode.ONLY_ON_DEVICE || !online || deviceTimeLeft(deviceDeadline) <= 0) {
+                return Plan.Refuse(timedOut())
+            }
+            return Plan.Go(Mode.ONLY_IN_CLOUD, models, deviceReady = false)
+        }
+        if (!ready) {
+            if (mode == Mode.ONLY_ON_DEVICE) return Plan.Refuse(KitFailure(FailureKind.DEVICE_MISSING))
+            if (!online) return Plan.Refuse(KitFailure(FailureKind.OFFLINE))
+        }
+        return Plan.Go(mode, models, ready)
     }
 
     private fun spec(f: Feature, mode: Mode, model: String, option: DeviceOption) =
         InstanceSpec(f.id, mode, model, option, f.maxOutputTokens, f.temperature,
             deviceAnswerTokens = if (mode == Mode.ONLY_IN_CLOUD) null else f.deviceAnswerTokens, answerSchema = f.answerSchema).also { specs += it }
 
-    private fun timeoutFor(f: Feature, mode: Mode): Long = when (mode) {
-        Mode.ONLY_ON_DEVICE -> f.deviceTimeoutMs
-        Mode.ONLY_IN_CLOUD -> f.cloudTimeoutMs
-        Mode.PREFER_ON_DEVICE -> if (gate.isReady) f.deviceTimeoutMs else f.cloudTimeoutMs
-        Mode.PREFER_IN_CLOUD -> if (signal.online.value) f.cloudTimeoutMs else f.deviceTimeoutMs
+    private fun startsOnDevice(mode: Mode, ready: Boolean): Boolean = when (mode) {
+        Mode.ONLY_ON_DEVICE -> true
+        Mode.ONLY_IN_CLOUD -> false
+        Mode.PREFER_ON_DEVICE -> ready
+        Mode.PREFER_IN_CLOUD -> !signal.online.value
     }
+
+    private fun deviceTimeLeft(deadline: Long): Long = deadline - deviceClock.nowMs()
+
+    private fun timedOut() = KitFailure(FailureKind.TIMEOUT, "no answer in time")
 
     private suspend fun <T> run(
         featureId: String,
@@ -351,6 +371,7 @@ class HybridRouter(
         call: suspend (InstanceSpec) -> EngineReply<T>,
     ): RunResult<T> {
         val f = feature(featureId)
+        val deviceDeadline = deviceClock.nowMs() + f.deviceTimeoutMs
         val started = clock.nowMs()
         val tried = mutableListOf<String>()
         var attempts = 0
@@ -360,7 +381,7 @@ class HybridRouter(
             return RunResult.Failed(failure, tried.toList())
         }
 
-        val plan = plan(f, force)
+        val plan = plan(f, force, deviceDeadline)
         if (plan is Plan.Refuse) return failed(plan.failure)
         var models: List<String> = emptyList()
         var index = 0
@@ -382,7 +403,7 @@ class HybridRouter(
             if (index >= models.size) {
                 // Every cloud model is out. PREFER_IN_CLOUD may still ask the device (the SDK only does so offline).
                 if (f.mode == Mode.PREFER_IN_CLOUD && force == null && f.deviceAfterQuota && !deviceAfterQuotaUsed &&
-                    gate.isReady && lastFailure.kind == FailureKind.RATE_LIMITED
+                    plan.deviceReady && lastFailure.kind == FailureKind.RATE_LIMITED
                 ) {
                     deviceAfterQuotaUsed = true
                     mode = Mode.ONLY_ON_DEVICE
@@ -398,10 +419,19 @@ class HybridRouter(
             var serverRetries = 0
             var deviceRetries = 0
             var stepModel = false
+            val onDevice = startsOnDevice(mode, plan.deviceReady)
+            suspend fun waitBeforeRetry(ms: Long): Boolean {
+                if (!onDevice) {
+                    sleeper(ms)
+                    return true
+                }
+                return withTimeoutOrNull(deviceTimeLeft(deviceDeadline)) { sleeper(ms) } != null
+            }
             while (!stepModel) {
                 attempts++
                 val failure: KitFailure = try {
-                    val reply = withTimeout(timeoutFor(f, mode)) { call(spec) }
+                    val limit = if (onDevice) deviceTimeLeft(deviceDeadline) else f.cloudTimeoutMs
+                    val reply = withTimeoutOrNull(limit) { call(spec) } ?: return failed(timedOut())
                     val cloudModel = model.takeIf { reply.side == Side.CLOUD }
                     val ms = clock.nowMs() - started
                     val bytes = if (reply.side == Side.CLOUD) prompt.textBytes + prompt.fileBytes else 0
@@ -409,8 +439,6 @@ class HybridRouter(
                     return RunResult.Ok(
                         ModelReply(reply.value, reply.text, reply.side, cloudModel, ms, reply.deviceModelName, attempts),
                     )
-                } catch (e: TimeoutCancellationException) {
-                    KitFailure(FailureKind.TIMEOUT, "no answer in time", e)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
@@ -421,7 +449,7 @@ class HybridRouter(
                     FailureKind.SERVER_BUSY -> {
                         // Contest FAQ: "retry temporary errors (503) with exponential backoff". 2, 4, 8 s, then as a 429.
                         if (serverRetries < 3) {
-                            sleeper(2_000L shl serverRetries)
+                            if (!waitBeforeRetry(2_000L shl serverRetries)) return failed(timedOut())
                             serverRetries++
                         } else {
                             lastFailure = KitFailure(FailureKind.RATE_LIMITED, "still busy after retries", failure)
@@ -431,7 +459,7 @@ class HybridRouter(
                     FailureKind.DEVICE_BUSY -> {
                         // AICore's per app quota: "consider using exponential backoff". The app's waits, then fail.
                         if (deviceRetries < deviceBusyWaitsMs.size) {
-                            sleeper(deviceBusyWaitsMs[deviceRetries])
+                            if (!waitBeforeRetry(deviceBusyWaitsMs[deviceRetries])) return failed(timedOut())
                             deviceRetries++
                         } else {
                             return failed(failure)

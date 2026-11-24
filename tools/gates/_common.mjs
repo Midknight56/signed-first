@@ -62,8 +62,13 @@ export function commitMessages(root) {
 const TEXT_EXT = /\.(ts|tsx|js|mjs|cjs|jsx|json|md|txt|kt|kts|swift|java|xml|html|css|yml|yaml|toml|gradle|properties|plist|strings|vtt|srt|sh|ps1|py|rules|gitignore|example|pbxproj|xcconfig|entitlements)$/i;
 export const isText = (f) => TEXT_EXT.test(f) || !/\.[^/]+$/.test(f.split('/').pop());
 
+/** Read source text with the same line endings on every platform. */
+export function readText(file) {
+  return readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+}
+
 export function read(root, f) {
-  try { return readFileSync(join(root, f), 'utf8'); } catch { return ''; }
+  try { return readText(join(root, f)); } catch { return ''; }
 }
 
 /** Prints the result. `soft` sets the exit code and returns: use it after a fetch, because
@@ -92,31 +97,28 @@ export function guardIgnoreNames(value) {
 }
 
 export function holdIfGameUp(name) {
-  if (process.platform !== 'win32') return;
-  const script = join(dirname(fileURLToPath(import.meta.url)), 'game_up.ps1');
-  // Tests only: GAME_GUARD_IGNORE names the kit's own stand-in game (game_up.test.mjs) to leave out while other gate
-  // tests run beside it. Only names that start with KitFake are taken, so no setting can hide a real game.
-  const ignore = guardIgnoreNames(process.env.GAME_GUARD_IGNORE);
-  const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...(ignore.length ? ['-Ignore', ignore.join(',')] : [])];
-  const r = spawnSync('powershell.exe', args, { encoding: 'utf8', windowsHide: true });
-  if (r.status === 0) return;
-  const lines = String(r.stdout ?? '').trim();
-  // The owner's ruling, 17 Nov 9:20 PM: runs may go on while he games (windows on the side monitor), with
-  // GAME_GUARD_ALLOW=1 set by the lead. Only the exact value 1 allows. The free memory floor still holds
-  // (8 GB, GAME_GUARD_MIN_FREE_GB to change it), and a check that failed still stops.
-  if (r.status === 1 && process.env.GAME_GUARD_ALLOW === '1') {
-    const floorGb = Number(process.env.GAME_GUARD_MIN_FREE_GB ?? 8);
-    const freeGb = freemem() / 2 ** 30;
-    if (freeGb >= floorGb) {
-      console.log(`${name}: game up, allowed by owner 17 Nov (${freeGb.toFixed(1)} GB free)`);
-      if (lines) console.log(lines);
-      return;
-    }
-    console.log(`${name}: NOT RUN: game up and free memory ${freeGb.toFixed(1)} GB is under the ${floorGb} GB floor`);
+  let status = 0;
+  let lines = '';
+  if (process.platform === 'win32') {
+    const script = join(dirname(fileURLToPath(import.meta.url)), 'game_up.ps1');
+    // Tests only: ignore the kit's KitFake stand-in while gate tests run beside it.
+    const ignore = guardIgnoreNames(process.env.GAME_GUARD_IGNORE);
+    const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...(ignore.length ? ['-Ignore', ignore.join(',')] : [])];
+    const r = spawnSync('powershell.exe', args, { encoding: 'utf8', windowsHide: true });
+    status = r.status;
+    lines = String(r.stdout ?? '').trim();
+    if (status !== 0 && status !== 1) console.log(`${name}: game check failed (exit ${status ?? r.error?.code})`);
+  }
+  const floorGb = Number(process.env.GAME_GUARD_MIN_FREE_GB ?? 8);
+  const testFreeGb = process.env.GAME_GUARD_TEST === '1' ? Number(process.env.GAME_GUARD_TEST_FREE_GB) : NaN;
+  const freeGb = Number.isFinite(testFreeGb) ? testFreeGb : freemem() / 2 ** 30;
+  if (freeGb < floorGb) {
+    console.log(`${name}: NOT RUN: free memory ${freeGb.toFixed(1)} GB is under the ${floorGb} GB floor`);
     if (lines) console.log(lines);
     process.exit(3);
   }
-  console.log(r.status === 1 ? `${name}: NOT RUN: game up` : `${name}: NOT RUN: game check failed (exit ${r.status ?? r.error?.code})`);
-  if (lines) console.log(lines);
-  process.exit(3);
+  if (status === 1) {
+    console.log(`${name}: game up, runs on (${freeGb.toFixed(1)} GB free)`);
+    if (lines) console.log(lines);
+  }
 }

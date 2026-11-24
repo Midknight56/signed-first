@@ -6,6 +6,9 @@ interface LanguageModelLike {
   availability(opts?: unknown): Promise<string>;
 }
 
+// Leave time for the app to recover when the browser never answers a readiness check.
+const READY_TIMEOUT_MS = 5_000;
+
 const expected = (inputs: Array<'text' | 'image'>) => ({
   expectedInputs: inputs.map((t) => (t === 'text' ? { type: 'text', languages: ['en'] } : { type: 'image' })),
 });
@@ -28,18 +31,32 @@ export function createWebGate(o: {
     subs.forEach((cb) => cb(s));
   };
 
-  async function check(set_: Array<'text' | 'image'>): Promise<GateState> {
+  async function check(set_: Array<'text' | 'image'>, signal?: AbortSignal): Promise<GateState> {
     if (!lm) return { kind: 'no_api' };
+    signal?.throwIfAborted();
+    let timer: ReturnType<typeof setTimeout>;
+    let onAbort: () => void;
+    const limit = new Promise<undefined>((resolve, reject) => {
+      timer = setTimeout(() => resolve(undefined), READY_TIMEOUT_MS);
+      onAbort = () => reject(signal?.reason);
+      signal?.addEventListener('abort', onAbort);
+    });
     try {
-      const a = await lm.availability(expected(set_));
+      // Chrome accepts no cancellation signal for availability itself.
+      const a = await Promise.race([lm.availability(expected(set_)), limit]);
       switch (a) {
+        case undefined: return { kind: 'unavailable', timedOut: true };
         case 'available': return { kind: 'available' };
         case 'downloadable': return { kind: 'downloadable' };
         case 'downloading': return { kind: 'downloading', progress: state.kind === 'downloading' ? state.progress : 0 };
         default: return { kind: 'unavailable' };
       }
     } catch (e) {
+      signal?.throwIfAborted();
       return { kind: 'error', message: e instanceof Error ? e.message : String(e) };
+    } finally {
+      clearTimeout(timer!);
+      signal?.removeEventListener('abort', onAbort!);
     }
   }
 
@@ -64,7 +81,7 @@ export function createWebGate(o: {
       }
       return this.refresh();
     },
-    check: (set_) => check(set_),
+    check,
     subscribe(cb) {
       subs.add(cb);
       return () => subs.delete(cb);

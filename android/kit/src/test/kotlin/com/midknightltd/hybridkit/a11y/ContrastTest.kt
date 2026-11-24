@@ -36,7 +36,7 @@ class ContrastTest {
         assertEquals(black, Contrast.over(white, black, 0f))
     }
 
-    /** Lane B's lead: a 28% navy placeholder read as solid navy (12 to 1) when it looks like 1.72 to 1. */
+    /** Found in an app audit: a 28% navy placeholder read as solid navy (12 to 1) when it looks like 1.72 to 1. */
     @Test fun aSeeThroughTextIsMixedOverItsBackgroundAndASeeThroughBackgroundIsAFault() {
         val navy28 = (0x47 shl 24) or 0x1B2A4A
         val white = 0xFFFFFFFF.toInt()

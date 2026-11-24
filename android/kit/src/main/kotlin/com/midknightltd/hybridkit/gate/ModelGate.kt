@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The SDK's OnDeviceModelStatus. */
 enum class DeviceStatus { UNAVAILABLE, DOWNLOADABLE, DOWNLOADING, AVAILABLE }
@@ -48,6 +49,8 @@ sealed interface GateState {
 /** What the router needs to know about the device model. */
 interface DeviceStatusSource {
     val isReady: Boolean
+    /** Returns null when the readiness check times out. */
+    suspend fun checkReady(): Boolean? = isReady
     /** The category in use: the remembered one, else the preferred one. */
     val option: DeviceOption
     /** Called by the router when an ONLY_ON_DEVICE call fails although the gate said ready (step to STABLE). */
@@ -73,12 +76,22 @@ class ModelGate(
     override val option: DeviceOption
         get() = prefs.getString(KEY_OPTION)?.let { DeviceOption.parse(it) } ?: preferred()
 
-    suspend fun refresh(): GateState {
+    override suspend fun checkReady(): Boolean? = refreshWithinLimit()?.let { it is GateState.Ready }
+
+    suspend fun refresh(): GateState = refreshWithinLimit() ?: GateState.Missing
+
+    private suspend fun refreshWithinLimit(): GateState? {
+        val next = withTimeoutOrNull(READY_TIMEOUT_MS) { readState() }
+        stateFlow.value = next ?: GateState.Missing
+        return next
+    }
+
+    private suspend fun readState(): GateState {
         val tried = linkedSetOf(option, DeviceOption.STABLE)
         var chosen: DeviceOption? = null
         var status = DeviceStatus.UNAVAILABLE
         for (o in tried) {
-            status = runCatching { control.status(o) }.getOrDefault(DeviceStatus.UNAVAILABLE)
+            status = readOrNull { control.status(o) } ?: DeviceStatus.UNAVAILABLE
             if (status != DeviceStatus.UNAVAILABLE) {
                 chosen = o
                 break
@@ -86,13 +99,21 @@ class ModelGate(
         }
         val next = when {
             chosen == null -> GateState.Missing
-            status == DeviceStatus.AVAILABLE -> GateState.Ready(chosen, runCatching { control.modelName(chosen) }.getOrNull())
-            status == DeviceStatus.DOWNLOADING -> GateState.Downloading(chosen, 0, null)
+            status == DeviceStatus.AVAILABLE -> GateState.Ready(chosen, readOrNull { control.modelName(chosen) })
+            status == DeviceStatus.DOWNLOADING -> (stateFlow.value as? GateState.Downloading)
+                ?.takeIf { it.option == chosen } ?: GateState.Downloading(chosen, 0, null)
             else -> GateState.CanDownload(chosen)
         }
         if (chosen != null && chosen != preferred()) prefs.putString(KEY_OPTION, chosen.name)
-        stateFlow.value = next
         return next
+    }
+
+    private suspend fun <T> readOrNull(read: suspend () -> T): T? = try {
+        read()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     /** Call from a user tap only. Collects the SDK's download flow into [state]. */
@@ -141,5 +162,7 @@ class ModelGate(
 
     companion object {
         const val KEY_OPTION = "kit.device_option"
+        // Treat a stalled status read as missing so the app can respond and a later check can retry.
+        private const val READY_TIMEOUT_MS = 5_000L
     }
 }

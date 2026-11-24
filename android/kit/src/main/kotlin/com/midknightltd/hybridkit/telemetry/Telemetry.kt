@@ -9,21 +9,26 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-/** One parameter's rule from the app's events table: a whole number, or one of the listed values. */
+/** One parameter's rule: a whole number, an app feature, or one of the listed values. */
 sealed interface ParamRule {
     data object Count : ParamRule
+    data object Feature : ParamRule
     data class OneOf(val values: List<String>) : ParamRule
 }
 
 /** The app's events table (shared/tables/events.json): event name, then each parameter's rule. */
 typealias EventsTable = Map<String, Map<String, ParamRule>>
 
-/** Reads shared/tables/events.json: "int" is a count, an array lists the allowed values. */
+/** Reads shared/tables/events.json: "int" is a count, "feature" is an app feature, and an array lists the allowed values. */
 fun parseEventsTable(json: String): EventsTable = Json.parseToJsonElement(json).jsonObject.mapValues { (_, spec) ->
     (spec as JsonObject).mapValues { (_, rule) ->
         when (rule) {
             is JsonArray -> ParamRule.OneOf(rule.map { it.jsonPrimitive.content })
-            is JsonPrimitive -> if (rule.content == "int") ParamRule.Count else ParamRule.OneOf(listOf(rule.content))
+            is JsonPrimitive -> when (rule.content) {
+                "int" -> ParamRule.Count
+                "feature" -> ParamRule.Feature
+                else -> ParamRule.OneOf(listOf(rule.content))
+            }
             else -> ParamRule.OneOf(emptyList())
         }
     }
@@ -63,12 +68,16 @@ fun EventsTable.buckets(event: String, param: String): List<String> =
 fun capCount(n: Number): Int = Math.round(n.toDouble()).toInt().coerceIn(0, 999)
 
 /**
- * The app's analytics, as web's createTelemetry plus guardCounts plus eventLog: only events and values listed in the
- * table get through; a count must be a whole number 0 to 999 (refused when strict, capped otherwise); the last [max]
- * events are kept in memory on this device only. Nothing sends or saves them. [clear] empties the list (Delete my
- * data).
+ * The app's analytics, as web's createTelemetry plus guardCounts plus eventLog. Feature values must be in the
+ * current [featureIds] or be model_test. Counts must be whole numbers 0 to 999 (refused when strict, capped
+ * otherwise). The last [max] events are kept in memory on this device. [clear] empties the list (Delete my data).
  */
-class Telemetry(val table: EventsTable, private val strict: Boolean, private val max: Int = 500) {
+class Telemetry(
+    val table: EventsTable,
+    private val strict: Boolean,
+    private val max: Int = 500,
+    private val featureIds: () -> Collection<String> = { emptyList() },
+) {
     private val list = MutableStateFlow<List<LoggedEvent>>(emptyList())
     var refused = 0
         private set
@@ -96,6 +105,12 @@ class Telemetry(val table: EventsTable, private val strict: Boolean, private val
                         if (strict) return refuse("\"$name.$k\" must be a count 0 to 999")
                         out[k] = capCount(n)
                     } else out[k] = n.toInt()
+                }
+                ParamRule.Feature -> {
+                    if (v !is String || (v != "model_test" && v !in featureIds())) {
+                        return refuse("\"$name.$k\" must be a registered feature")
+                    }
+                    out[k] = v
                 }
                 is ParamRule.OneOf -> {
                     if (v.toString() !in rule.values) return refuse("\"$name.$k\" must be one of ${rule.values.joinToString(", ")}")

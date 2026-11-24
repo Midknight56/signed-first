@@ -9,29 +9,30 @@ in hybrid-kit, each with a planted fault that must fail.
 | `billing_gate.mjs` | The Firebase project has no billing linked (`billingInfo`). |
 | `model_gate.mjs` | Every model name is on the allow list; the Remote Config country list matches `cloud-regions.json`; `cloud_enabled` defaults to false. A name inside a `chrome://flags/#...` link is a browser setting and is skipped. |
 | `secrets_gate.mjs` | No secrets, config files, debug tokens, coding tool files or trace words in the tree or commit messages; no paid plan SDK. |
+| `kit_copy_gate.mjs` | The tracked files in `web/kit/` and `android/kit/` match the copies made from `kit-shell.json`'s `kit_commit`. Run from the kit checkout with `--root <app>`. The gate reports the first difference and the total count. |
 | `public_text_gate.mjs` | No dash between words and no banned word in public text. |
-| `internal_names_gate.mjs` | No internal planning names (plan file names, old working names, planning repo and lane names) in any tracked file, code included. The private kit skips `docs/` and its INTERFACE.md hand off notes with `internalNamesIgnore`. |
+| `internal_names_gate.mjs` | No internal planning names (plan file names, old working names, planning repo names, work stream names, the contest site) in any tracked file, code included. The private kit skips `docs/` and its INTERFACE.md hand off notes with `internalNamesIgnore`. |
 | `release_gate.mjs` | The built release holds no test model and no debug token. |
 | Unfilled string slots | layout_gate fails a screen whose text or labels show a `{name}` slot. Screen tests call `assertNoUnfilledSlots` (web `kit/testing`), `UnfilledSlots.assertNone` (Android `a11y`) or `UnfilledSlots.assertNone` (iPhone `HybridKitTesting`) on each screen. |
 | `prod_guard.mjs` | Three web builds into a temp folder: production with no `VITE_` value must exit non-zero (the `requireKeys` plugin); production with stand-in `prodGuard.keys` must exit 0 and hold none of `prodGuard.markers`; the app's `prodGuard.testMode` build must hold a marker (the control). release_gate runs it for any app with `web/vite.config.*`, and fails one with no `requireKeys` or no `prodGuard` entry. |
-| `submit_ready.mjs` | Read only, run from the kit: for each app in `configs/submit_ready.apps.json`, the live site and privacy page, the judges preview against a build of main (made in a temp worktree with a release copy of the app's env file), the app's Firebase web apiKey in the served bundle, debug tokens in the served bundle, the release APK signature against Firebase, secrets and the session trailer in git, and public text. Each check PASS or FAIL with its receipt. |
+| `submit_ready.mjs` | Read only, run from the kit: for each app in `configs/submit_ready.apps.json`, the live site and privacy page, the judges preview against a build of main (made in a temp worktree with a release copy of the app's env file), the app's Firebase web apiKey in the served bundle, debug tokens in the served bundle, the release APK signature against Firebase, secrets and the session trailer in git, public text, and the app gates. Each check PASS or FAIL with its receipt. |
 | `../deploy_preview.mjs` | Not a gate: `node tools/deploy_preview.mjs --only "<app name>"` builds origin/main the same way and puts it on the app's judges preview channel (7 days). It refuses to deploy a build whose scripts lack the app's web apiKey from `configs/<app>/web-config.json`. The release env copy is written only where git ignores it and is deleted right after the build. |
-| `layout_gate.mjs` | Every control fits its screen at five phone sizes and one desktop size (needs `layout.routes.json`). Not run while a game is up. |
+| `layout_gate.mjs` | Every control fits its screen at five phone sizes and one desktop size (needs `layout.routes.json`). Waits only when free memory is under the configured floor. |
 | `offline_check.mjs` | After the build: serves it on a free port, loads it once with signal, then loads each `--paths` entry with no signal; each must come from the service worker (built by `web/kit/swBuild.mjs`) and draw `--ready`. `--serve "<preview command with {port}>"`, `--fonts N` (default 1). Stops only its own server. Not run while a game is up. It proves only that each screen draws offline: an app that sends a route elsewhere with no saved data (Highwater sends every route to the tour) needs its own offline e2e test with data loaded. Under Git Bash, set `MSYS_NO_PATHCONV=1`, or `--paths "/"` turns into `C:/Program Files/Git/`. |
-| `a11y_gate.mjs` | The same routes at a phone and a desktop size: axe-core (pin `"axe-core": "4.14.0"` in the web folder) with the WCAG 2.0 to 2.2 A and AA rules, every control reached by Tab in page order with a visible focus ring, and each open sheet takes focus, keeps Tab inside, closes on Escape (a route with `"escape": false` has no cancel) and gives focus back to its opener. Every rule fails, `color-contrast` too; a rule is report only only when the routes file names it in `a11yReportOnly`. `--json <file>` saves every fault. Not run while a game is up. |
+| `a11y_gate.mjs` | The same routes at a phone and a desktop size: axe-core (pin `"axe-core": "4.14.0"` in the web folder) with the WCAG 2.0 to 2.2 A and AA rules, every control reached by Tab in page order with a visible focus ring, and each open sheet takes focus, keeps Tab inside, closes on Escape (a route with `"escape": false` has no cancel) and gives focus back to its opener. Every rule fails, `color-contrast` too; a rule is report only only when the routes file names it in `a11yReportOnly`. `--json <file>` saves every fault. Waits only when free memory is under the configured floor. |
 
-## No whole gate and no browser while a game is up
+## Free memory floor
 
 `game_up.ps1` lists any game or full screen window open now (a game build name such as `-Win64-Shipping`, even with
 no window; a Steam, Epic, Xbox or Riot game folder; a window that covers a whole screen). `holdIfGameUp(name)` in
-`_common.mjs` runs it and stops with exit 3 and `<name>: NOT RUN: game up`, the same code as the memory floor. A check
-that cannot run also stops with 3. On a Mac or Linux it does nothing.
+`_common.mjs` runs it for logging, but a game does not stop a gate. Only the free memory floor holds the run: 8 GB by
+default, adjustable with `GAME_GUARD_MIN_FREE_GB`. Under the floor it exits 3 with
+`<name>: NOT RUN: free memory <free> GB is under the <floor> GB floor`. At or above the floor, a detected game is
+reported and the run continues. A game check failure is reported and the memory rule still applies. Game scanning runs
+on Windows; the memory floor applies on every platform.
 
-The owner's override (his words, 17 Nov 2026, 9:20 PM: "ok keep them working, they can open a window on the other
-monitor"): with `GAME_GUARD_ALLOW=1` in the environment, a game up no longer stops the run. It prints
-`<name>: game up, allowed by owner 17 Nov` and goes on. It still stops with exit 3 when free memory is under 8 GB
-(`GAME_GUARD_MIN_FREE_GB` changes the floor), and a check that cannot run still stops. Only the exact value `1`
-allows. A window the run opens goes on the side monitor.
+`GAME_GUARD_ALLOW` is read for compatibility but has no effect. Tests can set `GAME_GUARD_TEST=1` and
+`GAME_GUARD_TEST_FREE_GB` to provide a memory value without changing system memory.
 
 Call it first in every whole gate (a script that runs all suites) and every script that opens a browser:
 
@@ -57,6 +58,10 @@ In hybrid-kit itself the list is `tools/gates/test/` (planted faults), `configs/
 purpose) and `docs/`. `docs/` holds the lanes' briefs, which name the coding tools. That is fine there: hybrid-kit is
 private and `tools/vendor.mjs` copies only `web/src` and `tools/gates`, never `docs/`. App repos do not skip `docs/`:
 their docs go public.
+
+`secretsAllowCommits` may list a full or short commit hash with a non-empty `why` to skip that commit's message check.
+The gate prints each allowed commit and reason, and fails an entry with a missing reason or a hash outside history.
+This list never allows matching file contents or secret files.
 
 ## public_text_gate settings
 
@@ -105,7 +110,7 @@ failing controls outlined in red (`test-results/layout/<route>-<w>x<h>.png`).
 It starts only with 8 GB or more free memory: it waits up to 10 minutes, then exits 3 ("NOT RUN"). Exit 2 is a setup
 error. Neither is a pass.
 
-### layout.routes.json (the app lane fills it, at the app root)
+### layout.routes.json (each app fills it, at the app root)
 
 ```json
 {

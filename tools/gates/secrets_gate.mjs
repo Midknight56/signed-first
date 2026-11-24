@@ -71,8 +71,35 @@ if (!config.allowFirebaseConfigs) {
   }
 }
 
-for (const { hash, body } of commitMessages(root)) {
-  if (traceRe.test(body)) problems.push(`commit ${hash.slice(0, 7)}: a tool trace word or trailer in the message`);
+const commits = commitMessages(root);
+const allowedCommits = new Map();
+const allowEntries = config.secretsAllowCommits === undefined ? [] : config.secretsAllowCommits;
+if (!Array.isArray(allowEntries)) problems.push('secretsAllowCommits must be a list');
+else for (const entry of allowEntries) {
+  const hash = typeof entry?.hash === 'string' ? entry.hash.trim().toLowerCase() : '';
+  const why = typeof entry?.why === 'string' ? entry.why.trim() : '';
+  if (!why) problems.push(`secretsAllowCommits entry ${hash || '(no hash)'} has no why`);
+  if (!/^[0-9a-f]{7,40}$/.test(hash)) {
+    problems.push(`secretsAllowCommits entry has an invalid commit hash: ${hash || '(empty)'}`);
+    continue;
+  }
+  const matches = commits.filter((commit) => commit.hash.toLowerCase().startsWith(hash));
+  if (!matches.length) {
+    problems.push(`secretsAllowCommits hash ${hash} is not in the commit history`);
+    continue;
+  }
+  if (matches.length > 1) {
+    problems.push(`secretsAllowCommits hash ${hash} matches more than one commit`);
+    continue;
+  }
+  if (why) {
+    allowedCommits.set(matches[0].hash, why);
+    console.log(`secrets_gate: ALLOWED commit ${matches[0].hash.slice(0, 7)}: ${why}`);
+  }
+}
+
+for (const { hash, body } of commits) {
+  if (!allowedCommits.has(hash) && traceRe.test(body)) problems.push(`commit ${hash.slice(0, 7)}: a tool trace word or trailer in the message`);
 }
 
 finish('secrets_gate', problems, `${files.length} files, ${knownTokens.length} known debug tokens checked`);

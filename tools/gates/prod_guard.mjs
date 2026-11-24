@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { loadConfig, finish } from './_common.mjs';
+import { loadConfig, finish, readText } from './_common.mjs';
 
 function listFiles(dir) {
   if (!existsSync(dir)) return [];
@@ -48,7 +48,7 @@ function sourceText(root) {
     for (const f of readdirSync(dir)) {
       const p = join(dir, f);
       if (statSync(p).isDirectory()) { if (!SOURCE_SKIP.has(f)) walkDir(p); }
-      else if (/\.(ts|tsx|js|jsx|mjs|json|html|css|txt)$/.test(f)) all += readFileSync(p, 'utf8');
+      else if (/\.(ts|tsx|js|jsx|mjs|json|html|css|txt)$/.test(f)) all += readText(p);
     }
   };
   walkDir(join(root, 'web', 'src'));
@@ -79,7 +79,7 @@ export function runProdGuard(root, cfg) {
     let all = '';
     for (const f of listFiles(out)) {
       if (!/\.(js|mjs|cjs|html)$/.test(f)) continue;
-      const text = readFileSync(f, 'utf8');
+      const text = readText(f);
       all += text;
       for (const m of cfg.markers) if (text.includes(m)) hits.push(`"${m}" in ${f.slice(out.length + 1).replace(/\\/g, '/')}`);
     }

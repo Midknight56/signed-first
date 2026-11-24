@@ -211,7 +211,7 @@ export function createCloudQueue(o: {
 
   async function tick(onlyId?: string) {
     if (busy) return;
-    // Held before the signal, cloud and gap checks, so the app can show the job as uncertain offline too (lane A).
+    // Held before the signal, cloud and gap checks, so the app can show the job as uncertain offline too.
     if (p.onLapse === 'hold') await holdLapsed(await o.store.list(), now());
     if (!o.signal.online() || !o.isCloudOn() || !o.signal.inFront()) return;
     const t = now();

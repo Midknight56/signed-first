@@ -51,21 +51,53 @@ export function hybridParams(p: InstanceParams): HybridParams {
 export function createFirebaseBackend(ai: AI): AiBackend {
   return {
     model(p: InstanceParams): AiModel {
-      const gm = getGenerativeModel(ai, hybridParams(p), { timeout: p.cloudTimeoutMs });
+      const requestOptions = { timeout: p.cloudTimeoutMs };
+      let shared: ReturnType<typeof getGenerativeModel> | undefined;
+      async function withModel<T>(
+        signal: AbortSignal | undefined,
+        run: (model: ReturnType<typeof getGenerativeModel>) => Promise<T>,
+      ): Promise<T> {
+        if (p.mode === 'ONLY_IN_CLOUD' || !signal) {
+          shared ??= getGenerativeModel(ai, hybridParams(p), requestOptions);
+          return run(shared);
+        }
+        // Firebase's request signal only reaches the cloud. Chrome takes it via the session and prompt options.
+        // Use a fresh Firebase model so concurrent reads have separate signals and sessions.
+        const session = new AbortController();
+        const deviceSignal = AbortSignal.any([signal, session.signal]);
+        const params = hybridParams(p);
+        const promptOptions = { ...params.onDeviceParams?.promptOptions, signal: deviceSignal };
+        params.onDeviceParams = {
+          createOptions: { ...params.onDeviceParams?.createOptions, signal: deviceSignal },
+          promptOptions,
+        };
+        try {
+          return await run(getGenerativeModel(ai, params, requestOptions));
+        } finally {
+          session.abort();
+        }
+      }
       return {
         async generate(input, signal) {
-          const r = await gm.generateContent(parts(input), signal ? { signal } : undefined);
-          { const s = sideOf(r.response.inferenceSource); return { text: r.response.text(), source: s.source, sourceReported: s.reported }; }
+          return withModel(signal, async (gm) => {
+            const r = await gm.generateContent(parts(input), signal ? { signal } : undefined);
+            const s = sideOf(r.response.inferenceSource);
+            return { text: r.response.text(), source: s.source, sourceReported: s.reported };
+          });
         },
         async stream(input, onChunk, signal) {
-          const r = await gm.generateContentStream(parts(input), signal ? { signal } : undefined);
-          for await (const chunk of r.stream) {
-            const t = chunk.text();
-            if (t) onChunk(t);
-          }
-          const final = await r.response;
-          const s = sideOf(final.inferenceSource);
-          return { text: final.text(), source: s.source, sourceReported: s.reported };
+          return withModel(signal, async (gm) => {
+            const r = await gm.generateContentStream(parts(input), signal ? { signal } : undefined);
+            // On abort the SDK can reject both the iterator and its separate final response.
+            void r.response.catch(() => {});
+            for await (const chunk of r.stream) {
+              const t = chunk.text();
+              if (t) onChunk(t);
+            }
+            const final = await r.response;
+            const s = sideOf(final.inferenceSource);
+            return { text: final.text(), source: s.source, sourceReported: s.reported };
+          });
         },
       };
     },

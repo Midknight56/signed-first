@@ -12,7 +12,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 
 /**
- * Spec B rows V45, V46 and V48 (lane B's acceptance audit, 18 Nov): an answer that comes back after its claim is gone
+ * Spec B rows V45, V46 and V48 (an acceptance audit, 18 Nov): an answer that comes back after its claim is gone
  * is dropped, and a sign in or App Check failure after the one refresh blocks the job instead of failing it.
  */
 class QueueStaleTest {

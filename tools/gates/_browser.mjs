@@ -43,7 +43,7 @@ export async function runStep(page, step) {
 
 // A server that answers 404 at the base URL is up but has nothing to serve (vite preview with no build folder): every
 // screen would then wait out its waitFor. It is a setup error once it has said 404 for notFoundMs.
-// A gate never tests or stops a program it did not start (18 Nov: one lane's gate hit another lane's server on 4191).
+// A gate never tests or stops a program it did not start (18 Nov: one gate run hit another run's server on 4191).
 // "{port}" in the command and url gets a free port of this gate's own. A fixed port that already answers is refused.
 // The child carries the url it serves on as child.url.
 export async function startServer(command, url, cwd, notFoundMs = 15_000) {

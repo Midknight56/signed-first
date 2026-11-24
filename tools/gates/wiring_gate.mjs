@@ -4,6 +4,8 @@
 //  2. model-name-in-ui    no model id (gemini-2.5-flash and the like) is typed in screen code.
 //  3. fixed-date          no fixed date (2026-11-17) in code that ships. Test and dev files are skipped.
 //  4. release-fake       (ios) no Fake, Demo, Mock or Stub type and no `import HybridKitTesting` outside #if DEBUG.
+//                         Exact real domain type names may be listed in kit.gates.json as releaseFakeAllow entries
+//                         with a reason; the test module import is never allowed.
 //  5. signal-real         a platform that builds a router or a queue follows the real network signal (iPhone PathSignal
 //                         or NWPathMonitor, Android AndroidSignal or a ConnectivityManager network callback, web
 //                         createSignalWatcher or the online and offline events), no fixed signal ships, and the web
@@ -17,6 +19,7 @@
 //  --changed checks only the platforms the change touches (git diff against the base, plus files not committed).
 // Config (kit.gates.json): "wiring": { "web": [...roots], "android": [...roots], "ios": [...roots] };
 //  "wiringAllow": [{ "rule", "file", "text"?, "why" }]  (each allowed problem is printed with its why).
+//  "releaseFakeAllow": [{ "text": "ExactTypeName", "why": "why it is a real domain type" }].
 // Exit: 0 pass, 1 fail, 2 setup error.
 import { execFileSync } from 'node:child_process';
 import { loadConfig, repoFiles, read } from './_common.mjs';
@@ -711,13 +714,13 @@ function queueHandlers(files) {
     for (let m; (m = block.exec(text));) {
       if (!code.startsWith('queue', m.index)) continue;
       const open = m.index + m[0].length - 1;
-      if (match.has(open)) out.push({ file, pos: m.index, name: jobName(files, m[1]), start: open, end: match.get(open) });
+      if (match.has(open)) out.push({ file, pos: m.index, name: jobName(files, m[1]), rawName: m[1], start: open, end: match.get(open) });
     }
     const two = new RegExp(String.raw`\bqueue\w*\s*[?!]?\.\s*register\w*\(\s*(?:\w+\s*:\s*)?${NAME_RAW}\s*,`, 'g');
     for (let m; (m = two.exec(text));) {
       if (!code.startsWith('queue', m.index)) continue;
       const open = m.index + m[0].indexOf('(');
-      if (match.has(open)) out.push({ file, pos: m.index, name: jobName(files, m[1]), start: m.index + m[0].length, end: match.get(open) });
+      if (match.has(open)) out.push({ file, pos: m.index, name: jobName(files, m[1]), rawName: m[1], start: m.index + m[0].length, end: match.get(open) });
     }
     const web = /\bhandlers\s*(?:\.\s*(\w+)|\[\s*['"]([\w-]+)['"]\s*\])\s*=(?![=>])/g;
     for (let m; (m = web.exec(text));) {
@@ -725,6 +728,60 @@ function queueHandlers(files) {
       const k = m.index + m[0].length;
       out.push({ file, pos: m.index, name: m[1] ?? m[2], start: k, end: exprEnd(code, k, indentAt(code, m.index)) });
     }
+  }
+  return out;
+}
+
+// A generic registration gets both the job kind and the work from its caller.
+function queueWrapper(registration) {
+  const { file, pos, rawName, start, end } = registration;
+  const owner = ownerAt(file.hs, pos);
+  if (!owner || !rawName) return null;
+  const params = paramNames(file.code, owner, file.match);
+  if (!params.includes(rawName)) return null;
+  const body = file.code.slice(start, end);
+  const handler = params.find((name) => new RegExp(`(?<![\\w$.])${esc(name)}\\s*\\(`).test(body));
+  return handler ? { owner, params, kind: rawName, handler } : null;
+}
+
+function wrapperHandlers(p, files, wrapper, refsCache) {
+  const { owner, params, kind, handler } = wrapper;
+  const out = [];
+  for (const { file, pos } of refs(files, owner.name, refsCache)) {
+    const { code, text, match } = file;
+    const afterName = pos + owner.name.length;
+    const paren = code.slice(afterName).match(/^\s*(?:<[^>(){};]*>\s*)?\(/);
+    if (!paren) continue;
+    const open = afterName + paren[0].length - 1;
+    const close = match.get(open);
+    if (close === undefined) continue;
+
+    const args = new Map();
+    let start = open + 1;
+    let index = 0;
+    for (let end = start; end <= close; end++) {
+      if (match.has(end)) { end = match.get(end); continue; }
+      if (end < close && code[end] !== ',') continue;
+      const label = p === 'web' ? null : code.slice(start, end).match(/^\s*(\w+)\s*(?::|=(?!=|>))/);
+      const param = p === 'android' && label ? label[1] : params[index];
+      args.set(param, { start: start + (label?.[0].length ?? 0), end });
+      start = end + 1;
+      index++;
+    }
+    const kindArg = args.get(kind);
+    if (!kindArg) continue;
+    const rawKind = text.slice(kindArg.start, kindArg.end).trim().match(new RegExp(`^${NAME_RAW}$`));
+    if (!rawKind) continue;
+
+    let work = args.get(handler);
+    if (!work && p !== 'web') {
+      const space = code.slice(close + 1).match(/^\s*/)[0].length;
+      const start = close + 1 + space;
+      if (code[start] === '{' && match.has(start)) work = { start, end: match.get(start) };
+    }
+    if (!work) continue;
+    const named = code.slice(work.start, work.end).trim().match(/^(?:(?:[\w$]+\.)*|(?:[\w$]+)?::)([A-Za-z_$][\w$]*)$/);
+    out.push({ file, pos, name: jobName(files, rawKind[1]), ...work, named: named?.[1] });
   }
   return out;
 }
@@ -774,20 +831,28 @@ function reachesRouter(file, s, e, defs, memo, calls, depth = 0) {
 // some apps keep their own list instead of the kit queue.
 function queueProblems(p, files) {
   const problems = [];
-  const handlers = queueHandlers(files);
+  const registrations = queueHandlers(files);
+  const refsCache = new Map();
+  const handlers = registrations.flatMap((registration) => {
+    const wrapper = queueWrapper(registration);
+    return wrapper ? wrapperHandlers(p, files, wrapper, refsCache) : [registration];
+  });
   const sites = queueSites(files);
   const defs = new Map();
   for (const file of files) for (const h of file.hs) { if (!defs.has(h.name)) defs.set(h.name, []); defs.get(h.name).push({ file, h }); }
   const memo = new Map();
   const calls = new Map();
   for (const h of handlers) {
-    if (reachesRouter(h.file, h.start, h.end, defs, memo, calls)) continue;
+    const reaches = h.named
+      ? (defs.get(h.named) ?? []).some((d) => reachesRouter(d.file, d.h.start, d.h.end, defs, memo, calls))
+      : reachesRouter(h.file, h.start, h.end, defs, memo, calls);
+    if (reaches) continue;
     const l = lineOf(h.file.text, h.pos);
     const job = h.name ?? '(a job named by a variable)';
     problems.push({ platform: p, rule: 'queue-handler-no-router', file: h.file.f, line: l, text: job,
       detail: `queue handler for ${job} reaches no router call: ${h.file.f}:${l} (the job leaves the queue and no model runs)` });
   }
-  if (handlers.length) {
+  if (registrations.length) {
     const have = new Set(handlers.filter((h) => h.name).map((h) => normJob(h.name)));
     const said = new Set();
     for (const st of sites) {
@@ -859,11 +924,53 @@ function features(p, files) {
   return out;
 }
 
-// iPhone features: FeatureSpec(id: "X") literals; spec helpers (a function whose FeatureSpec takes its parameter)
+function iosFeatureConstants(files) {
+  const typeRanges = new Map();
+  const constants = new Map();
+  for (const file of files) {
+    const types = [...file.code.matchAll(/\b(?:class|struct|enum|actor|extension)\s+([A-Za-z_]\w*)\s*(?=[:{<]|where\b)[^{]*\{/g)]
+      .map((m) => {
+        const start = m.index + m[0].length - 1;
+        return { name: m[1], start, end: file.match.get(start) };
+      });
+    typeRanges.set(file, types);
+    const braces = [...file.match].filter(([start]) => file.code[start] === '{');
+    for (const m of file.code.matchAll(/\b(?:(static)\s+)?let\s+([A-Za-z_]\w*)\s*(?::\s*String\s*)?=/g)) {
+      const start = m.index + m[0].length;
+      const literalAt = start + file.text.slice(start).search(/\S/);
+      const str = file.strings.find((s) => s.start === literalAt);
+      if (!str || !/^[ \t\r]*(?:[\n;}]|$)/.test(file.code.slice(str.end))) continue;
+      // Matched braces are in closing order, so the first containing block is the innermost.
+      const scope = braces.find(([open, close]) => open < m.index && m.index < close);
+      const type = types.find((t) => t.start === scope?.[0]);
+      if (m[1] ? !type : scope) continue;
+      const key = type ? `${type.name}.${m[2]}` : m[2];
+      const list = constants.get(key) ?? [];
+      list.push({ file, value: str.value });
+      constants.set(key, list);
+    }
+  }
+  const lookup = (key, file) => {
+    const list = constants.get(key) ?? [];
+    const local = list.filter((entry) => entry.file === file);
+    const candidates = local.length ? local : list;
+    return candidates.length === 1 ? candidates[0].value : undefined;
+  };
+  return (file, pos, id) => {
+    const [first, member] = id.split('.');
+    if (member && first !== 'Self') return lookup(id, file);
+    const type = typeRanges.get(file).findLast((t) => t.start < pos && pos < t.end);
+    const value = type && lookup(`${type.name}.${member ?? first}`, file);
+    return member ? value : value ?? lookup(first, file);
+  };
+}
+
+// iPhone features: FeatureSpec(id: "X") literals and constants; spec helpers (a function whose FeatureSpec takes its parameter)
 // called with a string ("F3_note") or an enum case (.scopeDraft); the enum's cases and the helper's own
 // `case "c4_read_whole":` lines declare features too, so one that no call passes is caught. Each keeps its call sites.
-function iosFeatures(files) {
+function iosFeatures(files, problems) {
   const feats = new Map();
+  const resolveConstant = iosFeatureConstants(files);
   const get = (label, file, pos) => {
     if (!feats.has(label)) feats.set(label, { id: label, label, file: file.f, line: lineOf(file.text, pos), sites: [] });
     return feats.get(label);
@@ -872,19 +979,38 @@ function iosFeatures(files) {
   const skipWs = (file, k) => { while (/\s/.test(file.text[k] ?? '')) k++; return k; };
   const helpers = [];
   for (const file of files) {
-    const re = /\bFeatureSpec\(\s*id:/g;
+    const re = /\bFeatureSpec\s*\(\s*id\s*:/g;
     for (let m; (m = re.exec(file.code));) {
-      const at = skipWs(file, m.index + m[0].indexOf('id:') + 3);
+      const at = skipWs(file, re.lastIndex);
       const str = strAt(file, at);
-      if (str) { get(`"${str.value}"`, file, at).sites.push({ file, pos: m.index }); continue; }
-      const idm = file.code.slice(at, at + 60).match(/^([A-Za-z_]\w*)(\.rawValue)?/);
+      if (str && /^\s*[,)]/.test(file.code.slice(str.end))) {
+        get(`"${str.value}"`, file, at).sites.push({ file, pos: m.index });
+        continue;
+      }
+      const ref = file.code.slice(at).match(/^([A-Za-z_]\w*)(?:\.([A-Za-z_]\w*))?\s*(?=[,)])/);
       const h = ownerAt(file.hs, m.index);
-      if (!idm || !h || helpers.some((x) => x.h === h)) continue;
-      const paren = file.code.indexOf('(', h.nameAt);
-      const params = file.code.slice(paren + 1, file.match.get(paren) ?? paren + 1);
-      const pm = params.match(new RegExp(`(?:^|,)\\s*(?:[A-Za-z_]\\w*\\s+)?${idm[1]}\\s*:\\s*([A-Za-z_]\\w*)`));
-      if (!pm) continue;
-      const hp = { name: h.name, h, kind: idm[2] ? 'enum' : 'string', type: pm[1], cases: new Map() };
+      let pm;
+      if (ref && (!ref[2] || ref[2] === 'rawValue') && h) {
+        const paren = file.code.indexOf('(', h.nameAt);
+        const params = file.code.slice(paren + 1, file.match.get(paren) ?? paren + 1);
+        pm = params.match(new RegExp(`(?:^|,)\\s*(?:[A-Za-z_]\\w*\\s+)?${ref[1]}\\s*:\\s*([A-Za-z_]\\w*)`));
+      }
+      if (!pm) {
+        const value = ref && resolveConstant(file, at, ref[0].trim());
+        if (value != null) {
+          get(`"${value}"`, file, at).sites.push({ file, pos: m.index });
+        } else {
+          let end = at;
+          while (end < file.code.length && !',)'.includes(file.code[end])) end = (file.match.get(end) ?? end) + 1;
+          const id = file.text.slice(at, end).trim();
+          const line = lineOf(file.text, at);
+          problems.push({ platform: 'ios', rule: 'feature-id-unknown', file: file.f, line, text: id,
+            detail: `feature-id-unknown: ${file.f}:${line} cannot resolve FeatureSpec id ${JSON.stringify(id)}` });
+        }
+        continue;
+      }
+      if (helpers.some((x) => x.h === h)) continue;
+      const hp = { name: h.name, h, kind: ref[2] ? 'enum' : 'string', type: pm[1], cases: new Map() };
       helpers.push(hp);
       // case "c1_read", "c2": inside the helper declares features
       const body = file.code.slice(h.start, h.end);
@@ -1159,7 +1285,7 @@ function checkPlatform(p) {
   const warns = [];
   if (!files.length) return { p, files: 0, problems, warns, feats: 0, skipped, jobs: new Map(), queueFns: new Set() };
   const cache = new Map();
-  const feats = p === 'ios' ? iosFeatures(files) : features(p, files);
+  const feats = p === 'ios' ? iosFeatures(files, problems) : features(p, files);
   const passers = passersOf(files);
   for (const feat of feats) {
     const sites = (feat.sites ?? sitesOf(p, files, feat)).filter((s) => onCallPath(p, s.file, s.pos, passers));
@@ -1200,10 +1326,12 @@ function checkPlatform(p) {
       // a fake that ships: a Fake, Demo, Mock or Stub type, or the kit's test module, outside #if DEBUG
       const fre = /\bimport\s+HybridKitTesting\b|\b[A-Z]\w*?(?:Fake|Demo|Mock|Stub)\w*|\b(?:Fake|Demo|Mock|Stub)\w*/g;
       const seenFake = new Set();
+      const releaseFakeAllow = config.releaseFakeAllow ?? [];
       for (let m; (m = fre.exec(file.code));) {
         if (!/^[A-Z]|^import/.test(m[0])) continue;
         const l = lineOf(file.text, m.index);
         const name = m[0].replace(/\s+/g, ' ');
+        if (!name.startsWith('import ') && releaseFakeAllow.some((entry) => entry?.text === name)) continue;
         if (seenFake.has(`${l}:${name}`)) continue;
         seenFake.add(`${l}:${name}`);
         problems.push({ platform: p, rule: 'release-fake', file: file.f, line: l, text: name, detail: `fake in the release build: ${file.f}:${l} ${name}` });
@@ -1246,6 +1374,9 @@ if (base) {
 
 const untilNoWhy = UNTIL_YES.filter((e) => !e?.feature || !e?.why);
 if (untilNoWhy.length) { console.log(`wiring_gate: setup error: each deviceUntilYes entry needs "feature" and "why" (${JSON.stringify(untilNoWhy[0])})`); process.exit(2); }
+const releaseFakeAllow = config.releaseFakeAllow ?? [];
+const releaseFakeNoWhy = releaseFakeAllow.filter((entry) => !entry?.text || !entry?.why);
+if (releaseFakeNoWhy.length) { console.log(`wiring_gate: setup error: each releaseFakeAllow entry needs "text" and "why" (${JSON.stringify(releaseFakeNoWhy[0])})`); process.exit(2); }
 const allow = config.wiringAllow ?? [];
 const noWhy = allow.filter((a) => !a.why || !a.rule || !a.file);
 if (noWhy.length) { console.log(`wiring_gate: setup error: each wiringAllow entry needs rule, file and why (${JSON.stringify(noWhy[0])})`); process.exit(2); }

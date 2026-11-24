@@ -108,22 +108,29 @@ export function createRouter(o: {
   }
 
   async function withTimeout<T>(ms: number, outer: AbortSignal | undefined, fn: (s: AbortSignal) => Promise<T>): Promise<T> {
+    const expired = () => new HybridError('timeout', 'the model did not answer in time');
+    outer?.throwIfAborted();
+    if (ms <= 0) throw expired();
     const ctl = new AbortController();
-    const onOuter = () => ctl.abort(outer?.reason);
-    outer?.addEventListener('abort', onOuter);
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let onOuter: () => void;
     const timeout = new Promise<never>((_r, rej) => {
+      onOuter = () => {
+        rej(outer?.reason);
+        ctl.abort(outer?.reason);
+      };
+      outer?.addEventListener('abort', onOuter);
       timer = setTimeout(() => {
-        const err = new HybridError('timeout', `no answer in ${ms} ms`);
-        ctl.abort(err);
+        const err = expired();
         rej(err);
+        ctl.abort(err);
       }, ms);
     });
     try {
       return await Promise.race([fn(ctl.signal), timeout]);
     } finally {
       clearTimeout(timer);
-      outer?.removeEventListener('abort', onOuter);
+      outer?.removeEventListener('abort', onOuter!);
     }
   }
 
@@ -146,9 +153,28 @@ export function createRouter(o: {
 
   /** One SDK call path with consent, step down and the device after cloud step. Does not write the ledger for a success. */
   async function call<T>(f: FeatureSpec, input: CallInput, opts: RunOptions): Promise<CallOutcome<T>> {
+    const deviceLimit = f.deviceTimeoutMs ?? DEVICE_TIMEOUT_MS;
+    const deviceDeadline = performance.now() + deviceLimit;
+    const deviceTimeLeft = () => deviceDeadline - performance.now();
     let mode = effectiveMode(f, opts);
     const canTake = deviceCanTake(f, input);
-    const ready = mode === 'ONLY_IN_CLOUD' ? false : await deviceReady(f);
+    let ready = false;
+    let readyTimedOut = false;
+    if (mode !== 'ONLY_IN_CLOUD') {
+      try {
+        const state = await withTimeout(deviceTimeLeft(), opts.signal, (s) => o.gate.check(f.expectedInputs ?? ['text'], s));
+        ready = state.kind === 'available';
+        readyTimedOut = state.kind === 'unavailable' && state.timedOut === true;
+        if (mode === 'ONLY_ON_DEVICE' && readyTimedOut) {
+          throw new HybridError('timeout', 'the on device model did not report its status in time');
+        }
+      } catch (e) {
+        const err = classifyError(e, { online: online() });
+        err.source ??= 'device';
+        await o.ledger?.record({ feature: f.id, source: err.source, ok: false, failure: err.kind, modelName: null, ms: 0, bytesUp: 0 });
+        throw err;
+      }
+    }
     if (mode === 'ONLY_ON_DEVICE' && !(ready && canTake)) throw new HybridError('device_missing', 'the on device model is not ready');
 
     const list = models(f);
@@ -173,19 +199,30 @@ export function createRouter(o: {
       }
     }
 
+    // A timed-out device check is unavailable for this call, including inside Firebase.
+    if (readyTimedOut) mode = 'ONLY_IN_CLOUD';
+
     const stepDown = opts.stepDown ?? true;
-    const timeoutMs = cloud ? f.cloudTimeoutMs ?? CLOUD_TIMEOUT_MS : f.deviceTimeoutMs ?? DEVICE_TIMEOUT_MS;
+    const startsOnDevice = !cloud;
 
     const once = async (m: Mode, idx: number | null): Promise<CallOutcome<T>> => {
       const cloudModel = m === 'ONLY_ON_DEVICE' ? null : list[idx ?? 0] ?? null;
-      const inst = instance(f, m, cloudModel, opts.outputLanguage ?? f.outputLanguage ?? 'en');
       const t0 = now();
       let soFar = '';
-      const res = await withTimeout(m === 'ONLY_ON_DEVICE' ? f.deviceTimeoutMs ?? DEVICE_TIMEOUT_MS : timeoutMs, opts.signal, (s) =>
-        opts.onText
-          ? inst.stream(input, (chunk) => { soFar += chunk; opts.onText!(soFar, chunk); }, s)
-          : inst.generate(input, s),
-      );
+      const limit = m === 'ONLY_ON_DEVICE' || startsOnDevice ? deviceTimeLeft() : f.cloudTimeoutMs ?? CLOUD_TIMEOUT_MS;
+      const res = await withTimeout(limit, opts.signal, async (s) => {
+        const check = m !== 'ONLY_ON_DEVICE' ? o.preview?.assertClean?.(input.prompt) : undefined;
+        if (check) {
+          await check;
+          s.throwIfAborted();
+        }
+        const inst = instance(f, m, cloudModel, opts.outputLanguage ?? f.outputLanguage ?? 'en');
+        return opts.onText
+          ? inst.stream(input, (chunk) => {
+            if (!s.aborted) { soFar += chunk; opts.onText!(soFar, chunk); }
+          }, s)
+          : inst.generate(input, s);
+      });
       const isCloud = res.source === 'cloud';
       const parsed = parse<T>(f, res.text);
       return {

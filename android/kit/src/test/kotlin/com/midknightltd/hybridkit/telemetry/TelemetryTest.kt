@@ -10,6 +10,41 @@ class TelemetryTest {
     private val table = parseEventsTable(
         """{"tour_end":{"skipped":["0","1"]},"export_end":{"format":["pdf","csv","letter"],"rows":"int","ok":["0","1"]}}""",
     )
+    private val featureTable = parseEventsTable("""{"wait_cloud_shown":{"feature":"feature"}}""")
+
+    @Test fun theFeatureRuleAcceptsTheBuiltInModelCheck() {
+        val telemetry = Telemetry(featureTable, strict = true)
+        val params = mapOf("feature" to "model_test")
+        assertTrue(telemetry.log("wait_cloud_shown", params))
+        assertEquals(LoggedEvent("wait_cloud_shown", params), telemetry.events.value.single())
+    }
+
+    @Test fun theFeatureRuleAcceptsARegisteredFeature() {
+        val telemetry = Telemetry(featureTable, strict = true, featureIds = { listOf("f7_cuts") })
+        val params = mapOf("feature" to "f7_cuts")
+        assertTrue(telemetry.log("wait_cloud_shown", params))
+        assertEquals(LoggedEvent("wait_cloud_shown", params), telemetry.events.value.single())
+    }
+
+    @Test fun theFeatureRuleRefusesUnknownFeaturesInStrictAndReleaseBuilds() {
+        val ids = { listOf("f7_cuts") }
+        val params = mapOf("feature" to "f9_none")
+        val strict = Telemetry(featureTable, strict = true, featureIds = ids)
+        assertFailsWith<TelemetryRefused> { strict.log("wait_cloud_shown", params) }
+        val release = Telemetry(featureTable, strict = false, featureIds = ids)
+        assertFalse(release.log("wait_cloud_shown", params))
+        assertEquals(1, release.refused)
+        assertTrue(release.events.value.isEmpty())
+    }
+
+    @Test fun theFeatureRuleAcceptsAFeatureRegisteredAfterTelemetryWasCreated() {
+        val ids = mutableListOf("f7_cuts")
+        val telemetry = Telemetry(featureTable, strict = true, featureIds = { ids })
+        val params = mapOf("feature" to "late_feature")
+        assertFailsWith<TelemetryRefused> { telemetry.log("wait_cloud_shown", params) }
+        ids.add("late_feature")
+        assertTrue(telemetry.log("wait_cloud_shown", params))
+    }
 
     @Test fun aListedEventWithListedValuesIsKept() {
         val t = Telemetry(table, strict = true)
