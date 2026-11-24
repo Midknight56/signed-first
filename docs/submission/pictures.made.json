@@ -1,0 +1,42 @@
+{
+  "base": "https://signed-first-mk.web.app",
+  "look": {
+    "bg": "rgb(251, 247, 238)",
+    "text": "rgb(22, 50, 79)",
+    "font": "Barlow, system-ui, sans-serif",
+    "titleFont": "\"Barlow Condensed\", \"Arial Narrow\", sans-serif",
+    "accent": "#16324f"
+  },
+  "thumbnail": [
+    "sf-step-4.png",
+    "sf-step-7-signed.png",
+    "sf-step-7.png"
+  ],
+  "gallery": [
+    {
+      "file": "gallery-01.png",
+      "from": "sf-step-3.png",
+      "title": "Your jobs"
+    },
+    {
+      "file": "gallery-02.png",
+      "from": "sf-step-4.png",
+      "title": "A note becomes a priced change"
+    },
+    {
+      "file": "gallery-03.png",
+      "from": "sf-step-7-signed.png",
+      "title": "The client signs first"
+    },
+    {
+      "file": "gallery-04.png",
+      "from": "sf-step-7.png",
+      "title": "Signed and synced"
+    },
+    {
+      "file": "gallery-05.png",
+      "from": "sf-job.png",
+      "title": "The job total moves with it"
+    }
+  ]
+}

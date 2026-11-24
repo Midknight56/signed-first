@@ -1,0 +1,18 @@
+{
+  "app": "Signed First",
+  "base": "https://signed-first-mk.web.app",
+  "walk": "tests/e2e/judge-walk.mjs",
+  "colors": { "accent": "#16324f" },
+  "thumbnail": {
+    "answer": "Change order 3: +$372.60, +1 day. Signed.",
+    "sub": "A note in, a priced change order out, signed before the work starts.",
+    "screens": ["sf-step-4.png", "sf-step-7-signed.png", "sf-step-7.png"]
+  },
+  "gallery": [
+    { "screen": "sf-step-3.png", "title": "Your jobs", "detail": "One job, Whitfield basement, with its first signed extra." },
+    { "screen": "sf-step-4.png", "title": "A note becomes a priced change", "detail": "Labour, materials, markup and tax: Total +$372.60, 1 day added." },
+    { "screen": "sf-step-7-signed.png", "title": "The client signs first", "detail": "Their name, their signature, and the work has not started." },
+    { "screen": "sf-step-7.png", "title": "Signed and synced", "detail": "+$372.60, +1 day, signed by Dana Whitfield. Share the PDF." },
+    { "screen": "sf-job.png", "title": "The job total moves with it", "detail": "Now $48,999.56: +$499.56 and 1 day from 2 signed extras." }
+  ]
+}
