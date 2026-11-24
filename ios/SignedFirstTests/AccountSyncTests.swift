@@ -168,7 +168,10 @@ struct AccountSyncTests {
     app.setOffline(false)
     #expect(app.loadReadyWorkspace())
     await app.syncNow()
-    try await Task.sleep(for: .milliseconds(400))
+    // Wait for the retries to end, not a fixed time: under a full parallel run two 20 ms waits can take far longer.
+    for _ in 0..<250 where app.syncRetryTask != nil || app.syncRetryRound < 2 { try await Task.sleep(for: .milliseconds(20)) }
+    // A third wait would start right after the second: give it the time it would need.
+    try await Task.sleep(for: .milliseconds(100))
     #expect(app.syncRetryRound == 2)
     #expect(app.syncRetryTask == nil, "no third wait")
   }
@@ -256,9 +259,9 @@ struct AccountSyncTests {
     // Firestore style ids (20 letters and digits) and the record hashes made from them.
     swap("\\b[A-Za-z0-9]{20}\\b") { String(format: "id%018ld", $0 + 1) }
     swap("\\b[0-9a-f]{64}\\b") { String(format: "%064ld", $0 + 1) }
-    swap("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{3})?Z") {
-      String(format: "2026-11-17T20:00:%02ld.%03ldZ", ($0 / 1000) % 60, $0 % 1000)
-    }
+    // Cloud times are stamped to the second, so a slow run crosses into the next second part way through: they all
+    // become one fixed time, as the rules read any timestamp the same way.
+    swap("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{3})?Z") { _ in "2026-11-17T20:00:00.000Z" }
     swap("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{3})?[+-][0-9]{2}:[0-9]{2}") {
       String(format: "2026-11-17T15:00:%02ld.%03ld-05:00", ($0 / 1000) % 60, $0 % 1000)
     }
@@ -297,6 +300,8 @@ struct AccountSyncTests {
     app.setOffline(false)
     #expect(app.loadReadyWorkspace())
     await app.syncNow()
+    // A slow run (a full parallel test run) crosses into the next second here; the file must not change for it.
+    try await Task.sleep(for: .seconds(1.1))
     #expect(app.voidOrder(signedOrder(app), reason: "Owner changed their mind"))
     await app.syncNow()
     #expect(app.unsynced.isEmpty, "\(app.unsynced)")
