@@ -21,9 +21,9 @@ side before the app moves on. Plain code checks every answer
 against the schema and against the contractor's own words, and code writes every money line the client signs. App
 Check guards every cloud call: on 18 Nov a call with no token got HTTP 401 and a call with a token got HTTP 200. Sign
 in is quiet and anonymous, model names live in Remote Config, and Cloud Firestore keeps the job with no signal. Proof:
-the same note priced at Total +$372.60 with Days added 1 in the cloud, and on the device with the network off. 22 of
-22 Firestore rules tests pass, and 16 of them fail against a rules file that allows everything; 468 web, 448 Android
-and 16 browser tests pass.
+the same note priced at Total +$372.60 with Days added 1 in the cloud, and on the device with the network off. 35 of
+35 Firestore rules tests pass, and 22 of them fail against a rules file that allows everything; 479 web, 500 Android
+and 42 browser tests pass.
 
 **Design:** "Does the project deliver a complete, coherent product experience, not just a technical proof of concept?"
 It is a finished tool for one job. Type the ask, read the price card, check the details, hand the phone to the
