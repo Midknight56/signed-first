@@ -23,12 +23,14 @@ final class MainActionTests: XCTestCase {
                   "Get it signed spans \(f.minY) to \(f.maxY); the visible area ends at \(bottom)")
     XCTAssertTrue(button.isHittable, "Get it signed cannot be tapped at load")
 
-    // Scrolled to the end, the last button sits above the pinned bar, not under it.
-    for _ in 0..<6 { app.swipeUp(velocity: .fast) }
-    sleep(2)
+    // The redesign pins Client said no in the bar under Get it signed, so it is in reach at load and after a scroll.
     let no = app.buttons["Client said no"]
     XCTAssertTrue(no.exists, "no Client said no button")
-    XCTAssertLessThanOrEqual(no.frame.maxY, button.frame.minY, "Client said no ends under the pinned Get it signed bar")
+    XCTAssertGreaterThanOrEqual(no.frame.minY, button.frame.maxY, "Client said no is not under Get it signed in the bar")
+    for _ in 0..<6 { app.swipeUp(velocity: .fast) }
+    sleep(2)
+    XCTAssertTrue(no.isHittable, "Client said no cannot be tapped after a scroll")
+    XCTAssertLessThanOrEqual(no.frame.maxY, app.windows.firstMatch.frame.maxY, "Client said no runs off the screen")
   }
 
   /// A greyed Get it signed says what is missing and a tap opens that place: here the details to check.
@@ -52,7 +54,9 @@ final class MainActionTests: XCTestCase {
       let app = XCUIApplication()
       app.launchArguments = ["-fakeModel", "-reset", "-seed", "-screen", screen]
       app.launch()
-      XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15), "\(screen): no tab bar")
+      // The price card is a task screen with no tab bar (the redesign): wait for its pinned button instead.
+      let ready = screen == "card" ? app.buttons["Get it signed"] : app.tabBars.firstMatch
+      XCTAssertTrue(ready.waitForExistence(timeout: 15), "\(screen): did not open")
       sleep(2)
       let raw = app.descendants(matching: .any).allElementsBoundByIndex.map(\.label).filter { $0.contains("{") }
       XCTAssertEqual(raw, [], "\(screen): unfilled words on screen")

@@ -83,6 +83,8 @@ struct HomeScreen: View {
               .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulse)
           }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("pinned-bar")
     }
     .navigationTitle(T("home.title"))
     .toolbar { SyncChipItem() }

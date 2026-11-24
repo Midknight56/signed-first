@@ -81,7 +81,7 @@ struct PriceCardScreen: View {
       }
       .safeAreaInset(edge: .bottom) {
         // The main action stays in view on every phone, so nobody has to scroll to find it.
-        if !isRunning(run) { signBar(o) }
+        if !isRunning(run) { signBar(o).accessibilityElement(children: .contain).accessibilityIdentifier("pinned-bar") }
       }
       .navigationTitle(app.title(o))
       .navigationBarTitleDisplayMode(.inline)
