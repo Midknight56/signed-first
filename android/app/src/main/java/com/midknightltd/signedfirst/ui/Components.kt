@@ -10,6 +10,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.background
@@ -101,6 +104,24 @@ fun AppIcon(name: String, tint: Color, modifier: Modifier = Modifier, fill: Bool
         contentDescription = null,
         modifier = modifier.size(side).testTag("icon:$key"),
     )
+}
+
+/**
+ * The page title. It never breaks inside a word: when its longest word is wider than the room (a long word at 320 dp with
+ * the largest text), the title gets smaller until that word fits. Two words may still wrap between them.
+ */
+@Composable
+fun FitTitle(title: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
+    val style = pageTitleStyle()
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val longest = title.split(' ').maxByOrNull { it.length }.orEmpty()
+        val wide = measurer.measure(longest, style, softWrap = false, maxLines = 1).size.width
+        val room = constraints.maxWidth
+        val shrink = if (wide > room && wide > 0) room.toFloat() / wide * 0.98f else 1f
+        val fitted = if (shrink < 1f) style.copy(fontSize = style.fontSize * shrink, lineHeight = style.lineHeight * shrink) else style
+        Text(text = title, style = fitted, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+    }
 }
 
 /** The page title: Barlow Condensed 600 at 32, never wider than 15% of the screen once the text has grown (the board's cap). */

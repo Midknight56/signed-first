@@ -75,11 +75,13 @@ class OverhaulPicturesTest(private val variant: Variant) {
     ).also { Seed.ready(it.core) }
 
     /** Touch mode: a tab or button is never drawn with the test runner's keyboard focus mark. */
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
     @Composable
     private fun TouchMode(content: @Composable () -> Unit) {
         val modes = LocalInputModeManager.current
         SideEffect { modes.requestInputMode(InputMode.Touch) }
-        content()
+        // Robolectric never ends a press ripple, so a tab would show a grey patch: no ripple in these pictures.
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalRippleConfiguration provides null) { content() }
     }
 
     private fun shoot(screen: String, w: DebugWorld, start: ScreenDest, tall: Boolean = true, act: () -> Unit = {}) {

@@ -173,14 +173,8 @@ fun TopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
         ) {
-            Text(
-                text = title,
-                style = pageTitleStyle(),
-                // At large text the whole title shows: the bar then scrolls with the page (ScreenScaffold).
-                maxLines = if (bigText) Int.MAX_VALUE else 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
+            // At large text the whole title shows: the bar then scrolls with the page (ScreenScaffold).
+            FitTitle(title, modifier = Modifier.weight(1f), maxLines = if (bigText) Int.MAX_VALUE else 3)
             if (!bigText) actions?.invoke()
         }
         // At large font sizes the buttons beside the title leave it too little room ("Whitfiel" / "d"), so they get
@@ -251,7 +245,7 @@ fun BottomBar(
                                 .semantics(mergeDescendants = true) { role = Role.Tab; this.selected = selected }
                                 .clickable(role = Role.Tab) { onTab(tab) }
                                 .testTag("tab:${tab.name.lowercase()}")
-                                .padding(horizontal = Tokens.pad, vertical = Tokens.tight),
+                                .padding(horizontal = Tokens.pad, vertical = Tokens.nudge),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
