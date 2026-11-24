@@ -183,6 +183,34 @@ class HybridRouterTest {
         assertEquals(4, fake.calls.size)
     }
 
+    // A slow cloud model is skipped like a busy one: the next model in the config's order answers in the same call.
+    // Before, the call failed at the first model, and every new call began there again. A slow device stays a timeout.
+    @Test fun aSlowCloudModelStepsDownTheModelList() = runTest {
+        val router = router().apply { register(Feature("f", Mode.ONLY_IN_CLOUD, { models }, cloudTimeoutMs = 45_000)) }
+        fake.script(
+            FakeAnswer("f", model = "gemini-a", text = "late", delayMs = 60_000),
+            FakeAnswer("f", model = "gemini-b", text = "fine"),
+        )
+        val reply = ok(router.text("f", KitPrompt("x")))
+        assertEquals("gemini-b", reply.cloudModel)
+        assertEquals(listOf("gemini-a", "gemini-b"), fake.calls.map { it.spec.cloudModel })
+    }
+
+    @Test fun aSlowCloudModelAtTheEndOfTheListOrWithStepDownOffTimesOut() = runTest {
+        val router = router().apply {
+            register(Feature("f", Mode.ONLY_IN_CLOUD, { models }, cloudTimeoutMs = 45_000))
+            register(Feature("g", Mode.ONLY_IN_CLOUD, { models }, stepDownOnQuota = false, cloudTimeoutMs = 45_000))
+        }
+        fake.script(
+            FakeAnswer("f", model = "gemini-a", text = "late", delayMs = 60_000),
+            FakeAnswer("f", model = "gemini-b", text = "late", delayMs = 60_000),
+            FakeAnswer("g", model = "gemini-a", text = "late", delayMs = 60_000),
+        )
+        assertEquals(FailureKind.TIMEOUT, failed(router.text("f", KitPrompt("x"))).kind)
+        assertEquals(FailureKind.TIMEOUT, failed(router.text("g", KitPrompt("y"))).kind)
+        assertEquals(listOf("gemini-a", "gemini-b", "gemini-a"), fake.calls.map { it.spec.cloudModel })
+    }
+
     @Test fun aSlowDeviceCallTimesOut() = runTest {
         val router = router().apply { register(Feature("f", Mode.ONLY_ON_DEVICE, { models }, deviceTimeoutMs = 90_000)) }
         fake.script(FakeAnswer("f", text = "late", delayMs = 100_000))

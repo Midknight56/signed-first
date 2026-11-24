@@ -12,6 +12,7 @@ import { chromium } from '@playwright/test';
 import { holdIfGameUp } from '../../../tools/gates/_common.mjs';
 import { startSideChrome } from '../../../tools/gates/chrome_side.mjs';
 import { PHONE, measure, covered, noBuiltInModel } from './phone-layout.mjs';
+import { priceTotal } from './walk-locators.mjs';
 const MOBILE = process.env.PHONE === '1'; // phone size: 390 x 844, touch, phone browser name
 const layoutAll = [];
 
@@ -151,7 +152,7 @@ try {
     if (await box.waitFor({ state: 'visible', timeout: 8000 }).then(() => true).catch(() => false)) await need(m, 'Send these words', 3000);
     else m.push('the text names a Words for the cloud box, and none showed');
     await boxes(m);
-    const ok = await page.getByText(/Total [+-]\$/).first().waitFor({ state: 'visible', timeout: 90000 }).then(() => true).catch(() => false);
+    const ok = await priceTotal(page).first().waitFor({ state: 'visible', timeout: 90000 }).then(() => true).catch(() => false);
     if (ok && firstAnswer === null) firstAnswer = secs();
     if (!ok) m.push('no price card with Days added in 90 s');
     return { happened: ok ? `price card at ${secs()} s` : 'no price card', missing: m };

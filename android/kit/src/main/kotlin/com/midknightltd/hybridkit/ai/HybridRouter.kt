@@ -364,6 +364,9 @@ class HybridRouter(
 
     private fun timedOut() = KitFailure(FailureKind.TIMEOUT, "no answer in time")
 
+    /** A cloud call past its time limit; not a CancellationException, so the step down above sees it. */
+    private class CloudTimedOut : Exception("no answer in time")
+
     private suspend fun <T> run(
         featureId: String,
         prompt: KitPrompt,
@@ -431,7 +434,8 @@ class HybridRouter(
                 attempts++
                 val failure: KitFailure = try {
                     val limit = if (onDevice) deviceTimeLeft(deviceDeadline) else f.cloudTimeoutMs
-                    val reply = withTimeoutOrNull(limit) { call(spec) } ?: return failed(timedOut())
+                    val reply = withTimeoutOrNull(limit) { call(spec) }
+                        ?: if (onDevice) return failed(timedOut()) else throw CloudTimedOut()
                     val cloudModel = model.takeIf { reply.side == Side.CLOUD }
                     val ms = clock.nowMs() - started
                     val bytes = if (reply.side == Side.CLOUD) prompt.textBytes + prompt.fileBytes else 0
@@ -439,6 +443,8 @@ class HybridRouter(
                     return RunResult.Ok(
                         ModelReply(reply.value, reply.text, reply.side, cloudModel, ms, reply.deviceModelName, attempts),
                     )
+                } catch (e: CloudTimedOut) {
+                    timedOut()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
@@ -467,6 +473,11 @@ class HybridRouter(
                     }
                     FailureKind.RATE_LIMITED -> {
                         if (mode.canUseCloud && f.stepDownOnQuota) { stepModel = true; tellStepDown(model) } else return failed(failure)
+                    }
+                    // A slow cloud model is skipped like a busy one: the next model in the config's order answers in
+                    // the same call. Before, the call failed here, and every new call began at this model again.
+                    FailureKind.TIMEOUT -> {
+                        if (!onDevice && mode.canUseCloud && f.stepDownOnQuota) { stepModel = true; tellStepDown(model) } else return failed(failure)
                     }
                     FailureKind.DEVICE_MISSING -> {
                         if (mode == Mode.ONLY_ON_DEVICE && !optionStepped &&

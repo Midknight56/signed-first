@@ -252,6 +252,10 @@ export function createRouter(o: {
         const modelName = mode === 'ONLY_ON_DEVICE' ? undefined : list[idx];
         if (modelName && err.source === 'cloud') err.modelName = modelName;
         await o.ledger?.record({ feature: f.id, source: err.source, ok: false, failure: err.kind, modelName: err.modelName ?? null, ms: 0, bytesUp: 0 });
+        // A busy or slow cloud model is skipped like a spent one: the next model in the config's order answers in the
+        // same call. Before, the call threw at the first model, and every new call began there again.
+        const busyOrSlow = (err.kind === 'server_busy' || err.kind === 'timeout') && err.source === 'cloud';
+        if (busyOrSlow && mode !== 'ONLY_ON_DEVICE' && stepDown && idx + 1 < list.length) { idx++; continue; }
         if (err.kind === 'rate_limited' && mode !== 'ONLY_ON_DEVICE') {
           if (stepDown && idx + 1 < list.length) { idx++; continue; }
           if (mode === 'PREFER_IN_CLOUD' && (opts.deviceAfterCloud ?? true) && ready && canTake) {
