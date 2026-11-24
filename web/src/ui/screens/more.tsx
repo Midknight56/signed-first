@@ -97,6 +97,17 @@ export function Settings() {
 }
 
 // ---------- 3.18 ----------
+function ModelNames(p: { label: string; names: string[] }) {
+  return (
+    <p class="scrollx">
+      {p.label}{' '}
+      {p.names.map((name, i) => (
+        <span key={i}><span class="model-name">{name}{i < p.names.length - 1 ? ',' : ''}</span>{' '}</span>
+      ))}
+    </p>
+  );
+}
+
 export function Models() {
   const w = app.w;
   const db = w.db;
@@ -132,9 +143,9 @@ export function Models() {
       <main class="content">
         <section class="card">
           <div class="row between"><span>{t('models.device')}: <strong>{state}</strong></span><button onClick={() => go('/gate')}>{t('models.open')}</button></div>
-          <p>{t('models.cloud', { model: list[0] ?? '' })}</p>
-          <p>{t('models.reader', { model: w.config.modelList('second_reader_model')[0] ?? '' })}</p>
-          <p>{t('models.busy', { models: list.slice(1).join(', ') })}</p>
+          <ModelNames label={t('models.cloud', { model: '' }).trimEnd()} names={list.slice(0, 1)} />
+          <ModelNames label={t('models.reader', { model: '' }).trimEnd()} names={w.config.modelList('second_reader_model').slice(0, 1)} />
+          <ModelNames label={t('models.busy', { models: '' }).trimEnd()} names={list.slice(1)} />
           <p>{t('models.region', { state: regionOn ? t('models.on') : t('models.off') })}</p>
           {w.quotaOut.value ? <p>{t('models.today')}</p> : null}
           {block !== 'none' && block !== 'notFetched' ? <p class="hint">{cloudWords(block)}</p> : null}
@@ -446,7 +457,7 @@ export function About() {
         <section class="card">
           <h2>{t('about.counts')}</h2>
           <p class="hint">{t('about.eventCount', { n: app.w.events.length })}</p>
-          <p class="small breakword">{names.join(', ')}</p>
+          <p class="small scrollx">{names.join(', ')}</p>
         </section>
         <section class="card">
           <h2>{t('about.licences')}</h2>

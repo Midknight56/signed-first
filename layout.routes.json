@@ -1,7 +1,7 @@
 {
   "serve": {
-    "command": "npm --prefix web run preview:test -- --host 127.0.0.1 --port 4180 --strictPort",
-    "url": "http://127.0.0.1:4180"
+    "command": "npm --prefix web run preview:test -- --host 127.0.0.1 --port {port} --strictPort",
+    "url": "http://127.0.0.1:{port}"
   },
   "playwrightFrom": "web",
   "waitFor": "#app > *",
