@@ -1,10 +1,8 @@
 {
   "base": "https://signed-first-mk.web.app",
-  "look": {
+  "colors": {
     "bg": "rgb(251, 247, 238)",
     "text": "rgb(22, 50, 79)",
-    "font": "Barlow, system-ui, sans-serif",
-    "titleFont": "\"Barlow Condensed\", \"Arial Narrow\", sans-serif",
     "accent": "#16324f"
   },
   "thumbnail": [

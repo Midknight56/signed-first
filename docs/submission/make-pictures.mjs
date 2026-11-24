@@ -111,5 +111,5 @@ for (const [i, g] of cfg.gallery.entries()) {
     + `<div class="t">${esc(g.title)}</div>${g.detail ? `<div class="d">${esc(g.detail)}</div>` : ''}</div>${phone(s, 1072)}</div></div>`, join(outDir, name));
   list.push({ file: name, from: g.screen, title: g.title });
 }
-writeFileSync(join(outDir, 'pictures.made.json'), JSON.stringify({ base: cfg.base, look, thumbnail: cfg.thumbnail.screens, gallery: list }, null, 2) + '\n');
+writeFileSync(join(outDir, 'pictures.made.json'), JSON.stringify({ base: cfg.base, colors: { bg: look.bg, text: look.text, accent: look.accent }, thumbnail: cfg.thumbnail.screens, gallery: list }, null, 2) + '\n');
 await browser.close();
