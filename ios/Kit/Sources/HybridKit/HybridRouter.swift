@@ -270,6 +270,18 @@ public final class HybridRouter: Sendable {
           }
           return .failure(HybridError(.rateLimited, detail))
 
+        case .timeout where route.cloudModel != nil && !route.startsOnDevice:
+          // A slow cloud model is skipped like a busy one: the next model in the config's order answers in the same
+          // call. Before, the call failed here, and every new call began at this model again. A slow device call
+          // stays a timeout.
+          index += 1
+          busyTries = 0
+          if index < feature.cloudModels.count {
+            if let from = route.cloudModel { await onStepDown?(feature.id, from, feature.cloudModels[index]) }
+            continue
+          }
+          return .failure(HybridError(.timeout, detail))
+
         case .appCheck, .unauthenticated, .forbidden:
           if !refreshed {
             refreshed = true

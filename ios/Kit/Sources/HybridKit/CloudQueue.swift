@@ -486,6 +486,11 @@ public actor CloudQueue {
         job.modelIndex += 1
       }
       if !(spentNow && job.modelIndex != before) { asked = retryAfter }
+    } else if kind == .serverBusy || kind == .timeout {
+      // Busy past its quick retries, or too slow: the next try uses the next model in the config's order, wrapping at
+      // the end. Before, the job kept a busy first model and never reached the next one. maxAttempts still caps it.
+      job.quotaHits = 0
+      job.modelIndex = (job.modelIndex + 1) % max(1, listCount)
     } else {
       job.quotaHits = 0
     }
