@@ -72,6 +72,10 @@ targets:
         basedOnDependencyAnalysis: false
       - name: Google sign in return address from the copied config
         script: sh "$SRCROOT/tools/google-url-scheme.sh"
+        # The built Info.plist as input, so Xcode runs this after it writes that file (with no input it may run first,
+        # and the Info.plist written after drops the scheme).
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
         basedOnDependencyAnalysis: false
   SignedFirstTests:
     type: bundle.unit-test
