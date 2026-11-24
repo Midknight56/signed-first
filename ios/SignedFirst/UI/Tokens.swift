@@ -255,9 +255,17 @@ extension Color {
     self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
   }
 
-  /// One colour that follows light and dark mode.
-  init(light: UInt32, dark: UInt32) {
-    self.init(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(Color(hex: dark)) : UIColor(Color(hex: light)) })
+  /// One colour that follows light and dark mode. SwiftUI resolves it on its render thread too, so the closure
+  /// belongs to no actor and only picks between two colours made here.
+  nonisolated init(light: UInt32, dark: UInt32) {
+    let l = UIColor(rgb: light), d = UIColor(rgb: dark)
+    self.init(uiColor: UIColor { @Sendable trait in trait.userInterfaceStyle == .dark ? d : l })
+  }
+}
+
+extension UIColor {
+  nonisolated convenience init(rgb: UInt32) {
+    self.init(red: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255, blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
   }
 }
 

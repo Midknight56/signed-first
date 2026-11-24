@@ -1,4 +1,6 @@
 import HybridKit
+import SwiftUI
+import UIKit
 import Testing
 @testable import Signed_First
 
@@ -58,5 +60,20 @@ struct ContrastTests {
     #expect(pressed.text == l.sheet && pressed.fill == l.stamp)
     #expect(String(format: "%.2f", Contrast.ratio(pressed.text, pressed.fill!)) == "5.20")
     #expect(l.hint == 0x5C7084 && String(format: "%.2f", Contrast.ratio(l.hint, l.field)) == "5.11")
+  }
+}
+
+/// SwiftUI resolves a colour on its render thread, not only the main one. A light and dark colour whose closure
+/// belonged to the main actor stopped the app there (EXC_BREAKPOINT in Color.init(light:dark:), the UI tests' crashes).
+struct DynamicColorThreadTests {
+  @MainActor @Test func aLightAndDarkColourResolvesOffTheMainThread() async {
+    let color = UIColor(Color(light: 0x112233, dark: 0x445566))
+    let hex = await Task.detached { () -> UInt32 in
+      let c = color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
+      var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+      c.getRed(&r, green: &g, blue: &b, alpha: &a)
+      return (UInt32((r * 255).rounded()) << 16) | (UInt32((g * 255).rounded()) << 8) | UInt32((b * 255).rounded())
+    }.value
+    #expect(hex == 0x445566)
   }
 }
