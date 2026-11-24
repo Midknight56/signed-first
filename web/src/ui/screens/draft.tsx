@@ -1,7 +1,7 @@
 // 3.7 Ask, 3.8 Price card, 3.9 Line edit.
 import { useEffect, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
-import { app, t, go, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, Stepper, Field, parseMoney, moneyText, showToast, useSpan, BottomBar, Ic } from '../core';
+import { app, t, go, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, Stepper, Field, parseMoney, moneyText, showToast, useSpan, BottomBar, Ic, Select } from '../core';
 import { begin } from '../../app/track';
 import { fmtDelta, fmtMoney, fmtHours, fmtQty, fmtPercent, daysPhrase, fmtDate } from '../../domain/format';
 import { moneySentence, signBlocker, introOk } from '../../domain/signing';
@@ -519,22 +519,22 @@ export function LineEdit(p: { orderKey: string; lineId: string }) {
             <button aria-pressed={credit} onClick={() => setCredit(true)}>{t('line.take')}</button>
           </div>
           <label class="field">{t('line.trade')}
-            <select value={trade} onChange={(e) => { setTrade((e.target as HTMLSelectElement).value as Trade); setTask(''); }}>
+            <Select value={trade} onChange={(e) => { setTrade((e.target as HTMLSelectElement).value as Trade); setTask(''); }}>
               {(trades.includes(trade) ? trades : [trade, ...trades]).map((x) => <option key={x} value={x}>{t(`trade.${x}`)}</option>)}
-            </select>
+            </Select>
           </label>
           <label class="field">{t('line.usualJob')}
-            <select value={task} onChange={(e) => pickTask((e.target as HTMLSelectElement).value)}>
+            <Select value={task} onChange={(e) => pickTask((e.target as HTMLSelectElement).value)}>
               <option value="">{t('line.none')}</option>
               {tasks.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-            </select>
+            </Select>
           </label>
           <div class="pair">
             <Field label={t('line.qty')} value={qty} onInput={setQty} inputMode="decimal" error={errs.qty ?? null} />
             <label class="field">{t('line.unit')}
-              <select value={unit} onChange={(e) => setUnit((e.target as HTMLSelectElement).value as Unit)}>
+              <Select value={unit} onChange={(e) => setUnit((e.target as HTMLSelectElement).value as Unit)}>
                 {UNITS.map((u) => <option key={u} value={u}>{t(`unit.${u}`)}</option>)}
-              </select>
+              </Select>
             </label>
           </div>
           <Stepper label={t('line.hours')} value={h} min={0} max={100} onChange={(n) => typed(n, m)} />
@@ -553,9 +553,9 @@ export function LineEdit(p: { orderKey: string; lineId: string }) {
               <div class="pair">
                 <Field label={t('line.qty')} value={String(x.qtyMilli / 1000)} inputMode="decimal" onInput={(v) => { const q = parseQtyMilli(v); if (q !== null) setMat(i, { qtyMilli: q }); }} />
                 <label class="field">{t('line.unit')}
-                  <select value={x.unit} onChange={(e) => setMat(i, { unit: (e.target as HTMLSelectElement).value as Unit })}>
+                  <Select value={x.unit} onChange={(e) => setMat(i, { unit: (e.target as HTMLSelectElement).value as Unit })}>
                     {UNITS.map((u) => <option key={u} value={u}>{t(`unit.${u}`)}</option>)}
-                  </select>
+                  </Select>
                 </label>
               </div>
               <label class="check"><input type="checkbox" checked={x.clientSupplies} onChange={(e) => setMat(i, { clientSupplies: (e.target as HTMLInputElement).checked })} />{t('line.clientSupplies')}</label>

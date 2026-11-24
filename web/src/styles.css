@@ -162,10 +162,10 @@ button.text.addline { align-self: center; }
 .wrapbtns { display: flex; flex-wrap: wrap; gap: var(--sp-m); }
 .wrapbtns > * { flex: 1 1 var(--btn-basis); }
 .wrapbtns > .wide { flex-basis: 100%; }
-/* The ... button drops under the chips when they would not fit on one line beside it (12em at the chips' text size), so a
-   chip keeps its words together instead of breaking inside. */
+/* The ... button drops under the chips when they would not fit on one line beside it (--cardhead-min, in the chips' text
+   size), so a chip keeps its words together instead of breaking inside. */
 .cardhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--sp-m); }
-.cardhead > .stack { min-width: 0; flex: 1 1 12em; }
+.cardhead > .stack { min-width: 0; flex: 1 1 var(--cardhead-min); }
 .prow { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--sp-m); padding: var(--sp-chip-y) 0; border-bottom: var(--line-thin) solid var(--rule); }
 .prow:last-child { border-bottom: 0; }
 .withicon { display: inline-flex; align-items: center; gap: var(--sp-chip-gap); }
@@ -265,3 +265,8 @@ canvas.ink { color: var(--text); }
   .cols > .page + .stack > .page:first-child { border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
   .cols > .page + .stack > .page:first-child > .joinperf { display: block; }
 }
+
+/* A select draws the kit's down arrow in place of the browser's (kit d5b6f30). */
+.select-wrap { position: relative; display: block; }
+.select-wrap > select { appearance: none; width: 100%; padding-right: calc(var(--sp-xl) * 2); }
+.select-wrap > .icon { position: absolute; right: var(--sp-m); top: 50%; transform: translateY(-50%); pointer-events: none; }

@@ -1,7 +1,7 @@
 // Shared screen parts: words, routes, sheets, chips and the top bar.
 import { signal, type Signal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
-import type { ComponentChildren, JSX } from 'preact';
+import type { ComponentChildren, JSX, SelectHTMLAttributes } from 'preact';
 import strings from '../../../shared/strings/en.json';
 import type { World } from '../app/world';
 import type { Ai } from '../app/ai';
@@ -287,6 +287,16 @@ export function Field(p: { label: string; value: string; onInput: (v: string) =>
       />
       {p.error ? <span class="err">{p.error}</span> : null}
     </label>
+  );
+}
+
+/** A select with the kit's down arrow in place of the browser's; it takes every attribute a select takes. */
+export function Select({ children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <span class="select-wrap">
+      <select {...props}>{children}</select>
+      <Icon name="keyboard_arrow_down" />
+    </span>
   );
 }
 

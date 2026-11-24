@@ -110,6 +110,8 @@
   --btn-basis-s: 5.3em;
   --btn-basis-l: 7em;
   --line-basis: 9em;
+  /* The price card's head: the chips get at least this much of a line before the ... button may sit beside them. */
+  --cardhead-min: 12em;
   /* Large numerals and the title are capped at a share of the screen width, as on the board, so they stay on a 320 screen. */
   --cap-big: 14vw;
   --cap-h1: 15vw;

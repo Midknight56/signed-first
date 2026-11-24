@@ -1,6 +1,6 @@
 // 3.13 Price book, 3.14 Price book item edit, 3.15 Rate card.
 import { useState } from 'preact/hooks';
-import { app, t, go, TopBar, Field, Stepper, confirmSheet, parseMoney, moneyText, parsePercent, percentText, EmptyBook, useSpan } from '../core';
+import { app, t, go, TopBar, Field, Stepper, confirmSheet, parseMoney, moneyText, parsePercent, percentText, EmptyBook, useSpan, Select } from '../core';
 import { fmtMoney, fmtHours } from '../../domain/format';
 import { matchItem } from '../../domain/matcher';
 import { TRADES, CURRENCIES, type Currency, type Trade, type Unit } from '../../domain/types';
@@ -139,11 +139,11 @@ export function ItemEdit(p: { id?: string }) {
           <Field label={t('item.aliases')} value={aliases} onInput={setAliases} placeholder={t('item.aliasesHint')} />
           {kind === 'task' ? (
             <label class="field">{t('item.trade')}
-              <select value={trade} onChange={(e) => setTrade((e.target as HTMLSelectElement).value as Trade)}>{TRADES.map((x) => <option key={x} value={x}>{t(`trade.${x}`)}</option>)}</select>
+              <Select value={trade} onChange={(e) => setTrade((e.target as HTMLSelectElement).value as Trade)}>{TRADES.map((x) => <option key={x} value={x}>{t(`trade.${x}`)}</option>)}</Select>
             </label>
           ) : null}
           <label class="field">{t('item.unit')}
-            <select value={unit} onChange={(e) => setUnit((e.target as HTMLSelectElement).value as Unit)}>{UNITS.map((u) => <option key={u} value={u}>{t(`unit.${u}`)}</option>)}</select>
+            <Select value={unit} onChange={(e) => setUnit((e.target as HTMLSelectElement).value as Unit)}>{UNITS.map((u) => <option key={u} value={u}>{t(`unit.${u}`)}</option>)}</Select>
           </label>
           {kind === 'task' ? (
             <>
@@ -197,7 +197,7 @@ export function Rates() {
             <Field label={t('setup.taxName')} value={taxName} onInput={setTaxName} max={12} />
             <Field label={t('setup.tax')} value={tax} onInput={setTax} inputMode="decimal" />
             <label class="field">{t('setup.currency')}
-              <select value={currency} onChange={(e) => setCurrency((e.target as HTMLSelectElement).value as Currency)}>{CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+              <Select value={currency} onChange={(e) => setCurrency((e.target as HTMLSelectElement).value as Currency)}>{CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}</Select>
             </label>
             <p class="hint">{t('rates.note')}</p>
             {err ? <p class="err">{err}</p> : null}
