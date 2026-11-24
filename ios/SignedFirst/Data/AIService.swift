@@ -549,9 +549,16 @@ final class AIService {
     return app.queued.contains { $0.orderId == orderId && $0.feature == Feature.scopeDraft.rawValue && $0.state != .done && $0.state != .removed }
   }
 
+  /// Each line's work as the second reader sends it: scrubbed, as web scrubFor and Android scrubbed do.
+  func readerRows(_ o: OrderRecord, job: JobRecord?) -> [(work: String, source: String)] {
+    o.lines.map { line in
+      (work: job.map { app.scrubbed(line.work, job: $0) } ?? Scrub.scrub(line.work, ScrubContext()), source: line.source)
+    }
+  }
+
   /// The words the second reader sends, for the preview sheet a chip tap opens.
   func readerEnvelope(_ o: OrderRecord) -> RequestEnvelope? {
-    let facts = PromptFacts(ask: o.askScrubbed ?? o.ask, lineRows: o.lines.map { (work: $0.work, source: $0.source) })
+    let facts = PromptFacts(ask: o.askScrubbed ?? o.ask, lineRows: readerRows(o, job: app.job(o.jobId)))
     return try? app.prompts.envelope(app.prompts.build(.second_reader, facts), models: spec(.secondReader).cloudModels, targetRevision: o.draftRevision)
   }
 
@@ -564,7 +571,7 @@ final class AIService {
   func runSecondReader(_ o: OrderRecord, revision: Int) {
     guard let job = app.job(o.jobId) else { return }
     let ask = o.askScrubbed ?? o.ask
-    let facts = PromptFacts(ask: ask, lineRows: o.lines.map { (work: $0.work, source: $0.source) })
+    let facts = PromptFacts(ask: ask, lineRows: readerRows(o, job: job))
     let built = app.prompts.build(.second_reader, facts)
     let f = spec(.secondReader, excluding: o.draftSource == .IN_CLOUD ? o.draftModel : nil)
     #if DEBUG

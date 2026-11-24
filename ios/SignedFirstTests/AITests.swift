@@ -87,6 +87,30 @@ struct AITests {
     #expect(app.ai.spec(.secondReader).mode == .onlyInCloud)
   }
 
+  /// A line the person typed can hold the client's name. The second reader sends each line scrubbed, as web
+  /// (ai.ts scrubFor on each line) and Android (scrubbed on each PromptLineRow) do: in the preview and in the send.
+  @Test func theSecondReaderSendsEachLineScrubbed() async throws {
+    let app = readyModel()
+    app.remote.set("cloud_enabled", "true")
+    app.config.markFetched()
+    readerYes(app)
+    let job = app.jobs[0]
+    let name = try #require(job.clientName)
+    var o = newDraft(app, ask: "add two pot lights in the hall")
+    o.lines = [Line(id: "l1", work: "Pot lights, ask \(name) where", source: "add two pot lights in the hall", trade: .electrical,
+                    qtyMilli: 2000, unit: .each, credit: false, minutes: 60)]
+    app.saveOrder(o)
+    let words = name.split(separator: " ").map(String.init).filter { $0.count >= 3 }
+    let preview = try #require(app.ai.readerEnvelope(app.order(o.id)!))
+    for word in words { #expect(!preview.input.localizedCaseInsensitiveContains(word), "preview holds \(word)") }
+    #expect(preview.input.contains("Pot lights, ask the client where"))
+    app.ai.queueSecondReader(app.order(o.id)!)
+    await wait(app) { app.fake?.requests.isEmpty == false }
+    let sent = try #require(app.fake?.requests.first?.prompt)
+    for word in words { #expect(!sent.localizedCaseInsensitiveContains(word), "send holds \(word)") }
+    #expect(sent.contains("Pot lights, ask the client where"))
+  }
+
   /// The reader's model has its own free daily limit (receipt: gemini-3.8-flash 429 while gemini-3.5-flash-lite answered,
   /// 17 Nov). A reader 429 marks only the reader as waiting for the cloud; drafts are not blocked (web reader-quota.test.ts).
   @Test func aReader429MarksOnlyTheReaderAsWaitingForTheCloud() async {
