@@ -1,18 +1,25 @@
 // 3.4 Home, 3.5 Job edit, 3.6 Job.
 import { useState } from 'preact/hooks';
-import { app, t, go, Field, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, parseMoney, moneyText, EmptyBook, showToast, useSpan, Breaks } from '../core';
+import { app, t, go, Field, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, parseMoney, moneyText, EmptyBook, showToast, useSpan, Breaks, Ic } from '../core';
+import type { IconName } from '../../theme/theme';
 import { within } from '../../app/track';
 import { fmtDelta, fmtMoney, daysPhrase, fmtTime, fmtDate } from '../../domain/format';
 import { exportLedgerCsv, exportLedgerPdf } from '../../app/files';
 import type { Job, Order } from '../../app/db';
 import { WIDE } from '../../theme/theme';
 
-export function orderChip(o: Order): { label: string; cls: string } {
-  if (o.status === 'draft') return { label: t('job.status.draft'), cls: 'pill draft' };
-  if (o.status === 'declined') return { label: t('job.status.declined'), cls: 'pill declined' };
-  if (o.status === 'void') return { label: t('job.status.void'), cls: 'pill void' };
+export function orderChip(o: Order): { label: string; cls: string; icon: IconName } {
+  if (o.status === 'draft') return { label: t('job.status.draft'), cls: 'pill draft', icon: 'edit' };
+  if (o.status === 'declined') return { label: t('job.status.declined'), cls: 'pill declined', icon: 'block' };
+  if (o.status === 'void') return { label: t('job.status.void'), cls: 'pill void', icon: 'close' };
   const s = o.signature!;
-  return { label: t('job.status.signed', { time: fmtTime(s.signedAtDevice, s.signedZoneOffsetMinutes), date: fmtDate(s.signedAtDevice).replace(/ \d{4}$/, '') }), cls: 'pill signed' };
+  return { label: t('job.status.signed', { time: fmtTime(s.signedAtDevice, s.signedZoneOffsetMinutes), date: fmtDate(s.signedAtDevice).replace(/ \d{4}$/, '') }), cls: 'pill signed', icon: 'check' };
+}
+
+/** A status pill: a word and an icon, never colour alone. */
+export function StatusPill(p: { o: Order }) {
+  const c = orderChip(p.o);
+  return <span class={c.cls}><Ic name={c.icon} />{c.label}</span>;
 }
 
 /** "New extra" from Home (spec 3.4). */
@@ -36,13 +43,16 @@ function JobRow(p: { job: Job; current: boolean }) {
   const st = db.signedTotal(p.job.jobKey);
   const drafts = db.ordersFor(p.job.jobKey).filter((o) => o.status === 'draft').length;
   return (
-    <button class="rowcard" aria-current={p.current ? 'true' : undefined} onClick={() => go(`/job/${p.job.jobKey}`)}>
-      <span class="top"><span>{p.job.name}</span><span class="money">{fmtDelta(st.cents, p.job.currency)}</span></span>
+    <button class="rowcard jobcard" aria-current={p.current ? 'true' : undefined} onClick={() => go(`/job/${p.job.jobKey}`)}>
+      <span class="rowtop"><span class="rowname">{p.job.name}</span><span class="amt-r">{fmtDelta(st.cents, p.job.currency)}</span></span>
       {p.job.clientName ? <span class="muted small">{p.job.clientName}</span> : null}
-      <span class="chips">
-        {st.count ? <span class="chip ok">{t('home.signedCount', { n: st.count })}</span> : null}
-        {drafts ? <span class="chip warn">{t('home.draftCount', { n: drafts })}</span> : null}
-        {p.job.status === 'closed' ? <span class="chip">{t('job.closed')}</span> : null}
+      <span class="rowfoot">
+        <span class="chips">
+          {st.count ? <span class="chip ok"><Ic name="check" />{t('home.signedCount', { n: st.count })}</span> : null}
+          {drafts ? <span class="chip warn"><Ic name="edit" />{t('home.draftCount', { n: drafts })}</span> : null}
+          {p.job.status === 'closed' ? <span class="chip">{t('job.closed')}</span> : null}
+        </span>
+        <span class="chev"><Ic name="chevron_right" /></span>
       </span>
     </button>
   );
@@ -59,8 +69,7 @@ export function Home(p: { pick?: string }) {
   const coach = (prefs.coachSeen ?? 0) < 3 && jobs.length <= 1;
   const list = (
     <section class="stack">
-      <p class="muted small">{db.business()?.businessName}</p>
-      <div class="row between"><h2>{t('home.jobs')}</h2><button class="text" onClick={() => go('/job/new')}>{t('home.newJob')}</button></div>
+      <div class="row between"><h2>{t('home.jobs')}</h2><button class="text" onClick={() => go('/job/new')}><Ic name="add" />{t('home.newJob')}</button></div>
       {db.loadError.value ? <div class="banner bad" role="alert"><p>{t('err.load')}</p><button onClick={() => void db.load()}>{t('common.tryAgain')}</button></div> : null}
       {!db.loaded.value && !db.loadError.value ? [0, 1, 2].map((i) => <div class="skeleton" key={i} />) : null}
       {db.loaded.value && jobs.length === 0 ? <EmptyBook text={t('home.empty')} /> : null}
@@ -69,14 +78,14 @@ export function Home(p: { pick?: string }) {
   );
   return (
     <div class="main">
-      <TopBar title={t('home.title')} />
+      <TopBar title={t('home.title')} lead={db.business()?.businessName} />
       {s.kind === 'downloading' ? <div class="progress" title={t('home.downloading', { pct: Math.round(s.progress * 100) })}><div style={`width:${Math.round(s.progress * 100)}%`} /></div> : null}
       {s.kind === 'downloading' ? <p class="hint padded">{t('home.downloading', { pct: Math.round(s.progress * 100) })}</p> : null}
       <main class="content">
         {wide && picked ? <div class="panes">{list}<JobView jobKey={picked} embedded /></div> : list}
         {wide && picked ? null : (
           <div class="dock">
-            <button class="primary full" onClick={() => { if (coach) void db.setPrefs({ coachSeen: (prefs.coachSeen ?? 0) + 1 }); void newExtra(); }}>{t('home.newExtra')}</button>
+            <button class="primary full" onClick={() => { if (coach) void db.setPrefs({ coachSeen: (prefs.coachSeen ?? 0) + 1 }); void newExtra(); }}><Ic name="add" />{t('home.newExtra')}</button>
           </div>
         )}
       </main>
@@ -191,17 +200,28 @@ export function JobView(p: { jobKey: string; embedded?: boolean }) {
   const body = (
     <section class="stack">
       <div class="page">
-        <div class="row between"><h2>{job.name}</h2><button aria-label={t('job.editJob')} onClick={more}>⋯</button></div>
-        {job.clientName ? <p>{job.clientName}</p> : null}
-        {job.contractCents !== undefined ? <p>{t('job.contract', { money: fmtMoney(job.contractCents, cur) })}</p> : null}
+        <div class="cardhead">
+          <div class="stack tight">
+            {p.embedded ? <h2>{job.name}</h2> : null}
+            {job.clientName ? <span class="rowname">{job.clientName}</span> : null}
+            {job.contractCents !== undefined ? <span class="muted small">{t('job.contract', { money: fmtMoney(job.contractCents, cur) })}</span> : null}
+          </div>
+          <button class="iconbtn" aria-label={t('job.editJob')} onClick={more}><Ic name="more_horiz" /></button>
+        </div>
+        <div class="perf" aria-hidden="true" />
         {job.contractCents !== undefined
-          ? <p class="big"><Breaks text={t('job.now', { money: fmtMoney(db.jobNowCents(job), cur) })} /></p>
+          ? (
+            <div class="stack tight">
+              <span class="muted small">{t('job.now', { money: '' }).trim()}</span>
+              <p class="big"><Breaks text={fmtMoney(db.jobNowCents(job), cur)} /></p>
+            </div>
+          )
           : <p class="big"><Breaks text={`${t('job.signedExtras')} ${fmtDelta(st.cents, cur)}`} /></p>}
-        {st.count ? <p>{st.count === 1 ? t('job.summaryLineOne', { delta: fmtDelta(st.cents, cur), days: `+${daysPhrase(st.days)}` }) : t('job.summaryLine', { delta: fmtDelta(st.cents, cur), days: `+${daysPhrase(st.days)}`, n: st.count })}</p> : null}
-        <div class="row">
-          <button class="primary" disabled={job.status !== 'open'} onClick={() => go(`/ask/${job.jobKey}`)}>{t('job.newExtra')}</button>
+        {st.count ? <p class="small">{st.count === 1 ? t('job.summaryLineOne', { delta: fmtDelta(st.cents, cur), days: `+${daysPhrase(st.days)}` }) : t('job.summaryLine', { delta: fmtDelta(st.cents, cur), days: `+${daysPhrase(st.days)}`, n: st.count })}</p> : null}
+        <div class="wrapbtns">
+          <button class="primary wide" disabled={job.status !== 'open'} onClick={() => go(`/ask/${job.jobKey}`)}><Ic name="add" />{t('job.newExtra')}</button>
           <button disabled={st.count === 0 || writing} onClick={summary}>{t('job.jobSummary')}</button>
-          <button onClick={exportSheet}>{t('job.export')}</button>
+          <button onClick={exportSheet}><Ic name="ios_share" />{t('job.export')}</button>
         </div>
         {st.count === 0 ? <p class="hint">{t('job.empty')}</p> : null}
         {job.summary ? (
@@ -216,18 +236,17 @@ export function JobView(p: { jobKey: string; embedded?: boolean }) {
         ) : null}
       </div>
       {orders.length === 0 ? <EmptyBook text={t('job.empty')}><button class="primary" onClick={() => go(`/ask/${job.jobKey}`)}>{t('job.newExtra')}</button></EmptyBook> : null}
-      <div class="list">
-        {orders.map((o) => {
-          const c = orderChip(o);
-          return (
-            <button class="rowcard" key={o.orderKey} onClick={() => go(o.status === 'draft' ? `/card/${o.orderKey}` : `/extra/${o.orderKey}`)}>
-              <span class="top"><span>{o.displayLabel}</span><span class="money">{o.totals.complete ? fmtDelta(o.totals.totalCents, cur) : ''}</span></span>
-              <span class="chips"><span class={c.cls}>{c.label}</span></span>
+      {orders.length ? (
+        <div class="listcard">
+          {orders.map((o) => (
+            <button class="listrow" key={o.orderKey} onClick={() => go(o.status === 'draft' ? `/card/${o.orderKey}` : `/extra/${o.orderKey}`)}>
+              <span class="rowtop"><span class="rowname">{o.displayLabel}</span><span class="amt-r">{o.totals.complete ? fmtDelta(o.totals.totalCents, cur) : ''}</span></span>
+              <StatusPill o={o} />
               <span class="muted small">{o.lines[0]?.work ?? o.ask}</span>
             </button>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      ) : null}
     </section>
   );
   if (p.embedded) return body;

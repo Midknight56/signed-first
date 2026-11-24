@@ -1,7 +1,7 @@
 // 3.7 Ask, 3.8 Price card, 3.9 Line edit.
 import { useEffect, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
-import { app, t, go, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, Stepper, Field, parseMoney, moneyText, showToast, useSpan } from '../core';
+import { app, t, go, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, Stepper, Field, parseMoney, moneyText, showToast, useSpan, BottomBar, Ic, Select } from '../core';
 import { begin } from '../../app/track';
 import { fmtDelta, fmtMoney, fmtHours, fmtQty, fmtPercent, daysPhrase, fmtDate } from '../../domain/format';
 import { moneySentence, signBlocker, introOk } from '../../domain/signing';
@@ -329,14 +329,13 @@ export function PriceCard(p: { orderKey: string }) {
   ) : null;
   const lines = (
     <section class="page">
-      <span class="pill draft">{t('job.status.draft')}</span>
-      <div class="row between">
-        <h2>{o.displayLabel}</h2>
-        <div class="row">{draftChip ? <SourceChip kind={draftChip} meta={o._runs?.draft} /> : <span class="chip">{t('card.waitingSignal')}</span>}<button aria-label={t('card.deleteDraft')} onClick={more}>⋯</button></div>
-      </div>
-      <div class="facts small">
-        <span class="muted">{job.name}</span>
-        <span class="muted">{t('card.askedOn', { date: fmtDate(o.askedOn) })}</span>
+      <div class="cardhead">
+        <div class="stack tight">
+          <span class="chips"><span class="pill draft"><Ic name="edit" />{t('job.status.draft')}</span>{draftChip ? <SourceChip kind={draftChip} meta={o._runs?.draft} /> : <span class="chip">{t('card.waitingSignal')}</span>}</span>
+          <span class="muted small">{job.name}</span>
+          <span class="muted small">{t('card.askedOn', { date: fmtDate(o.askedOn) })}</span>
+        </div>
+        <button class="iconbtn" aria-label={t('card.deleteDraft')} onClick={more}><Ic name="more_horiz" /></button>
       </div>
       {ratesChanged ? <button class="chip warn" onClick={() => db.applyNewRates(o.orderKey)}>{t('card.reviewRates')}</button> : null}
       {loading}
@@ -366,7 +365,7 @@ export function PriceCard(p: { orderKey: string }) {
           {l.needs.length ? <button class="chip warn" onClick={() => lineTap(l)}>{needLabel(l.needs[0]!)}</button> : <span class="amt">{l.credit ? fmtDelta(-(Math.abs(l.calc?.lineCents ?? 0)), cur) : fmtMoney(l.calc?.lineCents ?? 0, cur)}</span>}
         </div>
       )) : null}
-      {!running ? <button class="text" disabled={o.lines.length >= 12} onClick={() => go(`/line/${o.orderKey}/new`)}>{t('card.addLine')}</button> : null}
+      {!running ? <button class="text addline" disabled={o.lines.length >= 12} onClick={() => go(`/line/${o.orderKey}/new`)}><Ic name="add" />{t('card.addLine')}</button> : null}
       {leftGroups.map((g) => <button key={g.title} class="chip" onClick={() => leftSheet(g)}>{g.title}</button>)}
       {dropped.length ? <button class="chip warn" onClick={droppedSheet}>{dropped.length === 1 ? t('card.dropped', { n: 1 }) : t('card.droppedMany', { n: dropped.length })}</button> : null}
     </section>
@@ -374,12 +373,13 @@ export function PriceCard(p: { orderKey: string }) {
   const totals = (
     <section class="stack">
       <div class="page">
+        <div class="perf joinperf" aria-hidden="true" />
         <div class="pricerows">
-          <span>{t('card.labour')}</span><span class="money">{fmtMoney(o.totals.labourCents, cur)}</span>
-          <span>{t('card.materials')}</span><span class="money">{fmtMoney(o.totals.materialsCents, cur)}</span>
-          <span>{t('card.markup', { pct: fmtPercent(o.rates.markupBp) })}</span><span class="money">{fmtMoney(o.totals.markupCents, cur)}</span>
-          <span>{t('card.subtotal')}</span><span class="money">{fmtMoney(o.totals.subtotalCents, cur)}</span>
-          <span>{t('card.taxLine', { label: o.rates.taxLabel, pct: fmtPercent(o.rates.taxBp) })}</span><span class="money">{fmtMoney(o.totals.taxCents, cur)}</span>
+          <div class="prow"><span>{t('card.labour')}</span><span class="amt-r">{fmtMoney(o.totals.labourCents, cur)}</span></div>
+          <div class="prow"><span>{t('card.materials')}</span><span class="amt-r">{fmtMoney(o.totals.materialsCents, cur)}</span></div>
+          <div class="prow"><span>{t('card.markup', { pct: fmtPercent(o.rates.markupBp) })}</span><span class="amt-r">{fmtMoney(o.totals.markupCents, cur)}</span></div>
+          <div class="prow"><span>{t('card.subtotal')}</span><span class="amt-r">{fmtMoney(o.totals.subtotalCents, cur)}</span></div>
+          <div class="prow"><span>{t('card.taxLine', { label: o.rates.taxLabel, pct: fmtPercent(o.rates.taxBp) })}</span><span class="amt-r">{fmtMoney(o.totals.taxCents, cur)}</span></div>
         </div>
         <div class="perf" aria-hidden="true" />
         <p class="grand totalrow" data-testid="total" aria-label={o.totals.complete ? `${t('card.total')} ${moneySentence(o.totals.totalCents, cur)}` : t('card.totalNotReady')}>
@@ -388,7 +388,7 @@ export function PriceCard(p: { orderKey: string }) {
         <Stepper label={t('card.days')} value={o.daysAdded} min={0} max={60} onChange={(n) => db.setDays(o.orderKey, n)} />
       </div>
       <div class="card">
-        <div class="row between"><h3>{t('card.forClient')}</h3><SourceChip kind={sourceKind(o.note?.introSource)} meta={o._runs?.note} /></div>
+        <div class="row between"><h2>{t('card.forClient')}</h2><SourceChip kind={sourceKind(o.note?.introSource)} meta={o._runs?.note} /></div>
         {editIntro === null ? <p>{o.note?.intro}</p> : (
           <div class="stack">
             <textarea maxLength={240} value={editIntro} onInput={(e) => { setEditIntro((e.target as HTMLTextAreaElement).value); setIntroErr(false); }} aria-label={t('card.forClient')} />
@@ -404,18 +404,20 @@ export function PriceCard(p: { orderKey: string }) {
         {editIntro === null ? (
           <div class="row">
             <button disabled={!app.ai.deviceReady() || o.lines.length === 0} onClick={async () => { app.ai.ensureDeviceModel(); await db.setIntro(o.orderKey, o.note?.intro ?? '', 'APP'); await app.ai.writeIntro(o.orderKey); }}>{t('job.writeAgain')}</button>
-            <button aria-label={`${t('common.change')} ${t('card.forClient')}`} onClick={() => setEditIntro(o.note?.intro ?? '')}>✎</button>
+            <button class="iconbtn tall" aria-label={`${t('common.change')} ${t('card.forClient')}`} onClick={() => setEditIntro(o.note?.intro ?? '')}><Ic name="edit" /></button>
           </div>
         ) : null}
       </div>
-      <div class="chips">
-        {detailsOk ? <span class="chip ok">{t('card.detailsChecked')}</span> : <button class="chip" disabled={o.lines.length === 0} onClick={() => detailsSheet(db.order(o.orderKey)!)}>{t('card.checkDetails')}</button>}
+      <div class="chips checkchips">
+        {detailsOk ? <span class="chip ok"><Ic name="check" />{t('card.detailsChecked')}</span> : <button class="chip" disabled={o.lines.length === 0} onClick={() => detailsSheet(db.order(o.orderKey)!)}><Ic name="fact_check" />{t('card.checkDetails')}</button>}
         <ReaderChip o={o} />
         <ClauseChip o={o} />
       </div>
-      <button class="primary full" disabled={!!blocker || running} onClick={() => go(`/sign/${o.orderKey}`)}>{t('card.getSigned')}</button>
-      {blocker ? <p class="why" aria-live="polite">{blocker}</p> : null}
-      <button class="text" onClick={decline}>{t('card.clientNo')}</button>
+      <BottomBar>
+        <button class="primary full" disabled={!!blocker || running} onClick={() => go(`/sign/${o.orderKey}`)}>{t('card.getSigned')}</button>
+        {blocker ? <p class="why" aria-live="polite">{blocker}</p> : null}
+        <button class="text" onClick={decline}>{t('card.clientNo')}</button>
+      </BottomBar>
     </section>
   );
   return (
@@ -517,22 +519,22 @@ export function LineEdit(p: { orderKey: string; lineId: string }) {
             <button aria-pressed={credit} onClick={() => setCredit(true)}>{t('line.take')}</button>
           </div>
           <label class="field">{t('line.trade')}
-            <select value={trade} onChange={(e) => { setTrade((e.target as HTMLSelectElement).value as Trade); setTask(''); }}>
+            <Select value={trade} onChange={(e) => { setTrade((e.target as HTMLSelectElement).value as Trade); setTask(''); }}>
               {(trades.includes(trade) ? trades : [trade, ...trades]).map((x) => <option key={x} value={x}>{t(`trade.${x}`)}</option>)}
-            </select>
+            </Select>
           </label>
           <label class="field">{t('line.usualJob')}
-            <select value={task} onChange={(e) => pickTask((e.target as HTMLSelectElement).value)}>
+            <Select value={task} onChange={(e) => pickTask((e.target as HTMLSelectElement).value)}>
               <option value="">{t('line.none')}</option>
               {tasks.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-            </select>
+            </Select>
           </label>
           <div class="pair">
             <Field label={t('line.qty')} value={qty} onInput={setQty} inputMode="decimal" error={errs.qty ?? null} />
             <label class="field">{t('line.unit')}
-              <select value={unit} onChange={(e) => setUnit((e.target as HTMLSelectElement).value as Unit)}>
+              <Select value={unit} onChange={(e) => setUnit((e.target as HTMLSelectElement).value as Unit)}>
                 {UNITS.map((u) => <option key={u} value={u}>{t(`unit.${u}`)}</option>)}
-              </select>
+              </Select>
             </label>
           </div>
           <Stepper label={t('line.hours')} value={h} min={0} max={100} onChange={(n) => typed(n, m)} />
@@ -551,9 +553,9 @@ export function LineEdit(p: { orderKey: string; lineId: string }) {
               <div class="pair">
                 <Field label={t('line.qty')} value={String(x.qtyMilli / 1000)} inputMode="decimal" onInput={(v) => { const q = parseQtyMilli(v); if (q !== null) setMat(i, { qtyMilli: q }); }} />
                 <label class="field">{t('line.unit')}
-                  <select value={x.unit} onChange={(e) => setMat(i, { unit: (e.target as HTMLSelectElement).value as Unit })}>
+                  <Select value={x.unit} onChange={(e) => setMat(i, { unit: (e.target as HTMLSelectElement).value as Unit })}>
                     {UNITS.map((u) => <option key={u} value={u}>{t(`unit.${u}`)}</option>)}
-                  </select>
+                  </Select>
                 </label>
               </div>
               <label class="check"><input type="checkbox" checked={x.clientSupplies} onChange={(e) => setMat(i, { clientSupplies: (e.target as HTMLInputElement).checked })} />{t('line.clientSupplies')}</label>

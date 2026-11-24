@@ -1,13 +1,13 @@
 // 3.10 Sign, 3.11 Signed, 3.12 Signed extra.
 import { ReaderChip, ClauseChip } from './draft';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { app, t, go, TopBar, openSheet, SourceChip, sourceKind, useSpan, Breaks } from '../core';
+import { app, t, go, TopBar, openSheet, SourceChip, sourceKind, useSpan, Breaks, Ic } from '../core';
 import { begin } from '../../app/track';
 import { fmtDelta, fmtMoney, fmtQty, fmtHours, fmtTime, fmtDate, recordCode, daysPhrase, fmtDaysDelta } from '../../domain/format';
 import { moneySentence, signOn, strokesPass, STROKE_CAPS, type Stroke } from '../../domain/signing';
 import { verifyRecord, APPROVAL_TEXT, type Snapshot } from '../../app/record';
 import { missingGlyphs, shareOrderPdf } from '../../app/files';
-import { orderChip } from './jobs';
+import { StatusPill } from './jobs';
 import type { Order } from '../../app/db';
 import { SIGN_STROKE } from '../../theme/theme';
 
@@ -157,36 +157,34 @@ export function Sign(p: { orderKey: string }) {
     }
     setSaving(false);
   };
+  // The header in two rows, as every screen: Back with the status chip, then the business name and the large title.
   return (
-    <main class="signcol">
-      <div class="row between">
-        <button class="text" onClick={() => go(`/card/${o.orderKey}`, true)}>‹ {t('common.back')}</button>
-        <span class="muted">{snap.businessName}</span>
-      </div>
-      {replaces ? <p class="banner">{t('sign.replaces', { label: replaces.displayLabel })}</p> : null}
-      <h1>{snap.displayLabel}</h1>
-      <p class="fs-amount">{snap.noteText}</p>
-      <p class="big" aria-label={moneySentence(snap.totals.totalCents, cur)}><Breaks text={fmtDelta(snap.totals.totalCents, cur)} /></p>
-      <p class="fs-amount bold">{fmtDaysDelta(snap.daysAdded)}</p>
-      <section class="page"><LinesReadOnly o={snap} /></section>
-      <p class="bold">{APPROVAL_TEXT}</p>
-      <label class="check"><input type="checkbox" checked={declared} onChange={(e) => setDeclared((e.target as HTMLInputElement).checked)} />{t('sign.notStarted')}</label>
-      <label class="field">{t('sign.name')}
-        <input value={name} maxLength={80} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
-      </label>
-      {glyphs.length ? <p class="err">{t('pdf.cantPrint')} {glyphs.join(' ')}</p> : null}
-      <div class="padhead">
+    <div class="main signmain">
+      <TopBar title={snap.displayLabel} back={() => go(`/card/${o.orderKey}`, true)} kicker={snap.businessName} />
+      <main class="signcol">
+        {replaces ? <p class="banner">{t('sign.replaces', { label: replaces.displayLabel })}</p> : null}
+        <p>{snap.noteText}</p>
+        <p class="signtotal"><span class="big" aria-label={moneySentence(snap.totals.totalCents, cur)}><Breaks text={fmtDelta(snap.totals.totalCents, cur)} /></span><span class="days">{fmtDaysDelta(snap.daysAdded)}</span></p>
+        <section class="page"><LinesReadOnly o={snap} /></section>
+        <p class="approve">{APPROVAL_TEXT}</p>
+        <label class="check"><input type="checkbox" checked={declared} onChange={(e) => setDeclared((e.target as HTMLInputElement).checked)} />{t('sign.notStarted')}</label>
+        <label class="field">{t('sign.name')}
+          <input value={name} maxLength={80} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+        </label>
+        {glyphs.length ? <p class="err">{t('pdf.cantPrint')} {glyphs.join(' ')}</p> : null}
         <span class="legal">{t('sign.boxLabel')}</span>
-        <button onClick={() => setStrokes([])}>{t('sign.clear')}</button>
-      </div>
-      <SignatureBox strokes={strokes} onChange={setStrokes} />
-      <div class="signdock">
-        {!w.online.value ? <p class="hint">{t('sign.noSignal')}</p> : null}
-        {failed ? <p class="err">{t('sign.saveFailed')}</p> : null}
-        <button class="primary full" disabled={!ok} onClick={sign}>{saving ? '…' : t('sign.sign')}</button>
-        {!ok && !saving ? <p class="why">{t('sign.offReason')}</p> : null}
-      </div>
-    </main>
+        <SignatureBox strokes={strokes} onChange={setStrokes} />
+        <div class="signdock">
+          {!w.online.value ? <p class="hint">{t('sign.noSignal')}</p> : null}
+          {failed ? <p class="err">{t('sign.saveFailed')}</p> : null}
+          <div class="signbtns">
+            <button onClick={() => setStrokes([])}>{t('sign.clear')}</button>
+            <button class="primary" disabled={!ok} onClick={sign}><Ic name="draw" />{saving ? '…' : t('sign.sign')}</button>
+          </div>
+          {!ok && !saving ? <p class="why">{t('sign.offReason')}</p> : null}
+        </div>
+      </main>
+    </div>
   );
 }
 
@@ -229,11 +227,11 @@ export function Signed(p: { orderKey: string }) {
           <p>{t('signed.by', { name: s.signerName })}</p>
           <div class="perf stretch" aria-hidden="true" />
           <TornCopy label={o.displayLabel} />
-          <p role="status">{syncLine(o)}</p>
-          {job.contractCents !== undefined ? <p class="bold">{t('signed.jobNow', { money: fmtMoney(db.jobNowCents(job), cur) })}</p> : null}
-          <p class="muted">{t('signed.recordCode', { code: recordCode(s.recordHash) })}</p>
+          <p role="status" class="withicon small"><Ic name={app.w.db.journal(o.orderKey)?.state === 'synced' ? 'cloud_done' : 'mobile'} />{syncLine(o)}</p>
+          {job.contractCents !== undefined ? <p class="rowname">{t('signed.jobNow', { money: fmtMoney(db.jobNowCents(job), cur) })}</p> : null}
+          <p class="muted small">{t('signed.recordCode', { code: recordCode(s.recordHash) })}</p>
         </section>
-        <button class="primary full" disabled={making} onClick={share}>{making ? t('signed.makingPdf') : t('signed.share')}</button>
+        <button class="primary full" disabled={making} onClick={share}><Ic name="ios_share" />{making ? t('signed.makingPdf') : t('signed.share')}</button>
         {pdfFailed ? <p class="err">{t('signed.pdfFailed')}</p> : null}
         <div class="row between">
           <button class="text" onClick={() => go(`/job/${o.jobKey}`, true)}>{t('signed.backToJob')}</button>
@@ -253,7 +251,6 @@ export function SignedExtra(p: { orderKey: string }) {
   if (!o) return <div class="main"><TopBar title={t('extra.error')} back="/home" /><main class="content"><p>{t('extra.error')}</p><button onClick={() => location.reload()}>{t('common.tryAgain')}</button></main></div>;
   if (o.status === 'draft') { go(`/card/${o.orderKey}`, true); return null; }
   const cur = o.rates.currency;
-  const chip = orderChip(o);
   const s = o.signature;
   const replacedBy = o.replacedBy ? db.order(o.replacedBy) : undefined;
   const verify = async () => setVerified(await verifyRecord(db.savedRecord(o)!));
@@ -288,7 +285,7 @@ export function SignedExtra(p: { orderKey: string }) {
       <main class="content">
         <div class="cols">
           <section class="page">
-            <div class="row between"><span class={chip.cls}>{chip.label}</span>{o.status !== 'void' ? <button aria-label={o.displayLabel} onClick={more}>⋯</button> : null}</div>
+            <div class="row between"><StatusPill o={o} />{o.status !== 'void' ? <button class="iconbtn" aria-label={o.displayLabel} onClick={more}><Ic name="more_horiz" /></button> : null}</div>
             {o.status === 'void' ? <p class="banner bad">{t('extra.voidReason', { reason: o.voidReason ?? '' })}{replacedBy ? ` ${t('extra.replacedBy', { label: replacedBy.displayLabel })}` : ''}</p> : null}
             {o.status === 'declined' && o.declinedAtDevice ? <p class="banner bad">{t('extra.refusedAt', { time: fmtTime(o.declinedAtDevice, offsetOf(o.declinedAtDevice)), date: fmtDate(o.declinedAtDevice) })}</p> : null}
             {s ? (
@@ -318,7 +315,7 @@ export function SignedExtra(p: { orderKey: string }) {
               <ReaderChip o={o} />
               <ClauseChip o={o} />
             </div>
-            <button class="primary full" disabled={making} onClick={share}>{making ? t('signed.makingPdf') : t('signed.share')}</button>
+            <button class="primary full" disabled={making} onClick={share}><Ic name="ios_share" />{making ? t('signed.makingPdf') : t('signed.share')}</button>
           </section>
         </div>
       </main>

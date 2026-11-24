@@ -1,6 +1,8 @@
 // The theme's drawn parts: icons, art, the wide screen width and the signature pen. Colours and sizes are in tokens.css.
 // Icons draw in the text colour (currentColor), so a colour change in tokens.css reaches them too.
 import type { JSX } from 'preact';
+import { ICONS, type IconName } from '../ui/icons.gen';
+export type { IconName };
 
 /** The width where the app shows the side bar and two panes. Keep in step with the @media rules in styles.css. */
 export const WIDE = '(min-width: 900px)';
@@ -8,19 +10,22 @@ export const WIDE = '(min-width: 900px)';
 /** Signature pen width: a share of the box width, never thinner than min (canvas pixels). */
 export const SIGN_STROKE = { min: 2, perWidth: 4 / 1000 };
 
-const NAV: Record<string, JSX.Element> = {
-  home: <path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z" />,
-  book: <path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11" />,
-  ledger: <path d="M4 5h16M4 10h16M4 15h16M4 20h10" />,
-  settings: <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2" />,
-};
-
-export function NavIcon(p: { name: string }) {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">{NAV[p.name]}</svg>;
+/** Material Symbols Sharp 500 (Apache 2.0), path data from ui/icons.gen.ts (hybrid-kit tools/icons.mjs, shared/tables/icons.json).
+    Drawn in the text colour; `fill` takes the filled cut (the active tab). Size: --icon in tokens.css. */
+export function Icon(p: { name: IconName; fill?: boolean; class?: string }) {
+  const d = (p.fill && ICONS[`${p.name}-fill` as keyof typeof ICONS]) || ICONS[p.name];
+  return (
+    <svg class={p.class ? `icon ${p.class}` : 'icon'} viewBox="0 -960 960 960" aria-hidden="true" focusable="false" data-icon={p.name}>
+      <path d={d} fill="currentColor" />
+    </svg>
+  );
 }
 
-/** The sync chip's glyph: no signal, waiting, saved. */
-export const SYNC_GLYPH = { offline: '⊘', waiting: '◷', saved: '✓' };
+/** The tab icons, in tab order. */
+export const NAV_ICON: Record<string, IconName> = { home: 'home', book: 'menu_book', ledger: 'receipt_long', settings: 'settings' };
+
+/** The sync chip's icon: no signal, waiting, saved. */
+export const SYNC_ICON: Record<'offline' | 'waiting' | 'saved', IconName> = { offline: 'wifi_off', waiting: 'hourglass_empty', saved: 'check' };
 
 export function EmptyArt() {
   return (

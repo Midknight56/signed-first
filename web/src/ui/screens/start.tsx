@@ -1,7 +1,7 @@
 // 3.1 Tour, 3.2 Setup, 3.3 Model gate.
 import { useState } from 'preact/hooks';
 import { BusinessExistsError } from '../../app/db';
-import { app, t, go, Field, parseMoney, parsePercent, TopBar, useSpan, useView } from '../core';
+import { app, t, go, Field, parseMoney, parsePercent, TopBar, useSpan, useView, Select } from '../core';
 import { begin } from '../../app/track';
 import { TRADES, CURRENCIES, type Currency, type Trade } from '../../domain/types';
 import { WIDE, TOUR_ART } from '../../theme/theme';
@@ -104,9 +104,9 @@ export function Setup() {
           <section class="card">
             <Field label={t('setup.businessName')} value={name} onInput={setName} max={80} />
             <label class="field">{t('setup.currency')}
-              <select value={currency} onChange={(e) => setCurrency((e.target as HTMLSelectElement).value as Currency)}>
+              <Select value={currency} onChange={(e) => setCurrency((e.target as HTMLSelectElement).value as Currency)}>
                 {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
+              </Select>
             </label>
             <Field label={t('setup.markup')} value={markup} onInput={setMarkup} inputMode="decimal" error={mk === null ? t('rates.err') : null} />
             <Field label={t('setup.taxName')} value={taxName} onInput={setTaxName} max={12} />

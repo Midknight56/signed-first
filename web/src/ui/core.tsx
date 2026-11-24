@@ -1,7 +1,7 @@
 // Shared screen parts: words, routes, sheets, chips and the top bar.
 import { signal, type Signal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
-import type { ComponentChildren, JSX } from 'preact';
+import type { ComponentChildren, JSX, SelectHTMLAttributes } from 'preact';
 import strings from '../../../shared/strings/en.json';
 import type { World } from '../app/world';
 import type { Ai } from '../app/ai';
@@ -9,7 +9,7 @@ import type { RunMeta } from '../app/db';
 import { afterCommas, fmtHours } from '../domain/format';
 import { fill } from '../domain/sentences';
 import { syncLabel } from './syncLabel';
-import { NavIcon, EmptyArt, SYNC_GLYPH } from '../theme/theme';
+import { Icon, NAV_ICON, EmptyArt, SYNC_ICON, type IconName } from '../theme/theme';
 import { begin, type Span } from '../app/track';
 
 const S = strings as Record<string, string>;
@@ -121,10 +121,11 @@ export function SyncChip() {
   const w = app.w;
   const waiting = waitingCount.value;
   const label = syncLabel(w.online.value, waiting);
-  const icon = !w.online.value ? SYNC_GLYPH.offline : waiting > 0 ? SYNC_GLYPH.waiting : SYNC_GLYPH.saved;
+  const state = !w.online.value ? 'offline' : waiting > 0 ? 'waiting' : 'saved';
+  // A 44 high hit area; the visible pill inside it is smaller (the board's header chip).
   return (
-    <a class="chip btn tapchip" href="#/wgu" aria-label={label}>
-      <span aria-hidden="true">{icon}</span> {label}
+    <a class="chiphit" href="#/wgu" aria-label={label} data-sync={state}>
+      <span class={`chip headchip ${state}`}><Icon name={SYNC_ICON[state]} class="lead" />{label}</span>
     </a>
   );
 }
@@ -159,7 +160,7 @@ export function SourceChip(p: { kind: ChipKind; meta?: RunMeta | undefined }) {
     ));
   return (
     <button class={cls} data-testid="source-chip" onClick={open}>
-      {p.kind === 'cloud' ? <span aria-hidden="true">☁</span> : null}
+      {p.kind === 'cloud' ? <Icon name="cloud" /> : p.kind === 'device' ? <Icon name="mobile" /> : null}
       {label}
     </button>
   );
@@ -179,20 +180,58 @@ export function Breaks(p: { text: string }) {
 }
 
 // ---------- layout ----------
-export function TopBar(p: { title: string; back?: string | (() => void); right?: ComponentChildren; noSync?: boolean }) {
+/** The header in two rows: Back (or a lead line, such as the business name on Home) with the status chips, then the
+    large title. Row 1 stays at the top while the page scrolls; the title scrolls with the page. */
+export function TopBar(p: { title: string; back?: string | (() => void); right?: ComponentChildren; noSync?: boolean; lead?: string | undefined; kicker?: string }) {
   return (
-    <header class="topbar">
-      <div class="left">
+    <>
+      <header class="topbar">
         {p.back ? (
-          <button class="text back" aria-label={t('common.back')} onClick={() => (typeof p.back === 'function' ? p.back() : go(p.back!))}>
-            ‹ {t('common.back')}
+          <button class="back" aria-label={t('common.back')} onClick={() => (typeof p.back === 'function' ? p.back() : go(p.back!))}>
+            <Icon name="arrow_back" />{t('common.back')}
           </button>
-        ) : null}
-        <h1>{p.title}</h1>
-      </div>
-      <div class="row">{p.right}{p.noSync ? null : <SyncChip />}</div>
-    </header>
+        ) : p.lead ? <span class="lead muted small">{p.lead}</span> : <span class="lead" />}
+        <div class="headchips">{p.right}{p.noSync ? null : <SyncChip />}</div>
+      </header>
+      {p.kicker ? <p class="kicker muted small">{p.kicker}</p> : null}
+      <h1 class="pagetitle">{p.title}</h1>
+    </>
   );
+}
+
+/** Keeps the page clear of a bar fixed at the bottom: writes its measured height to a token (0 when it is not fixed). */
+export function useBarHeight<T extends HTMLElement>(token: string, none: string) {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const el = ref.current;
+    const root = document.documentElement;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const put = () => {
+      // A bar taller than a third of the screen (large text on a small phone) goes back into the page, at its end.
+      el.classList.toggle('loose', false);
+      if (getComputedStyle(el).position === 'fixed' && el.offsetHeight > innerHeight / 3) el.classList.add('loose');
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.position !== 'fixed') root.style.setProperty(token, `var(${none})`);
+      else root.style.setProperty(token, `${el.offsetHeight}px`);
+    };
+    const ro = new ResizeObserver(put);
+    ro.observe(el);
+    addEventListener('resize', put);
+    put();
+    return () => { ro.disconnect(); removeEventListener('resize', put); root.style.removeProperty(token); };
+  }, []);
+  return ref;
+}
+
+/** A task screen's next step, pinned at the bottom (the tab bar is hidden there). */
+export function BottomBar(p: { children: ComponentChildren }) {
+  const ref = useBarHeight<HTMLDivElement>('--act-h', '--nav-h-none');
+  return <div class="bottombar" ref={ref} data-bottom-action>{p.children}</div>;
+}
+
+/** An icon from the theme, for screens. */
+export function Ic(p: { name: IconName; fill?: boolean }) {
+  return <Icon name={p.name} {...(p.fill ? { fill: true } : {})} />;
 }
 
 export function Nav() {
@@ -225,7 +264,7 @@ export function Nav() {
     <nav class="nav" aria-label="Main" ref={ref}>
       {items.map(([k, href, label]) => (
         <a href={`#${href}`} aria-current={current(k) ? 'page' : undefined} key={k}>
-          <NavIcon name={k} />
+          <Icon name={NAV_ICON[k]!} {...(current(k) ? { fill: true } : {})} />
           {label}
         </a>
       ))}
@@ -251,14 +290,24 @@ export function Field(p: { label: string; value: string; onInput: (v: string) =>
   );
 }
 
+/** A select with the kit's down arrow in place of the browser's; it takes every attribute a select takes. */
+export function Select({ children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <span class="select-wrap">
+      <select {...props}>{children}</select>
+      <Icon name="keyboard_arrow_down" />
+    </span>
+  );
+}
+
 export function Stepper(p: { label: string; value: number; min: number; max: number; onChange: (n: number) => void }) {
   return (
     <div class="row between">
       <span class="mid" id={`st-${p.label}`}>{p.label}</span>
       <div class="stepper" role="group" aria-labelledby={`st-${p.label}`}>
-        <button aria-label={`${p.label} -1`} disabled={p.value <= p.min} onClick={() => p.onChange(p.value - 1)}>-</button>
+        <button class="iconbtn" aria-label={`${p.label} -1`} disabled={p.value <= p.min} onClick={() => p.onChange(p.value - 1)}><Icon name="remove" /></button>
         <output aria-live="polite">{p.value}</output>
-        <button aria-label={`${p.label} +1`} disabled={p.value >= p.max} onClick={() => p.onChange(p.value + 1)}>+</button>
+        <button class="iconbtn" aria-label={`${p.label} +1`} disabled={p.value >= p.max} onClick={() => p.onChange(p.value + 1)}><Icon name="add" /></button>
       </div>
     </div>
   );
