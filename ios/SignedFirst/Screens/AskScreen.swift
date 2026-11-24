@@ -58,7 +58,7 @@ struct AskScreen: View {
       }
       Button(T("ask.byHand")) { byHand() }.buttonStyle(.paper(.text, full: true))
     }
-    .safeAreaInset(edge: .bottom) { draftBar }
+    .safeAreaInset(edge: .bottom) { draftBar.pinnedBar() }
     .trackSpan("extra", $span)
     .navigationTitle(T("ask.title"))
     .navigationBarTitleDisplayMode(.inline)

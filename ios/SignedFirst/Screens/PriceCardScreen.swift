@@ -84,7 +84,7 @@ struct PriceCardScreen: View {
       }
       .safeAreaInset(edge: .bottom) {
         // The main action stays in view on every phone, so nobody has to scroll to find it.
-        if !isRunning(run) { signBar(o) }
+        if !isRunning(run) { signBar(o).pinnedBar() }
       }
       .navigationTitle(app.title(o))
       .navigationBarTitleDisplayMode(.inline)
@@ -463,22 +463,36 @@ struct LineCard: View {
   var onNeed: (String) -> Void
   var onOpen: () -> Void
 
+  private var words: some View {
+    VStack(alignment: .leading, spacing: Tokens.space.tight) {
+      Text("\(line.credit ? "\(T("line.take")): " : "")\(line.work)").font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+        .multilineTextAlignment(.leading)
+      Text(sub).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+    }
+  }
+
+  @ViewBuilder private func price(_ c: Currency) -> some View {
+    if let need = line.needs.first(where: { $0 != "credit" || true }) {
+      Chip(text: needWords(need), style: .copy)
+    } else if let calc = line.calc {
+      Text(Fmt.money(calc.lineCents, c)).font(Tokens.money(18)).foregroundStyle(Tokens.ink)
+        .accessibilityLabel(Spoken.money(calc.lineCents, c))
+    }
+  }
+
   var body: some View {
     let c = order.rates.currency
     Button(action: onOpen) {
       PaperCard {
-        HStack(alignment: .top, spacing: Tokens.pad) {
-          VStack(alignment: .leading, spacing: Tokens.space.tight) {
-            Text("\(line.credit ? "\(T("line.take")): " : "")\(line.work)").font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
-              .multilineTextAlignment(.leading)
-            Text(sub).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+        ViewThatFits(in: .horizontal) {
+          HStack(alignment: .top, spacing: Tokens.pad) {
+            words
+            Spacer(minLength: Tokens.pad)
+            price(c).fixedSize()
           }
-          Spacer(minLength: Tokens.pad)
-          if let need = line.needs.first(where: { $0 != "credit" || true }) {
-            Chip(text: needWords(need), style: .copy)
-          } else if let calc = line.calc {
-            Text(Fmt.money(calc.lineCents, c)).font(Tokens.money(18)).foregroundStyle(Tokens.ink)
-              .accessibilityLabel(Spoken.money(calc.lineCents, c))
+          VStack(alignment: .leading, spacing: Tokens.space.tight) {
+            words
+            price(c)
           }
         }
         ForEach(Array(line.materials.enumerated()), id: \.offset) { _, m in

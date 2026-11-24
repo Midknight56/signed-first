@@ -285,11 +285,17 @@ struct Field: View {
   /// Set when a greyed button pointed here: outlines the field until the person fills it.
   var need: NeedMark?
   var focus: FocusState<Bool>.Binding?
+  @Environment(\.dynamicTypeSize) private var textSize
+
+  /// At the accessibility text sizes a one line field would cut its words, so it grows down instead. The return key
+  /// still means done there: a new line typed into it becomes a space.
+  private var wraps: Bool { axis == .horizontal && keyboard == .default && textSize.isAccessibilitySize }
 
   var body: some View {
     VStack(alignment: .leading, spacing: Tokens.space.tight) {
       Text(label).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
-      TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(Color(hex: Self.hint)), axis: axis)
+      TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(Color(hex: Self.hint)), axis: wraps ? .vertical : axis)
+        .onChange(of: text) { _, new in if wraps, new.contains("\n") { text = new.replacingOccurrences(of: "\n", with: " ") } }
         // The label above is its own text, so the field says it too (a search box has no placeholder to say).
         .accessibilityLabel(label)
         .keyboardType(keyboard)
@@ -472,5 +478,12 @@ struct Counter: View {
         .buttonStyle(.paper(.secondary)).disabled(value >= range.upperBound).accessibilityLabel("More")
     }
     .accessibilityElement(children: .contain)
+  }
+}
+
+extension View {
+  /// Names a bar pinned over the bottom of a list, so the accessibility walk knows text scrolled under it is hidden.
+  func pinnedBar() -> some View {
+    accessibilityElement(children: .contain).accessibilityIdentifier("pinned-bar")
   }
 }

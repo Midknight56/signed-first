@@ -225,7 +225,7 @@ struct WhatGoesUpScreen: View {
       Picker("", selection: $tab) {
         Text(T("wgu.tab.requests")).tag(0)
         Text(T("wgu.tab.sync")).tag(1)
-      }.pickerStyle(.segmented)
+      }.pickerStyle(.segmented).accessibilityLabel(T("wgu.title"))
       if tab == 0 { requests } else { sync }
     }
     .navigationTitle(T("wgu.title"))

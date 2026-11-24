@@ -261,6 +261,15 @@ struct SignedScreen: View {
   @State private var pdfError = false
   @State private var shareURL: [URL] = []
   @State private var sharing = false
+  @Environment(\.dynamicTypeSize) private var textSize
+  private var big: Bool { textSize.isAccessibilitySize }
+
+  private func stamp(_ sig: SignatureRecord) -> some View {
+    Stamp(time: Fmt.time(sig.signedAtDevice, offsetMinutes: sig.signedZoneOffsetMinutes), date: Fmt.date(sig.signedAtDevice))
+      .rotationEffect(.degrees(big ? 0 : (stamped ? -8 : -30)))
+      .scaleEffect(stamped ? 1 : 1.8)
+      .opacity(stamped ? 1 : 0)
+  }
 
   var body: some View {
     if let o = app.order(orderId), let job = app.job(o.jobId), let sig = o.signature {
@@ -274,12 +283,8 @@ struct SignedScreen: View {
               Text("\(Fmt.delta(o.totals.totalCents, o.rates.currency)), \(Fmt.daysDelta(o.daysAdded))").font(Tokens.money(34)).foregroundStyle(Tokens.ink)
                 .minimumScaleFactor(0.6).lineLimit(1)
                 .accessibilityLabel("\(Spoken.money(o.totals.totalCents, o.rates.currency)), \(Fmt.daysDelta(o.daysAdded))")
-            }.padding(.top, Tokens.space.stampedTop).padding(.bottom, Tokens.space.stampedBottom)
-            Stamp(time: Fmt.time(sig.signedAtDevice, offsetMinutes: sig.signedZoneOffsetMinutes), date: Fmt.date(sig.signedAtDevice))
-              .rotationEffect(.degrees(stamped ? -8 : -30))
-              .scaleEffect(stamped ? 1 : 1.8)
-              .opacity(stamped ? 1 : 0)
-              .offset(y: 62)
+            }.padding(.top, Tokens.space.stampedTop).padding(.bottom, big ? Tokens.space.stampedTop : Tokens.space.stampedBottom)
+            if !big { stamp(sig).offset(y: 62) }
           }
           .overlay(alignment: .bottomTrailing) {
             // The yellow copy tears off along the perforation.
@@ -289,7 +294,9 @@ struct SignedScreen: View {
               .opacity(torn ? 0.0 : 1)
               .accessibilityHidden(true)
           }
-          .frame(height: Tokens.size.signedCard)
+          .frame(height: big ? nil : Tokens.size.signedCard)
+          // At the accessibility text sizes the stamp would cover the amount, so it lands under the card, straight.
+          if big { stamp(sig) }
           Text(T("signed.by", ["name": sig.signerName])).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
           Text(saveLine(o)).font(Tokens.body).foregroundStyle(Tokens.inkSoft).multilineTextAlignment(.center)
           Text(T("signed.jobNow", ["money": Fmt.money(app.jobNowCents(job), job.currency)])).font(Tokens.money(22)).foregroundStyle(Tokens.ink)

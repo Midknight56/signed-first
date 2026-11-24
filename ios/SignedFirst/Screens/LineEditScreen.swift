@@ -45,6 +45,7 @@ struct LineEditScreen: View {
         Text(T("line.take")).tag(true)
       }
       .pickerStyle(.segmented)
+      .accessibilityLabel(T("card.details.addTake"))
       .onChange(of: line.credit) { _, _ in line.needs.removeAll { $0 == "credit" } }
       labeled(T("line.trade")) {
         Picker(T("line.trade"), selection: $line.trade) {

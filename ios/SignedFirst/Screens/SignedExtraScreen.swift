@@ -14,14 +14,22 @@ struct SignedExtraScreen: View {
   @State private var shareURL: [URL] = []
   @State private var sharing = false
   @State private var contract = false
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
     if let o = app.order(orderId), let job = app.job(o.jobId) {
       Screen {
-        HStack(alignment: .center) {
-          Text(app.title(o)).font(Tokens.title(28)).foregroundStyle(Tokens.ink)
-          Spacer()
-          StatusChip(order: o)
+        // Side by side while both fit whole; at large text sizes the chip goes under the title.
+        ViewThatFits(in: .horizontal) {
+          HStack(alignment: .center) {
+            Text(app.title(o)).font(Tokens.title(28)).foregroundStyle(Tokens.ink)
+            Spacer()
+            StatusChip(order: o)
+          }
+          VStack(alignment: .leading, spacing: Tokens.space.tight) {
+            Text(app.title(o)).font(Tokens.title(28)).foregroundStyle(Tokens.ink)
+            StatusChip(order: o)
+          }
         }
         Perforation()
         switch o.status {
@@ -85,7 +93,8 @@ struct SignedExtraScreen: View {
   @ViewBuilder private func signedBlock(_ o: OrderRecord) -> some View {
     if let sig = o.signature {
       PaperCard {
-        Stamp(time: Fmt.time(sig.signedAtDevice, offsetMinutes: sig.signedZoneOffsetMinutes), date: Fmt.date(sig.signedAtDevice)).rotationEffect(.degrees(-4))
+        Stamp(time: Fmt.time(sig.signedAtDevice, offsetMinutes: sig.signedZoneOffsetMinutes), date: Fmt.date(sig.signedAtDevice))
+          .rotationEffect(.degrees(textSize.isAccessibilitySize ? 0 : -4))
         Text(T("signed.by", ["name": sig.signerName])).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
         HStack {
           Text(T("signed.recordCode", ["code": Fmt.recordCode(sig.recordHash)])).font(.system(.body, design: .monospaced)).foregroundStyle(Tokens.ink)
