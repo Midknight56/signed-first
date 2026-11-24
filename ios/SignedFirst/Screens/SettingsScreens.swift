@@ -319,6 +319,8 @@ struct LedgerScreen: View {
   @State private var entries: [LedgerEntry] = []
   @State private var counting = true
   @State private var showRuns: String?
+  @Environment(\.dynamicTypeSize) private var textSize
+  private static let columns = ["ledger.col.device", "ledger.col.cloud", "ledger.col.app", "ledger.col.waiting"]
 
   private let rows: [(feature: String, name: String, mode: String)] = [
     ("client_line", "feature.client_line", "ledger.mode.client_line"),
@@ -335,20 +337,30 @@ struct LedgerScreen: View {
       if counting { Hint(T("ledger.counting")) }
       if !any && !counting { Text(T("ledger.empty")).font(Tokens.body).foregroundStyle(Tokens.inkSoft) }
       PaperCard {
-        HStack(spacing: Tokens.space.tight) {
-          Text("").frame(maxWidth: .infinity, alignment: .leading)
-          ForEach(["ledger.col.device", "ledger.col.cloud", "ledger.col.app", "ledger.col.waiting"], id: \.self) { k in
-            Text(T(k)).font(Tokens.font.ledgerHead).foregroundStyle(Tokens.inkSoft).frame(width: Tokens.size.ledgerColumn).multilineTextAlignment(.center)
+        // At the accessibility text sizes four columns do not fit the phone: each row lists its counts by name instead.
+        if !textSize.isAccessibilitySize {
+          HStack(spacing: Tokens.space.tight) {
+            Text("").frame(maxWidth: .infinity, alignment: .leading)
+            ForEach(Self.columns, id: \.self) { k in
+              Text(T(k)).font(Tokens.font.ledgerHead).foregroundStyle(Tokens.inkSoft).frame(width: Tokens.size.ledgerColumn).multilineTextAlignment(.center)
+            }
           }
         }
         ForEach(rows, id: \.feature) { r in
           let c = counts[r.feature] ?? LedgerCounts()
           Button { showRuns = r.feature } label: {
             VStack(alignment: .leading, spacing: Tokens.space.hair) {
-              HStack(spacing: Tokens.space.tight) {
-                Text(T(r.name)).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink).frame(maxWidth: .infinity, alignment: .leading)
-                ForEach([c.device, c.cloud, c.app, c.waiting], id: \.self) { _ in EmptyView() }
-                num(c.device); num(c.cloud); num(c.app); num(c.waiting)
+              if textSize.isAccessibilitySize {
+                Text(T(r.name)).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+                ForEach(Array(zip(Self.columns, [c.device, c.cloud, c.app, c.waiting])), id: \.0) { k, n in
+                  Text("\(T(k)): \(n)").font(Tokens.body).foregroundStyle(Tokens.ink)
+                }
+              } else {
+                HStack(spacing: Tokens.space.tight) {
+                  Text(T(r.name)).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink).frame(maxWidth: .infinity, alignment: .leading)
+                  ForEach([c.device, c.cloud, c.app, c.waiting], id: \.self) { _ in EmptyView() }
+                  num(c.device); num(c.cloud); num(c.app); num(c.waiting)
+                }
               }
               Text(T(r.mode)).font(Tokens.small).foregroundStyle(Tokens.inkSoft).multilineTextAlignment(.leading)
             }

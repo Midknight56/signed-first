@@ -128,7 +128,7 @@ struct SourceChip: View {
   @State private var open = false
 
   var body: some View {
-    Button { open = true } label: { chip }
+    Button { open = true } label: { chip.frame(minHeight: Tokens.touch).contentShape(Rectangle()) }
       .buttonStyle(.plain)
       .accessibilityHint("Shows the model, time and checks")
       .sheet(isPresented: $open) { ChipSheet(source: source, unknown: unknown, facts: facts) }
@@ -184,11 +184,13 @@ struct SyncChip: View {
   @State private var open = false
 
   var body: some View {
-    Button { open = true } label: { chip }
+    Button { open = true } label: { chip.frame(minHeight: Tokens.touch).contentShape(Rectangle()) }
       .buttonStyle(.plain)
       .disabled(inside)
       .accessibilityIdentifier("sync-chip")
       .accessibilityLabel(app.syncWords)
+      // The top bar caps how far its text grows, so a press and hold shows the words large (Large Content Viewer).
+      .accessibilityShowsLargeContentViewer { Label(app.syncWords, systemImage: Tokens.icon.syncing) }
       .sheet(isPresented: $open) {
         NavigationStack { WhatGoesUpScreen() }
           .environment(\.insideWhatGoesUp, true)
@@ -288,6 +290,8 @@ struct Field: View {
     VStack(alignment: .leading, spacing: Tokens.space.tight) {
       Text(label).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
       TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(Color(hex: Self.hint)), axis: axis)
+        // The label above is its own text, so the field says it too (a search box has no placeholder to say).
+        .accessibilityLabel(label)
         .keyboardType(keyboard)
         .font(Tokens.body)
         .foregroundStyle(Tokens.ink)

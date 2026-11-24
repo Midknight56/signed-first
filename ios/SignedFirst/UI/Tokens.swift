@@ -118,13 +118,30 @@ enum Tokens {
 
   /// Type sizes that are not the title or money scale.
   enum font {
+    /// An icon, so it keeps its size.
     static let tourIcon = Font.system(size: 64, weight: .light)
-    static let ledgerHead = Font.system(size: 10, weight: .semibold).width(.condensed)
-    static let noteText = Font.system(size: 20, weight: .regular)
-    static let stampWord = Font.system(size: 34, weight: .heavy).width(.condensed)
-    static let stampTime = Font.system(size: 14, weight: .semibold).width(.condensed)
+    static let ledgerHead = TypeSize(size: 10, weight: .semibold, condensed: true)
+    static let noteText = TypeSize(size: 20, weight: .regular)
+    static let stampWord = TypeSize(size: 34, weight: .heavy, condensed: true)
+    static let stampTime = TypeSize(size: 14, weight: .semibold, condensed: true)
     static let ledgerCount = Tokens.money(17)
     static let tourTitle = Tokens.title(30)
+  }
+
+  /// A design size that grows with the reader's text size (Dynamic Type) the way the text style nearest it does, so
+  /// 22 points at the default size is 22 points and larger at the accessibility sizes.
+  struct TypeSize: Equatable {
+    var size: CGFloat
+    var weight: Font.Weight
+    var condensed = false
+    var digits = false
+
+    var style: Font.TextStyle {
+      let styles: [(CGFloat, Font.TextStyle)] = [(11, .caption2), (12, .caption), (13, .footnote), (15, .subheadline),
+                                                 (16, .callout), (17, .body), (20, .title3), (22, .title2), (28, .title),
+                                                 (34, .largeTitle)]
+      return styles.min { abs($0.0 - size) < abs($1.0 - size) }!.1
+    }
   }
 
   /// Symbol names, by what they mean.
@@ -165,14 +182,33 @@ enum Tokens {
     static let noMatch = "xmark.octagon"
   }
 
-  static func title(_ size: CGFloat = 22) -> Font { .system(size: size, weight: .semibold).width(.condensed) }
-  static func money(_ size: CGFloat = 20) -> Font { .system(size: size, weight: .semibold).width(.condensed).monospacedDigit() }
+  static func title(_ size: CGFloat = 22) -> TypeSize { TypeSize(size: size, weight: .semibold, condensed: true) }
+  static func money(_ size: CGFloat = 20) -> TypeSize { TypeSize(size: size, weight: .semibold, condensed: true, digits: true) }
   static let body = Font.system(.body)
   static let small = Font.system(.footnote)
 }
 
 extension View {
   func frame(_ size: CGSize) -> some View { frame(width: size.width, height: size.height) }
+  func font(_ type: Tokens.TypeSize) -> some View { modifier(ScaledType(type)) }
+}
+
+/// Reads the reader's text size, so the type is sized again when they change it.
+private struct ScaledType: ViewModifier {
+  let type: Tokens.TypeSize
+  @ScaledMetric private var size: CGFloat
+
+  init(_ type: Tokens.TypeSize) {
+    self.type = type
+    _size = ScaledMetric(wrappedValue: type.size, relativeTo: type.style)
+  }
+
+  func body(content: Content) -> some View {
+    var font = Font.system(size: size, weight: type.weight)
+    if type.condensed { font = font.width(.condensed) }
+    if type.digits { font = font.monospacedDigit() }
+    return content.font(font)
+  }
 }
 
 extension Color {

@@ -113,14 +113,17 @@ struct JobRow: View {
   var body: some View {
     let r = app.rollup(for: job)
     PaperCard {
-      HStack(alignment: .top) {
-        VStack(alignment: .leading, spacing: Tokens.space.hair) {
-          Text(job.name).font(Tokens.title(20)).foregroundStyle(Tokens.ink)
-          if let c = job.clientName, !c.isEmpty { Text(c).font(Tokens.small).foregroundStyle(Tokens.inkSoft) }
+      // Side by side while both fit whole; at large text sizes the total goes under the name.
+      ViewThatFits(in: .horizontal) {
+        HStack(alignment: .top) {
+          names
+          Spacer(minLength: Tokens.pad)
+          total(r)
         }
-        Spacer(minLength: Tokens.pad)
-        Text(Fmt.delta(r.signedTotalCents, job.currency)).font(Tokens.money(20)).foregroundStyle(Tokens.ink)
-          .accessibilityLabel(Spoken.money(r.signedTotalCents, job.currency))
+        VStack(alignment: .leading, spacing: Tokens.space.hair) {
+          names
+          total(r)
+        }
       }
       FlowRow {
         if r.signedCount > 0 { Chip(text: T("home.signedCount", ["n": r.signedCount]), icon: Tokens.icon.done, style: .pencil) }
@@ -128,6 +131,18 @@ struct JobRow: View {
         if job.status == .closed { Chip(text: T("job.closed"), style: .wash) }
       }
     }
+  }
+
+  private var names: some View {
+    VStack(alignment: .leading, spacing: Tokens.space.hair) {
+      Text(job.name).font(Tokens.title(20)).foregroundStyle(Tokens.ink)
+      if let c = job.clientName, !c.isEmpty { Text(c).font(Tokens.small).foregroundStyle(Tokens.inkSoft) }
+    }
+  }
+
+  private func total(_ r: Rollup) -> some View {
+    Text(Fmt.delta(r.signedTotalCents, job.currency)).font(Tokens.money(20)).foregroundStyle(Tokens.ink)
+      .accessibilityLabel(Spoken.money(r.signedTotalCents, job.currency))
   }
 }
 
