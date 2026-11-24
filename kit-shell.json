@@ -1,5 +1,5 @@
 {
-  "kit_commit": "3b81815839f05eb396017a08f976891da3d3e466",
+  "kit_commit": "d5b6f3076752df332fcf715517285c54d35d1217",
   "name": "Signed First",
   "short": "Signed",
   "slug": "signed-first",
@@ -8,10 +8,15 @@
   "project": "signed-first-mk",
   "ios": false,
   "resolved": {
-    "android/app/src/main/java/com/midknightltd/signedfirst/ui/Frame.kt": "3b81815839f05eb396017a08f976891da3d3e466",
     "android/app/src/test/java/com/midknightltd/signedfirst/ui/FrameTest.kt": "3b81815839f05eb396017a08f976891da3d3e466",
     "web/src/ui/frame.tsx": "3b81815839f05eb396017a08f976891da3d3e466",
-    "web/src/ui/tokens.css": "3b81815839f05eb396017a08f976891da3d3e466",
-    "web/tests/unit/frame-spacing.test.ts": "3b81815839f05eb396017a08f976891da3d3e466"
+    "android/app/src/main/java/com/midknightltd/signedfirst/ui/Components.kt": "d5b6f3076752df332fcf715517285c54d35d1217",
+    "android/app/src/main/java/com/midknightltd/signedfirst/ui/Frame.kt": "d5b6f3076752df332fcf715517285c54d35d1217",
+    "android/app/src/main/java/com/midknightltd/signedfirst/ui/Icons.kt": "d5b6f3076752df332fcf715517285c54d35d1217",
+    "web/src/screens/S21Up.tsx": "d5b6f3076752df332fcf715517285c54d35d1217",
+    "web/src/ui/icons.gen.ts": "d5b6f3076752df332fcf715517285c54d35d1217",
+    "web/src/ui/parts.tsx": "d5b6f3076752df332fcf715517285c54d35d1217",
+    "web/src/ui/tokens.css": "d5b6f3076752df332fcf715517285c54d35d1217",
+    "web/tests/unit/frame-spacing.test.ts": "d5b6f3076752df332fcf715517285c54d35d1217"
   }
 }
