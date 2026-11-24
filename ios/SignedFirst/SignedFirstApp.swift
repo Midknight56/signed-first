@@ -47,6 +47,9 @@ struct SignedFirstApp: App {
 
   init() {
     Fonts.register()
+    #if DEBUG
+    if let out = Launch.value("-renderIcon") { Icon.render(to: out); exit(0) }
+    #endif
     // Navy ink in the bars (paper ink in dark mode), never the system black or grey.
     let ink = UIColor(Tokens.ink)
     let nav = UINavigationBarAppearance()

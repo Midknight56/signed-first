@@ -67,3 +67,18 @@ extension Sym {
     return image.withRenderingMode(.alwaysTemplate)
   }
 }
+
+#if DEBUG
+/// Renders the bundled app icon: the app's AppMark image (its icon SVG) at 1024, opaque, for the home screen icon.
+/// Build the debug app and launch it once with `-renderIcon <path>/AppIcon.appiconset/icon-1024.png`.
+@MainActor
+enum Icon {
+  static func render(to path: String) {
+    guard let image = UIImage(named: "AppMark") else { return }
+    let r = ImageRenderer(content: Image(uiImage: image).resizable().interpolation(.high).frame(width: 1024, height: 1024))
+    r.scale = 1
+    r.isOpaque = true
+    if let data = r.uiImage?.pngData() { try? data.write(to: URL(fileURLWithPath: path)) }
+  }
+}
+#endif

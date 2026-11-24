@@ -16,3 +16,10 @@ the simulator in dark. The simulator is an iPhone 17 size device on iOS 26, laun
 
 `ios-320-<screen>.png`: the same screens at the debug width of 320 pt (`-width 320`) with the text size at
 Accessibility L (body near 200%), light mode.
+
+## App icon
+
+The home screen icon is the board's icon (`signed-first-icon.svg`). `ios/tools/app_mark.py` keeps the vector in the
+`AppMark` image set and drops the metadata block. Launch the debug app once with `-renderIcon <path>/icon-1024.png` to
+draw the 1024 picture, opaque, from it (`AppIconTests`). The board's header shows no mark, so the header has no tile.
+
