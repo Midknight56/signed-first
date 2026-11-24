@@ -1,4 +1,4 @@
-// Devpost thumbnail (3:2) and gallery pictures, made from the live app.
+// Cover picture (3:2) and gallery pictures, made from the live app.
 // 1. Walks the live site with the app's own judge walk at phone size (PHONE=1), pictures into a fresh folder.
 // 2. Opens the live site again and reads its own colours and fonts from the page, so the pictures use today's look.
 // 3. Builds, inside that page, a 1800 x 1200 thumbnail (app name, the answer as large type, three phone screens)
