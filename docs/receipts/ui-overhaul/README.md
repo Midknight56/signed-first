@@ -11,3 +11,8 @@ the simulator in dark. The simulator is an iPhone 17 size device on iOS 26, laun
 | 03 Price card | ios-card.png |
 | 04 Sign | ios-sign.png |
 | 05 Signed | ios-signed.png |
+
+## 320 pt with text at 200%
+
+`ios-320-<screen>.png`: the same screens at the debug width of 320 pt (`-width 320`) with the text size at
+Accessibility L (body near 200%), light mode.
