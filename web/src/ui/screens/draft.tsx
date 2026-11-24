@@ -373,6 +373,7 @@ export function PriceCard(p: { orderKey: string }) {
   const totals = (
     <section class="stack">
       <div class="page">
+        <div class="perf joinperf" aria-hidden="true" />
         <div class="pricerows">
           <div class="prow"><span>{t('card.labour')}</span><span class="amt-r">{fmtMoney(o.totals.labourCents, cur)}</span></div>
           <div class="prow"><span>{t('card.materials')}</span><span class="amt-r">{fmtMoney(o.totals.materialsCents, cur)}</span></div>

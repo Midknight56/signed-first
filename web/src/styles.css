@@ -35,7 +35,7 @@ p { margin: 0; }
 .icon { display: inline-block; width: var(--icon); height: var(--icon); flex: none; vertical-align: middle; }
 /* Header, two rows (redesign of 24 Nov 2026): row 1 is Back (or the business name) and the status chips, and stays at
    the top; row 2 is the large title, which scrolls with the page. Large text (R-44): the chips wrap under Back. */
-.topbar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-xs) var(--sp-m); padding: var(--sp-chip-gap) var(--sp-l) 0; background: var(--bg); }
+.topbar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-xs) var(--sp-m); padding: var(--sp-l) var(--sp-l) 0; background: var(--bg); }
 .topbar .lead { flex: 1 1 var(--bar-title-room); min-width: 0; }
 .headchips { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-s); }
 .pagetitle { font-size: min(var(--fs-h1), var(--cap-h1)); line-height: var(--lh-title); padding: var(--sp-xxs) var(--sp-l) var(--sp-row); overflow-wrap: anywhere; }
@@ -75,12 +75,12 @@ p { margin: 0; }
 /* Controls */
 button, .btn { font: inherit; font-weight: var(--fw-bold); min-height: var(--tap); min-width: var(--tap); padding: var(--sp-s) var(--sp-l); border-radius: var(--btn-radius); border: var(--btn-border); background: var(--card); color: var(--text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-s); text-align: center; text-decoration: none; line-height: var(--lh-control); }
 button.primary, .btn.primary { min-height: var(--btn-big); background: var(--primary); color: var(--on-primary); box-shadow: var(--btn-under); }
-button.text, .btn.text { border-color: transparent; background: transparent; color: var(--primary); text-decoration: underline; text-underline-offset: var(--underline-offset); text-decoration-thickness: var(--line); min-height: var(--hit); padding-left: 0; padding-right: 0; gap: var(--sp-chip-gap); }
+button.text, .btn.text { border-color: transparent; background: transparent; color: var(--primary); text-decoration: underline; text-underline-offset: var(--underline-offset); text-decoration-thickness: var(--line); min-height: var(--hit); padding-left: var(--sp-s); padding-right: var(--sp-s); gap: var(--sp-chip-gap); }
 /* Icon only: 44 square, outlined. */
 button.iconbtn { width: var(--hit); min-width: var(--hit); height: var(--hit); min-height: var(--hit); padding: 0; }
 button.iconbtn.tall { width: var(--tap); min-width: var(--tap); height: var(--tap); }
 /* Back in the header: icon and word, no outline. */
-button.back { flex: none; white-space: nowrap; min-height: var(--hit); min-width: 0; padding: 0 var(--sp-s) 0 0; border-color: transparent; background: transparent; color: var(--text); gap: var(--sp-xs); }
+button.back { flex: none; white-space: nowrap; min-height: var(--hit); min-width: 0; padding: 0 var(--sp-s); border-color: transparent; background: transparent; color: var(--text); gap: var(--sp-xs); }
 button.danger { border-color: var(--stamp); color: var(--stamp); }
 /* A filled danger button: white words on the stamp red (5.2 to 1), never red on navy (2.52). */
 button.primary.danger, .btn.primary.danger { background: var(--stamp); border-color: var(--stamp); color: var(--on-primary); }
@@ -89,7 +89,7 @@ button.primary.danger, .btn.primary.danger { background: var(--stamp); border-co
 button:disabled, button.primary:disabled, button.primary.danger:disabled { opacity: 1; cursor: not-allowed; background: var(--off-fill); color: var(--off-text); border: var(--line) dashed var(--off-border); box-shadow: none; text-decoration: none; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: var(--line-focus) solid var(--accent); outline-offset: var(--focus-offset); }
 .btn.linkcell { justify-content: flex-start; padding: var(--sp-s); }
-button.linebtn { justify-content: flex-start; text-align: left; text-decoration: none; color: inherit; padding: var(--sp-xs) 0; flex: 1; font-weight: var(--fw-body); }
+button.linebtn { justify-content: flex-start; text-align: left; text-decoration: none; color: inherit; padding: var(--sp-s); margin: calc(var(--sp-s) * -1); flex: 1; font-weight: var(--fw-body); }
 .full { width: 100%; }
 .row { display: flex; gap: var(--sp-m); align-items: center; flex-wrap: wrap; }
 .row.between { justify-content: space-between; }
@@ -155,8 +155,9 @@ button.text.addline { align-self: center; }
 .rowfoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-s); }
 .rowfoot .chev { color: var(--muted); }
 .listcard { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); display: flex; flex-direction: column; }
-.listcard > .listrow { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-chip-gap); width: 100%; padding: var(--sp-row) var(--sp-l); border: 0; border-bottom: var(--line-thin) solid var(--rule); border-radius: 0; background: transparent; text-align: left; font-weight: var(--fw-body); }
-.listcard > .listrow:last-child { border-bottom: 0; }
+.listcard > .listrow { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-chip-gap); width: 100%; position: relative; margin: var(--sp-chip-gap) 0; padding: calc(var(--sp-row) - var(--sp-chip-gap)) var(--sp-l); border: 0; border-radius: 0; background: transparent; text-align: left; font-weight: var(--fw-body); }
+/* 6 above and 6 below each row: two taps sit 12 apart, with the hairline in the gap. */
+.listcard > .listrow + .listrow::before { content: ''; position: absolute; top: calc(var(--sp-chip-gap) * -1); left: var(--sp-l); right: 0; border-top: var(--line-thin) solid var(--rule); }
 .listcard > .listrow:focus-visible { outline-offset: calc(var(--focus-offset) * -2); }
 .wrapbtns { display: flex; flex-wrap: wrap; gap: var(--sp-m); }
 .wrapbtns > * { flex: 1 1 var(--btn-basis); }
@@ -169,7 +170,7 @@ button.text.addline { align-self: center; }
 .page { position: relative; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: var(--sp-l); display: flex; flex-direction: column; gap: var(--sp-m); border-top: var(--line-page-top) solid var(--accent); }
 .perf { height: var(--perf-h); background-image: radial-gradient(circle, var(--rule) var(--perf-dot), transparent var(--perf-fade)); background-size: var(--perf-w) var(--perf-h); background-repeat: repeat-x; margin: var(--sp-xs) calc(var(--sp-l) * -1); }
 /* The amount drops under the line name when there is no room (the board's rows). */
-.lineitem { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-xs) var(--sp-m); align-items: baseline; padding: var(--sp-s) 0; border-bottom: var(--line-thin) solid color-mix(in srgb, var(--rule) 60%, transparent); }
+.lineitem { display: flex; flex-wrap: wrap; justify-content: space-between; gap: calc(var(--sp-m) + var(--sp-s)); align-items: baseline; padding: var(--sp-s) 0; border-bottom: var(--line-thin) solid color-mix(in srgb, var(--rule) 60%, transparent); }
 .lineitem .work { font-size: var(--fs-h3); font-weight: var(--fw-bold); line-height: var(--lh-row); }
 .lineitem > :first-child { flex: 1 1 var(--line-basis); min-width: 0; }
 .lineitem .amt { margin-left: auto; font-family: var(--title-font); font-size: var(--fs-amount); font-weight: var(--fw-bold); text-align: right; }
@@ -253,3 +254,12 @@ canvas.ink { color: var(--text); }
 .dots span { width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--rule); }
 .dots span[aria-current='true'] { background: var(--primary); }
 @media (min-width: 900px) { .tourcards { grid-template-columns: repeat(3, 1fr); } }
+
+/* On a phone the price card's lines and its totals are one sheet, as on the board: the second sheet drops its top stripe and
+   its corners, and a dotted rule divides them. At 900 and wider the two sheets sit side by side and keep their own stripes. */
+.joinperf { display: none; }
+@media (max-width: 899.98px) {
+  .cols > .page:has(+ .stack > .page:first-child) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; padding-bottom: 0; }
+  .cols > .page + .stack > .page:first-child { border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+  .cols > .page + .stack > .page:first-child > .joinperf { display: block; }
+}
