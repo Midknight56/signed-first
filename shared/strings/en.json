@@ -236,6 +236,7 @@
   "gate.missing.android": "This phone has no on device model. Drafts use the cloud when you have signal.",
   "gate.missing.ios": "This iPhone does not have Apple Intelligence. Drafts use the cloud when you have signal.",
   "gate.missing.web": "This browser has no on device model. Drafts use the cloud when you have signal.",
+  "gate.stillNone": "Checked just now: still no on device model.",
   "gate.need": "What you need",
   "gate.needBody": "Chrome 148 or later on a computer, 22 GB free, and more than 4 GB of video memory, or 16 GB of memory and 4 processor cores.",
   "gate.noSignal": "Connect to download the model.",

@@ -4,6 +4,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.selection.selectable
 import com.midknightltd.signedfirst.data.begin
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import com.midknightltd.hybridkit.gate.GateState
@@ -320,6 +322,8 @@ fun ModelGateScreen(
     val state by core.gate.state.collectAsState()
     val online by core.env.signal.online.collectAsState()
     var failed by remember { mutableStateOf(false) }
+    // After a press of Try again that still finds no model, say so under the button; TalkBack reads it out.
+    var stillNone by remember { mutableStateOf(false) }
     // Logged once, with the state the screen opened in (web useView).
     val viewState = remember {
         when (core.gate.state.value) {
@@ -375,10 +379,18 @@ fun ModelGateScreen(
                     Text(S("gate.missing.android"), style = Type.body)
                     PaperButton(
                         text = S("common.tryAgain"),
-                        onClick = { core.env.scope.launch { core.gate.refresh() } },
+                        onClick = {
+                            stillNone = false
+                            core.env.scope.launch {
+                                core.gate.refresh()
+                                val now = core.gate.state.value
+                                stillNone = now is GateState.Missing || now is GateState.DownloadFailed
+                            }
+                        },
                         kind = PaperButtonKind.Secondary,
                         tag = "gate-tryAgain",
                     )
+                    if (stillNone) Text(S("gate.stillNone"), style = Type.small, modifier = Modifier.testTag("gate-still-none").semantics { liveRegion = LiveRegionMode.Polite })
                 }
             }
         }
