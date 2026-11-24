@@ -25,7 +25,7 @@ struct StatusChip: View {
     switch order.status {
     case .draft: Chip(text: app.statusWords(order), style: .copy)
     case .signed: Chip(text: app.statusWords(order), icon: Tokens.icon.done, style: .pencil)
-    case .declined: Chip(text: app.statusWords(order), style: .stamp)
+    case .declined: Chip(text: app.statusWords(order), icon: Tokens.icon.refused, style: .refused)
     case .void: Chip(text: app.statusWords(order), style: .wash)
     }
   }
@@ -51,7 +51,8 @@ struct HomeScreen: View {
         HStack {
           SectionTitle(T("home.jobs"))
           Spacer()
-          Button(T("home.newJob")) { nav.home.append(.jobEdit(id: nil, thenAsk: false)) }.buttonStyle(.paper(.text))
+          Button { nav.home.append(.jobEdit(id: nil, thenAsk: false)) } label: { Label(T("home.newJob"), systemImage: Tokens.icon.add) }
+            .buttonStyle(.paper(.text))
         }
         if jobs.isEmpty {
           VStack(spacing: Tokens.gap) {
@@ -70,7 +71,7 @@ struct HomeScreen: View {
     }
     .background(Tokens.paper)
     .safeAreaInset(edge: .bottom) {
-      Button(T("home.newExtra")) { newExtra() }
+      Button { newExtra() } label: { Label(T("home.newExtra"), systemImage: Tokens.icon.add) }
         .buttonStyle(.paper(.primary, full: true))
         .padding(Tokens.edge)
         .background(Tokens.paper)
@@ -112,7 +113,7 @@ struct JobRow: View {
 
   var body: some View {
     let r = app.rollup(for: job)
-    PaperCard {
+    PaperCard(top: true) {
       // Side by side while both fit whole; at large text sizes the total goes under the name.
       ViewThatFits(in: .horizontal) {
         HStack(alignment: .top) {
@@ -125,17 +126,21 @@ struct JobRow: View {
           total(r)
         }
       }
-      FlowRow {
-        if r.signedCount > 0 { Chip(text: T("home.signedCount", ["n": r.signedCount]), icon: Tokens.icon.done, style: .pencil) }
-        if r.draftCount > 0 { Chip(text: T("home.draftCount", ["n": r.draftCount]), style: .copy) }
-        if job.status == .closed { Chip(text: T("job.closed"), style: .wash) }
+      HStack(alignment: .center) {
+        FlowRow {
+          if r.signedCount > 0 { Chip(text: T("home.signedCount", ["n": r.signedCount]), icon: Tokens.icon.done, style: .pencil) }
+          if r.draftCount > 0 { Chip(text: T("home.draftCount", ["n": r.draftCount]), style: .copy) }
+          if job.status == .closed { Chip(text: T("job.closed"), style: .wash) }
+        }
+        Spacer(minLength: Tokens.pad)
+        Image(systemName: Tokens.icon.open).font(Tokens.small.weight(.semibold)).foregroundStyle(Tokens.inkSoft).accessibilityHidden(true)
       }
     }
   }
 
   private var names: some View {
     VStack(alignment: .leading, spacing: Tokens.space.hair) {
-      Text(job.name).font(Tokens.title(20)).foregroundStyle(Tokens.ink)
+      Text(job.name).font(Tokens.rowTitle).foregroundStyle(Tokens.ink)
       if let c = job.clientName, !c.isEmpty { Text(c).font(Tokens.small).foregroundStyle(Tokens.inkSoft) }
     }
   }
@@ -288,28 +293,42 @@ struct JobScreen: View {
       let orders = app.orders(of: job)
       let r = app.rollup(for: job)
       Screen {
-        PaperCard {
-          Text(job.name).font(Tokens.title(26)).foregroundStyle(Tokens.ink)
-          if let c = job.clientName, !c.isEmpty { Text(c).font(Tokens.body).foregroundStyle(Tokens.inkSoft) }
-          if let cents = job.contractCents {
-            Text(T("job.contract", ["money": Fmt.money(cents, job.currency)])).font(Tokens.body).foregroundStyle(Tokens.inkSoft)
-            Text(T("job.now", ["money": Fmt.money(app.jobNowCents(job), job.currency)])).font(Tokens.money(28)).foregroundStyle(Tokens.ink)
+        // The board's job page: who and the contract with the menu, the perforation, then what the job is now.
+        PaperCard(top: true) {
+          HStack(alignment: .top, spacing: Tokens.gap) {
+            VStack(alignment: .leading, spacing: Tokens.space.hair) {
+              if let c = job.clientName, !c.isEmpty { Text(c).font(Tokens.rowTitle).foregroundStyle(Tokens.ink) }
+              if let cents = job.contractCents {
+                Text(T("job.contract", ["money": Fmt.money(cents, job.currency)])).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+              }
+            }
+            Spacer(minLength: 0)
+            jobMenu(job)
+          }
+          Perforation().padding(.horizontal, -Tokens.edge)
+          if job.contractCents != nil {
+            // "Now {money}" with the amount large on its own line; the words are the same string, split at the amount.
+            Text(T("job.now", ["money": ""]).trimmingCharacters(in: .whitespaces)).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
+            Text(Fmt.money(app.jobNowCents(job), job.currency)).font(Tokens.big).foregroundStyle(Tokens.ink)
+              .accessibilityLabel(T("job.now", ["money": Spoken.money(app.jobNowCents(job), job.currency)]))
           } else {
             Text(T("job.signedExtras")).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
-            Text(Fmt.delta(r.signedTotalCents, job.currency)).font(Tokens.money(28)).foregroundStyle(Tokens.ink)
+            Text(Fmt.delta(r.signedTotalCents, job.currency)).font(Tokens.big).foregroundStyle(Tokens.ink)
           }
           if r.signedCount > 0 {
             Text(T(r.signedCount == 1 ? "job.summaryLineOne" : "job.summaryLine",
                    ["delta": Fmt.delta(r.signedTotalCents, job.currency), "days": Fmt.daysDelta(r.signedDays), "n": r.signedCount]))
               .font(Tokens.small).foregroundStyle(Tokens.inkSoft)
           }
-        }
-        FlowRow {
-          Button(T("job.newExtra")) { nav.home.append(.ask(jobId: job.id, prefill: "")) }.buttonStyle(.paper(.primary))
-          Button { runSummary(job) } label: {
-            if summaryBusy { ProgressView() } else { Text(T("job.jobSummary")) }
-          }.buttonStyle(.paper(.secondary)).disabled(r.signedCount < 1 || summaryBusy)
-          Button(T("job.export")) { exporting = true }.buttonStyle(.paper(.secondary))
+          // One filled button; the other two share a row and wrap at large text.
+          Button { nav.home.append(.ask(jobId: job.id, prefill: "")) } label: { Label(T("job.newExtra"), systemImage: Tokens.icon.add) }
+            .buttonStyle(.paper(.primary, full: true))
+          WrapRow {
+            Button { runSummary(job) } label: {
+              if summaryBusy { ProgressView() } else { Text(T("job.jobSummary")) }
+            }.buttonStyle(.paper(.secondary, full: true)).disabled(r.signedCount < 1 || summaryBusy)
+            Button { exporting = true } label: { Label(T("job.export"), systemImage: Tokens.icon.share) }.buttonStyle(.paper(.secondary, full: true))
+          }
         }
         if let s = job.summary {
           PaperCard(wash: true) {
@@ -324,8 +343,11 @@ struct JobScreen: View {
         if orders.isEmpty {
           Text(T("job.empty")).font(Tokens.body).foregroundStyle(Tokens.inkSoft)
         }
-        ForEach(orders) { o in
-          Button { open(o) } label: { OrderRow(order: o) }.buttonStyle(.plain)
+        // The change orders sit in one card, a rule between them.
+        if !orders.isEmpty {
+          RowCard(orders) { o in
+            Button { open(o) } label: { OrderRow(order: o) }.buttonStyle(.plain)
+          }
         }
       }
       .navigationTitle(job.name)
@@ -339,22 +361,24 @@ struct JobScreen: View {
       }
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) { SyncChip() }
-        ToolbarItem(placement: .topBarTrailing) {
-          Menu {
-            Button(T("job.editJob")) { nav.home.append(.jobEdit(id: job.id, thenAsk: false)) }
-            if job.status == .closed {
-              Button(T("job.reopen")) { var j = job; j.status = .open; app.saveJob(j) }
-            } else {
-              Button(T("job.close")) { var j = job; j.status = .closed; app.saveJob(j) }
-            }
-          } label: { Image(systemName: Tokens.icon.more).frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
-            .accessibilityLabel("More")
-        }
       }
       .sheet(isPresented: $exporting) { ExportSheet(job: job) }
     } else {
       Screen { ErrorLine(T("job.error")) }
     }
+  }
+
+  /// The job's menu, in the job card as the board draws it: an outlined 44 point square.
+  private func jobMenu(_ job: JobRecord) -> some View {
+    Menu {
+      Button(T("job.editJob")) { nav.home.append(.jobEdit(id: job.id, thenAsk: false)) }
+      if job.status == .closed {
+        Button(T("job.reopen")) { var j = job; j.status = .open; app.saveJob(j) }
+      } else {
+        Button(T("job.close")) { var j = job; j.status = .closed; app.saveJob(j) }
+      }
+    } label: { IconSquare(icon: Tokens.icon.more) }
+      .accessibilityLabel("More")
   }
 
   private func open(_ o: OrderRecord) {
@@ -375,9 +399,9 @@ struct OrderRow: View {
   var order: OrderRecord
 
   var body: some View {
-    PaperCard {
+    VStack(alignment: .leading, spacing: Tokens.space.chipGap) {
       HStack(alignment: .top) {
-        Text(app.title(order)).font(Tokens.title(20)).foregroundStyle(Tokens.ink)
+        Text(app.title(order)).font(Tokens.rowTitle).foregroundStyle(Tokens.ink)
         Spacer(minLength: Tokens.pad)
         Text(order.totals.complete || order.status != .draft ? Fmt.delta(order.totals.totalCents, order.rates.currency) : T("card.totalNotReady"))
           .font(Tokens.money(18)).foregroundStyle(Tokens.ink)
@@ -386,6 +410,10 @@ struct OrderRow: View {
       StatusChip(order: order)
       if let first = order.lines.first { Text(first.work).font(Tokens.small).foregroundStyle(Tokens.inkSoft).lineLimit(2) }
     }
+    .padding(.horizontal, Tokens.edge)
+    .padding(.vertical, Tokens.size.cardY)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .contentShape(Rectangle())
   }
 }
 

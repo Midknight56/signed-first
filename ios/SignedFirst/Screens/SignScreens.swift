@@ -65,13 +65,13 @@ struct SignaturePad: View {
     GeometryReader { g in
       let w = g.size.width, h = g.size.height
       ZStack {
-        Rectangle().fill(Tokens.sheet)
+        Rectangle().fill(Tokens.field)
         Path { p in
           p.move(to: CGPoint(x: Tokens.space.signLineInset, y: h * 0.72))
           p.addLine(to: CGPoint(x: w - Tokens.space.signLineInset, y: h * 0.72))
         }.stroke(Tokens.rule, lineWidth: Tokens.line.rule)
         if live && model.pointCount == 0 {
-          Text(T("sign.here")).font(Tokens.title(20)).foregroundStyle(Color(hex: Self.hereColor))
+          Text(T("sign.here")).font(Tokens.title(20)).foregroundStyle(Tokens.hint)
         }
         Canvas { ctx, size in
           let all: [[(Double, Double)]] = strokes.map { $0.map { s in stride(from: 0, to: s.p.count - 2, by: 3).map { (Double(s.p[$0]), Double(s.p[$0 + 1])) } } }

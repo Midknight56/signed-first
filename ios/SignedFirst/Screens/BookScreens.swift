@@ -266,7 +266,7 @@ struct ClauseScreen: View {
         .focused($focused)
         .lineLimit(5...12)
         .font(Tokens.body).foregroundStyle(Tokens.ink).tint(Tokens.ink)
-        .padding(Tokens.pad).frame(minHeight: Tokens.size.textBox, alignment: .topLeading).background(Tokens.sheet)
+        .padding(Tokens.pad).frame(minHeight: Tokens.size.textBox, alignment: .topLeading).background(Tokens.field)
         .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(Tokens.rule, lineWidth: Tokens.line.rule))
         .needOutline(pointed ? needText.map { NeedMark(id: "clause-text-needed", words: $0) } : nil)
         .onChange(of: text) { _, new in if new.count > 6000 { text = String(new.prefix(6000)) } }

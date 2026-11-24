@@ -46,8 +46,9 @@ struct SignedFirstApp: App {
   @State private var nav = Navigator()
 
   init() {
-    // Navy ink in the bars, never the system black or grey.
-    let ink = Tokens.ui.ink
+    Fonts.register()
+    // Navy ink in the bars (paper ink in dark mode), never the system black or grey.
+    let ink = UIColor(Tokens.ink)
     let nav = UINavigationBarAppearance()
     nav.configureWithTransparentBackground()
     nav.titleTextAttributes = [.foregroundColor: ink]
@@ -63,10 +64,11 @@ struct SignedFirstApp: App {
       item.selected.titleTextAttributes = [.foregroundColor: ink]
     }
     let seg = UISegmentedControl.appearance()
-    seg.backgroundColor = Tokens.ui.ruleWash
-    seg.selectedSegmentTintColor = Tokens.ui.copy
+    seg.backgroundColor = UIColor(Tokens.ruleWash)
+    seg.selectedSegmentTintColor = UIColor(Tokens.copy)
     seg.setTitleTextAttributes([.foregroundColor: ink], for: .normal)
-    seg.setTitleTextAttributes([.foregroundColor: ink], for: .selected)
+    // The chosen segment is copy yellow in both modes, so its words stay navy.
+    seg.setTitleTextAttributes([.foregroundColor: UIColor(Tokens.onCopy)], for: .selected)
     UITabBar.appearance().standardAppearance = tab
     UITabBar.appearance().scrollEdgeAppearance = tab
   }
@@ -78,7 +80,6 @@ struct SignedFirstApp: App {
           .environment(app)
           .environment(nav)
           .tint(Tokens.ink)
-          .preferredColorScheme(.light)
           .onAppear { app.appOpened() }
           .onOpenURL { GoogleSignInReturn.handle($0) }
       }

@@ -1,41 +1,52 @@
+import CoreText
 import SwiftUI
 
-/// Palette A, "Duplicate book": cream paper, navy ink, a yellow copy and a red stamp. No grey anywhere:
+/// Palette A, "Duplicate book": cream paper, navy ink, a yellow copy and a red stamp, light and dark. No grey anywhere:
 /// quiet text is a lighter navy, rules are form blue. One file, so a swap is one edit.
 enum Tokens {
-  /// The colours as numbers, for drawing and for the contrast test (`Contrast.faults` reads these).
-  enum Hex {
-    static let paper: UInt32 = 0xFBF7EE
-    static let sheet: UInt32 = 0xFFFFFF
-    static let ink: UInt32 = 0x16324F
-    static let inkSoft: UInt32 = 0x3E5873
-    static let copy: UInt32 = 0xF6D55C
-    static let copyWash: UInt32 = 0xFCF1BF
-    static let stamp: UInt32 = 0xC8372D
-    /// 4.75 to 1 on pencilWash, as Android's pencil.
-    static let pencil: UInt32 = 0x2A7454
-    static let pencilWash: UInt32 = 0xDDF0E6
-    static let rule: UInt32 = 0x9DB7D5
-    static let ruleWash: UInt32 = 0xE4EDF7
-    static let refused: UInt32 = 0xF4B6C2
-    /// The hint inside an empty field and the pad's "Sign here": 5.11 to 1 on white, as Android's placeholder.
-    static let hint: UInt32 = 0x5C7084
+  /// The colours as numbers, light and dark, for drawing and for the contrast test (`Contrast.faults` reads these).
+  /// Values from the redesign's signed-first-tokens.json (24 Nov 2026); dark mode is new there.
+  struct Palette {
+    var paper: UInt32, sheet: UInt32, ink: UInt32, inkSoft: UInt32, onPrimary: UInt32
+    var copy: UInt32, copyWash: UInt32, stamp: UInt32, pencil: UInt32
+    var rule: UInt32, ruleWash: UInt32, offFill: UInt32, refused: UInt32, field: UInt32, hint: UInt32
+
+    static let light = Palette(
+      paper: 0xFBF7EE, sheet: 0xFFFFFF, ink: 0x16324F, inkSoft: 0x3E5770, onPrimary: 0xFFFFFF,
+      copy: 0xF6D55C, copyWash: 0xFCF0C2, stamp: 0xC8372D, pencil: 0x2E7D5B,
+      // offFill is the board's --off-fill: rule 55% into paper.
+      rule: 0x9DB7D5, ruleWash: 0xE4EDF7, offFill: 0xC7D4E0, refused: 0xF4B6C2, field: 0xFFFFFF,
+      // The hint inside an empty field and the pad's "Sign here": 5.11 to 1 on white, as Android's placeholder.
+      hint: 0x5C7084)
+    static let dark = Palette(
+      paper: 0x0F1B28, sheet: 0x182A3D, ink: 0xF4EFE1, inkSoft: 0xAFC0D1, onPrimary: 0x0F1B28,
+      copy: 0xF6D55C, copyWash: 0x3A3314, stamp: 0xFF9385, pencil: 0x84D9B0,
+      rule: 0x3F5D7E, ruleWash: 0x22364C, offFill: 0x293F57, refused: 0x5B2A38, field: 0x0F1B28,
+      hint: 0xAFC0D1)
   }
 
-  static let paper = Color(hex: Hex.paper)
-  static let sheet = Color(hex: Hex.sheet)
-  static let ink = Color(hex: Hex.ink)
-  /// Secondary text. A solid navy, not an opacity: 6.9 to 1 on paper (checked with `Contrast` in the tests).
-  static let inkSoft = Color(hex: Hex.inkSoft)
-  static let copy = Color(hex: Hex.copy)
-  static let copyWash = Color(hex: Hex.copyWash)
-  static let stamp = Color(hex: Hex.stamp)
-  static let pencil = Color(hex: Hex.pencil)
-  static let pencilWash = Color(hex: Hex.pencilWash)
-  static let rule = Color(hex: Hex.rule)
-  static let ruleWash = Color(hex: Hex.ruleWash)
-  static let refused = Color(hex: Hex.refused)
-  static let hint = Color(hex: Hex.hint)
+  /// The light values by name, for the printed change order (always on white paper) and the tests.
+  static let Hex = Palette.light
+
+  private static func shade(_ k: KeyPath<Palette, UInt32>) -> Color { Color(light: Palette.light[keyPath: k], dark: Palette.dark[keyPath: k]) }
+  static let paper = shade(\.paper)
+  static let sheet = shade(\.sheet)
+  static let ink = shade(\.ink)
+  /// Secondary text. A solid navy, not an opacity (checked with `Contrast` in the tests).
+  static let inkSoft = shade(\.inkSoft)
+  static let onPrimary = shade(\.onPrimary)
+  static let copy = shade(\.copy)
+  static let copyWash = shade(\.copyWash)
+  static let stamp = shade(\.stamp)
+  static let pencil = shade(\.pencil)
+  static let rule = shade(\.rule)
+  static let ruleWash = shade(\.ruleWash)
+  static let offFill = shade(\.offFill)
+  static let refused = shade(\.refused)
+  static let field = shade(\.field)
+  static let hint = shade(\.hint)
+  /// Words on the copy yellow stay navy in both modes.
+  static let onCopy = Color(hex: Palette.light.ink)
 
   static let edge: CGFloat = 16
   static let gap: CGFloat = 12
@@ -45,10 +56,10 @@ enum Tokens {
 
   /// The same colours for UIKit and PDF drawing.
   enum ui {
-    static let ink = UIColor(Tokens.ink)
-    static let stamp = UIColor(Tokens.stamp)
-    static let copy = UIColor(Tokens.copy)
-    static let ruleWash = UIColor(Tokens.ruleWash)
+    static let ink = UIColor(Color(hex: Hex.ink))
+    static let stamp = UIColor(Color(hex: Hex.stamp))
+    static let copy = UIColor(Color(hex: Hex.copy))
+    static let ruleWash = UIColor(Color(hex: Hex.ruleWash))
   }
   /// Backdrop around the narrow-phone debug preview.
   static let narrowBackdrop = Color.black
@@ -58,7 +69,8 @@ enum Tokens {
     static let none: CGFloat = 0
     static let hair: CGFloat = 2
     static let tight: CGFloat = 4
-    static let chipY: CGFloat = 4
+    static let chipY: CGFloat = 5
+    static let chipGap: CGFloat = 6
     static let stampX: CGFloat = 14
     static let stampY: CGFloat = 6
     static let stampInset: CGFloat = 5
@@ -84,14 +96,17 @@ enum Tokens {
     static let rule: CGFloat = 1.5
     static let strong: CGFloat = 2
     static let copy: CGFloat = 3
-    static let perforation: CGFloat = 3
+    static let perforation: CGFloat = 5
     static let stamp: CGFloat = 4
   }
 
   /// Fixed sizes by role.
   enum size {
-    static let copyBar: CGFloat = 3
-    static let perforation: CGFloat = 3
+    static let copyBar: CGFloat = 4
+    static let perforation: CGFloat = 10
+    static let button: CGFloat = 52
+    static let cardTop: CGFloat = 6
+    static let cardY: CGFloat = 14
     static let book = CGSize(width: 96, height: 72)
     static let bookBox = CGSize(width: 110, height: 86)
     static let bookLine = CGSize(width: 60, height: 2)
@@ -146,9 +161,17 @@ enum Tokens {
 
   /// Symbol names, by what they mean.
   enum icon {
+    // The board's Material Symbols, by the nearest system symbol until the kit's icon font lands.
+    static let add = "plus"
+    static let open = "chevron.right"
+    static let refused = "nosign"
+    static let device = "iphone"
+    static let check = "checklist"
+    static let share = "square.and.arrow.up"
+    static let draw = "signature"
     static let minus = "minus"
     static let plus = "plus"
-    static let more = "ellipsis.circle"
+    static let more = "ellipsis"
     static let edit = "pencil"
     static let next = "chevron.right"
     static let dot = "circle.fill"
@@ -182,10 +205,22 @@ enum Tokens {
     static let noMatch = "xmark.octagon"
   }
 
+  /// Button words: Barlow SemiBold 17 (the board's --f-btn).
+  static let button = TypeSize(size: 17, weight: .semibold)
+  /// Chip words: Barlow SemiBold 14 (--f-xs), the smallest size on the board.
+  static let chip = TypeSize(size: 14, weight: .semibold)
+  /// A row's title: Barlow SemiBold 19 (--f-h3).
+  static let rowTitle = TypeSize(size: 19, weight: .semibold)
+  /// The big amount on a job: Barlow Condensed 44 with even figures (--f-big).
+  static let big = money(44)
+  static let shadow = Color(light: 0x16324F, dark: 0x000000).opacity(0.14)
+  static let shadowSoft = Color(light: 0x16324F, dark: 0x000000).opacity(0.08)
+
   static func title(_ size: CGFloat = 22) -> TypeSize { TypeSize(size: size, weight: .semibold, condensed: true) }
   static func money(_ size: CGFloat = 20) -> TypeSize { TypeSize(size: size, weight: .semibold, condensed: true, digits: true) }
-  static let body = Font.system(.body)
-  static let small = Font.system(.footnote)
+  /// Barlow, sized with the reader's text size: body 17, small 15 (the board's --fs-body and --fs-s).
+  static let body = Font.custom(Fonts.body, size: 17, relativeTo: .body)
+  static let small = Font.custom(Fonts.body, size: 15, relativeTo: .subheadline)
 }
 
 extension View {
@@ -204,8 +239,8 @@ private struct ScaledType: ViewModifier {
   }
 
   func body(content: Content) -> some View {
-    var font = Font.system(size: size, weight: type.weight)
-    if type.condensed { font = font.width(.condensed) }
+    // Barlow Condensed has the one SemiBold cut, as the board's titles and money use.
+    var font = type.condensed ? Font.custom(Fonts.condensed, fixedSize: size) : Font.custom(Fonts.body, fixedSize: size).weight(type.weight)
     if type.digits { font = font.monospacedDigit() }
     return content.font(font)
   }
@@ -214,5 +249,30 @@ private struct ScaledType: ViewModifier {
 extension Color {
   init(hex: UInt32) {
     self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+  }
+
+  /// One colour that follows light and dark mode.
+  init(light: UInt32, dark: UInt32) {
+    self.init(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(Color(hex: dark)) : UIColor(Color(hex: light)) })
+  }
+}
+
+/// The bundled type, registered once at launch so `Font.custom` finds it by name.
+enum Fonts {
+  /// The family name: SwiftUI picks Regular, Medium or SemiBold from it by weight.
+  static let body = "Barlow"
+  static let condensed = "BarlowCondensed-SemiBold"
+  static let files = ["Barlow-Regular", "Barlow-Medium", "Barlow-SemiBold", "BarlowCondensed-SemiBold"]
+
+  /// The files that did not register (none in a whole build).
+  @discardableResult static func register() -> [String] {
+    files.filter { name in
+      guard let url = Bundle.main.url(forResource: name, withExtension: "ttf") else { return true }
+      var error: Unmanaged<CFError>?
+      if CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error) { return false }
+      // Already registered (a second call) is fine.
+      let code = error.map { CFErrorGetCode($0.takeRetainedValue()) }
+      return code != CTFontManagerError.alreadyRegistered.rawValue
+    }
   }
 }

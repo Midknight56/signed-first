@@ -25,6 +25,11 @@ targets:
         buildPhase: resources
       - path: ../web/public/fonts/Barlow-SemiBold.ttf
         buildPhase: resources
+      # The screens' type (redesign of 24 Nov 2026): Barlow for words, Barlow Condensed for titles and money.
+      - path: ../web/public/fonts/Barlow-Medium.ttf
+        buildPhase: resources
+      - path: ../web/public/fonts/BarlowCondensed-SemiBold.ttf
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.midknightltd.signedfirst
