@@ -1,3 +1,4 @@
+import HybridKit
 import SignedLogic
 import SwiftUI
 
@@ -63,7 +64,7 @@ struct SignedExtraScreen: View {
         }
         if let r = o.secondReader, r.status == .missed, let m = r.missed?.first, o.status == .signed {
           PaperCard(wash: true) {
-            Chip(text: T("reader.missed", ["item": m.item.lowercasedFirst]), style: .copy)
+            Chip(text: T("reader.missed", ["item": plainAnswer(m.item).lowercasedFirst]), style: .copy)
             Button(T("reader.startNew")) { nav.home.append(.ask(jobId: job.id, prefill: m.quote)) }.buttonStyle(.paper(.secondary))
             Button(T("reader.notNeeded")) { var n = o; n.secondReader?.status = .seen; app.saveOrderRaw(n) }.buttonStyle(.paper(.text))
           }

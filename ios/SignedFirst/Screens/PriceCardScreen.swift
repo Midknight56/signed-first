@@ -327,7 +327,7 @@ struct PriceCardScreen: View {
   @ViewBuilder private func readerChip(_ o: OrderRecord) -> some View {
     let r = o.secondReader
     let words: String = if r?.status == .missed {
-      r?.missed?.first.map { T("reader.missed", ["item": $0.item.lowercasedFirst]) } ?? T("reader.failed")
+      r?.missed?.first.map { T("reader.missed", ["item": plainAnswer($0.item).lowercasedFirst]) } ?? T("reader.failed")
     } else {
       T(app.readerKey(r))
     }
@@ -503,8 +503,11 @@ struct LineCard: View {
           Button { onNeed("confirm") } label: { Text(T("card.needs.confirm")) }.buttonStyle(.paper(.secondary))
         }
       }
+      // A plain button takes taps only on its words; the whole row opens the line, gaps included.
+      .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .accessibilityIdentifier("scope-line-\(line.id)")
   }
 
   private var words: some View {
@@ -655,7 +658,7 @@ struct ReaderSheet: View {
     VStack(alignment: .leading, spacing: Tokens.gap) {
       ForEach(order.secondReader?.missed ?? [], id: \.quote) { m in
         PaperCard {
-          Text(T("reader.missed", ["item": m.item.lowercasedFirst])).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+          Text(T("reader.missed", ["item": plainAnswer(m.item).lowercasedFirst])).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
           Text("\u{201C}\(m.quote)\u{201D}").font(Tokens.body).foregroundStyle(Tokens.inkSoft)
         }
       }

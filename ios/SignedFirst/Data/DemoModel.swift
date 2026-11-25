@@ -34,7 +34,9 @@ enum Demo {
     case .scopeDraft:
       let named = Launch.value("-draftCase").flatMap { id in cases(app, "guard").first { $0["id"] as? String == id } }
       let hit = named ?? cases(app, "drafts").first { Scrub.normQuote($0["ask"] as? String ?? "") == want }
-      if tool, let reply = hit?["reply"] as? String, let raw = fixtureRaw(app, reply) {
+      if Launch.has("-markedAnswer") {
+        fake.push(.answer(generic(ask, trades: ["carpentry"], work: "**Paint the door**"), source: side))
+      } else if tool, let reply = hit?["reply"] as? String, let raw = fixtureRaw(app, reply) {
         fake.push(.callTools(firstLine(raw), then: "Finished.", source: .onDevice))
       } else if let reply = hit?["reply"] as? String, let raw = fixtureRaw(app, reply) {
         fake.push(.answer(raw, source: side))
@@ -57,9 +59,9 @@ enum Demo {
   }
 
   /// A plain stand in for an ask the fixtures do not know: one line that quotes the whole ask.
-  static func generic(_ ask: String, trades: [String]) -> String {
+  static func generic(_ ask: String, trades: [String], work: String? = nil) -> String {
     let words = String(ask.prefix(120))
-    let line: [String: Any] = ["work": words, "source": String(ask.prefix(200)), "trade": trades.first ?? "carpentry", "qty": 1, "unit": "each", "credit": false, "materials": []]
+    let line: [String: Any] = ["work": work ?? words, "source": String(ask.prefix(200)), "trade": trades.first ?? "carpentry", "qty": 1, "unit": "each", "credit": false, "materials": []]
     return String(decoding: (try? JSONSerialization.data(withJSONObject: ["lines": [line]])) ?? Data(), as: UTF8.self)
   }
 
