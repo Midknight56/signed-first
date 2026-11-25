@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { finish } from './_common.mjs';
+import { finish, isKitOwnShell, skip } from './_common.mjs';
 import { lf, readAppFile, run, trackedKits, withKitSource, writeKitCopies } from './_kit-copy.mjs';
 
 const name = 'kit_copy_gate';
@@ -88,6 +88,7 @@ function main() {
   } catch {
     fail('usage: node tools/gates/kit_copy_gate.mjs --root <app>');
   }
+  if (isKitOwnShell(root)) skip(name, "the kit's own shell: its kit is the repo it lives in, not a copy");
   const commit = recordedCommit(root);
   const tracked = trackedFiles(root);
   let result;

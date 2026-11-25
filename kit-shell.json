@@ -1,5 +1,5 @@
 {
-  "kit_commit": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
+  "kit_commit": "bdedc0a3418f2bd8c1aaf3bc5bceb079fe3aada9",
   "name": "Signed First",
   "short": "Signed",
   "slug": "signed-first",
@@ -15,17 +15,25 @@
     "android/app/src/test/java/com/midknightltd/signedfirst/ui/FrameTest.kt": "1d95b2a2349037b3306272060e30f6915ef5bf8e",
     "android/app/src/test/java/com/midknightltd/signedfirst/ui/TabBarLargeTextTest.kt": "1d95b2a2349037b3306272060e30f6915ef5bf8e",
     "web/src/screens/S21Up.tsx": "1d95b2a2349037b3306272060e30f6915ef5bf8e",
-    "android/app/build.gradle.kts": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
-    "android/app/src/androidTest/README.md": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
     "android/app/src/main/java/com/midknightltd/signedfirst/ui/App.kt": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
     "android/app/src/main/java/com/midknightltd/signedfirst/ui/Frame.kt": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
     "android/app/src/main/java/com/midknightltd/signedfirst/ui/ScreensMore.kt": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
-    "android/app/src/test/java/com/midknightltd/signedfirst/ui/CaptureKit.kt": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
     "web/src/ui/fit.ts": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
     "web/src/ui/frame.tsx": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
-    "web/src/ui/parts.tsx": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
-    "web/src/ui/tokens.css": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
     "web/tests/e2e/keyboard-320.spec.ts": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
-    "web/tests/e2e/sheet-title-fit.spec.ts": "73f229d85efa038c9bb680e0fb425a9ae048a9ab"
+    "web/tests/e2e/sheet-title-fit.spec.ts": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
+    "android/app/build.gradle.kts": "bdedc0a3418f2bd8c1aaf3bc5bceb079fe3aada9",
+    "android/app/src/androidTest/README.md": "bdedc0a3418f2bd8c1aaf3bc5bceb079fe3aada9",
+    "android/app/src/main/java/com/midknightltd/signedfirst/ui/ScreensModel.kt": "bdedc0a3418f2bd8c1aaf3bc5bceb079fe3aada9",
+    "android/app/src/main/java/com/midknightltd/signedfirst/ui/Tokens.kt": "bdedc0a3418f2bd8c1aaf3bc5bceb079fe3aada9",
+    "android/app/src/test/java/com/midknightltd/signedfirst/ui/CaptureKit.kt": "bdedc0a3418f2bd8c1aaf3bc5bceb079fe3aada9",
+    "android/app/src/test/java/com/midknightltd/signedfirst/ui/ContrastCheckTest.kt": "bdedc0a3418f2bd8c1aaf3bc5bceb079fe3aada9",
+    "android/app/src/test/java/com/midknightltd/signedfirst/ui/ThemeContrastTest.kt": "bdedc0a3418f2bd8c1aaf3bc5bceb079fe3aada9",
+    "web/src/app/core.ts": "bdedc0a3418f2bd8c1aaf3bc5bceb079fe3aada9",
+    "web/src/screens/S19More.tsx": "bdedc0a3418f2bd8c1aaf3bc5bceb079fe3aada9",
+    "web/src/screens/S20Model.tsx": "bdedc0a3418f2bd8c1aaf3bc5bceb079fe3aada9",
+    "web/src/ui/parts.tsx": "bdedc0a3418f2bd8c1aaf3bc5bceb079fe3aada9",
+    "web/src/ui/tokens.css": "bdedc0a3418f2bd8c1aaf3bc5bceb079fe3aada9",
+    "web/tests/e2e/select-whole.spec.ts": "bdedc0a3418f2bd8c1aaf3bc5bceb079fe3aada9"
   }
 }

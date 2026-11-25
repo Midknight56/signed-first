@@ -85,6 +85,26 @@ export function finish(name, problems, okLine, { soft = false } = {}) {
   process.exit(code);
 }
 
+/** True only for the kit's own shell: the folder `shell` at the top of a Git repo that also holds the kit's gate
+ *  runner and scaffold. That is the template apps are made from, not an app; an app made from it has its own repo, so
+ *  it never matches. */
+export function isKitOwnShell(root) {
+  try {
+    const top = execFileSync('git', ['-c', 'safe.directory=*', 'rev-parse', '--show-toplevel'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const same = (a, b) => (process.platform === 'win32' ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b));
+    return same(join(top, 'shell'), root)
+      && ['tools/gates/run-app-gates.mjs', 'tools/scaffold_app.mjs', 'shell/kit-path.mjs'].every((f) => existsSync(join(top, f)));
+  } catch {
+    return false;
+  }
+}
+
+/** Prints "<name>: SKIP (<reason>)" and exits 0: a check that does not apply here, said out loud, never a silent pass. */
+export function skip(name, reason) {
+  console.log(`${name}: SKIP (${reason})`);
+  process.exit(0);
+}
+
 /** Decodes a base64 JSON list (keeps trace words out of plain text in public repos). */
 export const decodeList = (b64) => JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
 
