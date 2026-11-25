@@ -11,8 +11,7 @@ final class AccessibilityWalkTests: XCTestCase {
   func testEveryTabAtTheLargestTextInDarkMode() throws {
     XCUIDevice.shared.appearance = .dark
     defer { XCUIDevice.shared.appearance = .light }
-    app.launchArguments = Self.launch + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-    app.launch()
+    launchAtLargestText()
     let tabs = tabNames()
     XCTAssertGreaterThan(tabs.count, 1, app.debugDescription)
     var faults: [String] = []
@@ -24,6 +23,48 @@ final class AccessibilityWalkTests: XCTestCase {
       faults += check(tab)
     }
     XCTAssertEqual(faults, [])
+  }
+
+  func testMoreRowTitlesStayWholeAt320PointsWithTheLargestText() throws {
+    continueAfterFailure = false
+    launchAtLargestText("-screen", "settings", "-width", "320")
+    XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 8))
+    let scroll = app.scrollViews.firstMatch
+    XCTAssertTrue(scroll.exists)
+    XCTAssertEqual(scroll.frame.width, 320, accuracy: 1)
+    let top = max(scroll.frame.minY, app.navigationBars.firstMatch.frame.maxY)
+    let bottom = min(scroll.frame.maxY, app.tabBars.firstMatch.frame.minY)
+    let visible = CGRect(x: scroll.frame.minX, y: top, width: scroll.frame.width, height: bottom - top)
+    let rows = [
+      ("tune", "Business and rates"), ("menu_book", "Price book"), ("description", "Contract clause"),
+      ("memory", "Models"), ("account_circle", "Account"), ("cloud_upload", "What goes up"),
+      ("receipt_long", "Ledger"), ("delete", "Delete my data"), ("info", "About"), ("back_hand", "Privacy"),
+    ]
+    for (icon, title) in rows {
+      // By the row's name, not its words: the tab bar has a Ledger button too.
+      let row = scroll.descendants(matching: .any)["more.link.\(icon)"].firstMatch
+      XCTAssertTrue(row.exists, title)
+      for _ in 0..<16 where !visible.insetBy(dx: -1, dy: -1).contains(row.frame) {
+        drag(in: scroll, within: visible, up: row.frame.maxY > visible.maxY)
+      }
+      let lines = try readLines(row, in: app, within: visible)
+      let words = Set(lines.flatMap { $0.split(whereSeparator: \.isWhitespace) })
+      for word in title.split(separator: " ") {
+        XCTAssertTrue(words.contains(word), "\(title): \(word) is missing from \(lines)")
+      }
+    }
+  }
+
+  private func launchAtLargestText(_ flags: String...) {
+    app.launchArguments = Self.launch + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] + flags
+    app.launch()
+  }
+
+  private func drag(in scroll: XCUIElement, within visible: CGRect, up: Bool) {
+    let origin = scroll.coordinate(withNormalizedOffset: .zero)
+    let start = origin.withOffset(CGVector(dx: visible.midX - scroll.frame.minX,
+                                          dy: (up ? visible.midY + visible.height / 8 : visible.midY - visible.height / 8) - scroll.frame.minY))
+    start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: (up ? -1 : 1) * visible.height / 4)))
   }
 
   private func check(_ screen: String) -> [String] {

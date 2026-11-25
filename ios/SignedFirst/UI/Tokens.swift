@@ -53,6 +53,7 @@ enum Tokens {
   static let pad: CGFloat = 8
   static let touch: CGFloat = 44
   static let corner: CGFloat = 4
+  static let wholeWordScale: CGFloat = 0.6
 
   /// The same colours for UIKit and PDF drawing.
   enum ui {

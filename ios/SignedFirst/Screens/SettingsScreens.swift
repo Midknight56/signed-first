@@ -5,6 +5,8 @@ import SwiftUI
 // 3.17 Settings, 3.18 Models, 3.19 Account, 3.20 What goes up, 3.21 Ledger, 3.22 Delete my data, 3.23 About
 
 struct SettingsScreen: View {
+  @Environment(\.dynamicTypeSize) private var textSize
+
   var body: some View {
     Screen {
       link(.rates, "settings.rates", Tokens.icon.rates)
@@ -17,7 +19,11 @@ struct SettingsScreen: View {
       link(.delete, "settings.delete", Tokens.icon.delete)
       link(.about, "settings.about", Tokens.icon.about)
       // The policy page the web build makes from PRIVACY.md, opened in the browser (as Android).
-      if let url = Privacy.url { Link(destination: url) { row(T("settings.privacy"), Tokens.icon.privacy) }.buttonStyle(.plain) }
+      if let url = Privacy.url {
+        Link(destination: url) { row(T("settings.privacy"), Tokens.icon.privacy) }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("more.link.\(Tokens.icon.privacy)")
+      }
     }
     .navigationTitle(T("settings.title"))
     .toolbar { SyncChipItem() }
@@ -26,14 +32,32 @@ struct SettingsScreen: View {
   private func link(_ r: SettingsRoute, _ key: String, _ icon: String) -> some View {
     NavigationLink(value: r) { row(T(key), icon) }
       .buttonStyle(.plain)
+      .accessibilityIdentifier("more.link.\(icon)")
   }
 
   private func row(_ title: String, _ icon: String) -> some View {
-    HStack(spacing: Tokens.gap) {
-      SymbolIcon(icon).frame(width: Tokens.size.settingsIcon).foregroundStyle(Tokens.ink)
-      Text(title).font(Tokens.body).foregroundStyle(Tokens.ink)
-      Spacer()
-      SymbolIcon(Tokens.icon.next).font(.footnote).foregroundStyle(Tokens.inkSoft)
+    // A title can take one line per word, with room to shrink a word that is wider than the row.
+    let words = Text(title).font(Tokens.body).foregroundStyle(Tokens.ink)
+      .lineLimit(title.split(whereSeparator: \.isWhitespace).count).minimumScaleFactor(Tokens.wholeWordScale)
+    let arrow = SymbolIcon(Tokens.icon.next).font(.footnote).foregroundStyle(Tokens.inkSoft)
+    return Group {
+      if textSize.isAccessibilitySize {
+        VStack(alignment: .leading, spacing: Tokens.space.hair) {
+          HStack {
+            SymbolIcon(icon).foregroundStyle(Tokens.ink)
+            Spacer()
+            arrow
+          }
+          words.frame(maxWidth: .infinity, alignment: .leading)
+        }
+      } else {
+        HStack(spacing: Tokens.gap) {
+          SymbolIcon(icon).frame(width: Tokens.size.settingsIcon).foregroundStyle(Tokens.ink)
+          words
+          Spacer()
+          arrow
+        }
+      }
     }
     .padding(Tokens.gap)
     .frame(minHeight: Tokens.touch)
