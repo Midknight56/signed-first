@@ -5,19 +5,27 @@
 // measures each screen (phone-layout.mjs). Fresh headless profile through the kit's chrome_side (muted, never in
 // front). Writes walk.json, layout.json and pictures to OUT.
 //   BASE=<url> OUT=<folder> [PHONE=1] node tests/e2e/judge-walk.mjs
-import { mkdtempSync, writeFileSync } from 'node:fs';
+// UPDATE_JUDGE_SHOTS=1 (the kit picture maker): a phone walk of the site in docs/submission/pictures.json that also
+// saves the screens the contest pictures use to docs/screens/judge, as the person sees them.
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { holdIfGameUp } from '../../../tools/gates/_common.mjs';
 import { startSideChrome } from '../../../tools/gates/chrome_side.mjs';
 import { PHONE, measure, covered, noBuiltInModel } from './phone-layout.mjs';
 import { priceTotal } from './walk-locators.mjs';
-const MOBILE = process.env.PHONE === '1'; // phone size: 390 x 844, touch, phone browser name
+const PICTURES = process.env.UPDATE_JUDGE_SHOTS === '1';
+const MOBILE = PICTURES || process.env.PHONE === '1'; // phone size: 390 x 844, touch, phone browser name
 const layoutAll = [];
+const wants = PICTURES ? JSON.parse(readFileSync(new URL('../../../docs/submission/pictures.json', import.meta.url), 'utf8')) : null;
+const WANTED = new Set(wants ? [...wants.thumbnail.screens, ...wants.gallery.map((g) => g.screen)] : []);
+const KEEP = fileURLToPath(new URL('../../../docs/screens/judge', import.meta.url));
+if (PICTURES) mkdirSync(KEEP, { recursive: true });
 
 holdIfGameUp('sf-walk');
-const BASE = process.env.BASE ?? 'https://signed-first-mk--judges-ucne60km.web.app';
+const BASE = process.env.BASE ?? wants?.base ?? 'https://signed-first-mk--judges-ucne60km.web.app';
 const OUT = process.env.OUT ?? mkdtempSync(join(tmpdir(), 'judge-walk-'));
 const side = await startSideChrome({ profile: mkdtempSync(join(tmpdir(), 'sf-walk-profile-')), port: 4179, width: 1280, height: 900, name: 'sf-walk' });
 const rows = [];
@@ -76,12 +84,34 @@ async function need(m, name, ms = 8000) {
   return false;
 }
 
+/**
+ * A contest picture shows the top half of the phone screen large, so what it is about ([subject]) is scrolled to just
+ * under the header. The page goes back to where it was, so the walk and its checks see it unchanged.
+ */
+async function contestPicture(name, subject) {
+  if (!PICTURES || !WANTED.has(name)) return;
+  const was = await page.evaluate(() => scrollY);
+  if (subject) await subject.first().evaluate((el) => {
+    document.body.style.paddingBottom = '100vh'; // room, so the last card of a screen reaches the top too
+    el.scrollIntoView({ block: 'start' });
+    scrollBy(0, -((document.querySelector('.topbar')?.getBoundingClientRect().height ?? 0) + 12));
+  }, null, { timeout: 5000 });
+  else await page.evaluate(() => scrollTo(0, 0));
+  await page.screenshot({ path: join(KEEP, name), animations: 'disabled', style: '* { scrollbar-width: none !important; }' });
+  await page.evaluate((y) => { document.body.style.paddingBottom = ''; scrollTo(0, y); }, was);
+}
+const subjects = {
+  'sf-step-4.png': () => page.locator('.prow'), // the labour, materials, markup, tax and total rows
+  'sf-step-7-signed.png': () => page.getByText('I approve the work, supplies, price change and days shown here.'),
+};
+
 async function step(n, says, run) {
   let happened = '';
   let missing = [];
   try { ({ happened, missing = [] } = await run()); } catch (e) { happened = `error: ${e.message.split('\n')[0]}`; missing.push('the step could not finish'); }
   const shot = `sf-step-${String(n).replace(/\W/g, '_')}.png`;
   await page.screenshot({ path: join(OUT, shot), fullPage: true }).catch(() => undefined);
+  await contestPicture(shot, subjects[shot]?.()).catch((e) => missing.push(`contest picture ${shot}: ${e.message.split('\n')[0]}`));
   const layout = MOBILE ? await measure(page).catch((e) => [`measure failed: ${e.message}`]) : [];
   // At both sizes: every enabled button on the screen must be the top element at its centre, or a stranger cannot press it.
   const cover = await covered(page).catch((e) => [`covered check failed: ${e.message.split('\n')[0]}`]);
@@ -194,6 +224,7 @@ try {
       await page.mouse.up();
     } else m.push('no signing pad');
     await page.screenshot({ path: join(OUT, 'sf-step-7-signed.png'), fullPage: true });
+    await contestPicture('sf-step-7-signed.png', subjects['sf-step-7-signed.png']());
     await need(m, 'Sign');
     await boxes(m);
     const files = [];
@@ -217,6 +248,7 @@ try {
       const got = [];
       if (!(await find('Export', 2000))) { const job = page.getByText('Whitfield basement').first(); if (await job.isVisible().catch(() => false)) await job.click(); }
       await page.screenshot({ path: join(OUT, 'sf-job.png'), fullPage: true });
+      await contestPicture('sf-job.png');
       page.on('download', (d) => { got.push(d.suggestedFilename()); d.saveAs(join(OUT, d.suggestedFilename())).catch(() => undefined); });
       for (const n of ['Ledger as CSV', 'Ledger as PDF']) { if (await tap('Export', 3000) && await tap(n, 3000)) await page.waitForTimeout(3000); else got.push('no ' + n); }
       if (MOBILE) for (const f of await page.evaluate(() => (globalThis.__shared ?? []).filter((x) => x.startsWith('ledger')))) got.push(`share sheet got ${f}`);
@@ -232,4 +264,6 @@ try {
   console.log(`first AI answer: ${firstAnswer ?? 'none'} s; errors ${errors.length}:`);
   for (const e of errors.slice(0, 8)) console.log('  ' + e);
   await side.stop();
+  // The picture maker must not trust screens from a walk with a failed step.
+  if (PICTURES && rows.some((r) => !r.pass)) process.exitCode = 1;
 }

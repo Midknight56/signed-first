@@ -1,7 +1,7 @@
 {
   "app": "Signed First",
   "base": "https://signed-first-mk.web.app",
-  "walk": "tests/e2e/judge-walk.mjs",
+  "walk": "tests/e2e/judge-pictures.spec.ts",
   "colors": { "accent": "#16324f" },
   "thumbnail": {
     "answer": "Change order 3: +$372.60, +1 day. Signed.",
