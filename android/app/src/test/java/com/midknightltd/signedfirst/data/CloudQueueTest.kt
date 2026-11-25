@@ -66,6 +66,8 @@ class CloudQueueTest {
         w.core.sheet.value!!.answer.complete(PreviewAnswer("send"))
         advanceUntilIdle()
         assertEquals(DraftRun.Phase.Waiting, w.core.draftRuns.value[o.id]?.phase)
+        // The order says it waits, so its chip and the Ledger's Waiting count do (web setAsk).
+        assertEquals("WAITING", w.core.workspace.value.orders[o.id]!!.draftSource)
         assertEquals(1, w.core.queue.refreshCounts().waiting)
         assertEquals(0, w.calls(Features.SCOPE_DRAFT))
 
@@ -83,6 +85,53 @@ class CloudQueueTest {
 
     // Spec C R-15 (kit 0f0a83a): Device model only, switched on after the job was queued, keeps it waiting when
     // signal returns; switched off again, the same job sends once.
+    /** A draft queued with no signal, ready for what happens to it next. */
+    private suspend fun TestScope.queuedDraft(): Triple<CoroutineScope, DebugWorld, String> {
+        val (scope, w) = offlineWorld()
+        w.core.start()
+        assertTrue(w.core.loadReadyWorkspace())
+        val job = w.core.workspace.value.jobs.values.first()
+        val o = w.core.makeDraft(job, "add two pot lights in the hall")!!
+        w.core.queueDraft(o.id)
+        advanceUntilIdle()
+        w.core.sheet.value!!.answer.complete(PreviewAnswer("send"))
+        advanceUntilIdle()
+        return Triple(scope, w, o.id)
+    }
+
+    @Test fun aRemovedDraftNoLongerWaits() = runTest {
+        val (scope, w, id) = queuedDraft()
+        w.core.removeWaiting(w.env.jobStore.all().single { it.kind == Features.SCOPE_DRAFT })
+        advanceUntilIdle()
+        assertEquals("HAND", w.core.workspace.value.orders[id]!!.draftSource)
+        assertNull(w.core.draftRuns.value[id])
+        scope.cancel()
+    }
+
+    @Test fun aQueuedDraftTheOrderMovedOnFromNoLongerWaits() = runTest {
+        val (scope, w, id) = queuedDraft()
+        assertTrue(w.core.saveOrder(w.core.workspace.value.orders[id]!!.copy(daysAdded = 1)))
+        w.signalBack()
+        w.core.onSignal()
+        advanceUntilIdle()
+        assertEquals(0, w.calls(Features.SCOPE_DRAFT))
+        assertEquals("HAND", w.core.workspace.value.orders[id]!!.draftSource)
+        scope.cancel()
+    }
+
+    /** The app starts again with no signal: the job from the last run is in the count at the top of every screen. */
+    @Test fun aJobFromTheLastRunIsCountedAtStartWithNoSignal() = runTest {
+        val (first, was, _) = queuedDraft()
+        val left = was.env.jobStore.all().single { it.kind == Features.SCOPE_DRAFT }
+        first.cancel()
+        val (scope, w) = offlineWorld()
+        w.env.jobStore.put(left)
+        w.core.start()
+        advanceUntilIdle()
+        assertEquals(w.core.workspace.value.unsynced.size + 1, w.core.waitingCount)
+        scope.cancel()
+    }
+
     @Test fun aWaitingJobDoesNotSendWhileDeviceModelOnlyIsOn() = runTest {
         val (scope, w) = offlineWorld()
         w.core.start()
