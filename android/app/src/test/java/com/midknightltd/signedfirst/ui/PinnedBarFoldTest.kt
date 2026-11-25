@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.midknightltd.hybridkit.gate.DeviceStatus
 import com.midknightltd.signedfirst.data.approveDetails
 import com.midknightltd.signedfirst.data.beginSigning
@@ -61,9 +62,15 @@ class PinnedBarFoldTest {
         act()
         rule.waitForIdle()
         val d = rule.density.density
+        val file = "fold/" + screen.replace(' ', '-')
+        // Pictures for the review: the first screenful, then the page scrolled to its action bar.
+        CaptureKit.save(rule, file)
         val page = rule.onNodeWithTag("page-scroll").fetchSemanticsNode().boundsInRoot.height / d
         assertTrue(page >= 568f / 3f, "$screen: the page has $page dp of 568")
         assertTrue(barInPage == 1, "$screen: the action bar is pinned at 200% text (in the page: $barInPage); the page has $page dp of 568")
+        rule.onNodeWithTag("bottom-action").performScrollTo()
+        rule.waitForIdle()
+        CaptureKit.save(rule, "$file-end")
     }
 
     @Test fun homeAtLargeTextShowsAJobAndTheBarScrolls() {
