@@ -105,6 +105,22 @@ async function reach(page) {
       if (box.scrollWidth > box.clientWidth + 1) out.push(`the text to be sent hides ${box.scrollWidth - box.clientWidth} px to the side`);
       if (box.scrollHeight > box.clientHeight + 1) out.push(`the text to be sent shows ${box.clientHeight} of its ${box.scrollHeight} px`);
     }
+    // A button's words keep 8 px from its sides (a button with a border or a fill, where the sides show).
+    for (const b of document.querySelectorAll('button, a.btn')) {
+      if (b.closest('[inert], [hidden]') || !b.getClientRects().length) continue;
+      const cs = getComputedStyle(b);
+      if (cs.borderTopWidth === '0px' && ['rgba(0, 0, 0, 0)', 'transparent'].includes(cs.backgroundColor)) continue;
+      const box = b.getBoundingClientRect();
+      const walker = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+      let gap = Infinity;
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!n.textContent.trim() || n.parentElement.closest('.sr-only, [aria-hidden=true]')) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        for (const q of range.getClientRects()) if (q.width > 0) gap = Math.min(gap, q.left - box.left, box.right - q.right);
+      }
+      if (gap < 7.5) out.push(`words ${Math.round(gap)} px from the side of their button: "${b.textContent.trim().slice(0, 40)}"`);
+    }
     const sel = 'button, a[href], input:not([type=hidden]), textarea, select, [role=button], [role=switch], [role=tab], summary';
     // With a sheet open, only the sheet is in use: the page behind it is not.
     const dialogs = [...document.querySelectorAll('[role=dialog], [role=alertdialog]')];
