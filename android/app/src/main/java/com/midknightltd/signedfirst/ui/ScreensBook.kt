@@ -462,10 +462,11 @@ fun ContractClauseScreen(
         }
 
         if (clause != null && (clause.cards.isNotEmpty() || (clause.dropped ?: 0) > 0 || (clause.removed ?: 0) > 0)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap), verticalAlignment = Alignment.CenterVertically) {
-                Text(S("clause.heading"), style = Type.heading, modifier = Modifier.weight(1f))
-                clause.source?.let { SourceChip(source = it) }
-            }
+            // The heading and where the cards came from; at a large text size the chip goes under the heading.
+            TitleAside(
+                title = { m -> Text(S("clause.heading"), style = Type.heading, modifier = m) },
+                aside = { clause.source?.let { SourceChip(source = it) } },
+            )
             val dropped = clause.dropped ?: 0
             if (dropped > 0) Hint(if (dropped == 1) S("clause.droppedOne") else S("clause.dropped", "n" to dropped))
             if ((clause.removed ?: 0) > 0) Hint(S("clause.removed"))

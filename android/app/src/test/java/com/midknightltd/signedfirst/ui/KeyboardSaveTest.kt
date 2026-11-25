@@ -71,6 +71,8 @@ class KeyboardSaveTest(private val name: String) {
             ViewCompat.dispatchApplyWindowInsets(rule.activity.findViewById<ViewGroup>(android.R.id.content), insets)
         }
         rule.waitForIdle()
+        // A picture for the review; the keyboard would cover everything under the line at 58% of the height.
+        CaptureKit.save(rule, "keyboard/$name")
         val d = rule.density.density
         val top = (high - px).toFloat()
         val field = rule.onAllNodes(hasSetTextAction())[at].fetchSemanticsNode().boundsInRoot

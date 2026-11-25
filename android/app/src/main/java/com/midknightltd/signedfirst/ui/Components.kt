@@ -175,8 +175,10 @@ private val buttonShape = RoundedCornerShape(Tokens.corner)
 fun TotalRow(label: String, amount: String) {
     Column(Modifier.fillMaxWidth().testTag("total-row")) {
         Box(Modifier.fillMaxWidth().height(Tokens.outline).background(Tokens.ink))
-        Row(Modifier.fillMaxWidth().padding(top = Tokens.pad), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = Type.heading)
+        // The amount at the right; at a large text size it goes under the label, whole.
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = Tokens.pad), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = Type.heading, modifier = Modifier.padding(end = Tokens.gap))
             Text(amount, style = Type.heading)
         }
     }

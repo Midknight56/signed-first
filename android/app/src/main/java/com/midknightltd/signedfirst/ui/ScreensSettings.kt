@@ -151,9 +151,16 @@ fun ModelsScreen(
         }
         PaperCard {
             val list = core.config.models("cloud_model_list")
-            Text(S("models.cloud", "model" to (list.firstOrNull() ?: "")), style = Type.body)
-            Text(S("models.reader", "model" to (core.config.models("second_reader_model").firstOrNull() ?: "")), style = Type.body)
-            Text(S("models.busy", "models" to list.drop(1).joinToString(", ")), style = Type.body)
+            // A model name is one long word: at a large text size it takes its own line, drawn smaller if it must be.
+            @Composable fun named(key: String, slot: String, names: List<String>) {
+                if (bigText()) {
+                    Text(S(key, slot to "").trim(), style = Type.body)
+                    names.forEach { FitText(it, Type.body, Modifier.fillMaxWidth()) }
+                } else Text(S(key, slot to names.joinToString(", ")), style = Type.body)
+            }
+            named("models.cloud", "model", listOfNotNull(list.firstOrNull()))
+            named("models.reader", "model", core.config.models("second_reader_model").take(1))
+            named("models.busy", "models", list.drop(1))
             val regionOn = fetched != null && core.config.cloudState(userSwitch = true) == com.midknightltd.hybridkit.base.CloudState.ON
             Text(S("models.region", "state" to if (regionOn) S("models.on") else S("models.off")), style = Type.body)
             if (quota) Text(S("models.today"), style = Type.body)
@@ -487,7 +494,8 @@ fun LedgerScreen(
                     S("ledger.col.cloud") to mine.count { it.side == com.midknightltd.hybridkit.core.Side.CLOUD },
                     S("ledger.col.app") to mine.count { it.side == com.midknightltd.hybridkit.core.Side.APP },
                     S("ledger.col.waiting") to waitingOf(f),
-                ).chunked(2).forEach { pair ->
+                // Two counts on a row; at a large text size one, so no label breaks inside a word.
+                ).chunked(if (bigText()) 1 else 2).forEach { pair ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
                         pair.forEach { (label, n) ->
                             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Tokens.pad)) {
@@ -621,7 +629,9 @@ fun AboutScreen(
         SectionTitle(S("about.counts"))
         PaperCard {
             Hint(S("about.eventCount", "n" to events.size))
-            Text(core.telemetry.table.keys.joinToString(", "), style = Type.small)
+            // At a large text size one event name to a line, each whole.
+            if (bigText()) core.telemetry.table.keys.forEach { FitText(it, Type.small, Modifier.fillMaxWidth()) }
+            else Text(core.telemetry.table.keys.joinToString(", "), style = Type.small)
         }
 
         SectionTitle(S("about.licences"))

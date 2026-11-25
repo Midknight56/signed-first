@@ -1005,8 +1005,9 @@ fun PriceRowsBody(order: com.midknightltd.signedfirst.data.OrderRecord) {
     val cur = order.rates.currency
     @Composable fun row(label: String, amount: String) {
         Column(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().padding(vertical = Tokens.tight), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(label, style = Type.rowText)
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(vertical = Tokens.tight), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(label, style = Type.rowText, modifier = Modifier.padding(end = Tokens.gap))
                 Text(amount, style = Type.money)
             }
             Spacer(Modifier.fillMaxWidth().height(Tokens.hair).background(Tokens.rule))
