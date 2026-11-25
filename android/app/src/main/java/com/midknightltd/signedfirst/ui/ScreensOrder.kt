@@ -238,7 +238,7 @@ fun PriceCardScreen(
                     }
                 }
             }
-            if (order.lines.isEmpty() && draftRun == null) {
+            if (order.lines.isEmpty() && (draftRun == null || draftRun.phase == DraftRun.Phase.Waiting)) {
                 Text(S("card.empty"), style = Type.body)
             } else if (order.lines.isNotEmpty()) {
                 order.lines.forEach { line ->
