@@ -18,6 +18,7 @@ import com.midknightltd.hybridkit.core.FailureKind
 import com.midknightltd.hybridkit.core.KitFailure
 import com.midknightltd.hybridkit.core.Mode
 import com.midknightltd.hybridkit.core.Side
+import com.midknightltd.hybridkit.guard.AnswerJson
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +27,6 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 
 /**
  * The real engine: Firebase AI Logic with the Gemini Developer API backend. One GenerativeModel per [InstanceSpec]
@@ -38,7 +38,6 @@ class FirebaseEngine(
     private val buildOn: CoroutineDispatcher = Dispatchers.Default,
 ) : ModelEngine {
     private val instances = ConcurrentHashMap<InstanceSpec, GenerativeModel>()
-    private val json = Json { ignoreUnknownKeys = true }
 
     fun model(spec: InstanceSpec): GenerativeModel = instances.getOrPut(spec) { build(spec) }
 
@@ -58,7 +57,7 @@ class FirebaseEngine(
         val response = model.generateObject(schema.firebase().withoutBounds(), prompt.toContent())
         val raw = response.response.text.orEmpty()
         val value: T = runCatching { response.getObject() }.getOrNull()
-            ?: runCatching { json.decodeFromString(schema.serializer, raw) }.getOrNull()
+            ?: AnswerJson.decode(raw, schema.serializer)
             ?: throw KitFailure(FailureKind.BAD_OUTPUT, "the answer does not fit the type")
         val side = response.response.side()
         return EngineReply(value, raw, side, deviceName(model, side))

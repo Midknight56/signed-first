@@ -1,6 +1,7 @@
 package com.midknightltd.signedfirst.logic
 
 import com.midknightltd.hybridkit.text.plainAnswer
+import com.midknightltd.hybridkit.guard.AnswerJson
 import com.midknightltd.hybridkit.guard.SchemaGuard
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -127,14 +128,8 @@ data class SummaryOrder(
     val days: Long,
 )
 
-private fun stripFences(s: String): String =
-    s.trim()
-        .replace(Regex("""^```(?:json)?\s*""", RegexOption.IGNORE_CASE), "")
-        .replace(Regex("""\s*```$"""), "")
-
-private fun parseJson(raw: String): JsonElement? = runCatching {
-    Json.parseToJsonElement(stripFences(raw))
-}.getOrNull()
+/** The answer as JSON (kit AnswerJson): a fence anywhere is read, and a bare list goes into [list]. */
+private fun parseJson(raw: String, list: String? = null): JsonElement? = AnswerJson.parse(raw, list)
 
 private fun quoteOk(hay: String, q: String): Boolean =
     normQuote(q).length >= 3 && quotePasses(hay, q)
@@ -232,7 +227,7 @@ fun isSuppliesStatement(source: String): Boolean {
 
 fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
     val fail = ScopeResult(failed = true, lines = emptyList(), dropped = 0, droppedLines = emptyList(), leftOut = emptyList(), daysAdded = 0L)
-    val parsed = parseJson(raw) as? JsonObject ?: return fail
+    val parsed = parseJson(raw, "lines") as? JsonObject ?: return fail
     val rawLines = parsed["lines"] as? JsonArray ?: return fail
 
     val cleanedLines = JsonArray(rawLines.map { l ->
@@ -378,7 +373,7 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
 
 fun checkSecondReader(raw: String, ctx: ReaderContext): ReaderResult {
     val fail = ReaderResult(failed = true, status = "missed", missed = emptyList(), dropped = 0)
-    val parsed = parseJson(raw) as? JsonObject ?: return fail
+    val parsed = parseJson(raw, "missed") as? JsonObject ?: return fail
     if (parsed["missed"] !is JsonArray) return fail
 
     if (!guard.check("second-reader.schema.json", parsed).ok) return fail
@@ -425,7 +420,7 @@ private fun numberInQuote(quote: String, n: Long): Boolean {
 
 fun checkClauseCards(raw: String, clause: String): ClauseCardsResult {
     val fail = ClauseCardsResult(failed = true, cards = emptyList(), dropped = 0)
-    val parsed = parseJson(raw) as? JsonObject ?: return fail
+    val parsed = parseJson(raw, "cards") as? JsonObject ?: return fail
     if (parsed["cards"] !is JsonArray) return fail
 
     if (!guard.check("clause-cards.schema.json", parsed).ok) return fail

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ai/marks.schema.json",
+  "type": "object",
+  "required": ["marks"],
+  "additionalProperties": false,
+  "properties": {
+    "marks": { "$ref": "#/$defs/list" }
+  },
+  "$defs": {
+    "list": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["part_label", "text", "kind"],
+        "additionalProperties": false,
+        "properties": {
+          "part_label": { "type": "string" },
+          "text": { "type": "string" },
+          "kind": { "enum": ["scratch", "dent"] }
+        }
+      }
+    }
+  }
+}

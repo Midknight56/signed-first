@@ -6,6 +6,7 @@ export { createSchemaGuard, KEYWORDS } from './schemaGuard';
 export { createPreview, findPersonal, assertNoPersonal, type PersonalCode } from './preview';
 export { hasPhone } from './phoneScan';
 export { plainAnswer } from './plainAnswer';
+export { answerJson, unfence, listField } from './answerJson';
 export { createRouter } from './router';
 export { createWebGate } from './gate';
 export { createCloudQueue, createMemoryJobStore, exponentialBackoff, scheduleBackoff, nextHourTop, nextPacificMidnight } from './queue';

@@ -12,16 +12,14 @@ import suppliesOnly from '../../../shared/rules/supplies-only.json';
 import stopwords from '../../../shared/rules/stopwords.json';
 import type { Currency, Line, Material, PriceItem, Trade, Unit } from './types';
 import { plainAnswer } from '../../kit/plainAnswer';
+import { answerJson } from '../../kit/answerJson';
 
 export const MAX_LINES_KEPT = 6;
 export const MAX_DAYS = 60;
 
-function parse(raw: string): unknown {
-  try {
-    return JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''));
-  } catch {
-    return undefined;
-  }
+/** The answer as a value (kit answerJson): a fence anywhere is read, and a bare list goes into [list]. */
+function parse(raw: string, list?: string): unknown {
+  return answerJson(raw, list ? { type: 'object', properties: { [list]: { type: 'array' } } } : undefined);
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -124,7 +122,7 @@ function buildMaterial(m: RawLine['materials'][number], book: readonly PriceItem
 
 export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
   const fail: ScopeResult = { failed: true, lines: [], dropped: 0, droppedLines: [], leftOut: [], daysAdded: 0 };
-  const obj = parse(raw);
+  const obj = parse(raw, 'lines');
   if (!isObj(obj) || !Array.isArray(obj.lines)) return fail;
   // The model's hours are never used as given (step 7), so a bad value there cannot cost the answer.
   const cleaned = withoutModelTime({ lines: obj.lines });
@@ -237,7 +235,7 @@ export interface ReaderResult {
 const bare = (s: string) => normQuote(s).replace(/^[.,;:!?"'\s]+|[.,;:!?"'\s]+$/g, '');
 
 export function checkSecondReader(raw: string, ctx: ReaderContext): ReaderResult {
-  const obj = parse(raw);
+  const obj = parse(raw, 'missed');
   if (!isObj(obj) || !Array.isArray(obj.missed)) return { failed: true, status: 'missed', missed: [], dropped: 0 };
   if (!schemaGuard().check('second-reader.schema.json', obj).ok) return { failed: true, status: 'missed', missed: [], dropped: 0 };
   let dropped = 0;
@@ -275,7 +273,7 @@ function numberInQuote(quote: string, n: number): boolean {
 }
 
 export function checkClauseCards(raw: string, clause: string): { failed: boolean; cards: ClauseCardOut[]; dropped: number } {
-  const obj = parse(raw);
+  const obj = parse(raw, 'cards');
   if (!isObj(obj) || !Array.isArray(obj.cards)) return { failed: true, cards: [], dropped: 0 };
   if (!schemaGuard().check('clause-cards.schema.json', obj).ok) return { failed: true, cards: [], dropped: 0 };
   let dropped = 0;

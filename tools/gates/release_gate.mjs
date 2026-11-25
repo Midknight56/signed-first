@@ -6,7 +6,9 @@
 //           and have a prodGuard entry; prod_guard's three builds then run here (prod_guard.mjs).
 //  android: the release APK or AAB ("releaseApk", else android/app/build/outputs/{apk,bundle}/release) is opened and
 //           its dex, assets and resources scanned: tokens, a Fake or Demo engine, the debug App Check provider, every
-//           shared file the code names, and default_web_client_id when the code reads it (R8 can strip it).
+//           shared file the code names, and default_web_client_id when the code reads it (R8 can strip it). A typed
+//           answer class must keep its name next to its <class>_MlKitCompanion, in the dex and in R8's mapping.txt
+//           ("releaseMapping", else the release build's own): firebase-ai-ondevice looks the class up by name.
 //  ios:     Swift outside #if DEBUG (tests and Kit/ skipped): no debug App Check provider and no token; the built app
 //           holds no kit test module (HybridKitTesting, FakeBackend). With
 //           --ios-bundle <built .app folder> (the Mac form) the bundle is scanned for tokens and for each resource
@@ -115,6 +117,22 @@ if (want('android', existsSync(join(root, androidSrc)))) {
   const readsClientId = code.some((c) => c.text.includes('default_web_client_id'));
   counts.shared += new Set(named.map((n) => n.l)).size;
   counts.clientId = readsClientId;
+  // R8's mapping.txt ("releaseMapping", else the release build's own): an answer class renamed while its
+  // _MlKitCompanion keeps its name makes every typed device read throw (firebase-ai-ondevice looks it up by name).
+  const mapping = [].concat(config.releaseMapping ?? ['android/app/build/outputs/mapping/release/mapping.txt',
+    'android/app/build/intermediates/mapping/release/minifyReleaseWithR8/mapping.txt']).find((m) => existsSync(join(root, m)));
+  if (mapping) {
+    const renamed = new Map();
+    const companions = [];
+    for (const m of readFileSync(join(root, mapping), 'utf8').matchAll(/^(\S+) -> (\S+):\s*$/gm)) {
+      renamed.set(m[1], m[2]);
+      if (m[1].endsWith('_MlKitCompanion')) companions.push(m[1].slice(0, -'_MlKitCompanion'.length));
+    }
+    for (const base of companions) {
+      const to = renamed.get(base);
+      if (to && to !== base) problems.push(`${mapping}: ${base} is renamed to ${to} in mapping.txt while ${base}_MlKitCompanion keeps its name (firebase-ai-ondevice looks it up by name, so typed device reads fail; keep its name)`);
+    }
+  }
   for (const a of archives) {
     const abs = join(root, a);
     if (!existsSync(abs)) { problems.push(`${a}: not built yet`); continue; }
@@ -132,6 +150,14 @@ if (want('android', existsSync(join(root, androidSrc)))) {
         if (DEBUG_PROVIDER.test(s)) problems.push(`${name}!${e.name}: holds the debug App Check provider`);
       }
       if (/resources\.(arsc|pb)$/.test(e.name) && (s.includes('default_web_client_id') || data.toString('utf16le').includes('default_web_client_id'))) clientId = true;
+    }
+    // A typed answer's class must keep its name next to its _MlKitCompanion (firebase-ai-ondevice looks it up by name).
+    const dexText = entries.filter((e) => /\.dex$/.test(e.name)).map((e) => ({ name: e.name, s: e.data().toString('latin1') }));
+    const all = dexText.map((d) => d.s).join('\0');
+    for (const { name: dn, s } of dexText) {
+      for (const base of new Set([...s.matchAll(/L([\w/$]+)_MlKitCompanion;/g)].map((x) => x[1]))) {
+        if (!all.includes(`L${base};`)) problems.push(`${name}!${dn}: holds ${base.replace(/\//g, '.')}_MlKitCompanion but not ${base.replace(/\//g, '.')} (R8 renamed it; firebase-ai-ondevice looks it up by name, so typed device reads fail; keep its name)`);
+      }
     }
     for (const { l, where } of named) {
       if (!entries.some((e) => e.name.endsWith(`/${l}`))) problems.push(`${sharedPath(l)}: read at run time (${where}) but not in ${name}`);

@@ -300,7 +300,8 @@ class HybridRouter(
     }
 
     private fun schemaRule(guard: SchemaGuard, file: String, text: String): String? {
-        val element = runCatching { Json.parseToJsonElement(text) }.getOrNull() ?: return "the answer must be JSON"
+        // A fence anywhere and a bare list for a one list schema are read (SchemaGuard.shape); the check still runs.
+        val element = guard.shape(file, text) ?: return "the answer must be JSON"
         val error = guard.check(file, element).errors.firstOrNull() ?: return null
         return "${error.path.ifEmpty { "/" }} ${error.message}"
     }

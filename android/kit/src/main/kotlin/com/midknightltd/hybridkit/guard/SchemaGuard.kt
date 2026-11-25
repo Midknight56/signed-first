@@ -64,6 +64,26 @@ class SchemaGuard(private val source: SchemaSource) {
         return GuardResult(errors)
     }
 
+    /**
+     * A model's answer text as JSON for [file] (AnswerJson): the JSON inside a ``` fence anywhere, and a bare list put
+     * into the schema's one list field. Null when it is not JSON. Check the result with [check] as before.
+     */
+    fun shape(file: String, text: String): JsonElement? = AnswerJson.parse(text, listField(file))
+
+    /** The one list field a bare list belongs in: the root is an object whose only property, or only required one, is a list. */
+    fun listField(file: String): String? {
+        val root = deref(Node(normalize(file), load(normalize(file))))
+        val s = root.schema as? JsonObject ?: return null
+        val type = (s["type"] as? JsonPrimitive)?.content
+        if (type != null && type != "object") return null
+        val props = s["properties"] as? JsonObject ?: return null
+        val lists = props.filter { (_, p) -> ((deref(Node(root.file, p)).schema as? JsonObject)?.get("type") as? JsonPrimitive)?.content == "array" }.keys
+        if (lists.size != 1) return null
+        val list = lists.first()
+        val req = (s["required"] as? JsonArray)?.map { (it as? JsonPrimitive)?.content } ?: emptyList()
+        return if (req.all { it == list } && (req.size == 1 || props.size == 1)) list else null
+    }
+
     /** Parses [json] first; text that is not JSON fails with the word "json". */
     fun checkText(file: String, json: String): GuardResult {
         val element = runCatching { Json.parseToJsonElement(json) }.getOrElse {

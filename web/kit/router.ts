@@ -1,5 +1,6 @@
 // Hybrid router: one model instance per feature, mode and cloud model; reports the side from the SDK answer.
 import { HybridError, classifyError, tooBigForQuota } from './errors';
+import { answerJson } from './answerJson';
 import type {
   AiBackend,
   AiModel,
@@ -136,13 +137,9 @@ export function createRouter(o: {
 
   function parse<T>(f: FeatureSpec, text: string): { value?: T; reason?: string; rule?: string } {
     if (f.output !== 'json') return {};
-    const body = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-    let value: unknown;
-    try {
-      value = JSON.parse(body);
-    } catch {
-      return { reason: 'not_json', rule: 'answer with JSON only' };
-    }
+    // A fence anywhere and a bare list for a one list schema are read (answerJson); the guard still checks the value.
+    const value = answerJson(text, o.guard!.modelSchema(f.schemaId!));
+    if (value === undefined) return { reason: 'not_json', rule: 'answer with JSON only' };
     const g = o.guard!.check(f.schemaId!, value);
     if (!g.ok) {
       const e = g.errors[0]!;
