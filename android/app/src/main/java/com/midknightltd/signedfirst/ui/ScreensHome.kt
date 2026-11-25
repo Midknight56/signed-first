@@ -196,6 +196,8 @@ fun JobEditScreen(
     var paste by remember { mutableStateOf("") }
     var splitting by remember { mutableStateOf(false) }
     var nothingFilled by remember { mutableStateOf(false) }
+    // The fields the phone's model filled from the pasted line; each says so, as on the web (jobs.tsx).
+    var filled by remember { mutableStateOf(emptySet<String>()) }
     var clientName by remember { mutableStateOf(existing?.clientName ?: "") }
     var siteAddress by remember { mutableStateOf(existing?.siteAddress ?: "") }
     var clientContact by remember { mutableStateOf(existing?.clientContact ?: "") }
@@ -242,10 +244,12 @@ fun JobEditScreen(
                             nothingFilled = true
                         } else {
                             val f = res.fields
-                            if (!f.name.isNullOrEmpty()) clientName = f.name
-                            if (!f.siteAddress.isNullOrEmpty()) siteAddress = f.siteAddress
+                            val now = mutableSetOf<String>()
+                            if (!f.name.isNullOrEmpty()) { clientName = f.name; now += "client" }
+                            if (!f.siteAddress.isNullOrEmpty()) { siteAddress = f.siteAddress; now += "site" }
                             val contact = f.phone ?: f.email
-                            if (!contact.isNullOrEmpty()) clientContact = contact
+                            if (!contact.isNullOrEmpty()) { clientContact = contact; now += "contact" }
+                            filled = now
                         }
                     }
                 }
@@ -264,6 +268,7 @@ fun JobEditScreen(
             limit = 80,
             tag = "clientName",
         )
+        if ("client" in filled) SourceChip(source = "ON_DEVICE", tag = "filled-client")
         SFField(
             label = S("jobEdit.site"),
             value = siteAddress,
@@ -271,6 +276,7 @@ fun JobEditScreen(
             limit = 120,
             tag = "siteAddress",
         )
+        if ("site" in filled) SourceChip(source = "ON_DEVICE", tag = "filled-site")
         SFField(
             label = S("jobEdit.contact"),
             value = clientContact,
@@ -278,6 +284,7 @@ fun JobEditScreen(
             limit = 80,
             tag = "clientContact",
         )
+        if ("contact" in filled) SourceChip(source = "ON_DEVICE", tag = "filled-contact")
         SFMoneyField(
             label = S("jobEdit.contract"),
             cents = contractCents,
