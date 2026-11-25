@@ -1,5 +1,6 @@
 package com.midknightltd.signedfirst.logic
 
+import com.midknightltd.hybridkit.text.plainAnswer
 import com.midknightltd.hybridkit.guard.SchemaGuard
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -158,8 +159,11 @@ fun daysInAsk(ask: String): Long {
     return minOf(MAX_DAYS, total)
 }
 
+/** A model's words as plain text (kit plainAnswer), never empty because only marks were left. */
+private fun plain(s: String): String = plainAnswer(s).trim().ifEmpty { s }
+
 private fun buildMaterial(m: JsonObject, book: List<PriceItem>, currency: Currency): Material? {
-    val name = m["name"]?.jsonPrimitive?.content ?: ""
+    val name = plain(m["name"]?.jsonPrimitive?.content ?: "")
     val qtyStr = m["qty"]?.jsonPrimitive?.content ?: return null
     val qtyMilli = parseQtyMilli(qtyStr) ?: return null
     val unit = m["unit"]?.jsonPrimitive?.content ?: "each"
@@ -253,7 +257,8 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
 
     for ((index, itemElem) in cleanedLines.withIndex()) {
         val item = itemElem as? JsonObject ?: continue
-        val work = item["work"]?.jsonPrimitive?.content ?: ""
+        // The model's own words come in as plain text (a phone model writes markdown); the client's quoted words stay.
+        val work = plain(item["work"]?.jsonPrimitive?.content ?: "")
         val source = item["source"]?.jsonPrimitive?.content ?: ""
         val trade = item["trade"]?.jsonPrimitive?.content ?: ""
         val unit = item["unit"]?.jsonPrimitive?.content ?: "each"
@@ -385,7 +390,7 @@ fun checkSecondReader(raw: String, ctx: ReaderContext): ReaderResult {
 
     for (itemElem in (parsed["missed"] as JsonArray)) {
         val itemObj = itemElem as? JsonObject ?: continue
-        val itemStr = itemObj["item"]?.jsonPrimitive?.content ?: ""
+        val itemStr = plain(itemObj["item"]?.jsonPrimitive?.content ?: "")
         val quoteStr = itemObj["quote"]?.jsonPrimitive?.content ?: ""
 
         if (!quoteOk(ctx.askScrubbed, quoteStr)) {
@@ -507,7 +512,7 @@ fun checkClientFields(raw: String, line: String): ClientFieldsResult {
 }
 
 fun checkIntro(raw: String): IntroCheckResult {
-    val text = raw.trim()
+    val text = plain(raw.trim())
     return IntroCheckResult(ok = introOk(text), text = text)
 }
 
