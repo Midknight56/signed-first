@@ -3,7 +3,7 @@
 // (Chrome on Android goes up to 200% text; the app sets its sizes in px, so each element's own size is doubled, as
 // that setting does). A screen with a text field gets the keyboard: the field is focused and the screen is 308 px
 // high (568 less a 260 px keyboard). Each control that shows is scrolled to, and must then sit inside the screen with
-// nothing on top of it. The page must not scroll sideways.
+// nothing on top of it. The page must not scroll sideways, and no word may break inside itself.
 //
 // Usage: node web/tests/e2e/reach-320.mjs [--only <route name>] [--no-build]   (or npm --prefix web run reach320)
 // tools/dev/fit.mjs keeps its own sizes (320 and 360 with text 1.3, the Android FitTest scale); this one is the 200%
@@ -43,6 +43,26 @@ async function reach(page) {
       }
       const what = widest ? `${widest.tagName.toLowerCase()}${widest.className ? `.${String(widest.className).trim().split(/\s+/).join('.')}` : ''} "${(widest.textContent || '').trim().slice(0, 40)}"` : 'unknown';
       out.push(`page scrolls sideways: ${doc.scrollWidth} px wide on a ${doc.clientWidth} px screen, from ${what}`);
+    }
+    // No word breaks inside itself: every word that shows sits on one line. Long codes (a record hash, an address of 25 or
+    // more letters) may wrap; words are also split at hyphens and slashes, where a break is right.
+    {
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const seen = new Set();
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const host = n.parentElement;
+        if (!host || host.closest('[inert], [aria-hidden=true], .print-only, script, style, option, select, textarea, .sr-only')) continue;
+        const cs = getComputedStyle(host);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || !host.getClientRects().length) continue;
+        for (const m of n.textContent.matchAll(/[^\s\-\/]+/g)) {
+          if (m[0].length < 2 || m[0].length > 24) continue;
+          const range = document.createRange();
+          range.setStart(n, m.index);
+          range.setEnd(n, m.index + m[0].length);
+          const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+          if (tops.size > 1 && !seen.has(m[0])) { seen.add(m[0]); out.push(`word breaks inside itself: "${m[0]}"`); }
+        }
+      }
     }
     // A chip wraps as a whole item: its words break across lines only when the chip is wider than a whole line of its card (board).
     for (const chip of document.querySelectorAll('.chip, .pill')) {
