@@ -273,6 +273,8 @@ canvas.ink { color: var(--text); }
 }
 
 /* A select draws the kit's down arrow in place of the browser's (kit d5b6f30). */
-.select-wrap { position: relative; display: block; }
-.select-wrap > select { appearance: none; width: 100%; padding-right: calc(var(--sp-xl) * 2); }
-.select-wrap > .icon { position: absolute; right: var(--sp-m); top: 50%; transform: translateY(-50%); pointer-events: none; }
+.select-wrap { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
+.select-wrap > select { appearance: none; width: 100%; padding-right: calc(var(--sp-xl) * 2); grid-area: 1 / 1; }
+.select-wrap > .icon { grid-area: 1 / 1 / 2 / 2; position: absolute; right: var(--sp-m); top: 50%; transform: translateY(-50%); pointer-events: none; }
+/* The whole of a choice too long for its box. */
+.select-whole[data-select-whole] { grid-area: 2 / 1; overflow-wrap: anywhere; }
