@@ -1,5 +1,9 @@
 package com.midknightltd.signedfirst.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.draw.clip
@@ -268,6 +272,24 @@ fun BottomBar(
     }
 }
 
+/** Where the screen's main button goes while the keyboard is up; null: it stays in its place in the page. */
+private val LocalKeyboardSlot = androidx.compose.runtime.compositionLocalOf<androidx.compose.runtime.MutableState<(@Composable () -> Unit)?>?> { null }
+
+/**
+ * The screen's main button: in its place in the page; while the keyboard is up, pinned just above it instead, so the
+ * person sees it without closing the keyboard or scrolling.
+ */
+@Composable
+fun KeyboardPinned(content: @Composable () -> Unit) {
+    val slot = LocalKeyboardSlot.current
+    if (slot == null) {
+        content()
+    } else {
+        androidx.compose.runtime.SideEffect { slot.value = content }
+        androidx.compose.runtime.DisposableEffect(slot) { onDispose { slot.value = null } }
+    }
+}
+
 @Composable
 fun ScreenScaffold(
     title: String,
@@ -333,6 +355,11 @@ fun ScreenScaffold(
             scrollMod = scrollMod.verticalScroll(rememberScrollState())
         }
 
+        // At a normal text size with the keyboard up, the screen's main button leaves the page for the place above the keyboard.
+        val keyboardUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val slot = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
+        val pinning = keyboardUp && !bigText()
+
         Box(scrollMod.testTag("page-scroll")) {
             Column(Modifier.fillMaxWidth()) {
                 if (barScrolls) topBar()
@@ -342,13 +369,21 @@ fun ScreenScaffold(
                         .padding(Tokens.edge),
                     verticalArrangement = Arrangement.spacedBy(Tokens.gap),
                 ) {
-                    content()
+                    androidx.compose.runtime.CompositionLocalProvider(LocalKeyboardSlot provides (if (pinning) slot else null)) { content() }
                 }
                 if (barScrolls) actionBar()
             }
         }
 
         if (!barScrolls) actionBar()
+
+        val main = slot.value
+        if (pinning && main != null) {
+            Column(Modifier.fillMaxWidth().background(Tokens.sheet).testTag("keyboard-action")) {
+                Spacer(Modifier.fillMaxWidth().height(Tokens.outline).background(Tokens.rule))
+                Column(Modifier.fillMaxWidth().padding(horizontal = Tokens.edge, vertical = Tokens.gap)) { main() }
+            }
+        }
 
         if (currentTab != null && onTab != null) {
             BottomBar(currentTab = currentTab, onTab = onTab)

@@ -622,28 +622,30 @@ fun AskScreen(
             ErrorLine(error!!)
         }
 
-        PaperButton(
-            text = S("ask.draft"),
-            onClick = {
-                if (askText.trim().isEmpty()) {
-                    error = S("line.err.work")
-                    return@PaperButton
-                }
-                busy = true
-                val draft = core.makeDraft(job, askText.trim())
-                if (draft != null) {
-                    extraSpan?.end("success")
-                    core.draftExtra(draft.id)
-                    onDraftDone(draft.id)
-                } else {
-                    error = S("card.failed")
-                }
-                busy = false
-            },
-            enabled = !busy && askText.trim().length >= 8,
-            fullWidth = true,
-            tag = "ask-draft",
-        )
+        KeyboardPinned {
+            PaperButton(
+                text = S("ask.draft"),
+                onClick = {
+                    if (askText.trim().isEmpty()) {
+                        error = S("line.err.work")
+                        return@PaperButton
+                    }
+                    busy = true
+                    val draft = core.makeDraft(job, askText.trim())
+                    if (draft != null) {
+                        extraSpan?.end("success")
+                        core.draftExtra(draft.id)
+                        onDraftDone(draft.id)
+                    } else {
+                        error = S("card.failed")
+                    }
+                    busy = false
+                },
+                enabled = !busy && askText.trim().length >= 8,
+                fullWidth = true,
+                tag = "ask-draft",
+            )
+        }
         if (askText.trim().length < 8) ErrorLine(S("ask.offReason"))
 
         PaperButton(

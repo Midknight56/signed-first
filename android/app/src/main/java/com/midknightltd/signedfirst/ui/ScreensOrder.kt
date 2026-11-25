@@ -663,69 +663,71 @@ fun LineEditScreen(
             tag = "line-addMaterial",
         )
 
-        PaperButton(
-            text = S("common.done"),
-            onClick = {
-                val e = mutableMapOf<String, String>()
-                val q = com.midknightltd.signedfirst.logic.parseQtyMilli(qty)
-                if (work.isBlank()) e["work"] = S("line.err.work")
-                if (q == null) e["qty"] = S("line.err.qty")
-                if (h * 60L + m > 6000L) e["hours"] = S("line.err.hours")
-                val materials = mats.mapIndexed { i, x ->
-                    val price = if (x.clientSupplies || x.priceFrom == "book") x.unitPriceCents else Fmt.parseCents(x.priceText)
-                    if (!x.clientSupplies && x.priceFrom != "book" && x.priceText.isNotBlank() && price == null) e["m$i"] = S("line.err.price")
-                    Material(
-                        name = x.name.trim().ifEmpty { S("line.materialName") },
-                        qtyMilli = com.midknightltd.signedfirst.logic.parseQtyMilli(x.qtyText) ?: 1000L,
-                        unit = x.unit,
-                        clientSupplies = x.clientSupplies,
-                        itemId = x.itemId,
-                        unitPriceCents = if (x.clientSupplies) null else price,
-                        priceFrom = when {
-                            x.clientSupplies -> "client"
-                            x.priceFrom == "book" -> "book"
-                            price != null -> "typed"
-                            else -> "none"
-                        },
-                    )
-                }
-                errs = e
-                if (e.isNotEmpty()) return@PaperButton
-                val savedIds = mutableMapOf<Int, String>()
-                mats.forEachIndexed { i, x ->
-                    val price = Fmt.parseCents(x.priceText)
-                    if (x.save && !x.clientSupplies && x.priceFrom != "book" && price != null) {
-                        val id = "m-${java.lang.Long.toString(core.env.clock.nowMs(), 36)}-$i"
-                        core.savePriceItem(com.midknightltd.signedfirst.data.PriceBookRecord(id = id, kind = "material", currency = cur, name = x.name.trim(), unit = x.unit, unitPriceCents = price, confirmed = true))
-                        savedIds[i] = id
+        KeyboardPinned {
+            PaperButton(
+                text = S("common.done"),
+                onClick = {
+                    val e = mutableMapOf<String, String>()
+                    val q = com.midknightltd.signedfirst.logic.parseQtyMilli(qty)
+                    if (work.isBlank()) e["work"] = S("line.err.work")
+                    if (q == null) e["qty"] = S("line.err.qty")
+                    if (h * 60L + m > 6000L) e["hours"] = S("line.err.hours")
+                    val materials = mats.mapIndexed { i, x ->
+                        val price = if (x.clientSupplies || x.priceFrom == "book") x.unitPriceCents else Fmt.parseCents(x.priceText)
+                        if (!x.clientSupplies && x.priceFrom != "book" && x.priceText.isNotBlank() && price == null) e["m$i"] = S("line.err.price")
+                        Material(
+                            name = x.name.trim().ifEmpty { S("line.materialName") },
+                            qtyMilli = com.midknightltd.signedfirst.logic.parseQtyMilli(x.qtyText) ?: 1000L,
+                            unit = x.unit,
+                            clientSupplies = x.clientSupplies,
+                            itemId = x.itemId,
+                            unitPriceCents = if (x.clientSupplies) null else price,
+                            priceFrom = when {
+                                x.clientSupplies -> "client"
+                                x.priceFrom == "book" -> "book"
+                                price != null -> "typed"
+                                else -> "none"
+                            },
+                        )
                     }
-                }
-                val taskItem = task?.let { workspace.book[it] }
-                val taken = order.lines.map { it.id }.toSet()
-                var n = order.lines.size + 1
-                while ("l$n" in taken) n++
-                val base = Line(
-                    id = existing?.id ?: "l$n",
-                    work = work.trim().take(120),
-                    source = existing?.source ?: "",
-                    trade = trade,
-                    qtyMilli = q!!,
-                    unit = unit,
-                    credit = credit,
-                    taskItemId = task,
-                    minutes = if (hoursSet) h * 60L + m else null,
-                    minutesFrom = if (hoursSet) (from ?: "typed") else null,
-                    bundledUnitCents = taskItem?.unitPriceCents ?: 0L,
-                    materials = materials.mapIndexed { i, mm -> savedIds[i]?.let { mm.copy(itemId = it) } ?: mm },
-                )
-                val lines = if (existing != null) order.lines.map { if (it.id == base.id) base else it } else order.lines + base
-                core.saveOrder(order.copy(lines = lines))
-                lineSpan?.end("success")
-                onDone()
-            },
-            fullWidth = true,
-            tag = "line-done",
-        )
+                    errs = e
+                    if (e.isNotEmpty()) return@PaperButton
+                    val savedIds = mutableMapOf<Int, String>()
+                    mats.forEachIndexed { i, x ->
+                        val price = Fmt.parseCents(x.priceText)
+                        if (x.save && !x.clientSupplies && x.priceFrom != "book" && price != null) {
+                            val id = "m-${java.lang.Long.toString(core.env.clock.nowMs(), 36)}-$i"
+                            core.savePriceItem(com.midknightltd.signedfirst.data.PriceBookRecord(id = id, kind = "material", currency = cur, name = x.name.trim(), unit = x.unit, unitPriceCents = price, confirmed = true))
+                            savedIds[i] = id
+                        }
+                    }
+                    val taskItem = task?.let { workspace.book[it] }
+                    val taken = order.lines.map { it.id }.toSet()
+                    var n = order.lines.size + 1
+                    while ("l$n" in taken) n++
+                    val base = Line(
+                        id = existing?.id ?: "l$n",
+                        work = work.trim().take(120),
+                        source = existing?.source ?: "",
+                        trade = trade,
+                        qtyMilli = q!!,
+                        unit = unit,
+                        credit = credit,
+                        taskItemId = task,
+                        minutes = if (hoursSet) h * 60L + m else null,
+                        minutesFrom = if (hoursSet) (from ?: "typed") else null,
+                        bundledUnitCents = taskItem?.unitPriceCents ?: 0L,
+                        materials = materials.mapIndexed { i, mm -> savedIds[i]?.let { mm.copy(itemId = it) } ?: mm },
+                    )
+                    val lines = if (existing != null) order.lines.map { if (it.id == base.id) base else it } else order.lines + base
+                    core.saveOrder(order.copy(lines = lines))
+                    lineSpan?.end("success")
+                    onDone()
+                },
+                fullWidth = true,
+                tag = "line-done",
+            )
+        }
 
         if (existing != null) {
             PaperButton(text = S("line.delete"), onClick = { askDelete = true }, kind = PaperButtonKind.Danger, fullWidth = true, tag = "line-delete")
