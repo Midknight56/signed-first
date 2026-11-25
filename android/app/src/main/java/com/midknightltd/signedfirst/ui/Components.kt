@@ -964,7 +964,8 @@ fun SignaturePad(
             }
         }
         if (live && strokes.isEmpty()) {
-            Text(S("sign.here"), style = Type.title.copy(color = Tokens.rule))
+            // Words, so the hint colour (5.1 to 1), not the rule blue a line is drawn in (2.1 to 1).
+            Text(S("sign.here"), style = Type.title.copy(color = Tokens.placeholder))
         }
     }
 }
