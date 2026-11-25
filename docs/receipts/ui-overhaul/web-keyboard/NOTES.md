@@ -9,3 +9,7 @@ Test: `web/tests/e2e/keyboard-320.spec.ts`.
 
 No change to the app. Control (in the same test file): with the top bar and tab bar forced to stay on screen, 5 of 6
 screens fail, the tab bar over the field.
+
+Seen in the same run and fixed (red first in reach-320): the two rows of choices (price item kind, What goes up lists) put
+their words 1 to 6 px from the button's side at 200% text, and What goes up marked no chosen list. Picture:
+`choice-rows.png`.
