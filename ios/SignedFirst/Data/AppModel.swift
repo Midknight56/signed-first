@@ -160,7 +160,7 @@ final class AppModel {
     events = EventTable(url: sharedURL.appending(path: "tables/events.json"))
     config = KitConfig(defaults: kitDefaults, allowList: Set(rules.allowList), source: source, store: UserDefaultsStore(defaults, prefix: "signedfirst."))
     let be = self.backend
-    gate = ModelGate(read: { be.deviceAvailability() })
+    gate = ModelGate(read: { await be.deviceAvailability() }, initial: be.knownAvailability)
     gateState = gate.state
     prefs = Preferences(deviceId: Ids.make())
     reload()
@@ -189,6 +189,7 @@ final class AppModel {
         await self?.syncNow()
       }
     }
+    Task { await refreshGate() }
   }
 
   // MARK: Loading
@@ -233,7 +234,7 @@ final class AppModel {
     }
   }
 
-  func refreshGate() { gateState = gate.state }
+  func refreshGate() async { gateState = await gate.check() }
 
   var firstRunDone: Bool { business != nil }
 

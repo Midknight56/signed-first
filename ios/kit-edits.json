@@ -1,39 +1,19 @@
 {
   "edits": [
     {
-      "path": "ios/Kit/README.md",
-      "sha256": "00f793de08e607d7420d7c46237c305c2886603926cee12dad9f80070b2cda68",
-      "why": "README text written by a newer tools/vendor-ios.sh than the one at ios/Kit/KIT_COMMIT."
-    },
-    {
-      "path": "ios/Kit/Sources/HybridKit/CloudQueue.swift",
-      "sha256": "1eb22456b301edb687899a2f8fd7dc3db7f2310d56a7ac5126ab4666d8fc7dc0",
-      "why": "Kit file from kit 9e1be2e, copied in ahead of ios/Kit/KIT_COMMIT. A copy at kit 9e1be2e or newer makes this entry unneeded."
-    },
-    {
       "path": "ios/Kit/Sources/HybridKit/Core.swift",
-      "sha256": "3fbd17785185d1cc127133ee508bba75c527aea34a49f45bccbbe8af6ef9237a",
+      "sha256": "532d93dc4017f34b1d56be1331f299ba3ee9014c9e221f20e43ec5e814e8cd8c",
       "why": "App edit: FeatureSpec.answerSchema, the cloud answer schema for a JSON answer read as text."
     },
     {
-      "path": "ios/Kit/Sources/HybridKit/FreshInstall.swift",
-      "sha256": "19389dccf625cbc19ea013d44dc24f60de0820bd7e1a6f038fe41bc4aebba362",
-      "why": "App edit: a fresh install signs out the anonymous user the keychain kept, so no sync clash shows on first start."
-    },
-    {
       "path": "ios/Kit/Sources/HybridKit/HybridRouter.swift",
-      "sha256": "1818df043f893b8af29d22338429cf6899be0a640311910aa1138fa5ac3e3ad5",
-      "why": "App edit: a slow cloud model steps down to the next model like a busy one, and the request carries the answer schema."
+      "sha256": "9330819935fdb1749e6a8852f2cc7ff8e668f91539b6bc1cce9715d06b385692",
+      "why": "App edit: the request carries the answer schema."
     },
     {
       "path": "ios/Kit/Sources/HybridKit/ModelBackend.swift",
-      "sha256": "7949d6746a6ebd04abffcc0281962f435b9b4440f63eab3cebb807053a6dc50d",
+      "sha256": "f51c5a622d1f342fadcada5f8d1359559c5ed0feb2d4b0c55e47e510f3fe6961",
       "why": "App edit: ModelRequest.answerSchema carries the cloud answer schema to the backend."
-    },
-    {
-      "path": "ios/Kit/Sources/HybridKit/PlainAnswer.swift",
-      "sha256": "9c5caf780d08fedf421403e01b97727622c2fdb693c3bfe512c446143cfee888",
-      "why": "Kit file from kit c4e9530, copied in ahead of ios/Kit/KIT_COMMIT. A copy at kit c4e9530 or newer makes this entry unneeded."
     },
     {
       "path": "ios/Kit/Sources/HybridKitFirebase/AnswerSchema.swift",
@@ -42,18 +22,8 @@
     },
     {
       "path": "ios/Kit/Sources/HybridKitFirebase/FirebaseBackend.swift",
-      "sha256": "b8dc96a13fe345e01caf24f1b8ae71319f5b5d1e2ee46b2a71ec38d2a69c508e",
+      "sha256": "19d99b90d65a2c7ca2b0b6199b4f52d9d241828f504ad4205fdf5e9f15438c0b",
       "why": "App edit: the cloud config asks for JSON in the answer schema shape."
-    },
-    {
-      "path": "ios/Kit/Sources/HybridKitFirebase/FirebaseBase.swift",
-      "sha256": "ee7518708b4b4342541ced3904055a4bad9bb5c12c7bf49fb9a9834eab434c6a",
-      "why": "Kit file from kit 012d8b2, copied in ahead of ios/Kit/KIT_COMMIT. A copy at kit 012d8b2 or newer makes this entry unneeded."
-    },
-    {
-      "path": "ios/Kit/tools/copy-firebase-config.sh",
-      "sha256": "551b4c2a303f7f078338e94663b21a00da7d1130e22c9e96b826e71f4fe859e4",
-      "why": "Kit file from kit ace9cad, copied in ahead of ios/Kit/KIT_COMMIT. A copy at kit ace9cad or newer makes this entry unneeded."
     }
   ]
 }

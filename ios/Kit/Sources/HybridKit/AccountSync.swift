@@ -183,10 +183,13 @@ public enum SyncRecord {
 public struct SyncCollection: Sendable, Equatable {
   public var name: String
   public var children: [String]
+  /// One level more: the collections under each record of a child collection (an app table's `parent`).
+  public var nested: [String: [String]]
 
-  public init(_ name: String, children: [String] = []) {
+  public init(_ name: String, children: [String] = [], nested: [String: [String]] = [:]) {
     self.name = name
     self.children = children
+    self.nested = nested
   }
 }
 
@@ -213,6 +216,9 @@ public actor AccountSync {
   private let signal: any SignalSource
   private let syncOn: @Sendable () -> Bool
   private let newId: @Sendable () -> String
+  /// The app's collections table. With it every path and cloud body is checked as web and Android check them; without
+  /// it (apps that name their own collections) the paths are the app's to choose.
+  private let table: SyncTable?
   private var running = false
 
   /// `schemas` maps each record kind to its guard; a kind with no guard is refused, so nothing unchecked goes up.
@@ -222,8 +228,10 @@ public actor AccountSync {
     schemas: [String: SchemaGuard],
     signal: any SignalSource,
     syncOn: @escaping @Sendable () -> Bool,
-    newId: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }
+    newId: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() },
+    table: SyncTable? = nil
   ) {
+    self.table = table
     self.remote = remote
     self.journal = journal
     self.schemas = schemas
@@ -276,7 +284,16 @@ public actor AccountSync {
         held.insert(change.path)
         continue
       }
-      if let after = change.after {
+      if let table, let reason = table.refusal(change.path, table.cloudBody(change.path, change.after)) {
+        change.state = .refused
+        change.reason = reason
+        try await journal.update(change)
+        heldSelf.insert(change.path)
+        report.invalid += 1
+        continue
+      }
+      let body = table?.cloudBody(change.path, change.after) ?? change.after
+      if let after = body {
         guard let guardOf = schemas[change.kind] else {
           change.state = .refused
           change.reason = "no schema for \(change.kind)"
@@ -296,7 +313,7 @@ public actor AccountSync {
       }
       let full = "users/\(uid)/\(change.path)"
       let out: RemoteWrite
-      if let after = change.after {
+      if let after = body {
         out = await remote.write(full, after)
       } else {
         out = await remote.delete(full)
@@ -316,10 +333,10 @@ public actor AccountSync {
           report.offline = true
           return report
         }
-        if SyncRecord.same(cloud, change.after) {
+        if SyncRecord.same(cloud, body) {
           try await journal.remove(id: change.id)
           report.same += 1
-        } else if let cloud, let after = change.after, !Self.isNextOf(after, cloud) {
+        } else if let cloud, let after = body, !Self.isNextOf(after, cloud) {
           change.state = .conflict
           change.reason = "conflict"
           try await journal.update(change)
@@ -354,12 +371,29 @@ public actor AccountSync {
         out["\(c.name)/\(doc.id)"] = doc.data
         for child in c.children {
           for kid in try await remote.documents("users/\(uid)/\(c.name)/\(doc.id)/\(child)") {
-            out["\(c.name)/\(doc.id)/\(child)/\(kid.id)"] = kid.data
+            let path = "\(c.name)/\(doc.id)/\(child)/\(kid.id)"
+            out[path] = kid.data
+            for grand in c.nested[child] ?? [] {
+              for row in try await remote.documents("users/\(uid)/\(path)/\(grand)") {
+                out["\(path)/\(grand)/\(row.id)"] = row.data
+              }
+            }
           }
         }
       }
     }
-    return out
+    guard let table else { return out }
+    return out.filter { accepts($0.key, $0.value, table) }
+  }
+
+  /// A cloud record the table and its schema accept. A refused one stays in the account and never reaches the phone.
+  private func accepts(_ path: String, _ record: JSONValue, _ table: SyncTable) -> Bool {
+    guard table.refusal(path, record) == nil, let target = table.target(path) else { return false }
+    switch target {
+    case .job: return true
+    case .workspace: return schemas["workspace"].map { $0.validate(record).isEmpty } ?? true
+    case let .app(collection, _): return schemas[collection].map { $0.validate(record).isEmpty } ?? false
+    }
   }
 
   /// Delete my data, the account part, in the order web and Android use: the deletion marker first (after it the rules
@@ -384,6 +418,15 @@ public actor AccountSync {
               let kids = try await remote.documents(sub)
               if kids.isEmpty { break }
               for kid in kids {
+                // Nested rows go before their parent, so no row is ever left under a deleted one.
+                for grand in c.nested[child] ?? [] {
+                  let rows = "\(sub)/\(kid.id)/\(grand)"
+                  while true {
+                    let left = try await remote.documents(rows)
+                    if left.isEmpty { break }
+                    for row in left where await remote.delete("\(rows)/\(row.id)") != .ok { return false }
+                  }
+                }
                 if await remote.delete("\(sub)/\(kid.id)") != .ok { return false }
               }
             }

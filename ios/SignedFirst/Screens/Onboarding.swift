@@ -187,9 +187,11 @@ struct ModelGateScreen: View {
       if state != .ready && state != .missing(.appleIntelligenceOff) {
         Button(T("common.tryAgain")) {
           stillNone = false
-          app.refreshGate()
-          stillNone = app.gateState != .ready
-          if stillNone { UIAccessibility.post(notification: .announcement, argument: T("gate.stillNone")) }
+          Task {
+            await app.refreshGate()
+            stillNone = app.gateState != .ready
+            if stillNone { UIAccessibility.post(notification: .announcement, argument: T("gate.stillNone")) }
+          }
         }.buttonStyle(.paper(.secondary, full: true))
         if stillNone && state != .ready {
           Text(T("gate.stillNone")).font(Tokens.body).foregroundStyle(Tokens.inkSoft).accessibilityIdentifier("gate.still_none")

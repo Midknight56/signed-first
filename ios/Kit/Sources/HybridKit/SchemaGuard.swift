@@ -17,7 +17,7 @@ public struct SchemaGuard: Sendable {
     "type", "properties", "required", "additionalProperties", "enum", "const",
     "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
     "minLength", "maxLength", "pattern", "minItems", "maxItems", "uniqueItems", "items",
-    "$ref", "$defs", "anyOf", "oneOf", "allOf",
+    "$ref", "$defs", "anyOf", "oneOf", "allOf", "not", "if", "then", "else",
     "$schema", "$id", "$comment", "title", "description", "default", "examples", "format", "nullable",
   ]
 
@@ -83,7 +83,8 @@ public struct SchemaGuard: Sendable {
       }
       if !knownKeywords.contains(key) { found.append("\(path)/\(key)") }
       switch key {
-      case "items", "additionalProperties": found += unknownKeywords(in: sub, path: "\(path)/\(key)")
+      case "items", "additionalProperties", "not", "if", "then", "else":
+        found += unknownKeywords(in: sub, path: "\(path)/\(key)")
       case "anyOf", "oneOf", "allOf":
         for (i, child) in (sub.arrayValue ?? []).enumerated() {
           found += unknownKeywords(in: child, path: "\(path)/\(key)/\(i)")
@@ -146,6 +147,15 @@ public struct SchemaGuard: Sendable {
       }
       if !passes { issues.append(SchemaIssue(path: path, message: "matches none of anyOf")) }
     }
+    if let not = s["not"], passes(value, not, root, path) {
+      issues.append(SchemaIssue(path: path, message: "matches the not schema"))
+    }
+    // if/then/else: the value is checked against then when it fits if, else against else.
+    if let condition = s["if"] {
+      if let branch = passes(value, condition, root, path) ? s["then"] : s["else"] {
+        check(value, against: branch, root: root, path: path, issues: &issues)
+      }
+    }
     if let one = s["oneOf"]?.arrayValue {
       let count = one.filter { sub in
         var local: [SchemaIssue] = []
@@ -154,6 +164,12 @@ public struct SchemaGuard: Sendable {
       }.count
       if count != 1 { issues.append(SchemaIssue(path: path, message: "matches \(count) of oneOf, needs exactly 1")) }
     }
+  }
+
+  private func passes(_ value: JSONValue, _ schema: JSONValue, _ root: JSONValue, _ path: String) -> Bool {
+    var local: [SchemaIssue] = []
+    check(value, against: schema, root: root, path: path, issues: &local)
+    return local.isEmpty
   }
 
   private func checkNumber(_ n: Double, _ s: [String: JSONValue], _ path: String, _ issues: inout [SchemaIssue]) {

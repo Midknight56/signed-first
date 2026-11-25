@@ -109,6 +109,7 @@ targets:
     platform: iOS
     sources:
       - path: SignedFirstUITests
+      - path: Kit/UITestSupport/WindowScreenshot.swift
     dependencies:
       - target: SignedFirst
       - package: HybridKit

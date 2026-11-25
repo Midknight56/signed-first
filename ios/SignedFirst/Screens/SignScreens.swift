@@ -216,6 +216,7 @@ struct SignScreen: View {
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .scrollDismissesKeyboard(.interactively)
+    .modifier(WindowControlClearance())
     .background(Tokens.paper)
     .onAppear { if name.isEmpty { name = core.clientName } }
     .trackSpan("sign", $span)
@@ -331,6 +332,7 @@ struct SignedScreen: View {
         }
         .padding(Tokens.edge)
       }
+      .modifier(WindowControlClearance())
       .background(Tokens.paper)
       .sheet(isPresented: $sharing) { ShareSheet(items: shareURL) }
       .onAppear {

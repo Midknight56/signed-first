@@ -9,7 +9,9 @@ public struct NoModelBackend: ModelBackend {
 
   public init() {}
 
-  public func deviceAvailability() -> DeviceAvailability { .unknown(Self.reason) }
+  public func deviceAvailability() async -> DeviceAvailability { .unknown(Self.reason) }
+
+  public var knownAvailability: DeviceAvailability? { .unknown(Self.reason) }
 
   public func respond(_ request: ModelRequest) async throws -> RawAnswer {
     throw HybridError(.deviceMissing, Self.reason)

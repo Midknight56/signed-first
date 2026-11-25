@@ -46,7 +46,7 @@ extension AppModel {
       default: .available
       }
       fake?.setAvailability(state)
-      refreshGate()
+      Task { await refreshGate() }
     }
     if Launch.has("-offline") { setOffline(true) }
     // `-standing scope_draft,clause_cards`: an adult with those standing yeses, for the Settings, Models off switches.

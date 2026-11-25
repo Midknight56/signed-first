@@ -90,8 +90,15 @@ public struct RawAnswer: Sendable, Equatable {
 }
 
 /// The one seam between the kit and Firebase. The app uses `FirebaseBackend`; tests use `FakeBackend`.
+public extension ModelBackend {
+  var knownAvailability: DeviceAvailability? { nil }
+}
+
 public protocol ModelBackend: Sendable {
-  func deviceAvailability() -> DeviceAvailability
+  /// The on device model's state now. The gate bounds this read with its time limit.
+  func deviceAvailability() async -> DeviceAvailability
+  /// A state known without waiting, shown before the first check finishes. Nil when only a check can tell.
+  var knownAvailability: DeviceAvailability? { get }
   func respond(_ request: ModelRequest) async throws -> RawAnswer
   func respond<T: Generable>(_ request: ModelRequest, generating type: T.Type) async throws -> (T, RawAnswer)
   /// Refreshes the App Check token and the sign in. Called once after a 401 or 403.

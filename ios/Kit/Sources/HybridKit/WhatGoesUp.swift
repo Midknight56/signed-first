@@ -35,15 +35,18 @@ public struct DenyList: Sendable {
   public struct Rule: Sendable {
     public var name: String
     public var pattern: String
+    /// Patterns that take a whole candidate out (a flight number that looks like a booking code).
+    public var allow: [String]
 
-    public init(name: String, pattern: String) {
+    public init(name: String, pattern: String, allow: [String] = []) {
       self.name = name
       self.pattern = pattern
+      self.allow = allow
     }
   }
 
   public var rules: [Rule]
-  /// Exact values that must never leave the device, compared without case.
+  /// The person's own values that must never leave the device, matched by the shared value rules.
   public var values: [String: String]
 
   public init(rules: [Rule] = [], values: [String: String] = [:]) {
@@ -51,27 +54,19 @@ public struct DenyList: Sendable {
     self.values = values
   }
 
-  /// Lower case letters and digits only, so "Dana  Reyes," matches "dana reyes" and "902 579-1492" matches
-  /// "9025791492" (the web kit's `findPersonal`: case, space and punctuation blind).
-  static func fold(_ text: String) -> String {
-    String(text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
-  }
-
   /// The names of the rules and values found in the payload's text. Empty means it may be sent.
   public func violations(in payload: CloudPayload) -> [String] {
     let text = payload.text
     var found: [String] = []
     for rule in rules {
-      guard let regex = try? NSRegularExpression(pattern: rule.pattern, options: [.caseInsensitive]) else {
+      guard let regex = try? PersonalMatch.code(rule.pattern), let allow = try? rule.allow.map(PersonalMatch.allow) else {
         found.append("\(rule.name) (pattern does not compile)")
         continue
       }
-      if regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil { found.append(rule.name) }
+      if PersonalMatch.finds(regex, allow: allow, in: text) { found.append(rule.name) }
     }
-    let folded = Self.fold(text)
-    for (name, value) in values.sorted(by: { $0.key < $1.key }) {
-      let needle = Self.fold(value)
-      if !needle.isEmpty, folded.contains(needle) { found.append(name) }
+    for (name, value) in values.sorted(by: { $0.key < $1.key }) where PersonalMatch.contains(value, in: text) {
+      found.append(name)
     }
     return found
   }
@@ -89,7 +84,7 @@ public actor WhatGoesUp {
   }
 
   private let store: any KeyValueStore
-  private let denyList: DenyList
+  private var denyList: DenyList
   private(set) public var log: [CloudPayload] = []
   private(set) public var bytesSent = 0
 
@@ -145,6 +140,11 @@ public actor WhatGoesUp {
   /// A feature whose yes is given for each payload never stores a standing yes.
   public func setSkipSheet(_ skip: Bool, feature: String) {
     store.set(skip && canRemember(feature: feature), for: "skipSheet.\(feature)")
+  }
+
+  /// Replaces the person's values; the next check reads them.
+  public func setValues(_ values: [String: String]) {
+    denyList.values = values
   }
 
   /// Checks the payload against the deny list. Throws when a personal field would go up.

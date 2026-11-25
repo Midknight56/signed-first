@@ -20,6 +20,13 @@ public final class FakeAccountRemote: AccountRemote, @unchecked Sendable {
   /// Every write and delete in the order it reached the account, the marker among them.
   public private(set) var log: [String] = []
 
+  /// With a table, app rows under `users/{uid}/workspaces/` follow the same path and body rules as the Firestore rules.
+  public var table: SyncTable? {
+    get { lock.withLock { tableValue } }
+    set { lock.withLock { tableValue = newValue } }
+  }
+  private var tableValue: SyncTable?
+
   public init(uid: String = "u1") { signIn = .signedIn(uid: uid) }
 
   /// Every document the account holds, by full path.
@@ -47,6 +54,9 @@ public final class FakeAccountRemote: AccountRemote, @unchecked Sendable {
     lock.withLock {
       guard online else { return .offline }
       if refusedPaths.contains(path) || marked(path) { return .refused }
+      let parts = path.split(separator: "/")
+      if let tableValue, parts.count > 2, parts[2] == "workspaces",
+         tableValue.refusal(parts.dropFirst(2).joined(separator: "/"), data) != nil { return .refused }
       if let cur = docs[path], cur["revision"] != nil {
         let stepped = data["id"] == cur["id"] && data["created_at"] == cur["created_at"]
           && data["revision"]?.numberValue == (cur["revision"]?.numberValue ?? 0) + 1

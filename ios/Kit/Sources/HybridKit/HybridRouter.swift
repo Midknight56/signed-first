@@ -223,6 +223,15 @@ public final class HybridRouter: Sendable {
     var pin = startPin
     var refreshed = false
     var busyTries = 0
+    // One limit over the whole on device read: the ready check (at most its own 5 s), the session and the answer.
+    var deviceDeadline: ContinuousClock.Instant?
+    if feature.mode != .onlyInCloud, startPin != .cloud {
+      deviceDeadline = .now + feature.deviceTimeout
+      await gate.check(within: feature.deviceTimeout)
+      if gate.lastCheckTimedOut, feature.mode == .onlyOnDevice || startPin == .device {
+        return .failure(HybridError(.timeout, "the ready check did not answer"))
+      }
+    }
 
     while true {
       var route: Route
@@ -238,7 +247,9 @@ public final class HybridRouter: Sendable {
       let request = ModelRequest(
         prompt: prompt, instructions: feature.instructions, tools: tools, route: route,
         deviceAnswerTokens: route.startsOnDevice ? feature.deviceAnswerTokens : nil, files: files, answerSchema: feature.answerSchema)
-      let limit = route.startsOnDevice ? feature.deviceTimeout : feature.cloudTimeout
+      let limit = route.startsOnDevice
+        ? max(.zero, deviceDeadline.map { ContinuousClock.now.duration(to: $0) } ?? feature.deviceTimeout)
+        : feature.cloudTimeout
       do {
         return .success(try await Self.withTimeout(limit) { try await call(request) })
       } catch {
@@ -314,23 +325,12 @@ public final class HybridRouter: Sendable {
     }
   }
 
-  /// Runs `work` and throws a timeout if it takes longer than `limit`. Uses real time on purpose.
+  /// Runs `work` and throws a timeout at `limit`, in real time on purpose. It returns at the limit even when the work
+  /// ignores cancellation; a late result is dropped.
   static func withTimeout<R>(
     _ limit: Duration, _ work: @escaping @Sendable () async throws -> R
   ) async throws -> R {
-    let box = try await withThrowingTaskGroup(of: UncheckedBox<R>?.self) { group in
-      group.addTask { UncheckedBox(value: try await work()) }
-      group.addTask {
-        try await Task.sleep(for: limit)
-        return nil
-      }
-      defer { group.cancelAll() }
-      guard let first = try await group.next(), let value = first else {
-        throw HybridError(.timeout)
-      }
-      return value
-    }
-    return box.value
+    try await Deadline.run(limit, work)
   }
 }
 

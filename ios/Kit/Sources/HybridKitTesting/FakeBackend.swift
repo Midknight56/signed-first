@@ -21,11 +21,27 @@ public final class FakeBackend: ModelBackend, @unchecked Sendable {
     case act(@Sendable () -> Void, Step)
   }
 
+  /// A phase of the on device read that never answers and ignores cancellation, as a stuck platform call does.
+  public enum Stall: Sendable { case availability, session, answer }
+
   private let lock = NSLock()
   private var script: [Step]
   private var availability: DeviceAvailability
   public private(set) var requests: [ModelRequest] = []
   public private(set) var refreshCount = 0
+  private var stalled: Set<Stall> = []
+  /// Held so a stalled call is never dropped unanswered (it stays stuck, as on a phone).
+  private var stuck: [CheckedContinuation<Void, Never>] = []
+
+  /// Makes a phase stall from now on (`on: false` lets the next call answer again).
+  public func stall(_ phase: Stall, on: Bool = true) {
+    lock.withLock { if on { stalled.insert(phase) } else { stalled.remove(phase) } }
+  }
+
+  private func hangIf(_ phase: Stall) async {
+    guard lock.withLock({ stalled.contains(phase) }) else { return }
+    await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in lock.withLock { stuck.append(c) } }
+  }
 
   public init(_ script: [Step] = [], availability: DeviceAvailability = .available) {
     self.script = script
@@ -44,10 +60,11 @@ public final class FakeBackend: ModelBackend, @unchecked Sendable {
     lock.unlock()
   }
 
-  public func deviceAvailability() -> DeviceAvailability {
-    lock.lock()
-    defer { lock.unlock() }
-    return availability
+  public var knownAvailability: DeviceAvailability? { lock.withLock { availability } }
+
+  public func deviceAvailability() async -> DeviceAvailability {
+    await hangIf(.availability)
+    return lock.withLock { availability }
   }
 
   public func refreshCredentials() async {
@@ -63,11 +80,17 @@ public final class FakeBackend: ModelBackend, @unchecked Sendable {
   }
 
   public func respond(_ request: ModelRequest) async throws -> RawAnswer {
-    try await play(next(request), request)
+    await hangIf(.session)
+    let step = next(request)
+    await hangIf(.answer)
+    return try await play(step, request)
   }
 
   public func respond<T: Generable>(_ request: ModelRequest, generating type: T.Type) async throws -> (T, RawAnswer) {
-    let raw = try await play(next(request), request)
+    await hangIf(.session)
+    let step = next(request)
+    await hangIf(.answer)
+    let raw = try await play(step, request)
     do {
       return (try T(GeneratedContent(json: raw.text)), raw)
     } catch {

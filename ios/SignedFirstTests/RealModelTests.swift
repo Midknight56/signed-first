@@ -14,12 +14,12 @@ struct RealModelTests {
     return AppModel(folder: folder, defaults: defaults)
   }
 
-  @Test func noBackendPassedGivesNoModelBackendAndAGateThatIsNotReady() {
+  @Test func noBackendPassedGivesNoModelBackendAndAGateThatIsNotReady() async {
     let app = bareModel()
     #expect(app.backend is NoModelBackend)
     #expect(!app.gate.isReady)
     #expect(app.gateState == .missing(.unknown))
-    #expect(app.backend.deviceAvailability() == .unknown(NoModelBackend.reason))
+    #expect(await app.backend.deviceAvailability() == .unknown(NoModelBackend.reason))
   }
 
   @Test func aDraftOnTheBareModelEndsInTheNoModelStateWithZeroRows() async {

@@ -85,6 +85,7 @@ public struct FeatureSpec: Sendable, Equatable {
   /// Ordered cloud model names, already filtered by the allow list. Index 0 is tried first.
   public var cloudModels: [String]
   public var instructions: String?
+  /// The whole on device read: the ready check, the session and the answer share this one limit.
   public var deviceTimeout: Duration
   public var cloudTimeout: Duration
   /// The most tokens an answer may use when a try starts on the device. The device window is 4096 tokens for the

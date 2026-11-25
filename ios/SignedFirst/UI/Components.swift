@@ -201,6 +201,33 @@ struct TaskHeader: View {
   }
 }
 
+/// Reserves space above a task screen's scroll view when the system extends the leading corner for window controls
+/// (an iPad window). It sits on the scroll view, not on TaskHeader, so the space does not change as the page scrolls.
+struct WindowControlClearance: ViewModifier {
+  @State private var topInset: CGFloat = 0
+  private static let mayMove = !ProcessInfo.processInfo.isiOSAppOnMac
+
+  func body(content: Content) -> some View {
+    if Self.mayMove { cleared(content) } else { content }
+  }
+
+  private func cleared(_ content: Content) -> some View {
+    // The page's content starts one edge inside the scroll view.
+    let existingTopPadding = Tokens.edge
+    // Back fills its 44 pt touch row, so its tap area starts at the row's top: no allowance below the corner region.
+    let cornerBottomAllowance: CGFloat = 0
+    return content
+      .padding(.top, topInset)
+      .onGeometryChange(for: CGFloat.self) { geometry in
+        let corners = geometry.containerCornerInsets
+        // The controls extend the leading corner beyond the opposite corner's radius.
+        guard corners.topLeading.width > corners.topTrailing.width else { return 0 }
+        let rowTop = geometry.frame(in: .global).minY + existingTopPadding
+        return max(0, corners.topLeading.height - cornerBottomAllowance - rowTop)
+      } action: { topInset = $0 }
+  }
+}
+
 struct ChipSheet: View {
   var source: AnswerSource
   var unknown = false
