@@ -316,7 +316,7 @@ fun ScreenScaffold(
             scrollMod = scrollMod.verticalScroll(rememberScrollState())
         }
 
-        Box(scrollMod) {
+        Box(scrollMod.testTag("page-scroll")) {
             Column(Modifier.fillMaxWidth()) {
                 if (barScrolls) topBar()
                 Column(
