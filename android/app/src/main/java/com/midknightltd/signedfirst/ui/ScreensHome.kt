@@ -108,18 +108,23 @@ fun HomeScreen(
             if (total != null && total > 0L) Text(S("home.downloading", "pct" to (d.bytesDownloaded * 100L / total).coerceIn(0L, 100L)), style = Type.small)
         }
         // The Jobs heading with New job beside it (the board); at large text the link drops under the heading.
-        TitleAside(
-            title = { m -> Text(S("home.jobs"), style = Type.title, modifier = m) },
-            aside = {
-                PaperButton(
-                    text = S("home.newJob"),
-                    icon = "add",
-                    onClick = { onNavigate(ScreenDest.JobEdit(jobId = null, thenAsk = false)) },
-                    kind = PaperButtonKind.Text,
-                    tag = "home-newJob",
-                )
-            },
-        )
+        // "Jobs" and "New job" on one row while both fit, as the board draws them, also at a large text size; else the second
+        // goes under the first.
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(S("home.jobs"), style = Type.title)
+            PaperButton(
+                text = S("home.newJob"),
+                icon = "add",
+                onClick = { onNavigate(ScreenDest.JobEdit(jobId = null, thenAsk = false)) },
+                kind = PaperButtonKind.Text,
+                tag = "home-newJob",
+            )
+        }
         if (pickJob) {
             ThemedDialog(
                 onDismissRequest = { pickJob = false },

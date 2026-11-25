@@ -71,7 +71,11 @@ class PinnedBarFoldTest {
         val job = Seed.signed(w.core).let { w.core.workspace.value.jobs.getValue(it.jobId) }
         largeText("home", w, ScreenDest.Home)
         val names = rule.onAllNodes(hasText(job.name, substring = true), useUnmergedTree = true).fetchSemanticsNodes()
-        assertTrue(names.any { it.boundsInRoot.height > 0f }, "no job shows on Home without scrolling")
+        val d = rule.density.density
+        val page = rule.onNodeWithTag("page-scroll").fetchSemanticsNode().boundsInRoot
+        val jobsAt = rule.onAllNodes(hasText(S("home.jobs")), useUnmergedTree = true).fetchSemanticsNodes().map { it.positionInRoot.y / d }
+        val link = rule.onNodeWithTag("btn:home-newJob").fetchSemanticsNode().positionInRoot.y / d
+        assertTrue(names.any { it.boundsInRoot.height > 0f }, "no job shows on Home without scrolling: the page ends at ${page.bottom / d} dp, Jobs at $jobsAt, New job at $link, the job name at ${names.map { it.positionInRoot.y / d }}")
     }
 
     @Test fun thePriceCardBarScrollsAtLargeText() = world().let { w -> largeText("price card", w, ScreenDest.PriceCard(Seed.draft(w.core).id)) }
