@@ -2,6 +2,8 @@ package com.midknightltd.signedfirst.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
@@ -79,7 +81,20 @@ class ScrollRoomKeyboardTest(private val name: String) {
         areasKeepAQuarter(view!!, 0f, "with the bars")
         // A screen with no text field never has a keyboard over it.
         if (rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) return
+        // The person taps a field: it takes the focus, then the keyboard rises. The whole field then sits between the
+        // status bar and the keyboard, not only some room to scroll to it.
+        val field = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText), useUnmergedTree = false)[0]
+        field.performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.waitForIdle()
         areasKeepAQuarter(view!!, 568f * 0.42f, "with the bars and the keyboard")
+        val node = field.fetchSemanticsNode()
+        val density = rule.density.density
+        val top = node.boundsInRoot.top / density
+        val bottom = node.boundsInRoot.bottom / density
+        val whole = node.size.height / density
+        val keyboardTop = 568f - 568f * 0.42f
+        assertTrue(node.config.getOrElseNullable(SemanticsProperties.Focused) { null } == true, "$name: the field has the focus")
+        assertTrue(bottom - top >= whole - 0.5f && top >= 24f - 0.5f && bottom <= keyboardTop + 0.5f, "$name: the focused field shows $top to $bottom dp of its $whole dp; the room is 24 to $keyboardTop")
         hold.complete(Unit)
     }
 
