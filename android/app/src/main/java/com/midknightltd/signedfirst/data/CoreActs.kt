@@ -1266,11 +1266,27 @@ private fun readQueued(payload: String?): QueuedAsk? =
  */
 suspend fun Core.removeWaiting(job: com.midknightltd.hybridkit.queue.CloudJob) {
     queue.remove(job.id)
+    if (job.kind == Features.SCOPE_DRAFT) job.target?.let { endDraftWait(it) }
     if (job.kind != Features.SECOND_READER) return
     val order = job.target?.let { workspace.value.orders[it] } ?: return
     if (order.secondReader?.status == "waiting") {
         saveOrder(order.copy(secondReader = SecondReaderRecord(status = "off", forRevision = order.draftRevision)), bumpRevision = false)
     }
+}
+
+/**
+ * A draft whose queued request left the queue with no lines to show (removed, refused, or the order moved on) no longer
+ * waits: its chip and the Ledger's Waiting count drop it. Another request still queued for the order keeps it waiting.
+ */
+private suspend fun Core.endDraftWait(orderId: String) {
+    val queuedStill = env.jobStore.all().any {
+        it.kind == Features.SCOPE_DRAFT && it.target == orderId &&
+            (it.status == com.midknightltd.hybridkit.queue.JobStatus.WAITING || it.status == com.midknightltd.hybridkit.queue.JobStatus.WAITING_QUOTA)
+    }
+    if (queuedStill) return
+    if (draftRuns.value[orderId]?.phase == DraftRun.Phase.Waiting) setDraftRun(orderId, null)
+    val o = workspace.value.orders[orderId] ?: return
+    if (o.status == "draft" && o.draftSource == "WAITING") saveOrder(o.copy(draftSource = "HAND"), bumpRevision = false)
 }
 
 /** A failure the queue tries again later: a spent quota or no signal. */
@@ -1297,7 +1313,9 @@ fun Core.queueDraft(orderId: String) {
                 saveOrder(order.copy(askScrubbed = words), bumpRevision = false)
             }
         }
-        val rev = workspace.value.orders[orderId]?.draftRevision ?: return@launch
+        val waiting = workspace.value.orders[orderId] ?: return@launch
+        saveOrder(waiting.copy(draftSource = "WAITING"), bumpRevision = false)
+        val rev = waiting.draftRevision
         queue.enqueue("scope_draft", payload = queued(rev, words), target = orderId, approved = approved)
         setDraftRun(orderId, DraftRun(DraftRun.Phase.Waiting, rev))
         if (online) queue.runDue(true)
@@ -1308,18 +1326,27 @@ fun Core.queueDraft(orderId: String) {
 internal suspend fun Core.sendQueuedDraft(orderId: String, payload: String?): HandlerResult {
     val p = readQueued(payload) ?: return HandlerResult.Fail("bad payload")
     val order = workspace.value.orders[orderId] ?: return HandlerResult.Done("gone")
-    if (order.status != "draft" || order.draftRevision != p.revision) return HandlerResult.Done("stale")
+    if (order.status != "draft" || order.draftRevision != p.revision) {
+        endDraftWait(orderId)
+        return HandlerResult.Done("stale")
+    }
     val trades = business?.rates?.tradeRates?.filter { it.value > 0 }?.keys?.toList() ?: return HandlerResult.Fail("no business")
     val built = buildPrompt("scope_draft", PromptFacts(ask = p.words, trades = trades))
     val span = telemetry.begin("draft")
     recordCloud(Features.SCOPE_DRAFT, built.text)
     return when (val res = router.text(Features.SCOPE_DRAFT, KitPrompt(built.text), force = Side.CLOUD)) {
-        is RunResult.Ok -> { applyDraftAnswer(orderId, order, res.reply, p.words, trades, span); HandlerResult.Done("drafted") }
+        is RunResult.Ok -> {
+            applyDraftAnswer(orderId, order, res.reply, p.words, trades, span)
+            // An answer with no usable line leaves the order as it was: it still stops waiting.
+            endDraftWait(orderId)
+            HandlerResult.Done("drafted")
+        }
         is RunResult.Failed -> {
             val quota = res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED
             span.end("failed", mapOf("lines" to 0, "dropped" to 0, "tool_calls" to 0, "reason" to if (quota) "quota" else "error"))
             if (quota) setQuotaSpent(true)
             if (retryable(res.failure)) HandlerResult.Retry(res.failure) else {
+                endDraftWait(orderId)
                 setDraftRun(orderId, DraftRun(DraftRun.Phase.Failed, order.draftRevision))
                 HandlerResult.Fail(res.failure.kind.word)
             }

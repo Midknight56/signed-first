@@ -381,6 +381,8 @@ class Core(val env: Env) {
 
     suspend fun start() {
         gate.refresh()
+        // Jobs left waiting by the last run count in the chip at the top, with or with no signal.
+        queue.refreshCounts()
         if (online) {
             if (env.refreshConfig()) markConfigFresh()
             val s = env.account.ensure(true)

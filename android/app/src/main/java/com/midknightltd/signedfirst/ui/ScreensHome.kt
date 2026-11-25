@@ -52,7 +52,6 @@ import com.midknightltd.signedfirst.data.openJobs
 import com.midknightltd.signedfirst.data.runJobSummary
 import com.midknightltd.signedfirst.data.saveJob
 import com.midknightltd.signedfirst.data.splitClientLine
-import com.midknightltd.signedfirst.data.waitingCount
 import kotlinx.coroutines.launch
 
 // 3.4 Home
@@ -75,7 +74,7 @@ fun HomeScreen(
         onTab = onTab,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
         lead = b?.businessName,
         bottomBarAction = {
             PaperButton(
@@ -209,7 +208,7 @@ fun JobEditScreen(
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
     ) {
         SFField(
             label = S("jobEdit.name"),
@@ -370,7 +369,7 @@ fun JobLedgerScreen(
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
         currentTab = if (onTab != null) Tab.HOME else null,
         onTab = onTab,
     ) {
@@ -597,7 +596,7 @@ fun AskScreen(
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
     ) {
         if (job == null) {
             ErrorLine(S("job.error"))

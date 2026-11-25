@@ -51,7 +51,6 @@ import com.midknightltd.signedfirst.data.loadReadyWorkspace
 import com.midknightltd.signedfirst.data.loadStarterBook
 import com.midknightltd.signedfirst.data.saveBusiness
 import com.midknightltd.signedfirst.data.savePrefs
-import com.midknightltd.signedfirst.data.waitingCount
 import com.midknightltd.signedfirst.logic.Currency
 import kotlinx.coroutines.launch
 
@@ -168,7 +167,7 @@ fun SetupScreen(
         onBack = if (fromSettings) onDone else null,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
     ) {
         if (!core.online) {
             PaperCard(wash = true) {

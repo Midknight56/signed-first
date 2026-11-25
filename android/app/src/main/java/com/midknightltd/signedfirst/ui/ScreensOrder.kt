@@ -56,7 +56,6 @@ import com.midknightltd.signedfirst.data.savePriceItem
 import com.midknightltd.signedfirst.data.draftNoteIntro
 import com.midknightltd.signedfirst.data.signBlock
 import com.midknightltd.signedfirst.data.signBlocker
-import com.midknightltd.signedfirst.data.waitingCount
 import com.midknightltd.signedfirst.data.title
 import com.midknightltd.signedfirst.logic.Line
 import com.midknightltd.signedfirst.logic.Material
@@ -93,7 +92,7 @@ fun PriceCardScreen(
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
         bottomBarAction = if (order == null || job == null) null else ({
             // Blocker / Approval / Signing action
                 val block = core.signBlock(order)
@@ -199,11 +198,8 @@ fun PriceCardScreen(
                         PaperButton(text = S("ask.draftLater"), onClick = { core.queueDraft(order.id) }, kind = PaperButtonKind.Secondary, tag = "card-draftLater")
                     }
                 }
-                DraftRun.Phase.Waiting -> {
-                    PaperCard(wash = true) {
-                        Text(S("card.waitingSignal"), style = Type.bodyStrong)
-                    }
-                }
+                // The order card's chip says it waits, here and after a restart (web draft.tsx): no second card.
+                DraftRun.Phase.Waiting -> Unit
                 is DraftRun.Phase.NothingFound -> {
                     PaperCard(wash = true) {
                         Text(S("card.nothingFound"), style = Type.body)
@@ -574,7 +570,7 @@ fun LineEditScreen(
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
     ) {
         if (order == null) {
             ErrorLine(S("job.error"))

@@ -41,7 +41,6 @@ import com.midknightltd.signedfirst.data.replaceDraft
 import com.midknightltd.signedfirst.data.sign
 import com.midknightltd.signedfirst.data.saveOrder
 import com.midknightltd.signedfirst.data.jobNowCents
-import com.midknightltd.signedfirst.data.waitingCount
 import com.midknightltd.signedfirst.data.title
 import com.midknightltd.signedfirst.data.verify
 import com.midknightltd.signedfirst.data.voidOrder
@@ -91,7 +90,7 @@ fun SignScreen(
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
         kicker = snap.businessName,
         // Clear and Sign are the next step of this screen, pinned at the bottom with no tab bar (the board).
         bottomBarAction = if (!signable) null else ({
@@ -188,7 +187,7 @@ fun SignedScreen(
         onBack = onDone,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
         currentTab = if (onTab != null) Tab.HOME else null,
         onTab = onTab,
     ) {

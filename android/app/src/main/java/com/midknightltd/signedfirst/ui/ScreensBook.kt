@@ -43,7 +43,6 @@ import com.midknightltd.signedfirst.data.readClause
 import com.midknightltd.signedfirst.data.saveBusiness
 import com.midknightltd.signedfirst.data.saveClause
 import com.midknightltd.signedfirst.data.savePriceItem
-import com.midknightltd.signedfirst.data.waitingCount
 import com.midknightltd.signedfirst.logic.ClauseCard
 import kotlinx.coroutines.launch
 
@@ -74,7 +73,7 @@ fun PriceBookScreen(
         onTab = onTab,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
         actions = {
             PaperButton(
                 text = S("book.add"),
@@ -176,7 +175,7 @@ fun PriceItemEditScreen(
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
     ) {
         Text(S("item.kind"), style = Type.label)
         Row(
@@ -329,7 +328,7 @@ fun RateCardScreen(
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
     ) {
         if (b == null) {
             Text(S("rates.loading"), style = Type.body)
@@ -421,7 +420,7 @@ fun ContractClauseScreen(
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
     ) {
         Hint(S("clause.hint"))
 

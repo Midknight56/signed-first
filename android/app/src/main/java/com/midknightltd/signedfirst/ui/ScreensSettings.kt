@@ -69,7 +69,7 @@ fun SettingsScreen(
         onTab = onTab,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
     ) {
         val links = listOf(
             Triple(ScreenDest.RateCard, "settings.rates", "rates"),
@@ -134,7 +134,7 @@ fun ModelsScreen(
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
     ) {
         PaperCard {
             val state = when (gate) {
@@ -227,7 +227,7 @@ fun AccountScreen(
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
     ) {
         val signIn by core.env.account.state.collectAsState()
         val linkedEmail = (signIn as? SignInState.SignedIn)?.linkedEmail
@@ -374,7 +374,7 @@ fun WhatGoesUpScreen(
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
     ) {
         Text(S("wgu.header"), style = Type.body)
         SideBySide(
@@ -479,7 +479,7 @@ fun LedgerScreen(
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
     ) {
         val all = rows
         if (all == null) {
@@ -572,7 +572,7 @@ fun DeleteMyDataScreen(
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
     ) {
         PaperCard(wash = true) {
             Text(S("delete.body"), style = Type.body)
@@ -614,7 +614,7 @@ fun AboutScreen(
         onBack = onBack,
         syncWords = core.syncWords(),
         online = core.online,
-        waitingCount = core.waitingCount,
+        waitingCount = core.waitingNow(),
     ) {
         Text(S("app.name"), style = Type.titleLarge)
         Text(S("about.version", "v" to com.midknightltd.signedfirst.BuildConfig.VERSION_NAME), style = Type.small)

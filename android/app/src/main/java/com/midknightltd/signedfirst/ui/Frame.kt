@@ -48,6 +48,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -67,6 +68,16 @@ fun Core.syncWords(): String {
     val n = waitingCount
     if (n > 0) return S(if (online) "sync.sending" else "sync.waiting", "n" to n)
     return S(if (online) "sync.saved" else "sync.noSignal")
+}
+
+/**
+ * [waitingCount] for a screen: it draws again when the queue's counts change, also when nothing else on it did. At a
+ * start with no signal the jobs from the last run are counted after the first screen is up.
+ */
+@Composable
+fun Core.waitingNow(): Int {
+    queue.counts.collectAsState().value
+    return waitingCount
 }
 
 /** Large text (Android font size over 1.3): parts that sit side by side stack instead, so no word breaks (R-44). */
