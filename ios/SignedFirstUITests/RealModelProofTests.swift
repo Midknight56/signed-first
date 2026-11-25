@@ -44,6 +44,9 @@ final class RealModelProofTests: XCTestCase {
 
     // The cloud call: "Read my clause" asks the cloud first. The preview sheet shows the exact words; sending them is the
     // one cloud call. (The second reader also runs on a cloud model after the draft; see docs/LOG-IOS.md.)
+    // The draft opens the price card, a task screen with no tab bar (PriceCardScreen.swift); Back brings the tabs back.
+    app.navigationBars.buttons.firstMatch.tap()
+    XCTAssertTrue(app.tabBars.buttons["Settings"].waitForExistence(timeout: 10), "the tab bar did not come back")
     app.tabBars.buttons["Settings"].tap()
     let clauseRow = app.buttons["Contract clause"].firstMatch
     XCTAssertTrue(clauseRow.waitForExistence(timeout: 15), "Settings has no Contract clause row")
