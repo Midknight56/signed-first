@@ -269,7 +269,7 @@ fun PriceCardScreen(
                         TitleAside(
                             title = { m ->
                                 Column(m, verticalArrangement = Arrangement.spacedBy(Tokens.tight)) {
-                                    Text(line.work, style = Type.rowName)
+                                    NameText(line.work, style = Type.rowName)
                                     Text(lineSubText(line), style = Type.small)
                                     line.materials.forEach { m2 -> Text(materialText(m2, cur), style = Type.small) }
                                     if (line.bundledUnitCents > 0L) {

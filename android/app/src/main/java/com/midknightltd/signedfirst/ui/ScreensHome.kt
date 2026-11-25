@@ -160,7 +160,7 @@ fun HomeScreen(
                 val r = core.rollup(job)
                 PaperCard(onClick = { onNavigate(ScreenDest.JobLedger(job.id)) }, stripe = true) {
                     TitleAside(
-                        title = { m -> Text(job.name, style = Type.rowName, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = m) },
+                        title = { m -> NameText(job.name, style = Type.rowName, maxLines = 3, modifier = m) },
                         aside = { Text(Fmt.delta(r.signedTotalCents, job.currency), style = Type.money) },
                     )
                     if (!job.clientName.isNullOrEmpty()) {
@@ -384,7 +384,7 @@ fun JobLedgerScreen(
             // The client and the ... menu in the head of the sheet, then a dotted rule (the board).
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Tokens.nudge)) {
-                    if (!job.clientName.isNullOrEmpty()) Text(job.clientName, style = Type.rowName)
+                    if (!job.clientName.isNullOrEmpty()) NameText(job.clientName, style = Type.rowName)
                     if (!job.siteAddress.isNullOrEmpty()) Text(job.siteAddress, style = Type.meta)
                     job.contractCents?.let { Text(S("job.contract", "money" to Fmt.money(it, job.currency)), style = Type.meta) }
                 }
@@ -553,7 +553,7 @@ fun JobLedgerScreen(
                         divider = index > 0,
                     ) {
                         TitleAside(
-                            title = { m -> Text(o.displayLabel, style = Type.rowName, modifier = m) },
+                            title = { m -> NameText(o.displayLabel, style = Type.rowName, modifier = m) },
                             aside = { Text(Fmt.delta(o.totals.totalCents, o.rates.currency), style = Type.money) },
                         )
                         StatusPill(status = o.status, text = orderChipLabel(o))

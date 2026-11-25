@@ -128,7 +128,7 @@ fun PriceBookScreen(
             list.forEach { item ->
                 PaperCard(onClick = { onNavigate(ScreenDest.PriceItemEdit(item.id)) }) {
                     TitleAside(
-                        title = { m -> Text(item.name, style = Type.bodyStrong, modifier = m) },
+                        title = { m -> NameText(item.name, style = Type.bodyStrong, modifier = m) },
                         aside = { if (!item.confirmed) Chip(text = "● " + S("book.checkPrice"), style = ChipStyle.Copy, tag = "check-${item.id}") },
                     )
                     Text(bookRowText(item) + (item.trade?.let { ", " + tradeWord(it) } ?: ""), style = Type.small)

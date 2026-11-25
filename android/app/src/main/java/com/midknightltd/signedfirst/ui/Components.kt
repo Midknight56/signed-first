@@ -1,5 +1,6 @@
 package com.midknightltd.signedfirst.ui
 
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -119,9 +120,39 @@ fun FitTitle(title: String, modifier: Modifier = Modifier, maxLines: Int = Int.M
         val wide = measurer.measure(longest, style, softWrap = false, maxLines = 1).size.width
         val room = constraints.maxWidth
         val shrink = if (wide > room && wide > 0) room.toFloat() / wide * 0.98f else 1f
-        val fitted = if (shrink < 1f) style.copy(fontSize = style.fontSize * shrink, lineHeight = style.lineHeight * shrink) else style
-        Text(text = title, style = fitted, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+        // A title that would end in an ellipsis steps down first, 5% at a time to 70%.
+        var step by remember(title, room, maxLines) { mutableFloatStateOf(1f) }
+        val fitted = (shrink * step).let { by -> if (by < 1f) style.copy(fontSize = style.fontSize * by, lineHeight = style.lineHeight * by) else style }
+        Text(
+            text = title, style = fitted, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() },
+            onTextLayout = { l -> if (l.lineCount > 0 && l.isLineEllipsized(l.lineCount - 1) && step > 0.7f) step *= 0.95f },
+        )
     }
+}
+
+/**
+ * A name in a list row. While a line would end inside a word, or the name would be cut, it steps down 5% at a time to
+ * half size. Words still wrap at spaces.
+ */
+@Composable
+fun NameText(name: String, style: TextStyle, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
+    var step by remember(name, style) { mutableFloatStateOf(1f) }
+    Text(
+        text = name,
+        style = if (step < 1f) Type.scaled(style, step) else style,
+        modifier = modifier,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { l ->
+            val text = l.layoutInput.text.text
+            val broken = (0 until l.lineCount - 1).any { line ->
+                val end = l.getLineEnd(line, visibleEnd = false)
+                end in 1 until text.length && !text[end - 1].isWhitespace() && !text[end].isWhitespace()
+            }
+            val cut = l.lineCount > 0 && l.isLineEllipsized(l.lineCount - 1)
+            if ((broken || cut) && step > 0.5f) step *= 0.95f
+        },
+    )
 }
 
 /**
@@ -645,7 +676,7 @@ fun SFField(
                         .background(Tokens.sheet, shape)
                         .border(Tokens.outline, if (error != null) Tokens.stamp else Tokens.rule, shape)
                         .testTag("field-box:$tag")
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (value.isEmpty() && placeholder.isNotEmpty()) {
