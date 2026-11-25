@@ -105,6 +105,14 @@ async function reach(page) {
       if (box.scrollWidth > box.clientWidth + 1) out.push(`the text to be sent hides ${box.scrollWidth - box.clientWidth} px to the side`);
       if (box.scrollHeight > box.clientHeight + 1) out.push(`the text to be sent shows ${box.clientHeight} of its ${box.scrollHeight} px`);
     }
+    // In a row of choices the chosen one looks different from the others.
+    for (const row of document.querySelectorAll('.seg')) {
+      if (row.closest('[inert], [hidden]') || !row.getClientRects().length) continue;
+      const buttons = [...row.querySelectorAll('button')];
+      const chosen = buttons.filter((b) => b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-selected') === 'true');
+      const rest = buttons.filter((b) => !chosen.includes(b));
+      for (const b of chosen) if (rest.some((o) => getComputedStyle(o).backgroundColor === getComputedStyle(b).backgroundColor)) out.push(`the chosen "${b.textContent.trim()}" looks like the other choices`);
+    }
     // A button's words keep 8 px from its sides (a button with a border or a fill, where the sides show).
     for (const b of document.querySelectorAll('button, a.btn')) {
       if (b.closest('[inert], [hidden]') || !b.getClientRects().length) continue;
