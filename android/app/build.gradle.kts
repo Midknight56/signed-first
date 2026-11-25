@@ -142,6 +142,33 @@ gradle.taskGraph.whenReady {
     }
 }
 
+// A device test run that ran no test fails. The test engine starts its own adb with the default server port (5037):
+// it does not pass on ANDROID_ADB_SERVER_PORT, so with the device on another adb server it found no device, ran 0
+// tests and still ended in BUILD SUCCESSFUL.
+/** Reports written since [since] under [dir], and the tests they ran (the tests="N" of each report's first suite tag). */
+fun connectedTestCount(dir: File, since: Long): Pair<Int, Int> {
+    val reports = dir.walkTopDown()
+        .filter { it.isFile && it.name.startsWith("TEST-") && it.name.endsWith(".xml") && it.lastModified() >= since }
+        .toList()
+    return reports.size to reports.sumOf { Regex("<testsuites?\\b[^>]*\\btests=\"(\\d+)\"").find(it.readText())?.groupValues?.get(1)?.toInt() ?: 0 }
+}
+val connectedResults = layout.buildDirectory.dir("outputs/androidTest-results/connected").get().asFile
+tasks.matching { Regex("^connected\\w*AndroidTest$").matches(it.name) }.configureEach {
+    var started = 0L
+    doFirst { started = System.currentTimeMillis() }
+    doLast {
+        val (reports, ran) = connectedTestCount(connectedResults, started - 2000)
+        if (ran == 0) {
+            val port = System.getenv("ANDROID_ADB_SERVER_PORT")
+            throw GradleException(
+                "$name ran 0 tests on ${System.getenv("ANDROID_SERIAL")} ($reports reports). The test engine asks the adb " +
+                    "server on port 5037" + (if (!port.isNullOrBlank() && port != "5037") ", not ANDROID_ADB_SERVER_PORT=$port" else "") +
+                    ": the device must be listed by `adb -P 5037 devices`, or run the test APK with `adb -P ${port ?: "5037"} shell am instrument`.",
+            )
+        }
+    }
+}
+
 dependencies {
     implementation(project(":kit"))
     ksp("com.google.firebase:firebase-ai-ksp-processor:17.0.0")
