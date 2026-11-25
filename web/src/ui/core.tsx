@@ -1,6 +1,6 @@
 // Shared screen parts: words, routes, sheets, chips and the top bar.
 import { signal, type Signal } from '@preact/signals';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { ComponentChildren, JSX, SelectHTMLAttributes } from 'preact';
 import strings from '../../../shared/strings/en.json';
 import type { World } from '../app/world';
@@ -124,6 +124,45 @@ export const toast = signal<string | null>(null);
 export function showToast(text: string, ms = 4000): void {
   toast.value = text;
   setTimeout(() => { if (toast.value === text) toast.value = null; }, ms);
+}
+
+/** The short message on screen. */
+export function Toast({ text }: { text: string }) {
+  // A message belongs to the screen it speaks on: another screen takes it away, so it never sits over that screen's
+  // controls. A message made on the way to a screen is first drawn there, so it stays.
+  useEffect(() => {
+    const screen = () => location.hash.split('?')[0];
+    const shownOn = screen();
+    const check = () => { if (screen() !== shownOn) toast.value = null; };
+    window.addEventListener('hashchange', check);
+    return () => window.removeEventListener('hashchange', check);
+  }, [text]);
+  // On a phone it sits above whatever is pinned at the bottom (the tabs, a next step), never on it.
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const bars = '.nav, .bottombar, .dock, .signdock';
+    const place = () => {
+      const el = box.current;
+      if (!el) return;
+      el.style.removeProperty('--toast-bottom');
+      const tops = [...document.querySelectorAll(bars)]
+        .filter((bar) => ['fixed', 'sticky'].includes(getComputedStyle(bar).position))
+        .map((bar) => bar.getBoundingClientRect())
+        .filter((r) => r.height > 0 && r.top < window.innerHeight && r.bottom > window.innerHeight / 2)
+        .map((r) => r.top);
+      // A variable, not the bottom itself: on a wide screen, and above an open sheet, styles.css still puts it at the top.
+      if (tops.length) el.style.setProperty('--toast-bottom', `${Math.ceil(window.innerHeight - Math.min(...tops)) + 8}px`);
+    };
+    place();
+    const next = requestAnimationFrame(place);
+    // A bar that grows (the phone's text size) moves the message with it.
+    const grown = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+    document.querySelectorAll(bars).forEach((bar) => grown?.observe(bar));
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, { passive: true });
+    return () => { cancelAnimationFrame(next); grown?.disconnect(); window.removeEventListener('resize', place); window.removeEventListener('scroll', place); };
+  });
+  return <div class="toast" role="status" ref={box}>{text}</div>;
 }
 
 // ---------- chips ----------
