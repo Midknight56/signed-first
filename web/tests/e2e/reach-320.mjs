@@ -55,7 +55,8 @@ async function reach(page) {
         const cs = getComputedStyle(host);
         if (cs.display === 'none' || cs.visibility === 'hidden' || !host.getClientRects().length) continue;
         for (const m of n.textContent.matchAll(/[^\s\-\/]+/g)) {
-          if (m[0].length < 2 || m[0].length > 24) continue;
+          // A heading keeps every word whole, however long.
+          if (m[0].length < 2 || (m[0].length > 24 && !host.closest('h1, h2, h3'))) continue;
           const range = document.createRange();
           range.setStart(n, m.index);
           range.setEnd(n, m.index + m[0].length);
@@ -91,6 +92,16 @@ async function reach(page) {
       const room = parent.clientWidth - parseFloat(pcs.paddingLeft) - parseFloat(pcs.paddingRight);
       if (natural <= room + 0.5) out.push(`chip breaks inside its words though it fits on one line (${Math.round(natural)} of ${Math.round(room)} px): "${(chip.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`);
     }
+    // A sheet never scrolls to the side: a long word in a title or a line stays inside it.
+    for (const box of document.querySelectorAll('[role=dialog], [role=dialog] .sbody')) {
+      if (!box.closest('[inert]') && box.scrollWidth > box.clientWidth + 1) out.push(`the sheet scrolls ${box.scrollWidth - box.clientWidth} px to the side`);
+    }
+    // The text a sheet shows (the words to be sent) hides nothing: not to the side, and not in a small box of its own.
+    for (const box of document.querySelectorAll('[role=dialog] pre')) {
+      if (box.closest('[inert], details:not([open])') || !box.getClientRects().length) continue;
+      if (box.scrollWidth > box.clientWidth + 1) out.push(`the text to be sent hides ${box.scrollWidth - box.clientWidth} px to the side`);
+      if (box.scrollHeight > box.clientHeight + 1) out.push(`the text to be sent shows ${box.clientHeight} of its ${box.scrollHeight} px`);
+    }
     const sel = 'button, a[href], input:not([type=hidden]), textarea, select, [role=button], [role=switch], [role=tab], summary';
     // With a sheet open, only the sheet is in use: the page behind it is not.
     const dialogs = [...document.querySelectorAll('[role=dialog], [role=alertdialog]')];
@@ -124,13 +135,24 @@ async function reach(page) {
   });
 }
 
+/** Sheets with long words, which the screen list does not hold. */
+const LONG_LINK = 'add two pot lights, see https://example.test/price-lists/renovation-and-repairs-2026-winter-edition/a1b2c3d4e5f6a1b2c3d4e5f6';
+const click = (name) => ({ click: `role=button[name="${name}"] >> nth=0` });
+const longAsk = [click('New extra'), { fill: ['textarea', LONG_LINK] }, click('Draft the extra'), { waitFor: '.sheet' }, { click: '.sheet >> role=button[name="Yes"]' }, { waitFor: '.sheet >> role=button[name="Edit words"]' }];
+const EXTRA_SHEETS = [
+  { name: 'preview sheet, long link', path: '/?fake=1&device=unavailable&seed=ready#/home', steps: longAsk },
+  { name: 'preview sheet, instructions', path: '/?fake=1&device=unavailable&seed=ready#/home', steps: [...longAsk, { click: '.sheet summary' }, { wait: 200 }] },
+  { name: 'job page, long name', path: '/?fake=1&device=available&seed=ready#/home', steps: [click('New job'), { fill: ['input >> nth=0', 'Counterrevolutionaries kitchen'] }, click('Save'), { wait: 600 }] },
+  { name: 'job sheet, long name', path: '/?fake=1&device=available&seed=ready#/home', steps: [click('New job'), { fill: ['input >> nth=0', 'Counterrevolutionaries kitchen'] }, click('Save'), { wait: 600 }, click('Edit job'), { waitFor: '.sheet' }] },
+];
+
 async function main() {
   holdIfGameUp('reach_320');
   if (process.exitCode) return;
   const notRun = await waitForMemory('reach_320', 8, 10);
   if (notRun) { console.log(notRun); process.exitCode = 3; return; }
   const cfg = JSON.parse(readFileSync(join(root, 'layout.routes.json'), 'utf8'));
-  const routes = cfg.routes.filter((r) => !only || r.name === only);
+  const routes = [...cfg.routes, ...EXTRA_SHEETS].filter((r) => !only || r.name === only);
   const { chromium, error } = loadChromium(join(root, 'web'));
   if (error) { console.log(`reach_320: SETUP ERROR: ${error}`); process.exitCode = 2; return; }
   if (!argv.includes('--no-build')) execSync('npm --prefix web run build:test', { cwd: root, stdio: 'ignore', windowsHide: true });
@@ -148,6 +170,16 @@ async function main() {
         await page.waitForSelector(route.waitFor ?? cfg.waitFor ?? 'main', { timeout: 15_000 });
         for (const step of route.steps ?? []) await runStep(page, step);
         await page.waitForTimeout(route.settleMs ?? cfg.settleMs ?? 300);
+        // A sheet opens at its title, at normal size: a focus on a control far down would scroll the words away unread.
+        const past = await page.evaluate(() => {
+          const sheet = [...document.querySelectorAll('[role=dialog]')].at(-1);
+          let box = sheet?.querySelector('h2');
+          let scrolled = 0;
+          while (box && box !== sheet) { box = box.parentElement; scrolled += box?.scrollTop ?? 0; }
+          return Math.round(scrolled);
+        });
+        // (A route whose last step presses something inside the sheet has moved it itself.)
+        if (past > 1 && !route.steps?.at(-1)?.click) fails.push(`${route.name}: the sheet opens ${past} px past its title`);
         await page.evaluate(bigText, TEXT);
         const inSheet = (await page.$('[role=dialog], [role=alertdialog]')) ? '[role=dialog] ' : '';
         const field = await page.$(inSheet ? `${inSheet}textarea, ${inSheet}input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file])` : 'textarea:not([disabled]), input[type=text]:not([disabled]), input[type=search], input[type=tel], input[type=email], input[type=number]:not([disabled]), input:not([type]):not([disabled])');
