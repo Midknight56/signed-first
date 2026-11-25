@@ -45,6 +45,7 @@ struct LineEditScreen: View {
         Text(T("line.take")).tag(true)
       }
       .pickerStyle(.segmented)
+      .accessibilityLabel(T("card.details.addTake"))
       .onChange(of: line.credit) { _, _ in line.needs.removeAll { $0 == "credit" } }
       labeled(T("line.trade")) {
         Picker(T("line.trade"), selection: $line.trade) {
@@ -59,6 +60,7 @@ struct LineEditScreen: View {
           ForEach(tasks) { Text($0.name).tag($0.id) }
         }
         .tint(Tokens.ink)
+        .fixedSize(horizontal: false, vertical: true)
         .frame(minHeight: Tokens.touch)
       }
       suggestions

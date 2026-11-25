@@ -7,6 +7,7 @@ import SwiftUI
 struct AskScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(Navigator.self) private var nav
+  @Environment(\.dynamicTypeSize) private var textSize
   var jobId: String
   var prefill: String
   @State private var text = ""
@@ -58,14 +59,17 @@ struct AskScreen: View {
       }
       Button(T("ask.byHand")) { byHand() }.buttonStyle(.paper(.text, full: true))
     }
-    .safeAreaInset(edge: .bottom) { draftBar }
+    .safeAreaInset(edge: .bottom) {
+      draftBar.accessibilityElement(children: .contain).accessibilityIdentifier("pinned-bar")
+    }
     .trackSpan("extra", $span)
     .navigationTitle(T("ask.title"))
     .navigationBarTitleDisplayMode(.inline)
     .toolbar { SyncChipItem() }
     .onAppear {
       if text.isEmpty { text = prefill }
-      focused = true
+      // At the largest text the keyboard and the pinned bar would leave a sliver of the page: the keyboard waits for a tap.
+      focused = !textSize.isAccessibilitySize
       if app.prefs.exampleCount < 3 {
         showExamples = true
         app.prefs.exampleCount += 1

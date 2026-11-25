@@ -95,7 +95,7 @@ struct ItemEditSheet: View {
         Picker(T("item.kind"), selection: $kind) {
           Text(T("item.task")).tag(ItemKind.task)
           Text(T("item.material")).tag(ItemKind.material)
-        }.pickerStyle(.segmented)
+        }.pickerStyle(.segmented).accessibilityLabel(T("item.kind"))
         Field(label: T("item.name"), text: $name, limit: 80, error: errors["name"])
         Field(label: T("item.aliases"), text: $aliases)
         Hint(T("item.aliasesHint"))
@@ -205,6 +205,7 @@ struct RatesScreen: View {
       VStack(alignment: .leading, spacing: Tokens.space.tight) {
         Text(T("setup.currency")).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
         Picker(T("setup.currency"), selection: $currency) { ForEach(Currency.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
+          .accessibilityLabel(T("setup.currency"))
       }
       Hint(T("rates.note"))
       if let error { ErrorLine(error) }

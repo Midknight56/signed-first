@@ -75,7 +75,7 @@ struct Chip: View {
     // The board's pill: an icon and a word, Barlow SemiBold 14, a 2 point edge.
     HStack(spacing: Tokens.space.chipGap) {
       if let icon { SymbolIcon(icon, scale: Tokens.iconSize.chip) }
-      if !text.isEmpty { Text(text).font(Tokens.chip).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
+      if !text.isEmpty { Text(text).font(Tokens.chip).fixedSize(horizontal: false, vertical: true) }
     }
     .foregroundStyle(foreground)
     .padding(.leading, icon == nil ? Tokens.gap : Tokens.pad)
@@ -353,11 +353,14 @@ struct Field: View {
   /// Set when a greyed button pointed here: outlines the field until the person fills it.
   var need: NeedMark?
   var focus: FocusState<Bool>.Binding?
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
+    // At accessibility sizes a one line field would cut its words with "...": it wraps instead, and Return still ends it.
+    let wraps = axis == .horizontal && textSize.isAccessibilitySize
     VStack(alignment: .leading, spacing: Tokens.space.tight) {
       Text(label).font(Tokens.small.weight(.medium)).foregroundStyle(Tokens.inkSoft)
-      TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(Tokens.hint), axis: axis)
+      TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(Tokens.hint), axis: wraps ? .vertical : axis)
         // The label above is its own text, so the field says it too (a search box has no placeholder to say).
         .accessibilityLabel(label)
         .keyboardType(keyboard)
@@ -371,7 +374,10 @@ struct Field: View {
         // The form blue rule is never an input's only edge: the border is the second text colour.
         .overlay(RoundedRectangle(cornerRadius: Tokens.corner).stroke(error == nil ? Tokens.inkSoft : Tokens.stamp, lineWidth: Tokens.line.rule))
         .needOutline(need)
-        .onChange(of: text) { _, new in if let limit, new.count > limit { text = String(new.prefix(limit)) } }
+        .onChange(of: text) { _, new in
+          if wraps, new.contains("\n") { text = new.replacingOccurrences(of: "\n", with: "") }
+          else if let limit, new.count > limit { text = String(new.prefix(limit)) }
+        }
       if let error { ErrorLine(error) }
     }
   }

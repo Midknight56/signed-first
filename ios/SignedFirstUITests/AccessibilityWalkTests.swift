@@ -25,6 +25,42 @@ final class AccessibilityWalkTests: XCTestCase {
     XCTAssertEqual(faults, [])
   }
 
+  func testScreensUnderTheTabsAtTheLargestTextInDarkMode() throws {
+    XCUIDevice.shared.appearance = .dark
+    defer { XCUIDevice.shared.appearance = .light }
+    // Each debug launch flag has a screen marker so a failed route cannot audit the tab underneath by mistake.
+    let screens = [
+      ("jobedit", app.navigationBars["New job"]),
+      ("job", app.buttons["Job summary"]),
+      ("ask", app.buttons["ask-draft"]),
+      ("card", app.buttons["get-signed"]),
+      ("line", app.textFields["Work"]),
+      ("extra", app.buttons["More"]),
+      ("sign", app.buttons["sign-declared"]),
+      ("signed", app.buttons["Share the PDF"]),
+      ("item", app.textFields["Name"]),
+      ("rates", app.navigationBars["Business and rates"]),
+      ("clause", app.buttons["clause-read"]),
+      ("models", app.navigationBars["Models"]),
+      ("account", app.navigationBars["Account"]),
+      ("wgu", app.navigationBars["What goes up"]),
+      ("delete", app.navigationBars["Delete my data"]),
+      ("about", app.navigationBars["About"]),
+    ]
+    var faults: [String] = []
+    for (screen, marker) in screens {
+      launchAtLargestText("-screen", screen)
+      if marker.waitForExistence(timeout: 8) {
+        sleep(2)
+        faults += check(screen)
+      } else {
+        faults.append("Could not open the \(screen) screen")
+      }
+      app.terminate()
+    }
+    XCTAssertEqual(faults, [])
+  }
+
   func testMoreRowTitlesStayWholeAt320PointsWithTheLargestText() throws {
     continueAfterFailure = false
     launchAtLargestText("-screen", "settings", "-width", "320")
@@ -75,14 +111,21 @@ final class AccessibilityWalkTests: XCTestCase {
     let pinned = app.otherElements["pinned-bar"].firstMatch
     let barTop = min(tabs.map { tabButton($0).frame.minY }.min() ?? window.maxY, pinned.exists ? pinned.frame.minY : window.maxY)
     let buttons = app.buttons.allElementsBoundByIndex.filter(\.exists)
-    for b in buttons where hit(b) {
+    // The system draws the navigation bar buttons and the segments of a picker; their size is not ours to set.
+    let bar = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame : .null
+    let segments = app.segmentedControls.allElementsBoundByIndex.filter(\.exists).map(\.frame)
+    // Skipped on purpose: the keys, Dictate and the return key of the system keyboard are the system's, not ours.
+    let keyboardTop = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : window.maxY
+    for b in buttons where hit(b) && b.frame.midY < keyboardTop {
       let f = b.frame
+      let middle = CGPoint(x: f.midX, y: f.midY)
+      let system = bar.contains(middle) || segments.contains { $0.contains(middle) }
       if b.label.isEmpty { faults.append("\(screen): button \(b.identifier) has no name") }
-      if f.width < 43.5 || f.height < 43.5 {
+      if !system, f.width < 43.5 || f.height < 43.5 {
         faults.append("\(screen): '\(b.label.isEmpty ? b.identifier : b.label)' is \(Int(f.width)) by \(Int(f.height)) points")
       }
     }
-    for kind in [app.textFields, app.switches, app.sliders, app.steppers, app.segmentedControls] {
+    for kind in [app.textFields, app.textViews, app.switches, app.sliders, app.steppers, app.segmentedControls] {
       for c in kind.allElementsBoundByIndex where c.exists && hit(c) && c.label.isEmpty && (c.placeholderValue ?? "").isEmpty {
         faults.append("\(screen): \(c.elementType) \(c.identifier) has no name")
       }
@@ -90,11 +133,18 @@ final class AccessibilityWalkTests: XCTestCase {
     // Words a person can see, above the tab bar: text that scrolls under the bar is not over it.
     let texts = app.staticTexts.allElementsBoundByIndex.filter { $0.exists && !$0.label.isEmpty && hit($0) }
       .map { ($0.label, $0.frame) }.filter { $0.1.maxY <= barTop + 1 }
+      // Skipped on purpose: words half under the top bar are the list scrolled up by design (the pictures show the
+      // rest of them when the list moves), not text over text.
+      .filter { f in bar.isNull || !bar.intersects(f.1) || bar.contains(f.1) }
+      .filter { $0.1.maxY <= keyboardTop + 1 }
     for i in texts.indices {
       for j in texts.indices where j > i {
         let (a, fa) = texts[i], (b, fb) = texts[j]
         let cross = fa.intersection(fb)
         guard !cross.isNull, cross.width > 2, cross.height > 2, !fa.contains(fb), !fb.contains(fa) else { continue }
+        // Skipped on purpose: the SIGNED stamp is tilted, so its word and its time have boxes that cross while
+        // every letter stays whole (checked in the pictures docs/receipts/ui-overhaul/ios-walk-extra-*.png).
+        if a == "SIGNED" || b == "SIGNED" { continue }
         faults.append("\(screen): '\(a.prefix(30))' is over '\(b.prefix(30))'")
       }
     }
@@ -116,13 +166,32 @@ final class AccessibilityWalkTests: XCTestCase {
     let below = buttons.filter { !hit($0) && $0.frame.minY >= window.maxY - 1 && !tabs.contains($0.label) }
       .map { $0.identifier.isEmpty ? $0.label : $0.identifier }.filter { !$0.isEmpty }
     if !below.isEmpty {
-      let before = seen()
-      app.swipeUp()
-      sleep(1)
-      if seen() == before { faults.append("\(screen): no swipe reaches \(below.prefix(4).joined(separator: "; "))") }
-      app.swipeDown()
+      // The words on screen must move when the list is dragged (a list too long for a snapshot of every element).
+      let before = onScreen()
+      // Drag in the scroll view's left padding, above the tab bar and any pinned action, so no button takes the touch.
+      let appWindow = app.windows.firstMatch
+      let scroller = app.scrollViews.allElementsBoundByIndex.first { hit($0) }
+      let scrollFrame = scroller?.frame ?? window
+      let floor = min(barTop, scrollFrame.maxY, keyboardTop)
+      let top = max(scrollFrame.minY, bar.isNull ? window.minY : bar.maxY)
+      if floor - top > 40 {
+        let origin = appWindow.coordinate(withNormalizedOffset: .zero)
+        let x = scrollFrame.minX - window.minX + 8
+        let low = origin.withOffset(CGVector(dx: x, dy: floor - window.minY - 60))
+        let high = origin.withOffset(CGVector(dx: x, dy: top - window.minY + 12))
+        low.press(forDuration: 0.1, thenDragTo: high)
+        sleep(1)
+        if onScreen() == before { faults.append("\(screen): no swipe reaches \(below.prefix(4).joined(separator: "; "))") }
+        high.press(forDuration: 0.1, thenDragTo: low)
+      } else {
+        faults.append("\(screen): no room to swipe toward \(below.prefix(4).joined(separator: "; "))")
+      }
     }
     return faults
+  }
+
+  private func onScreen() -> [String] {
+    app.staticTexts.allElementsBoundByIndex.prefix(60).filter { $0.exists && hit($0) }.map { "\($0.label)@\(Int($0.frame.minY))" }
   }
 
   private func seen() -> [String] {

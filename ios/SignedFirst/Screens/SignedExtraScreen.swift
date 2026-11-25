@@ -14,14 +14,23 @@ struct SignedExtraScreen: View {
   @State private var shareURL: [URL] = []
   @State private var sharing = false
   @State private var contract = false
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
     if let o = app.order(orderId), let job = app.job(o.jobId) {
       Screen {
-        HStack(alignment: .center) {
-          Text(app.title(o)).font(Tokens.title(28)).foregroundStyle(Tokens.ink)
-          Spacer()
-          StatusChip(order: o)
+        // At accessibility sizes the status goes under the title, so its words stay whole.
+        if textSize.isAccessibilitySize {
+          VStack(alignment: .leading, spacing: Tokens.pad) {
+            Text(app.title(o)).font(Tokens.title(28)).foregroundStyle(Tokens.ink)
+            StatusChip(order: o)
+          }
+        } else {
+          HStack(alignment: .center) {
+            Text(app.title(o)).font(Tokens.title(28)).foregroundStyle(Tokens.ink)
+            Spacer()
+            StatusChip(order: o)
+          }
         }
         Perforation()
         switch o.status {
