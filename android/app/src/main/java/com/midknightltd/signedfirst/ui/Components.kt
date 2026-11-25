@@ -644,6 +644,7 @@ fun SFField(
                         .heightIn(min = Tokens.touch)
                         .background(Tokens.sheet, shape)
                         .border(Tokens.outline, if (error != null) Tokens.stamp else Tokens.rule, shape)
+                        .testTag("field-box:$tag")
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
