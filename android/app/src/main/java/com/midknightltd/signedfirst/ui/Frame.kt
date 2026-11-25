@@ -309,6 +309,23 @@ fun ScreenScaffold(
         val barScrolls = scrollable && bigText()
         if (!barScrolls) topBar()
 
+        // The next step of the screen: the sheet colour with a rule above it. Pinned under the page at a normal text size
+        // (spec 3.4). At a large text size it scrolls with the page, as the top bar does and as the iPhone apps do: pinned,
+        // it left Home on a 320 x 568 phone at 200% with no job in sight.
+        val actionBar = @Composable {
+            if (bottomBarAction != null) {
+                Column(Modifier.fillMaxWidth().background(Tokens.sheet).testTag("bottom-action")) {
+                    Spacer(Modifier.fillMaxWidth().height(Tokens.outline).background(Tokens.rule))
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = Tokens.edge, vertical = Tokens.gap),
+                        verticalArrangement = Arrangement.spacedBy(Tokens.gap),
+                    ) {
+                        bottomBarAction()
+                    }
+                }
+            }
+        }
+
         var scrollMod: Modifier = Modifier
             .weight(1f)
             .fillMaxWidth()
@@ -327,21 +344,11 @@ fun ScreenScaffold(
                 ) {
                     content()
                 }
+                if (barScrolls) actionBar()
             }
         }
 
-        if (bottomBarAction != null) {
-            // The next step of the screen, pinned: the sheet colour with a rule above it (the tab bar, or nothing, under it).
-            Column(Modifier.fillMaxWidth().background(Tokens.sheet).testTag("bottom-action")) {
-                Spacer(Modifier.fillMaxWidth().height(Tokens.outline).background(Tokens.rule))
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = Tokens.edge, vertical = Tokens.gap),
-                    verticalArrangement = Arrangement.spacedBy(Tokens.gap),
-                ) {
-                    bottomBarAction()
-                }
-            }
-        }
+        if (!barScrolls) actionBar()
 
         if (currentTab != null && onTab != null) {
             BottomBar(currentTab = currentTab, onTab = onTab)
