@@ -9,8 +9,9 @@ async function queuedDraft(reply: () => string) {
   const { makeWorld, fetchConfig } = await import('../../src/app/world');
   const { Ai } = await import('../../src/app/ai');
   const w = await makeWorld();
-  const answer = async () => ({ text: reply(), source: 'cloud' as const });
-  (w.backend as unknown as { model: unknown }).model = () => ({ generate: answer, stream: async (_i: unknown, onChunk: (t: string) => void) => { const r = await answer(); onChunk(r.text); return r; } });
+  const sent: string[] = [];
+  const answer = async (i?: { prompt?: string }) => { sent.push(i?.prompt ?? ''); return { text: reply(), source: 'cloud' as const }; };
+  (w.backend as unknown as { model: unknown }).model = () => ({ generate: answer, stream: async (i: { prompt?: string }, onChunk: (t: string) => void) => { const r = await answer(i); onChunk(r.text); return r; } });
   const ai = new Ai(w, { askAdult: async () => true, preview: async () => ({ decision: 'send', always: true }) });
   const o = await w.db.newDraft(w.db.jobs()[0]!.jobKey, 'move the outlet by the door');
   expect(await ai.queueDraft(o.orderKey)).toBe('queued');
@@ -28,13 +29,15 @@ async function queuedDraft(reply: () => string) {
     await new Promise((r) => setTimeout(r, 100));
     return status;
   };
-  return { w, o, signalBack };
+  return { w, o, signalBack, sent };
 }
 
-it('the order moved on: the wait ends', async () => {
-  const { w, o, signalBack } = await queuedDraft(() => '{"lines":[]}');
+it('the order moved on: nothing goes to the cloud, and the wait ends', async () => {
+  const { w, o, signalBack, sent } = await queuedDraft(() => '{"lines":[]}');
   await w.db.setDays(o.orderKey, 2);
-  expect(await signalBack()).not.toBe('waiting');
+  expect(await signalBack()).toBe('done');
+  expect(sent).toEqual([]);
+  expect(w.sentLog.log()).toEqual([]);
   expect(w.db.order(o.orderKey)!.draftSource).toBe('HAND');
 });
 
