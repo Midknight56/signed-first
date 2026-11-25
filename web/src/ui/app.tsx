@@ -53,7 +53,8 @@ function PreviewBody(p: { ask: PreviewAsk; close: (v?: unknown) => void }) {
         <p class="hint">{t('preview.shape')}: {p.ask.envelope.outputSchemaId}. {t('preview.bytes', { n: bytes })}</p>
       </div>
       <div class="sfoot">
-        <label class="check"><input type="checkbox" checked={always} onChange={(e) => setAlways((e.target as HTMLInputElement).checked)} />{t('preview.always')}</label>
+        {/* Only a feature that may be remembered has the standing yes (spec 16 C2, lines 1683-1686, 3803, 3981). */}
+        {app.w.sentLog.canRemember(p.ask.feature) ? <label class="check"><input type="checkbox" checked={always} onChange={(e) => setAlways((e.target as HTMLInputElement).checked)} />{t('preview.always')}</label> : null}
         <button class="primary full" disabled={words.trim().length === 0 && !!p.ask.words} onClick={() => p.close(answer('send'))}>{t('preview.send')}</button>
         <div class="row">
           {p.ask.words ? <button class="grow" onClick={toggleEdit}>{editing ? t('common.done') : t('preview.edit')}</button> : null}

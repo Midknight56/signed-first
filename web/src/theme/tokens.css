@@ -160,7 +160,6 @@
   --tear-y: 40px;
   --full-h: 100dvh;
   --sheet-h: 92dvh;
-  --pre-h: 40dvh;
 
   /* The bottom bar of a task screen (price card): 0 until it shows, then its measured height. */
   --act-h: 0px;

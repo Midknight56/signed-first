@@ -57,6 +57,9 @@ async function reach(page) {
         for (const m of n.textContent.matchAll(/[^\s\-\/]+/g)) {
           // A heading keeps every word whole, however long.
           if (m[0].length < 2 || (m[0].length > 24 && !host.closest('h1, h2, h3'))) continue;
+          // In the words to be sent, a link or another run too long for any line may wrap anywhere.
+          const run = (n.textContent.slice(0, m.index).match(/\S*$/)[0] + n.textContent.slice(m.index).match(/^\S*/)[0]).length;
+          if (run > 24 && host.closest('pre')) continue;
           const range = document.createRange();
           range.setStart(n, m.index);
           range.setEnd(n, m.index + m[0].length);

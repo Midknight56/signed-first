@@ -9,6 +9,7 @@ import type { RunMeta } from '../app/db';
 import { afterCommas, fmtHours } from '../domain/format';
 import { fill } from '../domain/sentences';
 import { syncLabel } from './syncLabel';
+import { fitWord } from './fit';
 import { Icon, NAV_ICON, EmptyArt, SYNC_ICON, type IconName } from '../theme/theme';
 import { begin, type Span } from '../app/track';
 
@@ -88,8 +89,12 @@ export function SheetHost() {
     const closing = wasOpen.current && !s;
     wasOpen.current = !!s;
     if (s) {
-      const first = ref.current?.querySelector<HTMLElement>('button, input, textarea, select, [tabindex]');
-      (first ?? ref.current)?.focus();
+      // The first control takes the focus when it shows as the sheet opens. A long sheet keeps its top instead and takes
+      // the focus itself, so the title and the words are read before the controls under them.
+      const box = ref.current;
+      const first = box?.querySelector<HTMLElement>('button, input, textarea, select, [tabindex]');
+      if (box && first && first.getBoundingClientRect().bottom <= Math.min(window.innerHeight, box.getBoundingClientRect().bottom)) first.focus();
+      else box?.focus({ preventScroll: true });
     } else if (!closing) {
       // No sheet was open: nothing to give focus back.
     } else if (opener instanceof HTMLElement && opener.isConnected) {
@@ -99,6 +104,11 @@ export function SheetHost() {
       const h = document.querySelector<HTMLElement>('.shellbody h1, .shellbody h2');
       if (h) { h.tabIndex = -1; h.focus(); }
     }
+  }, [s]);
+  // The sheet's title keeps every word whole.
+  useEffect(() => {
+    const el = s ? ref.current?.querySelector<HTMLElement>('#sheet-title') : null;
+    return el ? fitWord(el) : undefined;
   }, [s]);
   if (!s) return null;
   return (
@@ -183,6 +193,13 @@ export function Breaks(p: { text: string }) {
 /** The header in two rows: Back (or a lead line, such as the business name on Home) with the status chips, then the
     large title. Row 1 stays at the top while the page scrolls; the title scrolls with the page. */
 export function TopBar(p: { title: string; back?: string | (() => void); right?: ComponentChildren; noSync?: boolean; lead?: string | undefined; kicker?: string }) {
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const el = title.current;
+    if (!el) return;
+    const stop = fitWord(el);
+    return () => { stop(); el.style.removeProperty('font-size'); };
+  }, [p.title]);
   return (
     <>
       <header class="topbar">
@@ -194,7 +211,7 @@ export function TopBar(p: { title: string; back?: string | (() => void); right?:
         <div class="headchips">{p.right}{p.noSync ? null : <SyncChip />}</div>
       </header>
       {p.kicker ? <p class="kicker muted small">{p.kicker}</p> : null}
-      <h1 class="pagetitle">{p.title}</h1>
+      <h1 class="pagetitle" ref={title}>{p.title}</h1>
     </>
   );
 }
