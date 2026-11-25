@@ -130,6 +130,18 @@ val versionGate by tasks.registering {
 }
 tasks.named("preBuild") { dependsOn(versionGate) }
 
+// A device test or install with no ANDROID_SERIAL goes to every phone adb sees, a personal phone too, and a device
+// test uninstalls the app there after. So these tasks stop before any work unless ANDROID_SERIAL names one device.
+gradle.taskGraph.whenReady {
+    val toDevice = allTasks.filter { it.project == project && Regex("^(connected\\w*AndroidTest|install\\w+|uninstall\\w+)$").matches(it.name) }
+    if (toDevice.isNotEmpty() && System.getenv("ANDROID_SERIAL").isNullOrBlank()) {
+        throw GradleException(
+            "${toDevice.first().name} needs ANDROID_SERIAL set to one device (for example emulator-5554), " +
+                "or it reaches every phone adb sees.",
+        )
+    }
+}
+
 dependencies {
     implementation(project(":kit"))
     ksp("com.google.firebase:firebase-ai-ksp-processor:17.0.0")
