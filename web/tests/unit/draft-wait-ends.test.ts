@@ -1,0 +1,51 @@
+// A queued draft that leaves the queue with no lines to show no longer waits (as the Android app): the order moved on, or
+// the cloud refused the request. The chip and the Ledger's Waiting count then drop it.
+import { it, expect, afterEach, vi } from 'vitest';
+
+afterEach(() => vi.resetModules());
+
+async function queuedDraft(reply: () => string) {
+  (globalThis as { location?: unknown }).location = { search: '?fake=1&seed=ready&device=unavailable&net=0', hash: '' };
+  const { makeWorld, fetchConfig } = await import('../../src/app/world');
+  const { Ai } = await import('../../src/app/ai');
+  const w = await makeWorld();
+  const answer = async () => ({ text: reply(), source: 'cloud' as const });
+  (w.backend as unknown as { model: unknown }).model = () => ({ generate: answer, stream: async (_i: unknown, onChunk: (t: string) => void) => { const r = await answer(); onChunk(r.text); return r; } });
+  const ai = new Ai(w, { askAdult: async () => true, preview: async () => ({ decision: 'send', always: true }) });
+  const o = await w.db.newDraft(w.db.jobs()[0]!.jobKey, 'move the outlet by the door');
+  expect(await ai.queueDraft(o.orderKey)).toBe('queued');
+  expect(w.db.order(o.orderKey)!.draftSource).toBe('WAITING');
+  /** Signal returns; runs the queue until the draft's job has ended, and gives its status. */
+  const signalBack = async () => {
+    (w.signal as unknown as { set(v: boolean): void }).set(true);
+    await fetchConfig(w);
+    let status = 'waiting';
+    for (let i = 0; i < 100 && (status === 'waiting' || status === 'running'); i++) {
+      await w.queue.tick();
+      await new Promise((r) => setTimeout(r, 20));
+      status = (await w.jobStore.list()).find((j) => j.feature === 'scope_draft')?.status ?? 'removed';
+    }
+    await new Promise((r) => setTimeout(r, 100));
+    return status;
+  };
+  return { w, o, signalBack };
+}
+
+it('the order moved on: the wait ends', async () => {
+  const { w, o, signalBack } = await queuedDraft(() => '{"lines":[]}');
+  await w.db.setDays(o.orderKey, 2);
+  expect(await signalBack()).not.toBe('waiting');
+  expect(w.db.order(o.orderKey)!.draftSource).toBe('HAND');
+});
+
+it('the cloud refused the request: the wait ends', async () => {
+  const { w, o, signalBack } = await queuedDraft(() => {
+    const e = new Error('AI: bad request (AI/fetch-error)') as Error & { code: string; customErrorData: unknown };
+    e.name = 'FirebaseError';
+    e.code = 'fetch-error';
+    e.customErrorData = { status: 400, statusText: '', errorDetails: [] };
+    throw e;
+  });
+  expect(await signalBack()).toBe('failed');
+  expect(w.db.order(o.orderKey)!.draftSource).toBe('HAND');
+});
