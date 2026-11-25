@@ -137,16 +137,19 @@ fun ModelsScreen(
         waitingCount = core.waitingCount,
     ) {
         PaperCard {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap), verticalAlignment = Alignment.CenterVertically) {
-                val state = when (gate) {
-                    is com.midknightltd.hybridkit.gate.GateState.Ready -> S("models.state.ready")
-                    is com.midknightltd.hybridkit.gate.GateState.Downloading -> S("models.state.downloading")
-                    is com.midknightltd.hybridkit.gate.GateState.CanDownload -> S("gate.download")
-                    else -> S("models.state.missing")
-                }
-                Text("${S("models.device")}: $state", style = Type.bodyStrong, modifier = Modifier.weight(1f))
-                PaperButton(text = S("models.open"), onClick = { onNavigate(ScreenDest.ModelGate(returnTo = ScreenDest.Models)) }, kind = PaperButtonKind.Secondary, tag = "models-open")
+            val state = when (gate) {
+                is com.midknightltd.hybridkit.gate.GateState.Ready -> S("models.state.ready")
+                is com.midknightltd.hybridkit.gate.GateState.Downloading -> S("models.state.downloading")
+                is com.midknightltd.hybridkit.gate.GateState.CanDownload -> S("gate.download")
+                else -> S("models.state.missing")
             }
+            // The state and Open share a row; at a large text size Open goes under the state, which keeps the card's width.
+            TitleAside(
+                title = { m -> Text("${S("models.device")}: $state", style = Type.bodyStrong, modifier = m) },
+                aside = {
+                    PaperButton(text = S("models.open"), onClick = { onNavigate(ScreenDest.ModelGate(returnTo = ScreenDest.Models)) }, kind = PaperButtonKind.Secondary, tag = "models-open")
+                },
+            )
             Text(S("models.androidType"), style = Type.small)
         }
         PaperCard {

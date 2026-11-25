@@ -298,48 +298,50 @@ fun SignedExtraScreen(
         val cur = order.rates.currency
         val sig = order.signature
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            val chip = when (order.status) {
-                "signed" -> sig?.let { S("job.status.signed", "time" to Fmt.timeText(it.signedAtDevice, it.signedZoneOffsetMinutes), "date" to Fmt.dateText(it.signedAtDevice)) } ?: S("job.status.void")
-                "declined" -> S("job.status.declined")
-                else -> S("job.status.void")
-            }
-            // The pill shares the row so the menu button keeps its 48 dp at 320 wide with 200% text.
-            StatusPill(status = order.status, text = chip, modifier = Modifier.weight(1f, fill = false))
-            if (order.status != "void") {
-                Box {
-                    PaperButton(text = "⋯", onClick = { menu = true }, kind = PaperButtonKind.Text, tag = "extra-more", spoken = order.displayLabel)
-                    ThemedMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        if (order.status == "signed") {
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(S("extra.replace"), style = Type.body) },
-                                onClick = {
-                                    menu = false
-                                    core.telemetry.log("replace_start")
-                                    core.replaceDraft(order)?.let { onNavigate(ScreenDest.PriceCard(it.id)) }
-                                },
-                                modifier = Modifier.testTag("btn:extra-replace"),
-                            )
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(S("extra.void"), style = Type.body.copy(color = Tokens.stamp)) },
-                                onClick = { menu = false; voidSpan = core.telemetry.begin("void"); voidReason = ""; showVoidDialog = true },
-                                modifier = Modifier.testTag("btn:extra-void"),
-                            )
-                        }
-                        if (order.status == "declined") {
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(S("extra.newDraft"), style = Type.body) },
-                                onClick = {
-                                    menu = false
-                                    core.replaceDraft(order)?.let { onNavigate(ScreenDest.PriceCard(it.id)) }
-                                },
-                                modifier = Modifier.testTag("btn:extra-remake"),
-                            )
+        val chip = when (order.status) {
+            "signed" -> sig?.let { S("job.status.signed", "time" to Fmt.timeText(it.signedAtDevice, it.signedZoneOffsetMinutes), "date" to Fmt.dateText(it.signedAtDevice)) } ?: S("job.status.void")
+            "declined" -> S("job.status.declined")
+            else -> S("job.status.void")
+        }
+        // The chip and the menu share a row; at a large text size the menu goes under the chip, so the chip keeps its words.
+        TitleAside(
+            title = { m -> Box(m) { StatusPill(status = order.status, text = chip) } },
+            aside = {
+                if (order.status != "void") {
+                    Box {
+                        PaperButton(text = "⋯", onClick = { menu = true }, kind = PaperButtonKind.Text, tag = "extra-more", spoken = order.displayLabel)
+                        ThemedMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            if (order.status == "signed") {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(S("extra.replace"), style = Type.body) },
+                                    onClick = {
+                                        menu = false
+                                        core.telemetry.log("replace_start")
+                                        core.replaceDraft(order)?.let { onNavigate(ScreenDest.PriceCard(it.id)) }
+                                    },
+                                    modifier = Modifier.testTag("btn:extra-replace"),
+                                )
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(S("extra.void"), style = Type.body.copy(color = Tokens.stamp)) },
+                                    onClick = { menu = false; voidSpan = core.telemetry.begin("void"); voidReason = ""; showVoidDialog = true },
+                                    modifier = Modifier.testTag("btn:extra-void"),
+                                )
+                            }
+                            if (order.status == "declined") {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(S("extra.newDraft"), style = Type.body) },
+                                    onClick = {
+                                        menu = false
+                                        core.replaceDraft(order)?.let { onNavigate(ScreenDest.PriceCard(it.id)) }
+                                    },
+                                    modifier = Modifier.testTag("btn:extra-remake"),
+                                )
+                            }
                         }
                     }
                 }
-            }
-        }
+            },
+        )
 
         when (order.status) {
             "void" -> {
@@ -370,10 +372,11 @@ fun SignedExtraScreen(
 
         order.note?.let { note ->
             PaperCard {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(S("card.forClient"), style = Type.label)
-                    SourceChip(source = note.introSource)
-                }
+                // The heading and who wrote it; at a large text size the chip goes under the heading, on one line.
+                TitleAside(
+                    title = { m -> Text(S("card.forClient"), style = Type.label, modifier = m) },
+                    aside = { SourceChip(source = note.introSource) },
+                )
                 Text(note.text, style = Type.body)
             }
         }

@@ -322,7 +322,7 @@ fun StatusPill(status: String, text: String, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (icon != null) AppIcon(icon, tint = fg, size = Type.iconSizeChip)
-        Text(text, style = Type.chip.copy(color = fg), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(text, style = Type.chip.copy(color = fg), maxLines = if (bigText()) 4 else 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
