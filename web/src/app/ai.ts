@@ -411,6 +411,11 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
       const a1 = (await this.w.jobStore.list()).some((j) => j.feature === 'scope_draft' && (j.status === 'waiting' || j.status === 'running' || j.status === 'waiting_quota') && (j.payload as { orderKey?: string } | null)?.orderKey === p.orderKey);
       if (a1) throw new HybridError('background', 'waits for the accepted draft');
     }
+    if (feature === 'scope_draft' && p.orderKey) {
+      // The order moved on while the draft waited: its answer could not be applied, so nothing is sent (as Android).
+      const o = this.w.db.order(p.orderKey);
+      if (!o || o.status !== 'draft' || o.draftRevision !== p.revision) return { text: '', model: null, ms: 0, stale: true } as Json;
+    }
     const span = feature === 'second_reader' ? begin(this.w.telemetry, 'second_reader') : null;
     try {
       const r = await this.w.router.run(feature, { prompt: p.prompt }, { mode: 'ONLY_IN_CLOUD', consentGiven: true, modelIndex: plan.modelIndex, stepDown: plan.stepDown });
@@ -425,7 +430,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
 
   private async applyJob(feature: string, result: Json, payload: Json | null): Promise<void> {
     const db = this.w.db;
-    const res = result as { text: string; model: string | null; ms: number };
+    const res = result as { text: string; model: string | null; ms: number; stale?: boolean };
     const p = (payload ?? {}) as { orderKey?: string; revision?: number; words?: string };
     if (feature === 'second_reader' && p.orderKey) {
       const o = db.order(p.orderKey);
@@ -440,6 +445,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
       await db.setSecondReader(o.orderKey, { status: c.missed.length ? 'missed' : c.dropped ? 'failed' : 'agrees', forRevision: o.draftRevision, missed: c.missed }, meta);
     }
     if (feature === 'scope_draft' && p.orderKey) {
+      if (res.stale) return this.endDraftWait(p.orderKey);
       const o = db.order(p.orderKey);
       if (!o || o.status !== 'draft') return;
       const job = db.job(o.jobKey)!;

@@ -52,3 +52,10 @@ it('the cloud refused the request: the wait ends', async () => {
   expect(await signalBack()).toBe('failed');
   expect(w.db.order(o.orderKey)!.draftSource).toBe('HAND');
 });
+
+it('the order did not move: the words go up once when signal returns', async () => {
+  const { signalBack, sent } = await queuedDraft(() => '{"lines":[],"daysAdded":0}');
+  expect(await signalBack()).toBe('done');
+  expect(sent.length).toBeGreaterThanOrEqual(1);
+  expect(sent[0]).toContain('move the outlet by the door');
+});
