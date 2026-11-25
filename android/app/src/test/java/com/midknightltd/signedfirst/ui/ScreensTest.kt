@@ -50,8 +50,14 @@ class ScreensTest(private val phone: Phone) {
     private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private fun shoot(name: String, world: DebugWorld, start: ScreenDest, act: () -> Unit = {}) {
-        rule.setContent { SignedApp(world.core, start) }
+        var view: android.view.View? = null
+        rule.setContent {
+            view = androidx.compose.ui.platform.LocalView.current
+            SignedApp(world.core, start)
+        }
         rule.waitForIdle()
+        // The short phone has the phone's own bars too: they take the same room from the page.
+        if (phone == SHORT_TRUE_200) SystemBars.show(rule, view!!)
         act()
         rule.waitForIdle()
         CaptureKit.save(rule, "${phone.name}/$name")

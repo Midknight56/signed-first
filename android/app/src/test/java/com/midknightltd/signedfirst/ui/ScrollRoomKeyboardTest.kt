@@ -1,21 +1,19 @@
 package com.midknightltd.signedfirst.ui
 
-import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
-import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import com.midknightltd.hybridkit.gate.DeviceStatus
+import com.midknightltd.hybridkit.gate.GateState
 import com.midknightltd.signedfirst.debug.DebugWorld
 import com.midknightltd.signedfirst.debug.FakeDeviceControl
 import com.midknightltd.signedfirst.logic.TestShared
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -26,9 +24,10 @@ import org.robolectric.RuntimeEnvironment
 import kotlin.test.assertTrue
 
 /**
- * Every screen with the tab bar and a text field, on a 320 x 568 dp phone at 200% text with the keyboard over the lower
- * 42%: the area that scrolls keeps at least a quarter of the screen. Squeezed under that, rows are out of reach though
- * every button keeps its size.
+ * Every screen with the tab bar, on a 320 x 568 dp phone at 200% text with the phone's status and navigation bars and the
+ * model download running, and again with the keyboard over the lower 42% where there is a text field: the area that
+ * scrolls keeps at least a quarter of the screen. Squeezed under that, rows are out of reach though every button keeps
+ * its size.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class ScrollRoomKeyboardTest(private val name: String) {
@@ -49,12 +48,15 @@ class ScrollRoomKeyboardTest(private val name: String) {
 
     @After fun tearDown() = LinearFont.off()
 
-    @Test fun theScrollAreaKeepsAQuarterOfTheScreenWithTheKeyboardUp() {
+    @Test fun theScrollAreaKeepsAQuarterOfTheScreen() {
+        // The model download is running, held at 60 percent, so its line shows.
+        val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val device = FakeDeviceControl(status = DeviceStatus.DOWNLOADABLE).apply { downloadPercents = listOf(25, 60); holdAfterProgress = hold }
         val w = DebugWorld(
             CoroutineScope(SupervisorJob() + Dispatchers.Main),
-            FakeDeviceControl(DeviceStatus.UNAVAILABLE),
+            device,
             config = mutableMapOf("cloud_enabled" to "true"),
-        ).also { Seed.ready(it.core) }
+        ).also { Seed.ready(it.core); kotlinx.coroutines.runBlocking { it.core.start(); it.core.gate.refresh() } }
         val signed = Seed.signed(w.core)
         val dest = when (name) {
             "home" -> ScreenDest.Home
@@ -64,24 +66,30 @@ class ScrollRoomKeyboardTest(private val name: String) {
             "signed" -> ScreenDest.Signed(signed.id)
             else -> ScreenDest.Settings
         }
-        rule.setContent { SignedApp(w.core, dest) }
-        rule.waitForIdle()
-        // A screen with no text field never has a keyboard over it.
-        if (rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) return
-        val high = rule.onRoot().fetchSemanticsNode().size.height
-        rule.runOnUiThread {
-            val insets = WindowInsetsCompat.Builder()
-                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, (high * 0.42f).toInt()))
-                .setVisible(WindowInsetsCompat.Type.ime(), true)
-                .build()
-            ViewCompat.dispatchApplyWindowInsets(rule.activity.findViewById<ViewGroup>(android.R.id.content), insets)
+        var view: android.view.View? = null
+        rule.setContent {
+            view = androidx.compose.ui.platform.LocalView.current
+            SignedApp(w.core, dest)
         }
         rule.waitForIdle()
-        CaptureKit.save(rule, "scroll-room/$name-keyboard")
+        w.core.env.scope.launch { runCatching { w.core.gate.download() } }
+        var i = 0
+        while (i++ < 40 && (w.core.gate.state.value as? GateState.Downloading)?.percent != 60) { Thread.sleep(25); rule.waitForIdle() }
+        assertTrue(w.core.gate.state.value is GateState.Downloading, "the download is running")
+        areasKeepAQuarter(view!!, 0f, "with the bars")
+        // A screen with no text field never has a keyboard over it.
+        if (rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) return
+        areasKeepAQuarter(view!!, 568f * 0.42f, "with the bars and the keyboard")
+        hold.complete(Unit)
+    }
+
+    private fun areasKeepAQuarter(view: android.view.View, keyboard: Float, how: String) {
+        SystemBars.show(rule, view, keyboard)
+        CaptureKit.save(rule, "scroll-room/$name${if (keyboard > 0f) "-keyboard" else ""}")
         val areas = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true)
             .fetchSemanticsNodes().filter { !it.config.contains(SemanticsProperties.EditableText) }
             .map { it.boundsInRoot.height / rule.density.density }
         assertTrue(areas.isNotEmpty(), "$name has an area that scrolls")
-        assertTrue(areas.all { it >= 568f / 4f }, "$name with the keyboard up: scroll areas of $areas dp, under a quarter of 568")
+        assertTrue(areas.all { it >= 568f / 4f }, "$name $how: scroll areas of $areas dp, under a quarter of 568")
     }
 }
