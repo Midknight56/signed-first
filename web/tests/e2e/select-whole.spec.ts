@@ -56,7 +56,8 @@ for (const width of [320, 390]) {
     await largest(page);
     expect(await unread(page)).toEqual([]);
     expect(await arrowsOutside(page)).toBe(0);
-    await page.locator('.field', { has: job }).screenshot({ path: `test-results/select-whole/line-${width}.png` });
+    await page.locator('.field', { has: job }).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await page.screenshot({ path: `test-results/select-whole/line-${width}.png` });
     // Another choice, with the large text already on.
     await job.selectOption({ index: 0 });
     await page.waitForTimeout(150);

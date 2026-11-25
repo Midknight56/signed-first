@@ -1,6 +1,6 @@
 // Shared screen parts: words, routes, sheets, chips and the top bar.
 import { signal, type Signal } from '@preact/signals';
-import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, JSX, SelectHTMLAttributes } from 'preact';
 import strings from '../../../shared/strings/en.json';
 import type { World } from '../app/world';
@@ -354,12 +354,45 @@ export function Field(p: { label: string; value: string; onInput: (v: string) =>
   );
 }
 
-/** A select with the kit's down arrow in place of the browser's; it takes every attribute a select takes. */
+/** The chosen words of the drop down beside it, shown in full under it when its box is too narrow for them (a native
+ *  list never wraps). Hidden while they fit. */
+function WholeChoice() {
+  const own = useRef<HTMLSpanElement>(null);
+  const [cut, setCut] = useState('');
+  const select = () => own.current?.parentElement?.querySelector('select') ?? null;
+  const fit = () => {
+    const el = select();
+    const ctx = el && document.createElement('canvas').getContext('2d');
+    if (!el || !ctx) return;
+    const cs = getComputedStyle(el);
+    const words = el.selectedOptions[0]?.text.trim() ?? '';
+    ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    setCut(room > 0 && ctx.measureText(words).width > room + 1 ? words : '');
+  };
+  // After every draw (the choice or its list may have changed), and whenever the box or the text size changes.
+  useLayoutEffect(fit);
+  useEffect(() => {
+    const el = select();
+    if (!el) return;
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    ro?.observe(el);
+    el.addEventListener('change', fit);
+    window.addEventListener('resize', fit);
+    void document.fonts?.ready.then(fit);
+    return () => { ro?.disconnect(); el.removeEventListener('change', fit); window.removeEventListener('resize', fit); };
+  }, []);
+  return <span ref={own} class="select-whole" aria-hidden="true" hidden={!cut} {...(cut ? { 'data-select-whole': true } : {})}>{cut}</span>;
+}
+
+/** A select with the kit's down arrow in place of the browser's; it takes every attribute a select takes. A choice too
+ *  long for the box shows in full under it, at the person's own text size. */
 export function Select({ children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <span class="select-wrap">
       <select {...props}>{children}</select>
       <Icon name="keyboard_arrow_down" />
+      <WholeChoice />
     </span>
   );
 }
