@@ -49,7 +49,19 @@ export class Ai {
     w.handlers.clause_cards = (p) => this.runQueued('clause_cards', p);
     w.signal.subscribe((on) => { if (on) void this.retryWaitingReaders(); });
     w.onJobDone.add((feature, result, payload) => void this.applyJob(feature, result, payload));
+    // A queued draft that failed or was set aside has no answer to apply: its order stops waiting. Each job is handled
+    // once, so a later request for the same order keeps its own mark.
+    w.jobStore.subscribe((jobs) => {
+      for (const j of jobs) {
+        if (j.feature !== 'scope_draft' || (j.status !== 'failed' && j.status !== 'superseded') || this.endedDrafts.has(j.id)) continue;
+        this.endedDrafts.add(j.id);
+        const key = (j.payload as { orderKey?: string } | null)?.orderKey;
+        if (key) void this.endDraftWait(key);
+      }
+    });
   }
+
+  private endedDrafts = new Set<string>();
 
   deviceReady(): boolean {
     return this.w.gateState.value.kind === 'available';
@@ -361,7 +373,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
   }
 
   private async endDraftWait(orderKey: string): Promise<void> {
-    const queued = (await this.w.jobStore.list()).some((j) => j.feature === 'scope_draft' && (j.status === 'waiting' || j.status === 'running' || j.status === 'waiting_quota') && (j.payload as { orderKey?: string } | null)?.orderKey === orderKey);
+    const queued = (await this.w.jobStore.list()).some((j) => j.feature === 'scope_draft' && (j.status === 'waiting' || j.status === 'running' || j.status === 'waiting_quota' || j.status === 'blocked') && (j.payload as { orderKey?: string } | null)?.orderKey === orderKey);
     const o = this.w.db.order(orderKey);
     if (queued || o?.status !== 'draft' || o.draftSource !== 'WAITING') return;
     await this.w.db.setAsk(orderKey, o.ask, o.askScrubbed ?? o.ask, 'HAND');
@@ -435,7 +447,8 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
       if (!checked.failed && (await db.applyDraft(o.orderKey, p.revision ?? -1, checked, 'IN_CLOUD', res.model, { source: 'cloud', model: res.model, ms: res.ms, kept: checked.lines.length, dropped: checked.dropped }))) {
         await this.writeIntro(o.orderKey);
         await this.queueReader(o.orderKey);
-      }
+        // The answer was not usable, or the order moved on while it waited.
+      } else await this.endDraftWait(o.orderKey);
     }
     if (feature === 'clause_cards') {
       const c = checkClauseCards(res.text, db.clause().text);
