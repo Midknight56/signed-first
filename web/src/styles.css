@@ -112,7 +112,7 @@ label.check { display: flex; align-items: center; gap: var(--sp-m); min-height: 
    keeps the room inside its button. */
 .seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: var(--sp-m); }
 .seg button { flex: 1 0 auto; max-width: 100%; }
-.seg button[aria-pressed='true'] { background: var(--primary); color: var(--on-primary); }
+.seg button[aria-pressed='true'], .seg button[aria-selected='true'] { background: var(--primary); color: var(--on-primary); }
 
 /* Cards and rows */
 .card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: var(--sp-l); display: flex; flex-direction: column; gap: var(--sp-m); }
