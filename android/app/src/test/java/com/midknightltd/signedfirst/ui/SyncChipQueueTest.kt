@@ -58,5 +58,7 @@ class SyncChipQueueTest {
         rule.waitUntil(5_000) { chips("Waiting for signal") > 0 }
         rule.waitForIdle()
         assertEquals(1, chips("Waiting for signal"))
+        // The card says it is empty now, as it does after a restart.
+        assertEquals(1, chips("No lines yet."))
     }
 }
