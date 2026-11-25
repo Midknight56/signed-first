@@ -8,7 +8,8 @@
 //           its dex, assets and resources scanned: tokens, a Fake or Demo engine, the debug App Check provider, every
 //           shared file the code names, and default_web_client_id when the code reads it (R8 can strip it). A typed
 //           answer class must keep its name next to its <class>_MlKitCompanion, in the dex and in R8's mapping.txt
-//           ("releaseMapping", else the release build's own): firebase-ai-ondevice looks the class up by name.
+//           ("releaseMapping", else the release build's own): firebase-ai-ondevice looks the class up by name. That
+//           mapping.txt must hold no Gson JavaTimeTypeAdapters beside the on device model library (ML Kit genai-prompt).
 //  ios:     Swift outside #if DEBUG (tests and Kit/ skipped): no debug App Check provider and no token; the built app
 //           holds no kit test module (HybridKitTesting, FakeBackend). With
 //           --ios-bundle <built .app folder> (the Mac form) the bundle is scanned for tokens and for each resource
@@ -127,6 +128,12 @@ if (want('android', existsSync(join(root, androidSrc)))) {
     for (const m of readFileSync(join(root, mapping), 'utf8').matchAll(/^(\S+) -> (\S+):\s*$/gm)) {
       renamed.set(m[1], m[2]);
       if (m[1].endsWith('_MlKitCompanion')) companions.push(m[1].slice(0, -'_MlKitCompanion'.length));
+    }
+    // The on device model library loads this Gson class by name from its own copy of Gson and casts it. Only R8's
+    // mapping can tell: the library's own string for the name stays in the dex either way.
+    const adapters = 'com.google.gson.internal.bind.JavaTimeTypeAdapters';
+    if (renamed.has(adapters) && [...renamed.keys()].some((k) => k.startsWith('com.google.android.gms.internal.mlkit_genai_prompt.'))) {
+      problems.push(`${mapping}: holds ${adapters} beside the on device model library (its load by name then throws on every typed device read in a release build; hold com.google.code.gson:gson at 2.13.2)`);
     }
     for (const base of companions) {
       const to = renamed.get(base);

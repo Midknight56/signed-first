@@ -47,6 +47,16 @@ dependencies {
     api("com.google.firebase:firebase-firestore")
     api("com.google.firebase:firebase-config")
     api("com.google.firebase:firebase-appcheck")
+    // ML Kit genai-prompt 1.0.0-beta5 loads com.google.gson.internal.bind.JavaTimeTypeAdapters by name from its own
+    // copy of Gson. Gson 2.14.0 has that class, R8 opens its constructor in release builds, and the cast then throws on
+    // every typed read on the phone model. 2.13.2 has no such class, so the load fails safely. gRPC (Firestore) asks
+    // for 2.14.0 and uses only Gson's JSON reader.
+    constraints {
+        api("com.google.code.gson:gson") {
+            version { strictly("2.13.2") }
+            because("2.14.0 breaks typed reads on the phone model in release builds")
+        }
+    }
     implementation("com.google.firebase:firebase-appcheck-debug:20.1.0")
     implementation("com.google.firebase:firebase-appcheck-playintegrity:20.1.0")
     // Link Google: Credential Manager 1.6.0 and googleid 1.2.1, the newest stable in dl.google.com maven-metadata.xml (17 Nov 2026).

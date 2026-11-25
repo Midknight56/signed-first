@@ -1,6 +1,7 @@
 package com.midknightltd.hybridkit.ai
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import com.midknightltd.hybridkit.guard.SchemaGuard
 import com.midknightltd.hybridkit.core.Clock
 import com.midknightltd.hybridkit.core.DeviceOption
@@ -294,14 +295,26 @@ class HybridRouter(
         return checked(
             featureId, prompt,
             call = { p, side -> obj(featureId, p, schema, side).also { if (it is RunResult.Ok) lastText = it.reply.text } },
-            check = { value -> schemaRule(guard, file, lastText) ?: check(value) },
+            check = { value -> typedRule(guard, schema, lastText, value) ?: check(value) },
             cloudOnSecondFail = cloudOnSecondFail,
         )
     }
 
-    private fun schemaRule(guard: SchemaGuard, file: String, text: String): String? {
+    /**
+     * The full schema check of a typed answer. Text that is JSON is checked as sent. The phone model's typed answer is
+     * an object with no text (Pixel, 25 Nov 2026: the empty text was refused and every typed read failed), so then the
+     * object itself is written out and checked. A field the object leaves empty may be absent or null there: the schema
+     * takes one of the two.
+     */
+    private fun <T : Any> typedRule(guard: SchemaGuard, schema: KitSchema<T>, text: String, value: T): String? {
+        val file = requireNotNull(schema.guardFile)
         // A fence anywhere and a bare list for a one list schema are read (SchemaGuard.shape); the check still runs.
-        val element = guard.shape(file, text) ?: return "the answer must be JSON"
+        guard.shape(file, text)?.let { return schemaRule(guard, file, it) }
+        val absent = schemaRule(guard, file, absentJson.encodeToJsonElement(schema.serializer, value)) ?: return null
+        return if (schemaRule(guard, file, nullJson.encodeToJsonElement(schema.serializer, value)) == null) null else absent
+    }
+
+    private fun schemaRule(guard: SchemaGuard, file: String, element: JsonElement): String? {
         val error = guard.check(file, element).errors.firstOrNull() ?: return null
         return "${error.path.ifEmpty { "/" }} ${error.message}"
     }
@@ -508,6 +521,8 @@ class HybridRouter(
     private fun tooBigForDevice(prompt: KitPrompt): Boolean = prompt.text.length / CHARS_PER_TOKEN > DEVICE_TOKEN_LIMIT
 
     companion object {
+        private val absentJson = Json { encodeDefaults = true; explicitNulls = false }
+        private val nullJson = Json { encodeDefaults = true; explicitNulls = true }
         /** "The maximum token limit for the entire on-device inference request is 4000 tokens" (Android get started). */
         const val DEVICE_TOKEN_LIMIT = 4_000
         /** A plain estimate: about four characters of English per token. */

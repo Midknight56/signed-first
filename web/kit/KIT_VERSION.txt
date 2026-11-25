@@ -1,3 +1,3 @@
-Web kit from hybrid-kit f7608f9. Do not edit here: send changes to the kit.
+Web kit from hybrid-kit f04007c. Do not edit here: send changes to the kit.
 Needs firebase 13.4.0 in web/package.json.
 Interface: hybrid-kit web/INTERFACE.md. Test model: import from ./testing (never in a release build; release_gate checks).
