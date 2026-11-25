@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// One real call on the device model and one on a cloud model, with no scripted answers. It skips itself unless the
@@ -9,18 +10,37 @@ final class RealModelProofTests: XCTestCase {
 
   private func any(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
 
-  private func shot(_ app: XCUIApplication, _ name: String) {
+  private func windowPNG(_ app: XCUIApplication) throws -> Data {
+    let screenshot = XCUIScreen.main.screenshot()
+    let image = try XCTUnwrap(screenshot.image.cgImage, "Could not read the screen screenshot")
+    let scale = UIScreen.main.scale
+    let frame = app.windows.firstMatch.frame
+    let screen = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+    let crop = frame.applying(CGAffineTransform(scaleX: scale, y: scale)).integral.intersection(screen)
+
+    if crop == screen { return screenshot.pngRepresentation }
+    let window = try XCTUnwrap(image.cropping(to: crop), "Could not crop the screenshot to the app window")
+    return try XCTUnwrap(UIImage(cgImage: window).pngData(), "Could not encode the proof screenshot")
+  }
+
+  private func shot(_ app: XCUIApplication, _ name: String) throws {
     checkNoSlots(app, name)
-    let a = XCTAttachment(screenshot: app.screenshot())
+    let png = try windowPNG(app)
+    let a = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
     a.name = name
     a.lifetime = .keepAlways
     add(a)
     if let dir = ProcessInfo.processInfo.environment["PROOF_SHOTS"] {
-      try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appending(path: "\(name).png"))
+      try? png.write(to: URL(fileURLWithPath: dir).appending(path: "\(name).png"))
     }
   }
 
   func testOneDeviceDraftThenOneCloudClauseRead() throws {
+    #if targetEnvironment(simulator)
+    guard ProcessInfo.processInfo.environment["PHONE_FAKE"] == "1" else {
+      throw XCTSkip("The real on-device model requires a physical device")
+    }
+    #endif
     guard let token = ProcessInfo.processInfo.environment["FIRAAppCheckDebugToken"], !token.isEmpty else {
       throw XCTSkip("FIRAAppCheckDebugToken is not in the test environment")
     }
@@ -33,14 +53,14 @@ final class RealModelProofTests: XCTestCase {
     // The device call: a draft from the contractor's note.
     let box = app.descendants(matching: .any).matching(NSPredicate(format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.textView.rawValue, XCUIElement.ElementType.textField.rawValue)).firstMatch
     let opened = box.waitForExistence(timeout: 30)
-    if !opened { shot(app, "R00-no-ask-box") }
+    if !opened { try shot(app, "R00-no-ask-box") }
     XCTAssertTrue(opened, "the ask box did not open")
     box.tap()
     box.typeText("add two pot lights in the hall, client supplies fixtures, adds one day")
     app.buttons["ask-draft"].tap()
     let device = app.buttons["On this device"].firstMatch
     XCTAssertTrue(device.waitForExistence(timeout: 120), "no draft came back with the On this device chip; the screen shows: \(app.staticTexts.allElementsBoundByIndex.prefix(12).map(\.label))")
-    shot(app, "R01-device-draft")
+    try shot(app, "R01-device-draft")
 
     // The cloud call: "Read my clause" asks the cloud first. The preview sheet shows the exact words; sending them is the
     // one cloud call. (The second reader also runs on a cloud model after the draft; see docs/LOG-IOS.md.)
@@ -61,11 +81,11 @@ final class RealModelProofTests: XCTestCase {
     if yes.waitForExistence(timeout: 10) { yes.tap() }
     let send = app.buttons["Send these words"]
     XCTAssertTrue(send.waitForExistence(timeout: 30), "the cloud was not on: no preview sheet came up")
-    shot(app, "R02-clause-preview")
+    try shot(app, "R02-clause-preview")
     send.tap()
     let found = app.staticTexts["Requirements found in this text"]
     let answered = found.waitForExistence(timeout: 120)
-    shot(app, "R03-clause-cloud-answer")
+    try shot(app, "R03-clause-cloud-answer")
     XCTAssertTrue(answered, "the cloud gave no clause cards; the screen shows: \(app.staticTexts.allElementsBoundByIndex.prefix(14).map(\.label))")
 
     // The ledger counts both calls. Its runs list names the source and the model of each answer.
@@ -75,14 +95,14 @@ final class RealModelProofTests: XCTestCase {
     ledgerTab.tap()
     let clauseLedger = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'the cloud first'")).firstMatch
     let rowThere = clauseLedger.waitForExistence(timeout: 15)
-    if !rowThere { shot(app, "R04-no-ledger-row") }
+    if !rowThere { try shot(app, "R04-no-ledger-row") }
     XCTAssertTrue(rowThere, "the ledger has no Contract clause row")
     sleep(2)
-    shot(app, "R04-ledger")
+    try shot(app, "R04-ledger")
     clauseLedger.tap()
     let cloudRun = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'In the cloud'")).firstMatch
     XCTAssertTrue(cloudRun.waitForExistence(timeout: 15), "the ledger run does not say In the cloud")
     XCTAssertTrue(cloudRun.label.contains("gemini"), "the ledger run names no cloud model: \(cloudRun.label)")
-    shot(app, "R05-ledger-cloud-run")
+    try shot(app, "R05-ledger-cloud-run")
   }
 }
