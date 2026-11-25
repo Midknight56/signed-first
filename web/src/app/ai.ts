@@ -346,15 +346,25 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
   }
 
   /**
-   * Remove in What goes up (spec 3.20, 9.5 B12): the job leaves the queue, and a second reader that was waiting on it
-   * is off again, so its chip reads "Second reader is off" and a tap can send it once more.
+   * Remove in What goes up (spec 3.20, 9.5 B12): the job leaves the queue. A draft that was waiting on it stops waiting,
+   * unless another request for the order is still queued, and a second reader that was waiting on it is off again, so
+   * its chip reads "Second reader is off" and a tap can send it once more.
    */
   async removeWaiting(job: { id: string; feature: string; payload?: unknown }): Promise<void> {
     await this.w.queue.remove(job.id);
-    if (job.feature !== 'second_reader') return;
     const key = (job.payload as { orderKey?: string } | null)?.orderKey;
-    const o = key ? this.w.db.order(key) : undefined;
-    if (key && o?.secondReader?.status === 'waiting') await this.w.db.setSecondReader(key, { status: 'off', forRevision: o.draftRevision });
+    if (!key) return;
+    if (job.feature === 'scope_draft') return this.endDraftWait(key);
+    if (job.feature !== 'second_reader') return;
+    const o = this.w.db.order(key);
+    if (o?.secondReader?.status === 'waiting') await this.w.db.setSecondReader(key, { status: 'off', forRevision: o.draftRevision });
+  }
+
+  private async endDraftWait(orderKey: string): Promise<void> {
+    const queued = (await this.w.jobStore.list()).some((j) => j.feature === 'scope_draft' && (j.status === 'waiting' || j.status === 'running' || j.status === 'waiting_quota') && (j.payload as { orderKey?: string } | null)?.orderKey === orderKey);
+    const o = this.w.db.order(orderKey);
+    if (queued || o?.status !== 'draft' || o.draftSource !== 'WAITING') return;
+    await this.w.db.setAsk(orderKey, o.ask, o.askScrubbed ?? o.ask, 'HAND');
   }
 
   private async retryWaitingReaders(): Promise<void> {
