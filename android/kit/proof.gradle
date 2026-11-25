@@ -7,7 +7,7 @@
 // It does nothing unless the build is started with -Pproof, so normal builds, tests and gates do not change.
 //
 // Build both APKs:  ./gradlew :app:assembleProof :app:assembleProofAndroidTest -Pproof
-// Run on a phone:   adb shell am instrument -w -e class <app id>.BatchProofTest <app id>.test/androidx.test.runner.AndroidJUnitRunner
+// Run on a phone:   adb -s <serial> shell am instrument -w -e class <app id>.BatchProofTest <app id>.test/androidx.test.runner.AndroidJUnitRunner
 //
 // Why a separate build type and not release: the release build is shrunk by R8, which removes what only the test
 // calls. This one copies release (same key, BuildConfig.DEBUG false, so KitFirebase picks Play Integrity) and skips

@@ -1,5 +1,5 @@
 {
-  "kit_commit": "1d95b2a2349037b3306272060e30f6915ef5bf8e",
+  "kit_commit": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
   "name": "Signed First",
   "short": "Signed",
   "slug": "signed-first",
@@ -10,14 +10,22 @@
   "resolved": {
     "android/app/src/main/java/com/midknightltd/signedfirst/ui/Icons.kt": "d5b6f3076752df332fcf715517285c54d35d1217",
     "web/src/ui/icons.gen.ts": "d5b6f3076752df332fcf715517285c54d35d1217",
-    "web/src/ui/frame.tsx": "ea5b6cc48ac7bc8e581928f1911e98f21ea98c46",
     "android/app/src/main/java/com/midknightltd/signedfirst/ui/Components.kt": "1d95b2a2349037b3306272060e30f6915ef5bf8e",
-    "android/app/src/main/java/com/midknightltd/signedfirst/ui/Frame.kt": "1d95b2a2349037b3306272060e30f6915ef5bf8e",
     "android/app/src/main/java/com/midknightltd/signedfirst/ui/UpSheet.kt": "1d95b2a2349037b3306272060e30f6915ef5bf8e",
     "android/app/src/test/java/com/midknightltd/signedfirst/ui/FrameTest.kt": "1d95b2a2349037b3306272060e30f6915ef5bf8e",
     "android/app/src/test/java/com/midknightltd/signedfirst/ui/TabBarLargeTextTest.kt": "1d95b2a2349037b3306272060e30f6915ef5bf8e",
     "web/src/screens/S21Up.tsx": "1d95b2a2349037b3306272060e30f6915ef5bf8e",
-    "web/src/ui/parts.tsx": "1d95b2a2349037b3306272060e30f6915ef5bf8e",
-    "web/src/ui/tokens.css": "1d95b2a2349037b3306272060e30f6915ef5bf8e"
+    "android/app/build.gradle.kts": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
+    "android/app/src/androidTest/README.md": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
+    "android/app/src/main/java/com/midknightltd/signedfirst/ui/App.kt": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
+    "android/app/src/main/java/com/midknightltd/signedfirst/ui/Frame.kt": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
+    "android/app/src/main/java/com/midknightltd/signedfirst/ui/ScreensMore.kt": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
+    "android/app/src/test/java/com/midknightltd/signedfirst/ui/CaptureKit.kt": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
+    "web/src/ui/fit.ts": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
+    "web/src/ui/frame.tsx": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
+    "web/src/ui/parts.tsx": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
+    "web/src/ui/tokens.css": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
+    "web/tests/e2e/keyboard-320.spec.ts": "73f229d85efa038c9bb680e0fb425a9ae048a9ab",
+    "web/tests/e2e/sheet-title-fit.spec.ts": "73f229d85efa038c9bb680e0fb425a9ae048a9ab"
   }
 }
