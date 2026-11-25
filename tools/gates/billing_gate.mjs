@@ -5,9 +5,13 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { execSync } from 'node:child_process';
-import { loadConfig, finish } from './_common.mjs';
+import { loadConfig, finish, isKitOwnShell, skip } from './_common.mjs';
 
 const { root, config, flag } = loadConfig();
+// The kit's own shell names no live project of ours: billingInfo answers 403 for it, which said nothing about billing.
+if (isKitOwnShell(root) && !flag('response-file')) {
+  skip('billing_gate', `the kit's own shell: ${config.projectId ?? 'its project id'} is the template's name, not a live project; each app checks its own`);
+}
 const projects = [flag('project') ?? config.projectId].flat().filter(Boolean);
 if (projects.length === 0) finish('billing_gate', ['no project id: set "projectId" in kit.gates.json or pass --project']);
 

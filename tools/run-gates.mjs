@@ -14,7 +14,8 @@ const { runAppGates } = await import(runner.href);
 for (const { name, pass, output } of runAppGates(root, kit)) {
   const status = `${name}: ${pass ? 'PASS' : 'FAIL'}`;
   const lines = output.split(/\r?\n/);
-  const receipt = lines.find((line) => line === status || line.startsWith(`${status} (`));
+  // A gate that does not apply says SKIP with its reason; that line is printed in place of a bare PASS.
+  const receipt = lines.find((line) => line === status || line.startsWith(`${status} (`) || (pass && line.startsWith(`${name}: SKIP (`)));
   console.log(receipt ?? status);
   if (!pass) {
     for (const line of lines) if (line && line !== receipt) console.log(line);

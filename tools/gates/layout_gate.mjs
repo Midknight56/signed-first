@@ -4,7 +4,8 @@
 //   - 16 px from the screen edge (left and right; top and bottom too for fixed bars)
 //   - 12 px or more between neighbouring controls, and no two controls overlapping
 //   - nothing past the screen edge, no sideways page scroll, no control covered by another element
-//   - no words split across lines in visible text
+//   - no words split across lines in visible text (one case allowed: a model name in a .model-list breaks right after
+//     a hyphen inside it)
 //   - no list row seen through a gap between two bars pinned to the bottom, at any scroll position, and the last row
 //     ends above those bars at the end of the scroll
 // It fails naming the route, the size and the control, and saves a picture of each failing screen.
@@ -235,6 +236,23 @@ function measure({ rules, ignore }) {
       range.setEnd(node, word.index + word[0].length);
       const rects = [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
       if (rects.some((rect) => Math.abs(rect.top - rects[0].top) > 1)) {
+        // One case only: a cloud model name in a model list (each name on its own line) may break right after a
+        // hyphen inside it, so its letters keep the size of the text around it.
+        if (el.closest('.model-list')) {
+          const tops = [...word[0]].map((_, i) => {
+            range.setStart(node, word.index + i);
+            range.setEnd(node, word.index + i + 1);
+            const r = [...range.getClientRects()].find((rect) => rect.width > 0);
+            return r ? r.top : null;
+          });
+          let onlyAfterHyphens = true;
+          for (let i = 1, last = tops[0]; i < tops.length; i++) {
+            if (tops[i] === null) continue;
+            if (last !== null && Math.abs(tops[i] - last) > 1 && word[0][i - 1] !== '-') onlyAfterHyphens = false;
+            last = tops[i];
+          }
+          if (onlyAfterHyphens) continue;
+        }
         const control = el.closest('[data-layout-id]');
         add({ i: control?.getAttribute('data-layout-id') ?? null, name: name(control ?? el) }, `wraps inside word ${JSON.stringify(word[0])}`);
       }
