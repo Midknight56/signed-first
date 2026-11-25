@@ -1,7 +1,7 @@
 // The app shell: routes, the first run order (Tour, Setup, Model gate) and the preview sheet.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { begin, type Span } from '../app/track';
-import { app, t, go, route, parts, Nav, SheetHost, openSheet, queueSheet, toast, sheet, confirmSheet, swState, swApply } from './core';
+import { app, t, go, route, parts, Nav, SheetHost, openSheet, queueSheet, toast, sheet, confirmSheet, swState, swApply, Toast } from './core';
 import { Tour, Setup, ModelGate } from './screens/start';
 import { Home, JobEdit, JobView } from './screens/jobs';
 import { Ask, PriceCard, LineEdit } from './screens/draft';
@@ -125,7 +125,7 @@ export function App() {
         {body}
       </div>
       <SheetHost />
-      {toast.value ? <div class="toast" role="status">{toast.value}</div> : null}
+      {toast.value ? <Toast text={toast.value} /> : null}
       {swState.value.noShell ? <div class="swbar" role="status">{t('app.noShell')}</div> : null}
       {swState.value.updateReady && !swState.value.noShell ? (
         <div class="swbar" role="status"><span>{t('app.updateReady')}</span><button class="primary" onClick={() => swApply.run()}>{t('app.update')}</button></div>

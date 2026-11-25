@@ -216,7 +216,10 @@ table.grid td.num, table.grid th.num { text-align: right; }
 .sheet pre { white-space: pre-wrap; font-size: var(--fs-xs); background: var(--bg); border: var(--line-thin) solid var(--rule); border-radius: var(--radius); padding: var(--sp-m); margin: 0; overflow-wrap: anywhere; }
 
 .model-name { display: inline-block; white-space: nowrap; }
-.toast { position: fixed; left: var(--sp-l); right: var(--sp-l); bottom: var(--toast-above-nav); z-index: 30; background: var(--text); color: var(--bg); padding: var(--sp-m) var(--sp-l); border-radius: var(--radius); font-weight: var(--fw-mid); }
+.toast { position: fixed; left: var(--sp-l); right: var(--sp-l); bottom: var(--toast-bottom, var(--toast-above-nav)); z-index: 30; background: var(--text); color: var(--bg); padding: var(--sp-m) var(--sp-l); border-radius: var(--radius); font-weight: var(--fw-mid); }
+/* Above an open sheet, and on a wide screen, nothing pinned at the bottom is cleared: the message sits at the top. */
+.shell:has(.scrim) .toast { top: var(--sp-l); bottom: auto; }
+@media (min-width: 900px) { .toast { top: var(--sp-l); bottom: auto; } }
 
 /* Sign */
 .signcol { max-width: var(--sign-max); margin: 0 auto; width: 100%; padding: var(--sp-l); display: flex; flex-direction: column; gap: var(--sp-m); }
