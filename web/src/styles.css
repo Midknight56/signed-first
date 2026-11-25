@@ -108,7 +108,10 @@ input[type='checkbox']:checked { background: var(--primary); }
 input[type='checkbox']:checked::after { content: ''; position: absolute; left: 32%; top: 12%; width: 28%; height: 52%; border: solid var(--on-primary); border-width: 0 var(--line-focus) var(--line-focus) 0; transform: rotate(45deg); }
 label.check { display: flex; align-items: center; gap: var(--sp-m); min-height: var(--tap); font-weight: var(--fw-mid); cursor: pointer; }
 .err { color: var(--stamp); font-size: var(--fs-s); font-weight: var(--fw-mid); }
-.seg { display: inline-grid; grid-auto-flow: column; gap: var(--sp-m); }
+/* A row of choices: when the words do not fit side by side (a large text size), a choice drops to the next row, so each
+   keeps the room inside its button. */
+.seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: var(--sp-m); }
+.seg button { flex: 1 0 auto; max-width: 100%; }
 .seg button[aria-pressed='true'] { background: var(--primary); color: var(--on-primary); }
 
 /* Cards and rows */
