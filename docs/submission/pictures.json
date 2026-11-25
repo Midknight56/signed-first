@@ -2,6 +2,7 @@
   "app": "Signed First",
   "base": "https://signed-first-mk.web.app",
   "walk": "tests/e2e/judge-pictures.spec.ts",
+  "note": "Screens are from the live site with the real cloud model, taken on a phone sized browser on 25 Nov 2026, following docs/JUDGES.md. Redo: node web/tests/e2e/judge-walk.mjs with UPDATE_JUDGE_SHOTS=1 until every step passes, then the kit picture tool with SHOTS set to docs/screens/judge. The live site's bot check or a busy cloud model can fail a walk. Run it again later.",
   "colors": { "accent": "#16324f" },
   "thumbnail": {
     "answer": "Change order 3: +$372.60, +1 day. Signed.",

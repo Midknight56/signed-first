@@ -26,6 +26,11 @@ if (PICTURES) mkdirSync(KEEP, { recursive: true });
 
 holdIfGameUp('sf-walk');
 const BASE = process.env.BASE ?? wants?.base ?? 'https://signed-first-mk--judges-ucne60km.web.app';
+// Contest pictures show real answers: a build with the made-up model is refused before anything starts.
+if (PICTURES && /[?&]fake=/.test(BASE)) {
+  console.error('sf-walk: contest pictures need the real model. BASE must not be a made-up model address.');
+  process.exit(2);
+}
 const OUT = process.env.OUT ?? mkdtempSync(join(tmpdir(), 'judge-walk-'));
 const side = await startSideChrome({ profile: mkdtempSync(join(tmpdir(), 'sf-walk-profile-')), port: 4179, width: 1280, height: 900, name: 'sf-walk' });
 const rows = [];
