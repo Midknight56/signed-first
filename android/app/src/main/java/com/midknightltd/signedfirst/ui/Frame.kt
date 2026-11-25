@@ -385,7 +385,9 @@ fun ScreenScaffold(
             }
         }
 
-        if (currentTab != null && onTab != null) {
+        // At large text the two rows of tabs wait while the keyboard is up: with both, the page had 131 dp of a 568 dp
+        // phone, too little to reach its rows.
+        if (currentTab != null && onTab != null && !(keyboardUp && bigText())) {
             BottomBar(currentTab = currentTab, onTab = onTab)
         }
     }
