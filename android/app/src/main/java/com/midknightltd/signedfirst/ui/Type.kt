@@ -105,8 +105,13 @@ object Type {
     )
     /** A style made smaller or larger by [factor]: its size and its line height together. */
     fun scaled(style: TextStyle, factor: Float): TextStyle = style.copy(fontSize = style.fontSize * factor, lineHeight = style.lineHeight * factor)
-    /** A tab label grows with the phone's font size up to 1.1 times, so a long label still fits a 320 dp phone. */
-    fun tabFit(scale: Float): TextStyle = tab.let { it.copy(fontSize = it.fontSize * (minOf(scale, 1.1f) / scale)) }
+    /**
+     * A tab label. At a large text size (the tabs two by two) it is the board's 13 and grows with the text in full. Below
+     * that (four in a row) it grows up to 1.1 times, so a long label still fits a 320 dp phone.
+     */
+    fun tabFit(scale: Float): TextStyle =
+        if (scale > 1.3f) tab.copy(fontSize = 13.sp, lineHeight = 16.sp)
+        else tab.copy(fontSize = tab.fontSize * (minOf(scale, 1.1f) / scale))
     /** A row's name (a job, a change order, a line): Barlow 600 at 19. */
     val rowName get() = heading.copy(fontSize = 19.sp, lineHeight = 24.sp)
     /** A quiet line under a name: 15. */

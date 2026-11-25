@@ -205,7 +205,7 @@ fun BottomBar(
     currentTab: Tab,
     onTab: (Tab) -> Unit,
 ) {
-    // A label grows with the phone's font size up to 1.1 times, so a long bold label still fits a 320 dp phone.
+    // A label grows in full at a large text size (two by two); four in a row it grows up to 1.1 times (see Type.tabFit).
     val label = Type.tabFit(LocalDensity.current.fontScale)
     Column(
         Modifier
