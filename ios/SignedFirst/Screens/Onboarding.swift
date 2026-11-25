@@ -86,6 +86,7 @@ struct SetupScreen: View {
             ForEach(Currency.allCases, id: \.self) { Text($0.rawValue).tag($0) }
           }
           .pickerStyle(.segmented)
+          .accessibilityLabel(T("setup.currency"))
         }
         SectionTitle(T("setup.rates"))
         ForEach(app.rules.trades, id: \.id) { t in
