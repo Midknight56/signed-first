@@ -30,6 +30,10 @@ export function makeFakeBackend(q: URLSearchParams, sig: SignalWatcher) {
   fake.setDeviceState((q.get('device') as FakeDeviceState | null) ?? 'available');
   const slow = Number(q.get('slow') ?? '0');
 
+  // Test mode: answer=... is what the model answers to a draft, as a phone's model might write it.
+  const planted = q.get('answer');
+  if (planted) fake.answer(new RegExp(first(scopePrompt)), steps(planted));
+
   // Test mode: scopeQuota=1 makes the first draft call answer 429 once (the per minute limit), so the router steps down
   // to the next cloud model and the card says "Trying another cloud model." (spec 3.8 quota, SF-PARITY W3).
   if (q.get('scopeQuota') === '1') {

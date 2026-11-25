@@ -11,6 +11,7 @@ import timeOnly from '../../../shared/rules/time-only.json';
 import suppliesOnly from '../../../shared/rules/supplies-only.json';
 import stopwords from '../../../shared/rules/stopwords.json';
 import type { Currency, Line, Material, PriceItem, Trade, Unit } from './types';
+import { plainAnswer } from '../../kit/plainAnswer';
 
 export const MAX_LINES_KEPT = 6;
 export const MAX_DAYS = 60;
@@ -59,6 +60,9 @@ function thingWords(source: string): Set<string> {
 }
 
 /** True when the source says the client supplies something (a client word and a supply word). */
+/** A model's words as plain text (kit plainAnswer), never empty because only marks were left. */
+const plain = (s: string) => plainAnswer(s).trim() || s;
+
 export function isSuppliesStatement(source: string): boolean {
   // Every part of the source (split at , ; .) must be one: a source that also names other work stays.
   const parts = source.split(/[,;.]/).map(tokens).filter((t) => t.length > 0);
@@ -133,7 +137,9 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
   const seen = new Set<string>();
   const lines: Line[] = [];
 
-  for (const [index, item] of (obj.lines as RawLine[]).entries()) {
+  for (const [index, given] of (obj.lines as RawLine[]).entries()) {
+    // The model's own words come in as plain text (a phone model writes markdown); the client's quoted words stay.
+    const item: RawLine = { ...given, work: plain(given.work), materials: given.materials.map((m) => ({ ...m, name: plain(m.name) })) };
     if (!quoteOk(ctx.askScrubbed, item.source)) {
       dropped++;
       droppedLines.push(item.work);
@@ -244,9 +250,10 @@ export function checkSecondReader(raw: string, ctx: ReaderContext): ReaderResult
       continue;
     }
     if (sources.has(bare(m.quote))) continue;
-    const named = matchItem(m.item, ctx.book, { kind: 'task', currency: ctx.currency, lookup: true }).item;
+    const item = plain(m.item);
+    const named = matchItem(item, ctx.book, { kind: 'task', currency: ctx.currency, lookup: true }).item;
     if (named && used.has(named.id)) continue;
-    if (missed.length < 5) missed.push({ item: m.item, quote: m.quote });
+    if (missed.length < 5) missed.push({ item, quote: m.quote });
   }
   const status = missed.length > 0 || dropped > 0 ? 'missed' : 'agrees';
   return { failed: false, status, missed, dropped };
@@ -328,7 +335,7 @@ export function checkClientFields(raw: string, line: string): { fields: ClientFi
 // ---------- A2 and A5 ----------
 
 export function checkIntro(raw: string): { ok: boolean; text: string } {
-  const text = raw.trim();
+  const text = plain(raw.trim());
   return { ok: introOk(text), text };
 }
 
