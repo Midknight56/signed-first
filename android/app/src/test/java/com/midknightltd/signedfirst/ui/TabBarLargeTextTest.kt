@@ -15,8 +15,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 // The board draws the four tabs two by two at 320 dp with a true 200% text size (Home, Price book / Ledger, Settings), with
-// every label at full size. So: two rows of two, no label smaller than the tab size the board uses at large text (1.1 times
-// the tab size), and no label breaks inside a word.
+// every label at full size: its 13 grows with the text, to 26 dp at 200%. So: two rows of two, every label at least that
+// size, none cut short, and none broken inside a word.
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w320dp-h640dp", fontScale = 2f)
 class TabBarLargeTextTest {
@@ -37,8 +37,10 @@ class TabBarLargeTextTest {
                 val layouts = mutableListOf<TextLayoutResult>()
                 node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
                 val r = layouts.first()
-                val drawn = r.layoutInput.style.fontSize.value * r.layoutInput.density.fontScale
-                assertTrue(drawn >= Type.tab.fontSize.value * 1.09f, "\"$title\" is drawn at $drawn, under the full size ${Type.tab.fontSize.value * 1.1f}")
+                val density = r.layoutInput.density
+                val drawn = with(density) { r.layoutInput.style.fontSize.toPx() } / density.density
+                assertTrue(drawn >= 25.9f, "\"$title\" is drawn at $drawn dp, the board draws it at 26")
+                assertTrue((0 until r.lineCount).none { r.isLineEllipsized(it) }, "\"$title\" is cut short")
                 val text = r.layoutInput.text.text
                 for (i in 0 until r.lineCount - 1) {
                     val end = r.getLineEnd(i, visibleEnd = false)
