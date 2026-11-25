@@ -239,6 +239,14 @@ export function TopBar(p: { title: string; back?: string | (() => void); right?:
     const stop = fitWord(el);
     return () => { stop(); el.style.removeProperty('font-size'); };
   }, [p.title]);
+  // The business name that leads the header fits too. It keeps every word and wraps at spaces, never cut short.
+  const lead = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const el = lead.current;
+    if (!el) return;
+    const stop = fitWord(el);
+    return () => { stop(); el.style.removeProperty('font-size'); };
+  }, [p.lead, !!p.back]);
   return (
     <>
       <header class="topbar">
@@ -246,7 +254,7 @@ export function TopBar(p: { title: string; back?: string | (() => void); right?:
           <button class="back" aria-label={t('common.back')} onClick={() => (typeof p.back === 'function' ? p.back() : go(p.back!))}>
             <Icon name="arrow_back" />{t('common.back')}
           </button>
-        ) : p.lead ? <span class="lead muted small">{p.lead}</span> : <span class="lead" />}
+        ) : p.lead ? <span class="lead muted small" ref={lead}>{p.lead}</span> : <span class="lead" />}
         <div class="headchips">{p.right}{p.noSync ? null : <SyncChip />}</div>
       </header>
       {p.kicker ? <p class="kicker muted small">{p.kicker}</p> : null}
