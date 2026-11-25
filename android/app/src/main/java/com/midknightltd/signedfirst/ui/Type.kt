@@ -103,6 +103,8 @@ object Type {
         lineHeight = 14.sp,
         color = Tokens.ink,
     )
+    /** A style made smaller or larger by [factor]: its size and its line height together. */
+    fun scaled(style: TextStyle, factor: Float): TextStyle = style.copy(fontSize = style.fontSize * factor, lineHeight = style.lineHeight * factor)
     /** A tab label grows with the phone's font size up to 1.1 times, so a long label still fits a 320 dp phone. */
     fun tabFit(scale: Float): TextStyle = tab.let { it.copy(fontSize = it.fontSize * (minOf(scale, 1.1f) / scale)) }
     /** A row's name (a job, a change order, a line): Barlow 600 at 19. */

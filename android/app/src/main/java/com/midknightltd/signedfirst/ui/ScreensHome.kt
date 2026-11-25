@@ -32,6 +32,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import com.midknightltd.signedfirst.data.Core
 import com.midknightltd.signedfirst.data.JobRecord
@@ -401,19 +404,14 @@ fun JobLedgerScreen(
             if (job.contractCents != null) {
                 val now = Fmt.money(core.jobNowCents(job), job.currency)
                 val full = S("job.now", "money" to now)
-                // One text with the amount drawn large, so the words stay one line of text for a screen reader.
-                Text(
-                    buildAnnotatedString {
-                        val at = full.indexOf(now)
-                        if (at < 0) append(full) else {
-                            withStyle(Type.rowText.toSpanStyle()) { append(full.substring(0, at).trimEnd()) }
-                            append("\n")
-                            withStyle(Type.moneyBigSpan) { append(now) }
-                            append(full.substring(at + now.length))
-                        }
-                    },
-                    style = Type.body.copy(lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified),
-                )
+                // The words stay one line of text for a screen reader (one merged group); the amount is drawn large on a line of
+                // its own, a smaller size when it is wider than the room.
+                val at = full.indexOf(now)
+                if (at < 0) Text(full, style = Type.body)
+                else Column(Modifier.clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(full.substring(0, at).trimEnd() + "\n" + full.substring(at)) }) {
+                    Text(full.substring(0, at).trimEnd(), style = Type.rowText)
+                    FitText(now + full.substring(at + now.length), style = Type.moneyBig)
+                }
             } else Text("${S("job.signedExtras")} ${Fmt.delta(r.signedTotalCents, job.currency)}", style = Type.moneyLarge)
             if (r.signedCount > 0) {
                 val days = "+" + com.midknightltd.signedfirst.logic.daysPhrase(r.signedDays)

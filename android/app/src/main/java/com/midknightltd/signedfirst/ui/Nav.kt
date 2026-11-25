@@ -3,8 +3,11 @@ package com.midknightltd.signedfirst.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import com.midknightltd.signedfirst.data.SigningSession
+import org.json.JSONArray
+import org.json.JSONObject
 
 enum class Tab { HOME, BOOK, LEDGER, SETTINGS }
 
@@ -43,6 +46,64 @@ sealed interface ScreenDest {
     data object LedgerScreen : ScreenDest
     data object DeleteMyDataScreen : ScreenDest
     data object About : ScreenDest
+}
+
+// ---- Saved across a configuration change ----
+// A font size change recreates the activity. The stack is saved as text and restored, so the person stays on the screen
+// they were on. A signing session cannot be rebuilt, so the Sign screen comes back as its price card.
+
+private fun JSONArray.opt0(i: Int): String? = if (isNull(i)) null else getString(i)
+
+internal fun ScreenDest.toJson(): JSONArray = when (this) {
+    ScreenDest.Tour -> JSONArray().put("Tour")
+    is ScreenDest.Setup -> JSONArray().put("Setup").put(fromSettings)
+    is ScreenDest.ModelGate -> JSONArray().put("ModelGate").put(returnTo?.toJson() ?: JSONObject.NULL)
+    ScreenDest.Home -> JSONArray().put("Home")
+    is ScreenDest.JobEdit -> JSONArray().put("JobEdit").put(jobId ?: JSONObject.NULL).put(thenAsk)
+    is ScreenDest.JobLedger -> JSONArray().put("JobLedger").put(jobId)
+    is ScreenDest.Ask -> JSONArray().put("Ask").put(jobId).put(prefill)
+    is ScreenDest.PriceCard -> JSONArray().put("PriceCard").put(orderId)
+    is ScreenDest.LineEdit -> JSONArray().put("LineEdit").put(orderId).put(lineId ?: JSONObject.NULL)
+    is ScreenDest.Sign -> JSONArray().put("PriceCard").put(session.orderId)
+    is ScreenDest.Signed -> JSONArray().put("Signed").put(orderId)
+    is ScreenDest.SignedExtra -> JSONArray().put("SignedExtra").put(orderId)
+    ScreenDest.PriceBook -> JSONArray().put("PriceBook")
+    is ScreenDest.PriceItemEdit -> JSONArray().put("PriceItemEdit").put(itemId ?: JSONObject.NULL)
+    ScreenDest.RateCard -> JSONArray().put("RateCard")
+    ScreenDest.ContractClause -> JSONArray().put("ContractClause")
+    ScreenDest.Settings -> JSONArray().put("Settings")
+    ScreenDest.Models -> JSONArray().put("Models")
+    ScreenDest.AccountScreen -> JSONArray().put("AccountScreen")
+    ScreenDest.WhatGoesUp -> JSONArray().put("WhatGoesUp")
+    ScreenDest.LedgerScreen -> JSONArray().put("LedgerScreen")
+    ScreenDest.DeleteMyDataScreen -> JSONArray().put("DeleteMyDataScreen")
+    ScreenDest.About -> JSONArray().put("About")
+}
+
+internal fun destFromJson(a: JSONArray): ScreenDest? = when (a.getString(0)) {
+    "Tour" -> ScreenDest.Tour
+    "Setup" -> ScreenDest.Setup(a.getBoolean(1))
+    "ModelGate" -> ScreenDest.ModelGate(if (a.isNull(1)) null else destFromJson(a.getJSONArray(1)))
+    "Home" -> ScreenDest.Home
+    "JobEdit" -> ScreenDest.JobEdit(a.opt0(1), a.getBoolean(2))
+    "JobLedger" -> ScreenDest.JobLedger(a.getString(1))
+    "Ask" -> ScreenDest.Ask(a.getString(1), a.getString(2))
+    "PriceCard" -> ScreenDest.PriceCard(a.getString(1))
+    "LineEdit" -> ScreenDest.LineEdit(a.getString(1), a.opt0(2))
+    "Signed" -> ScreenDest.Signed(a.getString(1))
+    "SignedExtra" -> ScreenDest.SignedExtra(a.getString(1))
+    "PriceBook" -> ScreenDest.PriceBook
+    "PriceItemEdit" -> ScreenDest.PriceItemEdit(a.opt0(1))
+    "RateCard" -> ScreenDest.RateCard
+    "ContractClause" -> ScreenDest.ContractClause
+    "Settings" -> ScreenDest.Settings
+    "Models" -> ScreenDest.Models
+    "AccountScreen" -> ScreenDest.AccountScreen
+    "WhatGoesUp" -> ScreenDest.WhatGoesUp
+    "LedgerScreen" -> ScreenDest.LedgerScreen
+    "DeleteMyDataScreen" -> ScreenDest.DeleteMyDataScreen
+    "About" -> ScreenDest.About
+    else -> null
 }
 
 class Navigator(initial: ScreenDest = ScreenDest.Home) {
@@ -104,5 +165,30 @@ class Navigator(initial: ScreenDest = ScreenDest.Home) {
     fun resetTo(dest: ScreenDest) {
         stack.clear()
         stack.add(dest)
+    }
+
+    /** The stack and the tab as text, for the saved state of the activity. */
+    fun save(): String = JSONObject()
+        .put("tab", currentTab.name)
+        .put("stack", JSONArray().also { all -> stack.forEach { all.put(it.toJson()) } })
+        .toString()
+
+    companion object {
+        /** Keeps the screens across a configuration change; a stack that cannot be read starts over (null). */
+        val Saver: Saver<Navigator, String> = Saver(
+            save = { it.save() },
+            restore = { text ->
+                runCatching {
+                    val root = JSONObject(text)
+                    val all = root.getJSONArray("stack")
+                    val dests = (0 until all.length()).mapNotNull { destFromJson(all.getJSONArray(it)) }
+                    if (dests.isEmpty()) null
+                    else Navigator(dests.first()).also { n ->
+                        dests.drop(1).forEach { n.navigate(it) }
+                        n.currentTab = runCatching { Tab.valueOf(root.getString("tab")) }.getOrDefault(Tab.HOME)
+                    }
+                }.getOrNull()
+            },
+        )
     }
 }

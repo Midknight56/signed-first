@@ -209,7 +209,7 @@ fun SignedScreen(
                     text = S("signed.stamp"),
                     subtext = "${Fmt.timeText(sig.signedAtDevice, sig.signedZoneOffsetMinutes)}, ${Fmt.dateText(sig.signedAtDevice)}",
                 )
-                Text(
+                FitText(
                     "${Fmt.delta(order.totals.totalCents, cur)}, ${com.midknightltd.signedfirst.logic.fmtDaysDelta(order.daysAdded)}",
                     style = Type.moneyBig,
                     textAlign = TextAlign.Center,
@@ -241,7 +241,13 @@ fun SignedScreen(
             tag = "signed-sharePdf",
         )
         if (pdfFailed) ErrorLine(S("signed.pdfFailed"))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        // Side by side while both fit; at a large text size the second goes under the first, so no word breaks.
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(Tokens.gap),
+        ) {
             PaperButton(text = S("signed.backToJob"), onClick = onDone, kind = PaperButtonKind.Text, tag = "signed-done")
             PaperButton(text = S("signed.newExtra"), onClick = { onNewExtra(order.jobId) }, kind = PaperButtonKind.Text, tag = "signed-newExtra")
         }
@@ -436,30 +442,35 @@ fun SignedExtraScreen(
 private fun ReadOnlyLines(lines: List<com.midknightltd.signedfirst.logic.Line>, cur: String) {
     PaperCard(stripe = true) {
         lines.forEach { l ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
-                Column(Modifier.weight(1f)) {
-                    Text(l.work, style = Type.rowName)
-                    Text(
-                        S(
-                            "card.lineSub",
-                            "qty" to com.midknightltd.signedfirst.logic.fmtQty(l.qtyMilli, l.unit),
-                            "hours" to (l.minutes?.let { com.midknightltd.signedfirst.logic.fmtHours(it) } ?: ""),
-                            "trade" to S("trade.${l.trade}"),
-                        ),
-                        style = Type.small,
-                    )
-                    l.materials.forEach { m ->
-                        val q = com.midknightltd.signedfirst.logic.fmtQty(m.qtyMilli, m.unit)
+            // The words and the amount side by side; at a large text size the amount goes under the words.
+            TitleAside(
+                title = { mod ->
+                    Column(mod) {
+                        Text(l.work, style = Type.rowName)
                         Text(
-                            if (m.clientSupplies) S("card.materialClient", "name" to m.name, "qty" to q)
-                            else S("card.materialPriced", "name" to m.name, "qty" to q, "money" to (m.unitPriceCents?.let { Fmt.money(it, cur) } ?: "")),
+                            S(
+                                "card.lineSub",
+                                "qty" to com.midknightltd.signedfirst.logic.fmtQty(l.qtyMilli, l.unit),
+                                "hours" to (l.minutes?.let { com.midknightltd.signedfirst.logic.fmtHours(it) } ?: ""),
+                                "trade" to S("trade.${l.trade}"),
+                            ),
                             style = Type.small,
                         )
+                        l.materials.forEach { m ->
+                            val q = com.midknightltd.signedfirst.logic.fmtQty(m.qtyMilli, m.unit)
+                            Text(
+                                if (m.clientSupplies) S("card.materialClient", "name" to m.name, "qty" to q)
+                                else S("card.materialPriced", "name" to m.name, "qty" to q, "money" to (m.unitPriceCents?.let { Fmt.money(it, cur) } ?: "")),
+                                style = Type.small,
+                            )
+                        }
                     }
-                }
-                val c = l.calc?.lineCents
-                if (c != null) Text(if (l.credit) Fmt.delta(-kotlin.math.abs(c), cur) else Fmt.money(c, cur), style = Type.money)
-            }
+                },
+                aside = {
+                    val c = l.calc?.lineCents
+                    if (c != null) Text(if (l.credit) Fmt.delta(-kotlin.math.abs(c), cur) else Fmt.money(c, cur), style = Type.money)
+                },
+            )
         }
     }
 }

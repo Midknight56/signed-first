@@ -229,28 +229,31 @@ fun SetupScreen(
             tag = "markup",
         )
 
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
-        ) {
-            SFField(
-                label = S("setup.taxName"),
-                value = taxLabel,
-                onValueChange = { taxLabel = it },
-                limit = 12,
-                modifier = Modifier.weight(1f),
-                tag = "taxName",
-            )
-            SFField(
-                label = S("setup.tax"),
-                value = taxText,
-                onValueChange = { taxText = it },
-                placeholder = "0",
-                limit = 6,
-                modifier = Modifier.weight(1f),
-                tag = "taxRate",
-            )
-        }
+        // Side by side at a normal text size; one under the other at a large one, so a label and its counter never run into
+        // the next label.
+        SideBySide(
+            { m ->
+                SFField(
+                    label = S("setup.taxName"),
+                    value = taxLabel,
+                    onValueChange = { taxLabel = it },
+                    limit = 12,
+                    modifier = m,
+                    tag = "taxName",
+                )
+            },
+            { m ->
+                SFField(
+                    label = S("setup.tax"),
+                    value = taxText,
+                    onValueChange = { taxText = it },
+                    placeholder = "0",
+                    limit = 6,
+                    modifier = m,
+                    tag = "taxRate",
+                )
+            },
+        )
 
         if (!fromSettings) {
             SwitchRow(

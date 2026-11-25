@@ -124,6 +124,22 @@ fun FitTitle(title: String, modifier: Modifier = Modifier, maxLines: Int = Int.M
     }
 }
 
+/**
+ * A text that never breaks inside a word: when its longest word is wider than the room, the size shrinks until it fits
+ * (a large amount at a 200% text size). The words themselves still wrap at spaces.
+ */
+@Composable
+fun FitText(text: String, style: TextStyle, modifier: Modifier = Modifier, textAlign: TextAlign? = null) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val longest = text.split(' ').maxByOrNull { it.length }.orEmpty()
+        val wide = measurer.measure(longest, style, softWrap = false, maxLines = 1).size.width
+        val room = constraints.maxWidth
+        val shrink = if (wide > room && wide > 0) room.toFloat() / wide * 0.98f else 1f
+        Text(text = text, style = if (shrink < 1f) Type.scaled(style, shrink) else style, textAlign = textAlign, modifier = Modifier.fillMaxWidth())
+    }
+}
+
 /** The page title: Barlow Condensed 600 at 32, never wider than 15% of the screen once the text has grown (the board's cap). */
 @Composable
 fun pageTitleStyle(): TextStyle {
@@ -597,18 +613,20 @@ fun SFField(
 ) {
     val shape = RoundedCornerShape(Tokens.corner)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = Type.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
-            if (limit != null) {
-                Text("${value.length}/$limit", style = Type.small)
-            }
-        }
+        // The label and its counter: side by side while they fit, one under the other at a large text size, never run together.
+        val labelStyle = Type.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+        if (limit == null) Text(label, style = labelStyle)
+        else TitleAside(
+            title = { m -> Text(label, style = labelStyle, modifier = m) },
+            aside = { Text("${value.length}/$limit", style = Type.small) },
+        )
         BasicTextField(
             value = value,
             onValueChange = { new ->
                 if (limit == null || new.length <= limit) onValueChange(new)
             },
-            modifier = modifier
+            // The caller's modifier (a weight, a width) belongs to the whole field, not to the text box inside it.
+            modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = Tokens.touch)
                 .semantics { contentDescription = label }

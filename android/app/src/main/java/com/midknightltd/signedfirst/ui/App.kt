@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import com.midknightltd.signedfirst.data.Core
 
@@ -18,7 +19,8 @@ import com.midknightltd.signedfirst.data.Core
 fun SignedApp(
     core: Core,
     initialDest: ScreenDest? = null,
-    nav: Navigator = remember(core, initialDest) {
+    // Saved across a configuration change (a font size change recreates the activity): the person stays on the screen.
+    nav: Navigator = rememberSaveable(core, initialDest, saver = Navigator.Saver) {
         val tourDone = core.workspace.value.preferences?.tourDone ?: core.workspace.value.tourDone
         val start = initialDest ?: when {
             // Not read yet: this is not a first run. Home shows the error with "Try again" (spec 3.4).

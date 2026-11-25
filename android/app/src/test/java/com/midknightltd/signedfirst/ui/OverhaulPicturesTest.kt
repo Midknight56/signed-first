@@ -54,6 +54,8 @@ class OverhaulPicturesTest(private val variant: Variant) {
     @Before fun setUp() {
         TestShared.install()
         Tokens.dark = variant.dark
+        // A true 200%, as on the board: every size doubles (Android 14 and newer grow large text less than that).
+        LinearFont.on(variant.fontScale)
     }
 
     /** A tall screen shows a scrolling page from top to bottom in one picture, as the board's picture does. */
@@ -65,6 +67,7 @@ class OverhaulPicturesTest(private val variant: Variant) {
 
     @After fun tearDown() {
         Tokens.dark = false
+        LinearFont.off()
     }
 
     private fun world() = DebugWorld(
