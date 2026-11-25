@@ -16,8 +16,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -222,49 +220,47 @@ fun BottomBar(
             Tab.LEDGER to S("ledger.title"),
             Tab.SETTINGS to S("settings.title"),
         )
-        // The four tabs always sit in one row. At a large text size the labels shrink until the longest one fits its tab,
-        // so no tab word breaks and the bar does not grow to a quarter of the screen.
-        val measurer = rememberTextMeasurer()
-        BoxWithConstraints(
+        // The board draws the four tabs two by two at a large text size (Home, Price book / Ledger, Settings), with the labels
+        // at full size; four on one row would shrink the words to a third. Two by two keeps every label whole.
+        val perRow = if (bigText()) 2 else 4
+        Column(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Tokens.edge)
                 .padding(top = Tokens.gap, bottom = Tokens.tight),
+            verticalArrangement = Arrangement.spacedBy(Tokens.gap),
         ) {
-            val room = with(LocalDensity.current) { ((maxWidth - Tokens.gap * 3) / 4 - Tokens.pad * 2).toPx() }
-            val widest = tabs.maxOf { (_, text) -> measurer.measure(text, label.copy(fontWeight = FontWeight.SemiBold), softWrap = false, maxLines = 1).size.width }
-            val fit = if (widest > room && widest > 0) room / widest * 0.97f else 1f
-            val shown = Type.scaled(label, fit)
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                for ((tab, text) in tabs) {
-                    val selected = tab == currentTab
-                    val tint = if (selected) Tokens.ink else Tokens.inkSoft
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .heightIn(min = Tokens.rowMin)
-                            .clip(RoundedCornerShape(Tokens.corner))
-                            .background(if (selected) Tokens.copyWash else Color.Transparent)
-                            .semantics(mergeDescendants = true) { role = Role.Tab; this.selected = selected }
-                            .clickable(role = Role.Tab) { onTab(tab) }
-                            .testTag("tab:${tab.name.lowercase()}")
-                            .padding(horizontal = Tokens.pad, vertical = Tokens.nudge),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        AppIcon(tab.icon(), tint = tint, fill = selected)
-                        Text(
-                            text = text,
-                            style = shown.copy(color = tint, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                        )
+            for (row in tabs.chunked(perRow)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Tokens.gap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for ((tab, text) in row) {
+                        val selected = tab == currentTab
+                        val tint = if (selected) Tokens.ink else Tokens.inkSoft
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .heightIn(min = Tokens.rowMin)
+                                .clip(RoundedCornerShape(Tokens.corner))
+                                .background(if (selected) Tokens.copyWash else Color.Transparent)
+                                .semantics(mergeDescendants = true) { role = Role.Tab; this.selected = selected }
+                                .clickable(role = Role.Tab) { onTab(tab) }
+                                .testTag("tab:${tab.name.lowercase()}")
+                                .padding(horizontal = Tokens.pad, vertical = Tokens.nudge),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            AppIcon(tab.icon(), tint = tint, fill = selected)
+                            Text(
+                                text = text,
+                                style = label.copy(color = tint, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
                 }
             }
