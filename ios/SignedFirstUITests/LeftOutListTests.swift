@@ -16,9 +16,9 @@ final class LeftOutListTests: XCTestCase {
     try await super.tearDown()
   }
 
-  private func draft(_ ask: String, shared id: String) -> XCUIApplication {
+  private func draft(_ ask: String, scenario: [String]) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = ["-fakeModel", "-reset", "-seed", "-screen", "ask", "-draftCase", id]
+    app.launchArguments = ["-fakeModel", "-reset", "-seed", "-screen", "ask"] + scenario
     app.launch()
     let box = app.descendants(matching: .any).matching(NSPredicate(format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.textView.rawValue, XCUIElement.ElementType.textField.rawValue)).firstMatch
     XCTAssertTrue(box.waitForExistence(timeout: 30), "the ask box did not open")
@@ -26,6 +26,37 @@ final class LeftOutListTests: XCTestCase {
     box.typeText(ask)
     app.buttons["ask-draft"].tap()
     return app
+  }
+
+  func testGeneratedWorkShowsPlainTextInLineEditor() {
+    let source = "Please paint the door"
+    let app = draft(source, scenario: ["-markedAnswer"])
+    _ = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Paint the door'")).firstMatch.waitForExistence(timeout: 30)
+    pic(app, "card")
+    let line = app.buttons["scope-line-l1"]
+    XCTAssertTrue(line.waitForExistence(timeout: 30), "no line; buttons: \(app.buttons.allElementsBoundByIndex.map(\.label))")
+    reach(app, line).tap()
+
+    let work = app.textFields["Work"]
+    XCTAssertTrue(work.waitForExistence(timeout: 10), "no Work field; buttons: \(app.buttons.allElementsBoundByIndex.map(\.label))")
+    pic(app, "line")
+    XCTAssertEqual(work.value as? String, "Paint the door")
+    XCTAssertTrue(app.staticTexts[source].exists)
+  }
+
+  /// A short line leaves a gap between its words and its price; a tap in that gap opens the line too.
+  func testATapInTheGapOfAShortLineOpensIt() {
+    let app = draft("Please paint the door", scenario: ["-markedAnswer"])
+    let line = app.buttons["scope-line-l1"]
+    XCTAssertTrue(line.waitForExistence(timeout: 30))
+    reach(app, line).coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.3)).tap()
+    XCTAssertTrue(app.textFields["Work"].waitForExistence(timeout: 10), "a tap in the gap opened nothing")
+  }
+
+  /// With PICS set (the picture runs), the screen is saved by name, so before and after can be compared.
+  private func pic(_ app: XCUIApplication, _ name: String) {
+    guard let dir = ProcessInfo.processInfo.environment["PICS"], !dir.isEmpty else { return }
+    try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appending(path: "\(name).png"))
   }
 
   private func shot(_ name: String) {
@@ -57,7 +88,7 @@ final class LeftOutListTests: XCTestCase {
 
   /// G18: a client supplies line and a time line are left out, one chip each, and each opens its own words.
   func testSuppliesAndTimeLinesAreListed() {
-    let app = draft("add two pot lights in the hall, client supplies fixtures, adds one day", shared: "G18")
+    let app = draft("add two pot lights in the hall, client supplies fixtures, adds one day", scenario: ["-draftCase", "G18"])
     let supplies = chip(app, "1 line left out. The client supplies it; it is not work.")
     let time = chip(app, "1 line left out. It was a time, not work. Days added holds it.")
     XCTAssertTrue(supplies.waitForExistence(timeout: 30), "no supplies chip; buttons: \(app.buttons.allElementsBoundByIndex.map(\.label))")
@@ -75,7 +106,7 @@ final class LeftOutListTests: XCTestCase {
 
   /// G18b: a line that repeats a material of line 1 is left out and names that line.
   func testRepeatLineNamesTheLineItRepeats() {
-    let app = draft("add two pot lights in the hall, client supplies fixtures, move the outlet by the door", shared: "G18b")
+    let app = draft("add two pot lights in the hall, client supplies fixtures, move the outlet by the door", scenario: ["-draftCase", "G18b"])
     let again = chip(app, "1 line left out. It repeats line 1.")
     XCTAssertTrue(again.waitForExistence(timeout: 30), "no repeat chip; buttons: \(app.buttons.allElementsBoundByIndex.map(\.label))")
     app.swipeUp() // the chip may sit under the pinned Get it signed bar until the card is scrolled
@@ -84,4 +115,5 @@ final class LeftOutListTests: XCTestCase {
     shot("L03-left-out-repeat-sheet")
     XCTAssertTrue(there, "the repeat sheet does not show the line")
   }
+
 }

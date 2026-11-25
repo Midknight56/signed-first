@@ -422,7 +422,8 @@ final class AIService {
     case .answer(let a):
       if a.source == .inCloud { logSent(.scopeDraft, text: built.text, answer: .inCloud, model: a.modelName, failure: nil) }
       let raw = useToolPath ? recorder.json() : a.value
-      let result = checks.scopeDraft(raw, ctx)
+      // Plain words once, on arrival (web checks.ts plain()): stored, shown, signed and printed text are the same.
+      let result = Self.plain(checks.scopeDraft(raw, ctx))
       current.droppedLines = result.droppedLines.isEmpty ? nil : Array(result.droppedLines.prefix(6))
       current.leftOut = result.leftOut.isEmpty ? nil : Array(result.leftOut.prefix(6))
       current.draftSource = DraftSource(rawValue: sourceWord(a.source, reported: a.sourceReported))
@@ -464,6 +465,20 @@ final class AIService {
     }
   }
 
+  /// The model's scope words without Markdown marks. Source words are quotes of the note and stay exact.
+  static func plain(_ r: Checks.ScopeResult) -> Checks.ScopeResult {
+    var r = r
+    r.lines = r.lines.map { l in
+      var l = l
+      l.work = plainAnswer(l.work)
+      l.materials = l.materials.map { var m = $0; m.name = plainAnswer(m.name); return m }
+      return l
+    }
+    r.droppedLines = r.droppedLines.map(plainAnswer)
+    r.leftOut = r.leftOut.map { var x = $0; x.work = plainAnswer(x.work); return x }
+    return r
+  }
+
   private func cloudCall(_ f: FeatureSpec) -> Bool {
     if case .success(let route) = router.plan(f) { return !route.startsOnDevice }
     return false
@@ -502,7 +517,7 @@ final class AIService {
       span.end(outcome.answer == nil ? "failed" : "success", ["source": .word(outcome.answer == nil ? "APP" : "ON_DEVICE")])
       if let a = outcome.answer {
         let text = checks.intro(a.value).text
-        current.note = NoteRecord(intro: text, introSource: .ON_DEVICE, model: nil, text: "")
+        current.note = NoteRecord(intro: plainAnswer(text), introSource: .ON_DEVICE, model: nil, text: "")
         self.app.lastChip[current.id + ".intro"] = ChipFacts(source: .onDevice, model: nil, milliseconds: a.milliseconds, checksPassed: true, dropped: 0)
       } else {
         current.note = NoteRecord(intro: Signing.codeIntro, introSource: .APP, model: nil, text: "")
@@ -739,7 +754,7 @@ final class AIService {
     if let a = outcome.answer {
       if a.source == .inCloud { logSent(.jobSummary, text: built.text, answer: .inCloud, model: a.modelName, failure: nil) }
       span.end("success", ["source": .word(sourceWord(a.source, reported: a.sourceReported))])
-      saveSummary(job, orders: orders, intro: checks.summaryIntro(a.value).text, source: SourceTag(rawValue: sourceWord(a.source, reported: a.sourceReported)) ?? .IN_CLOUD, model: a.modelName)
+      saveSummary(job, orders: orders, intro: plainAnswer(checks.summaryIntro(a.value).text), source: SourceTag(rawValue: sourceWord(a.source, reported: a.sourceReported)) ?? .IN_CLOUD, model: a.modelName)
     } else {
       if case .failed(let kind, _) = outcome, kind == .rateLimited { app.cloudQuotaSpent = true }
       span.end("failed", ["source": .word("APP")])
