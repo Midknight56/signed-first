@@ -24,7 +24,7 @@ class WhatGoesUpTest {
     private val log = PayloadLog(prefs)
     private var shown = 0
     private var answer = Decision.SEND
-    private val wgu = WhatGoesUp(prefs, deny, log, TestClock()) { shown++; answer }
+    private val wgu = WhatGoesUp(prefs, deny, log, TestClock()) { shown++; answer }.apply { canRememberFor = { true } }
 
     @Test fun bytesAreUtf8() {
         val p = Payload("f", "naïve", listOf(Attachment("photo", 1_000, "Photo 1")))

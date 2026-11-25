@@ -217,7 +217,10 @@ class Core(val env: Env) {
         ),
         log = PayloadLog(env.prefs),
         clock = env.clock,
-    )
+    ).also { w ->
+        // The four cloud features may be remembered (spec 16 C2, lines 1683-1686, 3803, 3981); the on device ones never.
+        w.canRememberFor = { it in setOf(Features.SCOPE_DRAFT, Features.SECOND_READER, Features.CLAUSE_CARDS, Features.JOB_SUMMARY) }
+    }
 
     /** A standing yes for this cloud feature ("Send this kind of request without asking"). */
     fun consent(feature: String): Boolean =

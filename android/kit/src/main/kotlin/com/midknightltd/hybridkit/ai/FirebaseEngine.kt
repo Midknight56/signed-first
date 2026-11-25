@@ -115,7 +115,9 @@ class FirebaseEngine(
             spec.temperature?.let { temperature = it }
             spec.answerSchema?.let {
                 responseMimeType = "application/json"
-                responseJsonSchema = answerSchemaFromText(it).withoutBounds()
+                // This config is built for every call, on-device ones too: a schema the cloud form cannot hold must
+                // not stop the call. The cloud then gets JSON with no schema; the schema guard still checks the answer.
+                runCatching { answerSchemaFromText(it).withoutBounds() }.getOrNull()?.let { schema -> responseJsonSchema = schema }
             }
         }
 

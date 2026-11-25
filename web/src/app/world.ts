@@ -180,7 +180,8 @@ export async function makeWorld(opts: { store?: KeyValueStore } = {}): Promise<W
   gate.subscribe((s) => (gateState.value = s));
   void gate.refresh().then((s) => (gateState.value = s));
   // Consent is asked by the app before every cloud call (spec 16 C2); this kit part only keeps the log of what went up.
-  const sentLog = createPreview({ store: kv, ask: async () => 'not_now' });
+  // The four cloud features may be remembered (spec 16 C2, lines 1683-1686, 3803, 3981); the on device ones never.
+  const sentLog = createPreview({ store: kv, ask: async () => 'not_now', canRemember: (f) => ['scope_draft', 'second_reader', 'clause_cards', 'job_summary'].includes(f) });
   await sentLog.load();
   const baseRouter = createRouter({ backend, config, gate, features: FEATURES, guard: routerGuard(), ledger: routerLedger, signal: sig, preview: sentLog });
   // Dev server and test runs only (a release build drops this): keeps the last raw answers in memory for the device proof receipt.

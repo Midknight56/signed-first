@@ -83,11 +83,14 @@ class PreviewReceiptTest {
         assertTrue(shown.isEmpty())
     }
 
-    @Test fun noCanRememberOptionKeepsTodayForEveryFeature() = runTest {
+    // An app that declares nothing gets no "do not ask again" (25 Nov 2026: with the old default every feature offered
+    // it, and a saved yes let a queued job send without the sheet).
+    @Test fun noCanRememberFromTheAppMeansNoStandingYes() = runTest {
         val w = WhatGoesUp(prefs, DenyList(emptyList()), PayloadLog(prefs), TestClock()) { p -> shown += p.text; Decision.SEND }
-        assertTrue(w.canRemember("anything"))
+        assertFalse(w.canRemember("anything"))
         w.setSkip("anything", true)
-        w.ask(Payload("anything", "q"))
-        assertTrue(shown.isEmpty())
+        w.ask(Payload("anything", "Part 1 against part 2."))
+        w.ask(Payload("anything", "Part 3 against part 4."))
+        assertEquals(listOf("Part 1 against part 2.", "Part 3 against part 4."), shown)
     }
 }

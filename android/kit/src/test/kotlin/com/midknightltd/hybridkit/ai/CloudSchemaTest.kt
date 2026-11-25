@@ -1,6 +1,7 @@
 package com.midknightltd.hybridkit.ai
 
 import com.google.firebase.ai.type.GenerationConfig
+import com.google.firebase.ai.type.generationConfig
 import com.midknightltd.hybridkit.core.DeviceOption
 import com.midknightltd.hybridkit.core.FixedSignal
 import com.midknightltd.hybridkit.core.Mode
@@ -107,9 +108,173 @@ class CloudSchemaTest {
     }
 
     @Test fun aSchemaTheConverterCannotReadStopsAtOnce() {
-        assertFailsWith<IllegalArgumentException> { answerSchemaFromText("""{"type":"object","properties":{"a":{"${'$'}ref":"other.json"}}}""") }
+        val externalRef = assertFailsWith<IllegalArgumentException> {
+            answerSchemaFromText("""{"type":"object","properties":{"a":{"${'$'}ref":"other.json"}}}""")
+        }
+        assertTrue(externalRef.message.orEmpty().contains("#/properties/a"), externalRef.message)
         assertFailsWith<IllegalArgumentException> { answerSchemaFromText("""{"type":"string"}""") }
         assertFailsWith<IllegalArgumentException> { answerSchemaFromText("""{"type":"object","properties":{"n":{"enum":[1,2]}}}""") }
+    }
+
+    @Test fun aLocalRefMatchesTheFlatCloudSchema() {
+        val card = """{"type":"object","required":["name"],"properties":{"name":{"type":"string"},"kind":{"enum":["debit","credit"]}}}"""
+        val referenced = """{"type":"object","${'$'}defs":{"card":$card},"properties":{"card":{"${'$'}ref":"#/${'$'}defs/card"}}}"""
+        val flat = """{"type":"object","properties":{"card":$card}}"""
+
+        val expected = answerSchemaFromText(flat)
+        val actual = answerSchemaFromText(referenced)
+        assertEquals(
+            wire(generationConfig { responseJsonSchema = expected }),
+            wire(generationConfig { responseJsonSchema = actual }),
+        )
+    }
+
+    @Test fun refsResolveInItemsAndAnyOfWithEscapedPointerNames() {
+        val schema = """
+            {"type":"object","definitions":{"a/b~c":{"type":"string"}},
+             "${'$'}defs":{"choice":{"${'$'}ref":"#/definitions/a~1b~0c"},
+               "row":{"anyOf":[{"${'$'}ref":"#/${'$'}defs/choice"},{"${'$'}ref":"#/definitions/a~1b~0c"}]}},
+             "properties":{"rows":{"type":"array","items":{"${'$'}ref":"#/${'$'}defs/row"}}}}
+        """.trimIndent()
+        val alternatives = answerSchemaFromText(schema).properties!!.getValue("rows").items!!.anyOf!!
+
+        assertEquals(listOf("STRING", "STRING"), alternatives.map { it.type.uppercase() })
+    }
+
+    @Test fun refSiblingsOverrideTargetWordsAndKeepTheRest() {
+        val schema = """
+            {"type":"object","${'$'}defs":{"label":{"type":"string","description":"default label","maxLength":12}},
+             "properties":{"label":{"${'$'}ref":"#/${'$'}defs/label","description":"row label"}}}
+        """.trimIndent()
+        val label = answerSchemaFromText(schema).properties!!.getValue("label")
+
+        assertEquals("STRING", label.type.uppercase())
+        assertEquals("row label; at most 12 characters", label.description)
+    }
+
+    @Test fun missingAndCyclicRefsAreRejectedWithTheirPaths() {
+        val self = "#/${'$'}defs/self"
+        val next = "#/${'$'}defs/next"
+        assertRefRejected(self, """{}""")
+        assertRefRejected(self, """{"self":{"${'$'}ref":"$self"}}""")
+        assertRefRejected(self, """{"self":{"${'$'}ref":"$next"},"next":{"${'$'}ref":"$self"}}""")
+        assertRefRejected(
+            self,
+            """{"self":{"type":"array","items":{"${'$'}ref":"$self"}}}""",
+            "#/properties/a/items",
+        )
+    }
+
+    @Test fun parentFileRefResolvesIntoDefs() {
+        val files = mapOf(
+            "ai/picture.json" to """{"type":"object","properties":{"kind":{"${'$'}ref":"../domain_enums.json#/${'$'}defs/mark_kind"}}}""",
+            "domain_enums.json" to """{"${'$'}defs":{"mark_kind":{"enum":["dot","line"]}}}""",
+        )
+
+        assertEquals(
+            Json.parseToJsonElement("""{"type":"object","properties":{"kind":{"enum":["dot","line"]}}}"""),
+            Json.parseToJsonElement(flatSchemaText("ai/picture.json") { files[it] ?: error("missing $it") }),
+        )
+    }
+
+    @Test fun siblingFileRefResolvesIntoProperties() {
+        val files = mapOf(
+            "ai/compare.json" to """{"type":"object","properties":{"changes":{"${'$'}ref":"part.json#/properties/changes"}}}""",
+            "ai/part.json" to """{"type":"object","properties":{"changes":{"type":"array","items":{"${'$'}ref":"./parts/change.json#"}}}}""",
+            "ai/parts/change.json" to """{"type":"string"}""",
+        )
+
+        assertEquals(
+            Json.parseToJsonElement("""{"type":"object","properties":{"changes":{"type":"array","items":{"type":"string"}}}}"""),
+            Json.parseToJsonElement(flatSchemaText("ai/compare.json") { files[it] ?: error("missing $it") }),
+        )
+    }
+
+    @Test fun targetAndRefSiblingsUseTheirOwnLocalRefs() {
+        val files = mapOf(
+            "ai/answer.json" to """
+                {"${'$'}defs":{"value":{"const":"caller"}},
+                 "${'$'}ref":"parts/target.json","description":"caller description",
+                 "properties":{"value":{"${'$'}ref":"#/${'$'}defs/value"}}}
+            """.trimIndent(),
+            "ai/parts/target.json" to """
+                {"definitions":{"base":{"type":"object","required":["value"],
+                   "properties":{"unused":{"${'$'}ref":"unused.json"}}}},
+                 "${'$'}ref":"#/definitions/base","description":"target description"}
+            """.trimIndent(),
+        )
+
+        assertEquals(
+            Json.parseToJsonElement("""
+                {"type":"object","required":["value"],"description":"caller description",
+                 "properties":{"value":{"const":"caller"}}}
+            """.trimIndent()),
+            Json.parseToJsonElement(flatSchemaText("ai/answer.json") { files[it] ?: error("missing $it") }),
+        )
+    }
+
+    @Test fun fileRefsMatchTheHandFlattenedCloudSchema() {
+        val files = mapOf(
+            "ai/answer.json" to """{"type":"object","required":["label"],"properties":{"label":{"${'$'}ref":"../label.json","description":"row label"}}}""",
+            "label.json" to """{"${'$'}ref":"#/${'$'}defs/label","${'$'}defs":{"label":{"type":"string","description":"default label","maxLength":12}}}""",
+        )
+        val flat = """{"type":"object","required":["label"],"properties":{"label":{"type":"string","description":"row label","maxLength":12}}}"""
+        val expected = answerSchemaFromText(flat)
+        val actual = answerSchemaFromText(flatSchemaText("ai/answer.json") { files[it] ?: error("missing $it") })
+
+        assertEquals(
+            wire(generationConfig { responseJsonSchema = expected }),
+            wire(generationConfig { responseJsonSchema = actual }),
+        )
+    }
+
+    @Test fun fileRefCycleIsRejectedWithItsPath() {
+        val files = mapOf(
+            "ai/answer.json" to """{"type":"object","properties":{"part":{"${'$'}ref":"../part.json#/properties/part"}}}""",
+            "part.json" to """{"type":"object","properties":{"part":{"${'$'}ref":"ai/./answer.json#/properties/part"}}}""",
+        )
+
+        val error = assertFailsWith<IllegalArgumentException> {
+            flatSchemaText("ai/answer.json") { files[it] ?: error("missing $it") }
+        }
+        assertTrue(error.message.orEmpty().contains("cyclic"), error.message)
+        assertTrue(error.message.orEmpty().contains("part.json#/properties/part"), error.message)
+        assertTrue(error.message.orEmpty().contains("ai/answer.json#/properties/part"), error.message)
+    }
+
+    @Test fun missingRefFileIsRejectedWithItsNameAndPath() {
+        val files = mapOf(
+            "ai/answer.json" to """{"type":"object","properties":{"part":{"${'$'}ref":"../missing.json#/properties/part"}}}""",
+        )
+
+        val error = assertFailsWith<IllegalArgumentException> {
+            flatSchemaText("ai/answer.json") { files[it] ?: error("missing $it") }
+        }
+        assertTrue(error.message.orEmpty().contains("ai/answer.json#/properties/part"), error.message)
+        assertTrue(error.message.orEmpty().contains("missing.json#/properties/part"), error.message)
+    }
+
+    @Test fun missingRefTargetIsRejectedWithItsFileAndPointer() {
+        val files = mapOf(
+            "ai/answer.json" to """{"type":"object","properties":{"part":{"${'$'}ref":"../part.json#/properties/missing"}}}""",
+            "part.json" to """{"type":"object"}""",
+        )
+
+        val error = assertFailsWith<IllegalArgumentException> {
+            flatSchemaText("ai/answer.json") { files[it] ?: error("missing $it") }
+        }
+        assertTrue(error.message.orEmpty().contains("ai/answer.json#/properties/part"), error.message)
+        assertTrue(error.message.orEmpty().contains("part.json#/properties/missing"), error.message)
+    }
+
+    private fun assertRefRejected(ref: String, definitions: String, path: String = "#/properties/a") {
+        val error = assertFailsWith<IllegalArgumentException> {
+            answerSchemaFromText(
+                """{"type":"object","${'$'}defs":$definitions,"properties":{"a":{"${'$'}ref":"$ref"}}}""",
+            )
+        }
+        assertTrue(error.message.orEmpty().contains(path), error.message)
+        assertTrue(error.message.orEmpty().contains(ref), error.message)
     }
 
     @Test fun nullableTypesAndAnyOfConvert() {
@@ -130,5 +295,32 @@ class CloudSchemaTest {
         router.text("scope_draft", KitPrompt("Draft the lines for this note."))
         assertEquals(draftSchema, engine.calls.single().spec.answerSchema)
         assertTrue(router.builtSpecs().any { it.feature == "scope_draft" && it.answerSchema == draftSchema })
+    }
+
+    // A field that may be empty is written anyOf [{its shape}, {"type":"null"}] in the apps' files (an energy label's
+    // watts, 25 Nov 2026). The cloud schema takes that as the shape marked nullable.
+    @Test fun anAnyOfWithANullBranchBecomesTheNullableShape() {
+        val root = answerSchemaFromText("""{"type":"object","properties":{
+            "watts":{"anyOf":[{"type":"object","required":["value"],"properties":{"value":{"type":"number"}}},{"type":"null"}]},
+            "kind":{"oneOf":[{"${'$'}ref":"#/${'$'}defs/kind"},{"type":"null"}]},
+            "two":{"anyOf":[{"type":"string"},{"type":"integer"},{"type":"null"}]}},
+            "${'$'}defs":{"kind":{"enum":["fridge","oven"]}}}""")
+        val watts = root.properties!!.getValue("watts")
+        assertEquals(true, watts.nullable)
+        assertEquals(listOf("value"), watts.properties!!.keys.toList())
+        assertNull(watts.anyOf)
+        val kind = root.properties!!.getValue("kind")
+        assertEquals(true, kind.nullable)
+        assertEquals(listOf("fridge", "oven"), kind.enum)
+        assertEquals(2, root.properties!!.getValue("two").anyOf!!.size)
+    }
+
+    // A schema the cloud form cannot hold must never stop a call: the engine builds the cloud config for every call,
+    // on-device ones too. The cloud then gets JSON with no schema, and the schema guard still checks the answer.
+    @Test fun aSchemaTheCloudCannotTakeLeavesTheCallWithoutASchema() {
+        val b = FirebaseEngine.cloudConfig(spec("""{"type":"object","properties":{"n":{"enum":[1,2]}}}""")).toBuilder()
+        assertEquals("application/json", b.responseMimeType)
+        assertNull(b.responseJsonSchema)
+        assertEquals(900, b.maxOutputTokens)
     }
 }

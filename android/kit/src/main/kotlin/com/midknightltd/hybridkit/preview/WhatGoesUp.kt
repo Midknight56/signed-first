@@ -180,9 +180,10 @@ class WhatGoesUp(
 ) {
     /**
      * Per feature: may the person tick "do not ask again"? False (spec C 16.A7) means the yes is a receipt bound to
-     * the exact payload, and no standing yes is ever stored. The default is true for every feature (today).
+     * the exact payload, and no standing yes is ever stored. The default is false for every feature: no app gets a
+     * standing yes it did not ask for (with the old default true, a saved yes let a queued job send without the sheet).
      */
-    var canRememberFor: (feature: String) -> Boolean = { true }
+    var canRememberFor: (feature: String) -> Boolean = { false }
 
     /** The signed in account, part of each receipt: another account is asked again. */
     var account: () -> String? = { null }

@@ -277,12 +277,13 @@ function measure({ rules, ignore }) {
     }
   }
 
-  // Neighbours: overlap and the 12 px gap. Controls in a fixed bar and controls in the page are compared only
-  // by the covering check below, because the page scrolls under the bar.
+  // Neighbours: overlap and the 12 px gap, between controls in the same layer. Controls in different layers (the
+  // page and a fixed bar, a sheet's rows and its own sticky pinned step) are compared only by the covering check
+  // below, because one scrolls under the other by design.
   for (let a = 0; a < info.length; a++) {
     for (let b = a + 1; b < info.length; b++) {
       const A = info[a], B = info[b];
-      if (!!A.fixed !== !!B.fixed) continue;
+      if (A.fixed !== B.fixed) continue;
       if (A.el.labels && [...A.el.labels].some((l) => l.contains(B.el))) continue;
       if (B.el.labels && [...B.el.labels].some((l) => l.contains(A.el))) continue;
       const ra = A.fixed ? A.vr : A.r, rb = B.fixed ? B.vr : B.r;

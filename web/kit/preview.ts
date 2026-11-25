@@ -18,7 +18,8 @@ export function createPreview(o: {
   ask: (d: PayloadDescription) => Promise<PreviewDecision>;
   /**
    * Per feature: may the person tick "do not ask again"? False (spec C 16.A7) means the yes is a receipt bound to the
-   * exact payload, and no standing yes is ever stored. Missing means true for every feature (today's behaviour).
+   * exact payload, and no standing yes is ever stored. Missing means false for every feature: no app gets a standing
+   * yes it did not ask for (with the old default true, a saved yes let a queued job send without the sheet).
    */
   canRemember?: (feature: string) => boolean;
   /** The signed in account, part of each receipt: another account is asked again. */
@@ -26,7 +27,7 @@ export function createPreview(o: {
   personalCodes?: readonly PersonalCode[];
   personalValues?: () => readonly string[] | Promise<readonly string[]>;
 }): Preview {
-  const canRemember = (feature: string) => o.canRemember?.(feature) ?? true;
+  const canRemember = (feature: string) => o.canRemember?.(feature) ?? false;
   const assertClean = (text: string) => {
     const scan = (values: readonly string[]) => assertNoPersonal(text, values, o.personalCodes);
     const values = o.personalValues?.() ?? [];
