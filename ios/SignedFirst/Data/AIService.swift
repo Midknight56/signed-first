@@ -163,7 +163,7 @@ struct PriceLineTool: FoundationModels.Tool {
     @Guide(description: "Copied word for word from the note") var source: String
     @Guide(description: "The trade", .anyOf(["carpentry", "electrical", "plumbing", "drywall", "flooring", "demolition", "hvac", "exterior"]))
     var trade: String
-    @Guide(description: "How many. Use 1 when the note gives no count") var qty: Double
+    @Guide(description: "How many units of work. Use 1 when the note gives no work count.") var qty: Double
     @Guide(description: "The unit", .anyOf(["each", "m", "m2", "hour", "lot"])) var unit: String
     @Guide(description: "Hours, only when the note states hours for this work") var hours: Double?
     @Guide(description: "Added days, only when the note states them") var days: Int?
@@ -174,6 +174,7 @@ struct PriceLineTool: FoundationModels.Tool {
   @Generable
   struct MaterialArg {
     var name: String
+    @Guide(description: "Use 0 for a client supplied part unless the note states a number beside that part. Contractor supplied parts keep their count. Use 1 when no contractor count is given.")
     var qty: Double
     var unit: String
     @Guide(description: "True when the note says the client supplies it") var clientSupplies: Bool
@@ -214,7 +215,7 @@ final class AIService {
     #endif
     ledger = Ledger(store: app.ledgerStore)
     whatGoes = WhatGoesUp(store: UserDefaultsStore(app.defaults, prefix: "signedfirst.wgu."))
-    checks = Checks(schema: KitAnswerSchema(guards: app.guards), rules: app.rules)
+    checks = Checks(schema: KitAnswerSchema(guards: app.guards), rules: app.rules, plainModelText: plainAnswer)
     router = HybridRouter(backend: app.backend, gate: app.gate, signal: app.signal, cloudSwitch: app.config, ledger: ledger, toolCounter: toolCounter,
                           onStepDown: { [weak app] feature, _, _ in await app?.ai.steppedDown(feature) },
                           credentialClock: credentialClock,
@@ -406,7 +407,7 @@ final class AIService {
     let check: @Sendable (String) -> CheckResult = { text in
       if useToolPath {
         if recorder.accepted.isEmpty { return .fail(rule: "Call price_line once for each piece of work.") }
-        return checks.scopeDraft(recorder.json(), ctx).rule.map { .fail(rule: $0) } ?? .pass
+        return checks.scopeDraft(recorder.json(), ctx, allowsUncountedClientMaterials: true).rule.map { .fail(rule: $0) } ?? .pass
       }
       let r = checks.scopeDraft(text, ctx)
       return r.failed ? .fail(rule: r.rule ?? "Answer with only JSON that has a lines list.") : .pass
@@ -446,7 +447,7 @@ final class AIService {
       if a.source == .inCloud { logSent(.scopeDraft, text: built.text, answer: .inCloud, model: a.modelName, failure: nil) }
       let raw = useToolPath ? recorder.json() : a.value
       // Plain words once, on arrival (web checks.ts plain()): stored, shown, signed and printed text are the same.
-      let result = Self.plain(checks.scopeDraft(raw, ctx))
+      let result = Self.plain(checks.scopeDraft(raw, ctx, allowsUncountedClientMaterials: useToolPath))
       current.droppedLines = result.droppedLines.isEmpty ? nil : Array(result.droppedLines.prefix(6))
       current.leftOut = result.leftOut.isEmpty ? nil : Array(result.leftOut.prefix(6))
       current.draftSource = DraftSource(rawValue: sourceWord(a.source, reported: a.sourceReported))
@@ -509,21 +510,15 @@ final class AIService {
 
   // MARK: A2 client_summary (the introduction)
 
-  func worksFor(_ o: OrderRecord) -> [String] {
-    o.lines.map { l in
-      let supplied = l.materials.filter(\.clientSupplies).map(\.name)
-      let tail = supplied.isEmpty ? "" : " (client supplies: \(supplied.joined(separator: ", ")))"
-      return "\(l.credit ? "Take off: " : "")\(l.work), \(Fmt.milliText(l.qtyMilli))\(tail)"
-    }
-  }
-
   private var introRuns: [String: String] = [:]
 
   /// Writes the introduction on the device when the card first has a line and after the work list changes. Identical
   /// input is not sent twice. With no device model, or on any failure, code writes it (spec 5.3).
-  func scheduleIntro(_ o: OrderRecord, force: Bool = false) {
-    guard deviceReady, let job = app.job(o.jobId), !o.lines.isEmpty, o.note?.introSource != .TYPED || force else { return }
-    let works = worksFor(o).map { app.scrubbed($0, job: job) }
+  func scheduleIntro(_ order: OrderRecord, force: Bool = false) {
+    guard deviceReady, let o = app.order(order.id), o.status == .draft, let job = app.job(o.jobId),
+          !o.lines.isEmpty, o.note?.introSource != .TYPED else { return }
+    let works = o.lines.map { app.scrubbed(Fmt.workWithUncountedMaterials($0), job: job) }
+    let workLabels = o.lines.map { app.scrubbed($0.work, job: job) }
     let key = works.joined(separator: "\n")
     if !force, introRuns[o.id] == key { return }
     introRuns[o.id] = key
@@ -534,18 +529,37 @@ final class AIService {
     let span = app.begin("note")
     Task { [weak self] in
       guard let self else { return }
-      let checks = self.checks
-      let outcome = await self.router.run(self.spec(.clientSummary), prompt: built.text, check: { checks.intro($0).ok ? .pass : .fail(rule: "No numbers, prices, dates, hours or days.") })
-      guard var current = self.app.order(o.id), current.status == .draft else { span.end("cancelled"); return }
-      span.end(outcome.answer == nil ? "failed" : "success", ["source": .word(outcome.answer == nil ? "APP" : "ON_DEVICE")])
-      if let a = outcome.answer {
-        let text = checks.intro(a.value).text
-        current.note = NoteRecord(intro: plainAnswer(text), introSource: .ON_DEVICE, model: nil, text: "")
+      // Check the single reply before writing its result to the app's ledger.
+      let singleReply = HybridRouter(backend: self.app.backend, gate: self.app.gate, signal: self.app.signal, cloudSwitch: self.app.config)
+      let outcome = await singleReply.run(self.spec(.clientSummary), prompt: built.text)
+      let checked = outcome.answer.map { self.checks.intro($0.value, works: workLabels) }
+      if var entry = await singleReply.ledger.store.entries().first {
+        if checked?.ok == false {
+          entry.ok = false
+          entry.source = nil
+          entry.failure = .badOutput
+        }
+        await self.ledger.record(entry)
+      }
+      guard var current = self.app.order(o.id), current.status == .draft,
+            current.draftRevision == o.draftRevision, current.note == o.note else { span.end("cancelled"); return }
+      let previous = current.note
+      if let a = outcome.answer, let checked, checked.ok {
+        current.note = NoteRecord(intro: checked.text, introSource: .ON_DEVICE, model: nil, text: "")
         self.app.lastChip[current.id + ".intro"] = ChipFacts(source: .onDevice, model: nil, milliseconds: a.milliseconds, checksPassed: true, dropped: 0)
+        span.end("success", ["source": .word("ON_DEVICE")])
       } else {
         current.note = NoteRecord(intro: Signing.codeIntro, introSource: .APP, model: nil, text: "")
+        self.app.lastChip[current.id + ".intro"] = nil
+        span.end("failed", ["source": .word("APP")])
       }
-      self.app.saveOrder(current, bumpRevision: true)
+      // A changed iPhone note goes up with the next draft revision, as required for a full draft write.
+      if current.note?.intro != previous?.intro || current.note?.introSource != previous?.introSource {
+        self.app.saveOrder(current)
+      }
+      if current.note?.introSource == .APP {
+        await self.ledger.record(LedgerEntry(feature: Feature.clientSummary.rawValue, source: .byApp, ok: true, at: Date()))
+      }
     }
   }
 
@@ -724,21 +738,22 @@ final class AIService {
     }
   }
 
-  func jobSummaryOrders(_ job: JobRecord) -> [Checks.SummaryOrder] {
-    app.orders(of: job).filter { $0.status == .signed }.sorted { $0.number < $1.number }.map {
-      Checks.SummaryOrder(label: $0.displayLabel, works: String($0.lines.map(\.work).joined(separator: "; ").prefix(Prompts.jobSummaryWorksChars)),
-                          totalCents: $0.totals.totalCents, days: $0.daysAdded)
-    }
-  }
-
   /// "Job summary" (spec 3.6): the cloud first when it is on, else the device, else code.
   /// The job summary (spec A4), as web ai.ts jobSummaryRun: with the cloud blocked or a No to 18 or older it runs on the
   /// device or code writes it; with no standing yes the What goes up sheet comes first (Send, the device, by hand, cancel).
   func writeJobSummary(_ job: JobRecord) async {
-    let orders = jobSummaryOrders(job)
-    guard !orders.isEmpty else { return }
+    let signed = app.orders(of: job).filter { $0.status == .signed }.sorted { $0.number < $1.number }
+    guard !signed.isEmpty else { return }
+    let orders = signed.map { order in
+      let works = order.lines.map(Fmt.workWithUncountedMaterials).joined(separator: "; ")
+      return Checks.SummaryOrder(label: order.displayLabel, works: String(works.prefix(Prompts.jobSummaryWorksChars)),
+                                 totalCents: order.totals.totalCents, days: order.daysAdded)
+    }
     let span = app.begin("job_summary")
-    var works = orders.map { app.scrubbed($0.works, job: job) }
+    var works = signed.map {
+      let labels = $0.lines.map(\.work).joined(separator: "; ")
+      return app.scrubbed(String(labels.prefix(Prompts.jobSummaryWorksChars)), job: job)
+    }
     let device = deviceReady
     var mode: InferenceMode = .preferInCloud
     if !app.cloudOn || !app.prefs.useCloud {

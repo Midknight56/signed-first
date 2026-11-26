@@ -25,6 +25,9 @@ public struct Rules: Sendable {
   /// Client words and supply words of `supplies-only.json` (spec 5.2 step 6c).
   public let clientWords: Set<String>
   public let supplyWords: Set<String>
+  let noteConnectingWords: Set<String>
+  let noteSupplyWords: Set<String>
+  let noteInstallationWords: Set<String>
 
   public init(shared: URL) throws {
     func load(_ path: String) throws -> Any {
@@ -50,6 +53,10 @@ public struct Rules: Sendable {
     let supplies = try load("supplies-only.json") as! [String: Any]
     clientWords = Set(supplies["clientWords"] as! [String])
     supplyWords = Set(supplies["supplyWords"] as! [String])
+    let note = try load("client-note-words.json") as! [String: [String]]
+    noteConnectingWords = Set(note["connectingWords"]!)
+    noteSupplyWords = Set(note["supplyWords"]!)
+    noteInstallationWords = Set(note["installationWords"]!)
   }
 
   public func tradeLabel(_ id: String) -> String { trades.first { $0.id == id }?.label ?? id }

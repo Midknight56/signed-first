@@ -16,7 +16,7 @@ struct LineEditScreen: View {
   @State private var hoursPart = 0
   @State private var minutesPart = 0
   @State private var hasHours = false
-  @State private var prices: [Int: Int?] = [:]
+  @State private var materialQtyTexts: [String] = []
   @State private var saveToBook: Set<Int> = []
   @State private var errors: [String: String] = [:]
   @State private var confirmDelete = false
@@ -76,6 +76,7 @@ struct LineEditScreen: View {
       ForEach(Array(line.materials.indices), id: \.self) { i in materialEditor(i) }
       Button(T("line.addMaterial")) {
         line.materials.append(Material(name: "", qtyMilli: 1000, unit: .each, clientSupplies: false))
+        materialQtyTexts.append("")
       }.buttonStyle(.paper(.secondary, full: true))
       if lineId != nil {
         Button(T("line.delete")) { confirmDelete = true }.buttonStyle(.paper(.danger, full: true))
@@ -132,7 +133,8 @@ struct LineEditScreen: View {
       PaperCard {
         Field(label: T("line.materialName"), text: Binding(get: { line.materials[i].name }, set: { setMaterialName(i, $0) }), limit: 80)
         FlowRow {
-          Field(label: T("line.qty"), text: Binding(get: { Fmt.milliText(line.materials[i].qtyMilli) }, set: { line.materials[i].qtyMilli = Num.parseQtyMilli($0) ?? line.materials[i].qtyMilli }), keyboard: .decimalPad, limit: 11)
+          Field(label: T("line.qty"), text: $materialQtyTexts[i], placeholder: m.clientSupplies ? "" : "1",
+                keyboard: .decimalPad, limit: 11, error: errors["materialQty\(i)"])
           labeled(T("line.unit")) {
             Picker(T("line.unit"), selection: Binding(get: { line.materials[i].unit }, set: { line.materials[i].unit = $0 })) {
               ForEach(Unit.allCases, id: \.self) { Text(unitLabel($0)).tag($0) }
@@ -145,13 +147,17 @@ struct LineEditScreen: View {
           if m.priceFrom == .book, let cents = m.unitPriceCents {
             Hint(T("line.priceBook", ["money": Fmt.money(cents, order?.rates.currency ?? .CAD)]))
           } else {
-            MoneyField(label: T("line.priceOne"), cents: Binding(get: { prices[i] ?? m.unitPriceCents }, set: { prices[i] = $0; setPrice(i, $0) }),
+            MoneyField(label: T("line.priceOne"), cents: Binding(get: { line.materials[i].unitPriceCents }, set: { setPrice(i, $0) }),
                        symbol: Fmt.symbol(order?.rates.currency ?? .CAD), error: errors["price\(i)"])
             Toggle(T("line.saveToBook"), isOn: Binding(get: { saveToBook.contains(i) }, set: { if $0 { saveToBook.insert(i) } else { saveToBook.remove(i) } }))
               .tint(Tokens.pencil).frame(minHeight: Tokens.touch)
           }
         }
-        Button(T("common.remove")) { line.materials.remove(at: i) }.buttonStyle(.paper(.text))
+        Button(T("common.remove")) {
+          line.materials.remove(at: i)
+          materialQtyTexts.remove(at: i)
+          saveToBook = Set(saveToBook.subtracting([i]).map { $0 > i ? $0 - 1 : $0 })
+        }.buttonStyle(.paper(.text))
       }
     }
   }
@@ -167,6 +173,7 @@ struct LineEditScreen: View {
       line.trade = first
     }
     qtyText = Fmt.milliText(line.qtyMilli)
+    materialQtyTexts = line.materials.map { $0.qtyMilli == 0 ? "" : Fmt.milliText($0.qtyMilli) }
     if let m = line.minutes { (hoursPart, minutesPart) = Self.split(m); hasHours = true }
   }
 
@@ -224,8 +231,10 @@ struct LineEditScreen: View {
     if clean(line.work).isEmpty { errors["work"] = T("line.err.work") }
     if Num.parseQtyMilli(qtyText) == nil { errors["qty"] = T("line.err.qty") }
     if hasHours, hoursPart * 60 + minutesPart > Pricing.maxLineMinutes { errors["hours"] = T("line.err.hours") }
-    for (i, m) in line.materials.enumerated() where !m.clientSupplies {
-      if let p = m.unitPriceCents, p < 0 || p > 9_999_999 { errors["price\(i)"] = T("line.err.price") }
+    for (i, m) in line.materials.enumerated() {
+      let qty = Num.parseMaterialQtyMilli(materialQtyTexts[i], clientSupplies: m.clientSupplies)
+      if (m.clientSupplies && qty == nil) || (qty ?? 0) > 9_999_000 { errors["materialQty\(i)"] = T("line.err.qty") }
+      if !m.clientSupplies, let p = m.unitPriceCents, p < 0 || p > 9_999_999 { errors["price\(i)"] = T("line.err.price") }
     }
     return errors.isEmpty
   }
@@ -237,14 +246,21 @@ struct LineEditScreen: View {
     }
     line.qtyMilli = qty
     line.work = clean(line.work)
-    line.materials = line.materials.filter { !clean($0.name).isEmpty }
+    for i in line.materials.indices {
+      var m = line.materials[i]
+      m.qtyMilli = Num.parseMaterialQtyMilli(materialQtyTexts[i], clientSupplies: m.clientSupplies) ?? (m.qtyMilli == 0 ? 1000 : m.qtyMilli)
+      if m.clientSupplies { m.unitPriceCents = nil }
+      line.materials[i] = m
+    }
     for i in saveToBook.sorted() where i < line.materials.count && line.materials[i].unitPriceCents != nil && !line.materials[i].clientSupplies {
       let m = line.materials[i]
+      guard !clean(m.name).isEmpty else { continue }
       let now = Dates.stamp()
       let item = PriceBookRecord(kind: .material, currency: o.rates.currency, name: m.name, unit: m.unit, unitPriceCents: m.unitPriceCents ?? 0,
                                  clientCanSupply: false, confirmed: true, order: 0, createdAt: now, updatedAt: now)
       _ = app.savePriceItem(item)
     }
+    line.materials = line.materials.filter { !clean($0.name).isEmpty }
     if line.id.isEmpty {
       line.id = "l\((o.lines.compactMap { Int($0.id.dropFirst()) }.max() ?? 0) + 1)"
       o.lines.append(line)

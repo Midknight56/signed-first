@@ -18,6 +18,7 @@ struct SigningSession: Equatable {
   var jobId: String
   var draftRevision: Int
   var core: SignedCore
+  var note: NoteRecord
   var replacesLabel: String?
   var signedOffline = false
   /// What would not print, from the names, works and materials (V57). Sign stays off while it has any.
@@ -69,13 +70,7 @@ extension AppModel {
       o.lines = priced.lines
       o.totals = priced.totals
     }
-    if o.lines.isEmpty {
-      o.note = nil
-    } else {
-      var note = o.note ?? NoteRecord(intro: Signing.codeIntro, introSource: .APP, model: nil, text: "")
-      note.text = Signing.buildNote(intro: note.intro, totalCents: o.totals.totalCents, days: o.daysAdded, currency: o.rates.currency, complete: o.totals.complete)
-      o.note = note
-    }
+    o = withDraftNote(o)
     if let c = clause, !c.cards.isEmpty {
       let facts = ClauseOrderFacts(status: o.status.rawValue, askedOn: o.askedOn, signedOn: nil)
       o.clauseCheck = Clause.check(c.cards, order: facts, today: Dates.today(clock())).results.map {
@@ -85,6 +80,21 @@ extension AppModel {
       o.clauseCheck = nil
     }
     return o
+  }
+
+  func withDraftNote(_ order: OrderRecord) -> OrderRecord {
+    guard order.status == .draft else { return order }
+    var order = order
+    guard !order.lines.isEmpty else { order.note = nil; return order }
+    let fallback = NoteRecord(intro: Signing.codeIntro, introSource: .APP, model: nil, text: "")
+    var note = order.note ?? fallback
+    if note.introSource == .ON_DEVICE && !ai.checks.intro(note.intro, works: order.lines.map(\.work)).ok {
+      note = fallback
+    }
+    note.text = Signing.buildNote(intro: note.intro, totalCents: order.totals.totalCents, days: order.daysAdded,
+                                  currency: order.rates.currency, complete: order.totals.complete, lines: order.lines)
+    order.note = note
+    return order
   }
 
   /// Saves a draft: limits first, then every edit recalculates by code and raises `draftRevision` (spec 3.8).
@@ -199,7 +209,8 @@ extension AppModel {
 
   // MARK: Signing (spec 6.8)
 
-  func beginSigning(_ o: OrderRecord) -> SigningSession? {
+  func beginSigning(_ draft: OrderRecord) -> SigningSession? {
+    let o = withDraftNote(draft)
     guard signBlocker(o) == nil, let job = job(o.jobId), let b = business, let note = o.note else { return nil }
     let core = SignedCore(
       jobKey: job.jobKey, orderKey: o.orderKey, revisionKey: Ids.make(), displayLabel: o.displayLabel, businessName: b.businessName,
@@ -209,7 +220,7 @@ extension AppModel {
     let replaces = o.revisionOf.flatMap(order)?.displayLabel
     // V57: what the paper cannot print is named now, so Sign stays off until it is fixed.
     let texts = [core.businessName, core.jobName, core.clientName] + o.lines.flatMap { [$0.work] + $0.materials.map(\.name) }
-    return SigningSession(orderId: o.id, jobId: o.jobId, draftRevision: o.draftRevision, core: core, replacesLabel: replaces, signedOffline: !online,
+    return SigningSession(orderId: o.id, jobId: o.jobId, draftRevision: o.draftRevision, core: core, note: note, replacesLabel: replaces, signedOffline: !online,
                           cantPrint: Glyphs.cantPrint(texts))
   }
 
@@ -236,6 +247,7 @@ extension AppModel {
 
     var signed = current
     signed.status = .signed
+    signed.note = session.note
     signed.signature = SignatureRecord(signerName: core.signerName, strokes: strokes, signedAtDevice: stamp.iso,
                                        signedZoneOffsetMinutes: stamp.offsetMinutes, signal: session.signedOffline ? "offline" : "online",
                                        strokesDigest: digest, recordHash: hash)
@@ -298,7 +310,7 @@ extension AppModel {
 
   func decline(_ o: OrderRecord) {
     guard o.status == .draft else { return }
-    var next = o
+    var next = withDraftNote(o)
     next.status = .declined
     next.declinedAtDevice = Dates.deviceStamp(clock()).iso
     next.updatedAt = Dates.stamp()
@@ -342,9 +354,12 @@ extension AppModel {
     orders(of: job).map { o in
       // The full signedAtDevice of any order with a signature, void too (web ledgerCsvOf).
       let when = o.signature?.signedAtDevice ?? ""
+      let work = o.lines.map(Fmt.workWithUncountedMaterials)
+      let materialDetails = zip(o.lines, work).compactMap { line, text in line.work == text ? nil : text }
       return ExportOrder(number: o.number, displayLabel: o.displayLabel, orderKey: o.orderKey, status: o.status.rawValue, currency: o.rates.currency,
-                         askedOn: o.askedOn, signedAt: when, work: o.lines.map(\.work).joined(separator: "; "), totals: o.totals,
-                         days: o.daysAdded, recordCode: o.signature.map { Fmt.recordCode($0.recordHash) } ?? "")
+                         askedOn: o.askedOn, signedAt: when, work: work.joined(separator: "; "), totals: o.totals,
+                         days: o.daysAdded, recordCode: o.signature.map { Fmt.recordCode($0.recordHash) } ?? "",
+                         materialDetails: materialDetails)
     }
   }
 
@@ -412,7 +427,8 @@ extension AppModel {
     }
   }
 
-  func pdfSource(_ o: OrderRecord) -> PdfSource? {
+  func pdfSource(_ order: OrderRecord) -> PdfSource? {
+    let o = withDraftNote(order)
     guard let job = job(o.jobId) else { return nil }
     if (o.status == .signed || o.status == .void), let text = o.signedCoreJson, let sig = o.signature,
        let core = try? JSONDecoder().decode(SignedCore.self, from: Data(text.utf8)) {

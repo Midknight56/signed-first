@@ -15,6 +15,11 @@ struct Rx: @unchecked Sendable {
     re.matches(in: s, range: NSRange(s.startIndex..., in: s))
   }
 
+  func values(in s: String) -> [String] {
+    let text = s as NSString
+    return matches(s).map { text.substring(with: $0.range) }
+  }
+
   func test(_ s: String) -> Bool { re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil }
 
   func replace(_ s: String, with to: String) -> String {

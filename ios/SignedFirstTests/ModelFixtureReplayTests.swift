@@ -56,7 +56,7 @@ struct ModelFixtureReplayTests {
       #expect(result.dropped == row["dropped"] as! Int)
       #expect(result.nothingFilled == (row["nothingFilled"] as? Bool ?? false))
     case .notes:
-      #expect(setup.checks.intro(raw).ok == row["ok"] as! Bool)
+      #expect(setup.checks.intro(raw, works: setup.noteWorks).ok == row["ok"] as! Bool)
     case .summaries:
       #expect(setup.checks.summaryIntro(raw).ok == row["ok"] as! Bool)
     }

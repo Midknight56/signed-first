@@ -42,13 +42,13 @@ struct PriceCardScreen: View {
   @State private var sheet: CardSheet?
   @State private var editingIntro = false
   @State private var introText = ""
-  @State private var introError = false
   @State private var confirmDecline = false
   @State private var declineSpan: Span?
   @State private var confirmDelete = false
 
   var body: some View {
-    if let o = app.order(orderId), let job = app.job(o.jobId) {
+    if let order = app.order(orderId), let job = app.job(order.jobId) {
+      let o = app.withDraftNote(order)
       let run = app.draftRuns[orderId]
       Screen {
         header(o, job)
@@ -276,23 +276,29 @@ struct PriceCardScreen: View {
       }
       if let note = o.note {
         if editingIntro {
-          Field(label: T("card.forClient"), text: $introText, axis: .vertical, error: introError ? T("card.introFail") : nil)
+          Field(label: T("card.forClient"), text: $introText, limit: 240, axis: .vertical)
           FlowRow {
             Button(T("common.save")) { saveIntro(o) }.buttonStyle(.paper(.primary))
-            Button(T("common.cancel")) { editingIntro = false; introError = false }.buttonStyle(.paper(.secondary))
+              .disabled(clean(introText).isEmpty || introText.unicodeScalars.count > 240)
+            Button(T("common.cancel")) { editingIntro = false }.buttonStyle(.paper(.secondary))
           }
         } else {
           Text(note.intro).font(Tokens.body).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true)
           FlowRow {
-            Button(T("job.writeAgain")) { app.ai.scheduleIntro(o, force: true) }.buttonStyle(.paper(.secondary)).disabled(!app.ai.deviceReady)
+            Button(T("job.writeAgain")) { app.ai.scheduleIntro(o, force: true) }.buttonStyle(.paper(.secondary))
+              .disabled(!app.ai.deviceReady || note.introSource == .TYPED)
             Button { introText = note.intro; editingIntro = true } label: { IconSquare(icon: Tokens.icon.edit, size: Tokens.size.iconSquare) }
               .buttonStyle(.plain).accessibilityLabel("Edit the introduction")
           }
         }
-        // The two fixed sentences are written by code: no model and no hand edit can change them.
+        let parts = Signing.noteParts(intro: note.intro, totalCents: o.totals.totalCents, days: o.daysAdded,
+                                      currency: o.rates.currency, complete: o.totals.complete, lines: o.lines)
         VStack(alignment: .leading, spacing: Tokens.space.tight) {
-          Text(Signing.moneySentence(o.totals.totalCents, o.rates.currency, complete: o.totals.complete)).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
-          Text("\(T("card.days")): \(Fmt.daysPhrase(o.daysAdded)).").font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+          if !parts.supplies.isEmpty {
+            Text(parts.supplies).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+          }
+          Text(parts.price).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+          Text(parts.timing).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
         }
         .padding(Tokens.pad)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -303,11 +309,9 @@ struct PriceCardScreen: View {
   }
 
   private func saveIntro(_ o: OrderRecord) {
-    let r = app.ai.checks.intro(introText)
-    guard r.ok else { introError = true; return }
-    var next = o
-    next.note = NoteRecord(intro: r.text, introSource: .TYPED, model: nil, text: "")
-    if app.saveOrder(next) { editingIntro = false; introError = false }
+    guard var next = app.order(o.id), next.status == .draft else { return }
+    next.note = NoteRecord(intro: introText, introSource: .TYPED, model: nil, text: "")
+    if app.saveOrder(next) { editingIntro = false }
   }
 
   @ViewBuilder private func checksStrip(_ o: OrderRecord) -> some View {
@@ -493,10 +497,10 @@ struct LineCard: View {
           VStack(alignment: .leading, spacing: Tokens.space.tight) { words; trailing(c) }
         }
         ForEach(Array(line.materials.enumerated()), id: \.offset) { _, m in
-          Text(materialLine(m, c)).font(Tokens.small).foregroundStyle(Tokens.inkSoft).padding(.leading, Tokens.gap)
+          Text(Self.materialText(m, c)).font(Tokens.small).foregroundStyle(Tokens.inkSoft).padding(.leading, Tokens.gap)
         }
         if line.bundledUnitCents > 0 {
-          let bundled = (try? Num.roundHalfAway(try Num.mul(line.bundledUnitCents, line.qtyMilli), 1000)) ?? 0
+          let bundled = (try? Pricing.bundledCents(line)) ?? 0
           Text(T("card.bundled", ["money": Fmt.money(bundled, c)])).font(Tokens.small).foregroundStyle(Tokens.inkSoft).padding(.leading, Tokens.gap)
         }
         if line.needs.contains("confirm") {
@@ -537,10 +541,11 @@ struct LineCard: View {
     return "\(Fmt.qty(line.qtyMilli, line.unit)), \(trade)"
   }
 
-  private func materialLine(_ m: Material, _ c: Currency) -> String {
-    if m.clientSupplies { return T("card.materialClient", ["name": m.name, "qty": Fmt.milliText(m.qtyMilli)]) }
-    if let p = m.unitPriceCents { return T("card.materialPriced", ["name": m.name, "qty": Fmt.milliText(m.qtyMilli), "money": Fmt.money(p, c)]) }
-    return "\(m.name) x \(Fmt.milliText(m.qtyMilli))"
+  static func materialText(_ m: Material, _ c: Currency, unknownPrice: String = "?") -> String {
+    if m.clientSupplies && m.qtyMilli == 0 { return T("card.materialClientUncounted", ["name": m.name]) }
+    let qty = Fmt.qty(m.qtyMilli, m.unit)
+    if m.clientSupplies { return T("card.materialClient", ["name": m.name, "qty": qty]) }
+    return T("card.materialPriced", ["name": m.name, "qty": qty, "money": m.unitPriceCents.map { Fmt.money($0, c) } ?? unknownPrice])
   }
 
   private func needWords(_ n: String) -> String {

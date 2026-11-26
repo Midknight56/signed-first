@@ -124,7 +124,7 @@ struct SignedExtraScreen: View {
           VStack(alignment: .leading, spacing: Tokens.space.hair) {
             Text("\(l.credit ? "\(T("line.take")): " : "")\(l.work)").font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
             ForEach(Array(l.materials.enumerated()), id: \.offset) { _, m in
-              Text(m.clientSupplies ? T("card.materialClient", ["name": m.name, "qty": Fmt.milliText(m.qtyMilli)]) : "\(m.name) x \(Fmt.milliText(m.qtyMilli))")
+              Text(LineCard.materialText(m, c, unknownPrice: ""))
                 .font(Tokens.small).foregroundStyle(Tokens.inkSoft)
             }
           }

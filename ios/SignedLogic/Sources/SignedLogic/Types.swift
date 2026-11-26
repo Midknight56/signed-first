@@ -30,6 +30,7 @@ public enum PriceFrom: String, Codable, Sendable { case book, typed, client, non
 
 public struct Material: Codable, Equatable, Sendable {
   public var name: String
+  /// Zero means the count is unstated and is valid only for a client supplied material.
   public var qtyMilli: Int
   public var unit: Unit
   public var clientSupplies: Bool

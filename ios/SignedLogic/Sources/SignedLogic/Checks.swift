@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 
 /// What the checks need from a schema checker. The app gives the kit's `SchemaGuard` behind it; the logic package
@@ -27,8 +28,12 @@ public struct Checks: Sendable {
   private let clientWords: Set<String>
   private let supplyWords: Set<String>
   private let dayStatement: Rx
+  private let noteConnectingWords: Set<String>
+  private let noteSupplyWords: Set<String>
+  private let noteInstallationWords: Set<String>
+  private let plainModelText: @Sendable (String) -> String
 
-  public init(schema: any AnswerSchema, rules: Rules) {
+  public init(schema: any AnswerSchema, rules: Rules, plainModelText: @escaping @Sendable (String) -> String = { $0 }) {
     self.schema = schema
     matcher = Matcher(rules: rules)
     hours = HourReader(rules: rules)
@@ -37,6 +42,10 @@ public struct Checks: Sendable {
     timeFiller = rules.timeFiller
     clientWords = rules.clientWords
     supplyWords = rules.supplyWords
+    noteConnectingWords = rules.noteConnectingWords
+    noteSupplyWords = rules.noteSupplyWords
+    noteInstallationWords = rules.noteInstallationWords
+    self.plainModelText = plainModelText
     let words = rules.hours.numberWords.keys.sorted { $0.count > $1.count }.map(Text.escapeRegExp).joined(separator: "|")
     dayStatement = Rx("(?<![\\p{L}\\p{N}])(?:([0-9]{1,2})|(\(words)|a|an))\\s+(?:more\\s+|extra\\s+)?days?(?![\\p{L}\\p{N}])", caseBlind: true)
   }
@@ -103,7 +112,12 @@ public struct Checks: Sendable {
 
   private static func isNumber(_ t: String) -> Bool { !t.isEmpty && t.allSatisfy { $0.isASCII && $0.isNumber } }
 
-  private static func stem(_ t: String) -> String { t.count > 3 && t.hasSuffix("s") && !t.hasSuffix("ss") ? String(t.dropLast()) : t }
+  private static func stem(_ t: String) -> [UInt16] {
+    if t.utf16.count > 3, t.unicodeScalars.last == "s", t.unicodeScalars.dropLast().last != "s" {
+      return Array(t.utf16.dropLast())
+    }
+    return Array(t.utf16)
+  }
 
   /// True when the work words name only a time: at least one time word, and nothing else but numbers and filler.
   public func isTimeOnly(_ work: String) -> Bool {
@@ -120,7 +134,7 @@ public struct Checks: Sendable {
   }
 
   /// The words of a source that name a thing: no stopwords, numbers, client words or supply words.
-  private func thingWords(_ source: String) -> Set<String> {
+  private func thingWords(_ source: String) -> Set<[UInt16]> {
     Set(Self.tokens(source).filter { !timeFiller.contains($0) && !Self.isNumber($0) && !clientWords.contains($0) && !supplyWords.contains($0) }.map(Self.stem))
   }
 
@@ -140,14 +154,17 @@ public struct Checks: Sendable {
     schema.firstIssue(file, object).map { "keep to the limits: \($0)" }
   }
 
-  private func buildMaterial(_ m: [String: Any], book: [PriceItem], currency: Currency) -> Material? {
-    guard let name = m["name"] as? String, let qty = (m["qty"] as? NSNumber)?.doubleValue,
-          let unit = (m["unit"] as? String).flatMap(Unit.init), let qtyMilli = Num.parseQtyMilli(qty) else { return nil }
+  private func buildMaterial(_ m: [String: Any], source: String, workQty: Int?, context: ScopeContext) -> Material? {
     let supplies = (m["clientSupplies"] as? Bool) ?? false
-    let hit = matcher.match(name, items: book, query: MatchQuery(kind: .material, currency: currency, unit: unit)).item
+    guard let name = m["name"] as? String, let qty = (m["qty"] as? NSNumber)?.doubleValue,
+          let unit = (m["unit"] as? String).flatMap(Unit.init),
+          let qtyMilli = supplies && qty == 0 ? 0 : Num.parseQtyMilli(qty) else { return nil }
+    let hit = matcher.match(name, items: context.book, query: MatchQuery(kind: .material, currency: context.currency, unit: unit)).item
     var out = Material(name: name, qtyMilli: qtyMilli, unit: unit, clientSupplies: supplies, itemId: hit?.id, priceFrom: .none)
     if supplies {
       out.priceFrom = .client
+      out.qtyMilli = matcher.materialQuantity(in: context.askScrubbed, source: source, workQty: workQty,
+                                             names: [name] + (hit?.aliases ?? []), modelQty: qtyMilli)
     } else if let hit {
       out.priceFrom = .book
       out.unitPriceCents = hit.unitPriceCents
@@ -155,7 +172,7 @@ public struct Checks: Sendable {
     return out
   }
 
-  public func scopeDraft(_ raw: String, _ ctx: ScopeContext) -> ScopeResult {
+  public func scopeDraft(_ raw: String, _ ctx: ScopeContext, allowsUncountedClientMaterials: Bool = false) -> ScopeResult {
     let fail = ScopeResult(failed: true, rule: nil, lines: [], dropped: 0, droppedLines: [], leftOut: [], daysAdded: 0)
     guard let obj = Self.parse(raw) as? [String: Any], let rawLines = obj["lines"] as? [Any] else { return fail }
     // The model's hours are never used as given (step 7), so a bad value there cannot cost the line.
@@ -163,6 +180,18 @@ public struct Checks: Sendable {
       guard var d = l as? [String: Any] else { return l }
       d.removeValue(forKey: "hours")
       d.removeValue(forKey: "days")
+      if allowsUncountedClientMaterials, let materials = d["materials"] as? [[String: Any]] {
+        // The native tool accepts zero. The shared model reply schema expects a positive count.
+        // Use the original value for the count check after the schema passes.
+        d["materials"] = materials.map { material in
+          guard material["clientSupplies"] as? Bool == true,
+                let qty = material["qty"] as? NSNumber, qty.doubleValue == 0,
+                CFGetTypeID(qty) != CFBooleanGetTypeID() else { return material }
+          var material = material
+          material["qty"] = 1
+          return material
+        }
+      }
       return d
     }]
     if let rule = schemaRule("scope-draft.schema.json", cleaned) {
@@ -200,8 +229,9 @@ public struct Checks: Sendable {
         continue
       }
       let rawMaterials = (item["materials"] as? [[String: Any]]) ?? []
-      let materials = rawMaterials.map { buildMaterial($0, book: ctx.book, currency: ctx.currency) }
-      guard let qtyMilli = Num.parseQtyMilli(qty), !materials.contains(where: { $0 == nil }) else {
+      let workQty = Num.parseQtyMilli(qty)
+      let materials = rawMaterials.map { buildMaterial($0, source: source, workQty: workQty, context: ctx) }
+      guard let qtyMilli = workQty, !materials.contains(where: { $0 == nil }) else {
         dropped += 1
         droppedLines.append(work)
         continue
@@ -411,9 +441,26 @@ public struct Checks: Sendable {
 
   // MARK: A2 and A5
 
-  public func intro(_ raw: String) -> (ok: Bool, text: String) {
-    let text = Text.trim(raw)
-    return (Signing.introOk(text), text)
+  private static let introWord = Rx(#"[\p{L}\p{M}\p{N}]+"#)
+  private static let introPunctuation = Rx(#"[.!?]"#)
+  private static let introEnd = Rx(#"[.!?]\z"#)
+
+  public func intro(_ raw: String, works: [String]) -> (ok: Bool, text: String) {
+    let trimmed = Text.trim(raw)
+    let plain = Text.trim(plainModelText(trimmed))
+    let text = plain.isEmpty ? trimmed : plain
+    guard Signing.introOk(text), !Self.introPunctuation.test(Self.introEnd.replace(text, with: "")) else {
+      return (false, text)
+    }
+    let words = Self.introWord.values(in: text.lowercased())
+    let work = Set(works.flatMap { Self.introWord.values(in: $0.lowercased()) }.map(Self.stem))
+    let installation = noteInstallationWords.contains { work.contains(Array($0.utf16)) }
+    // A material named as the work object can stay.
+    let ok = words.contains { !noteConnectingWords.contains($0) } && words.allSatisfy { word in
+      !noteSupplyWords.contains(word) &&
+        (noteConnectingWords.contains(word) || work.contains(Self.stem(word)) || (installation && noteInstallationWords.contains(word)))
+    }
+    return (ok, text)
   }
 
   private static let summaryBad = Rx(#"[0-9$£€<>*#_`\r\n]|\[(phone|email|address)\]"#)

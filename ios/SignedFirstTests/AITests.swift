@@ -189,6 +189,53 @@ struct AITests {
     #expect(app.ai.toolCounter.value == 1)
   }
 
+  @Test func thePriceLineToolKeepsAnUncountedClientPart() async throws {
+    let app = readyModel()
+    app.ai.useTools = true
+    let ask = "add two pot lights in the hall, client supplies fixtures"
+    let raw = """
+    {"work":"Install pot lights in the hall","source":"add two pot lights in the hall","trade":"electrical","qty":2,"unit":"each","credit":false,
+    "materials":[{"name":"Pot light fixture","qty":0,"unit":"each","clientSupplies":true}]}
+    """
+    app.fake!.push(.callTools(raw, then: "Finished.", source: .onDevice))
+    let draft = newDraft(app, ask: ask)
+    app.ai.draft(orderId: draft.id)
+    await wait(app) { app.order(draft.id)?.lines.isEmpty == false }
+    let order = try #require(app.order(draft.id))
+    #expect(order.lines.first?.materials.first?.qtyMilli == 0)
+    #expect(order.note?.text.contains("You supply: Pot light fixture.") == true)
+  }
+
+  @Test(arguments: [true, false])
+  func clientSummaryChecksTheReplyAgainstTheWorkLabels(_ valid: Bool) async throws {
+    let app = readyModel()
+    let works = "Install pot lights in the hall"
+    let material = Material(name: "Fixtures", qtyMilli: 0, unit: .each, clientSupplies: true, priceFrom: .client)
+    var order = newDraft(app, ask: "add two pot lights in the hall, client supplies fixtures")
+    order.lines = [Line(id: "l1", work: works, source: "add two pot lights in the hall", trade: .electrical,
+                        qtyMilli: 2000, unit: .each, credit: false, minutes: 60, materials: [material])]
+    try #require(app.saveOrder(order))
+    order = try #require(app.order(order.id))
+    let accepted = "We will fit pot lights in the hall."
+    let raw = valid ? " **We will** fit pot lights in the hall. " : "We will install fixtures in the hall."
+    app.fake!.push(.answer(raw, source: .onDevice))
+    app.ai.scheduleIntro(order)
+    await wait(app) { app.telemetry.ring.contains { $0.name == "note_done" } }
+
+    let request = try #require(app.fake!.requests.first)
+    #expect(app.fake!.requests.count == 1)
+    #expect(request.route == .device)
+    #expect(request.prompt.contains("Use only the words in the work list."))
+    #expect(request.prompt.contains("- Install pot lights in the hall, Fixtures"))
+    let saved = try #require(app.order(order.id))
+    #expect(saved.draftRevision == order.draftRevision + (valid ? 1 : 0))
+    #expect(saved.note?.introSource == (valid ? .ON_DEVICE : .APP))
+    #expect(saved.note?.intro == (valid ? accepted : Signing.codeIntro))
+    #expect(saved.note?.text.contains("You supply: Fixtures.") == true)
+    let ledger = await app.ai.ledger.store.entries()
+    #expect(ledger.first?.ok == valid)
+  }
+
   @Test func aDraftWithOneBadRowIsRefusedWholeThenTheRetryAnswerIsUsed() async throws {
     let app = readyModel()
     let ask = "add two pot lights in the hall, client supplies fixtures, adds one day"

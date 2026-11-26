@@ -64,6 +64,16 @@ public enum Fmt {
     return label.isEmpty ? n : "\(n) \(label)"
   }
 
+  public static func materialName(_ material: Material) -> String {
+    if material.clientSupplies && material.qtyMilli == 0 { return material.name }
+    return "\(material.name) x \(qty(material.qtyMilli, material.unit))"
+  }
+
+  public static func workWithUncountedMaterials(_ line: Line) -> String {
+    let names = line.materials.filter { $0.clientSupplies && $0.qtyMilli == 0 }.map(\.name)
+    return ([line.work] + names).joined(separator: ", ")
+  }
+
   public static func percent(_ bp: Int) -> String {
     let frac = String(bp % 100)
     let f = trimZeros(String(repeating: "0", count: 2 - frac.count) + frac)

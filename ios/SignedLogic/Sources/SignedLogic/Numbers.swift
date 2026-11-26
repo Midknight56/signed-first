@@ -55,4 +55,8 @@ public enum Num {
     let s = String(describing: v)
     return s.lowercased().contains("e") ? nil : parseQtyMilli(s)
   }
+
+  public static func parseMaterialQtyMilli(_ v: String, clientSupplies: Bool) -> Int? {
+    clientSupplies && Text.trim(v).isEmpty ? 0 : parseQtyMilli(v)
+  }
 }

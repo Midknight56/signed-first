@@ -242,7 +242,7 @@ struct SignScreen: View {
       }
       Text(LineCard.sub(l, app)).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
       ForEach(Array(l.materials.enumerated()), id: \.offset) { _, m in
-        Text(m.clientSupplies ? T("card.materialClient", ["name": m.name, "qty": Fmt.milliText(m.qtyMilli)]) : "\(m.name) x \(Fmt.milliText(m.qtyMilli))")
+        Text(LineCard.materialText(m, core.currency, unknownPrice: ""))
           .font(Tokens.small).foregroundStyle(Tokens.inkSoft)
       }
     }

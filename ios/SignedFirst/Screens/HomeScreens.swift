@@ -410,7 +410,7 @@ struct OrderRow: View {
           .accessibilityLabel(Spoken.money(order.totals.totalCents, order.rates.currency))
       }
       StatusChip(order: order)
-      if let first = order.lines.first { Text(first.work).font(Tokens.small).foregroundStyle(Tokens.inkSoft).lineLimit(2) }
+      if let first = order.lines.first { Text(Fmt.workWithUncountedMaterials(first)).font(Tokens.small).foregroundStyle(Tokens.inkSoft).lineLimit(2) }
     }
     .padding(.horizontal, Tokens.edge)
     .padding(.vertical, Tokens.size.cardY)

@@ -53,6 +53,32 @@ final class LeftOutListTests: XCTestCase {
     XCTAssertTrue(app.textFields["Work"].waitForExistence(timeout: 10), "a tap in the gap opened nothing")
   }
 
+  func testTheClientPartCountCanBeEnteredAndCleared() {
+    let app = draft("add two pot lights in the hall, client supplies fixtures, adds one day", scenario: [])
+    let line = app.buttons["scope-line-l1"]
+    XCTAssertTrue(line.waitForExistence(timeout: 30))
+    XCTAssertTrue(line.label.contains("Pot light fixture, client supplies"))
+
+    reach(app, line).tap()
+    let count = app.textFields.matching(identifier: "How many").element(boundBy: 1)
+    XCTAssertTrue(count.waitForExistence(timeout: 10))
+    XCTAssertEqual(count.value as? String ?? "", "")
+    reach(app, count).tap()
+    count.typeText("3")
+    reach(app, app.buttons["Done"]).tap()
+    XCTAssertTrue(line.waitForExistence(timeout: 10))
+    XCTAssertTrue(line.label.contains("Pot light fixture x 3, client supplies"))
+
+    reach(app, line).tap()
+    XCTAssertTrue(count.waitForExistence(timeout: 10))
+    XCTAssertEqual(count.value as? String, "3")
+    reach(app, count).tap()
+    count.typeText(XCUIKeyboardKey.delete.rawValue)
+    reach(app, app.buttons["Done"]).tap()
+    XCTAssertTrue(line.waitForExistence(timeout: 10))
+    XCTAssertTrue(line.label.contains("Pot light fixture, client supplies"))
+  }
+
   /// With PICS set (the picture runs), the screen is saved by name, so before and after can be compared.
   private func pic(_ app: XCUIApplication, _ name: String) {
     guard let dir = ProcessInfo.processInfo.environment["PICS"], !dir.isEmpty else { return }

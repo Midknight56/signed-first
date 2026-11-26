@@ -14,9 +14,10 @@ public struct ExportOrder: Sendable {
   public var totals: Totals
   public var days: Int
   public var recordCode: String
+  public var materialDetails: [String]
 
   public init(number: Int, displayLabel: String, orderKey: String, status: String, currency: Currency, askedOn: String,
-              signedAt: String, work: String, totals: Totals, days: Int, recordCode: String) {
+              signedAt: String, work: String, totals: Totals, days: Int, recordCode: String, materialDetails: [String] = []) {
     self.number = number
     self.displayLabel = displayLabel
     self.orderKey = orderKey
@@ -28,6 +29,7 @@ public struct ExportOrder: Sendable {
     self.totals = totals
     self.days = days
     self.recordCode = recordCode
+    self.materialDetails = materialDetails
   }
 }
 
@@ -211,7 +213,7 @@ public struct PdfModel: Equatable, Sendable {
       b.append(.row(work: sign + l.work, qty: Fmt.qty(l.qtyMilli, l.unit), hours: l.minutes.map(Fmt.hours) ?? "", amount: amount, indent: false))
       for m in l.materials {
         let tail = m.clientSupplies ? "client supplies" : (m.unitPriceCents.map { "\(Fmt.money($0, c.currency)) each" } ?? "")
-        b.append(.row(work: "\(m.name) x \(Fmt.milliText(m.qtyMilli))" + (tail.isEmpty ? "" : ", \(tail)"), qty: "", hours: "", amount: "", indent: true))
+        b.append(.row(work: Fmt.materialName(m) + (tail.isEmpty ? "" : ", \(tail)"), qty: "", hours: "", amount: "", indent: true))
       }
       if l.bundledUnitCents > 0 { b.append(.row(work: "Other materials supplied by contractor", qty: "", hours: "", amount: "", indent: true)) }
     }
@@ -261,6 +263,9 @@ public enum LedgerPdf {
     for o in sorted {
       let status = o.status == "declined" ? "Client said no" : o.status.prefix(1).uppercased() + o.status.dropFirst()
       b.append(.row(work: o.displayLabel, qty: status, hours: String(o.days), amount: o.totals.complete ? Fmt.delta(o.totals.totalCents, c) : "", indent: false))
+      for detail in o.materialDetails {
+        b.append(.text(detail, size: 10, bold: false, right: false))
+      }
     }
     b.append(.gap(8))
     b.append(.text("Signed extras \(Fmt.delta(cents, c)), +\(Fmt.daysPhrase(days))", size: 12, bold: true, right: true))

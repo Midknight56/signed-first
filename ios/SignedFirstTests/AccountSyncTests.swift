@@ -293,12 +293,40 @@ struct AccountSyncTests {
 
   /// What the iPhone sends: the ready workspace, a void, then every write of Delete my data, in order.
   /// web/tests/rules/sync-payloads.test.ts replays it on the emulator with the real rules.
+  /// The saved rules fixture predates the supply sentences. Expect just that addition on the new copies of both notes.
+  private static func withSupplySentences(_ saved: Data) throws -> JSONValue {
+    var fixture = try #require(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+    let writes = try #require(fixture["writes"] as? [[String: Any]])
+    let supplies = ["declined": "$6.00", "signed": "$12.00"]
+    fixture["writes"] = try writes.map { original in
+      guard original["kind"] as? String == "order", original["op"] as? String == "set",
+            var data = original["data"] as? [String: Any], let status = data["status"] as? String,
+            let amount = supplies[status], var note = data["note"] as? [String: Any],
+            let intro = note["intro"] as? String, let oldText = note["text"] as? String,
+            oldText.hasPrefix("\(intro) This change ") else { return original }
+      let newText = "\(intro) We supply: other materials, \(amount)." + oldText.dropFirst(intro.count)
+      note["text"] = newText
+      data["note"] = note
+      if let signed = data["signedCoreJson"] as? String {
+        var core = try #require(Canonical.parseCanonical(signed) as? [String: Any])
+        #expect(core["noteText"] as? String == oldText)
+        core["noteText"] = newText
+        data["signedCoreJson"] = try Canonical.canonicalJson(core)
+      }
+      var write = original
+      write["data"] = data
+      return write
+    }
+    return try JSONValue(any: fixture)
+  }
+
   /// After a change to what the sync writes: run with UPDATE_SYNC_PAYLOADS=1, then the rules tests, then commit.
   @Test func theSavedPayloadsAreWhatTheSyncWritesNow() async throws {
     let acc = MemoryAccount()
     let app = syncedModel(acc)
     app.setOffline(false)
     #expect(app.loadReadyWorkspace())
+    #expect(app.verify(signedOrder(app)))
     await app.syncNow()
     // A slow run (a full parallel test run) crosses into the next second here; the file must not change for it.
     try await Task.sleep(for: .seconds(1.1))
@@ -335,8 +363,8 @@ struct AccountSyncTests {
       try text.write(to: Self.payloadsFile, atomically: true, encoding: .utf8)
       return
     }
-    let saved = try String(contentsOf: Self.payloadsFile, encoding: .utf8)
-    #expect(try JSONValue(data: Data(saved.utf8)) == JSONValue(data: Data(text.utf8)),
+    let saved = try Data(contentsOf: Self.payloadsFile)
+    #expect(try Self.withSupplySentences(saved) == JSONValue(data: Data(text.utf8)),
             "ios.json is not what the sync writes now: run with UPDATE_SYNC_PAYLOADS=1, then the rules tests")
   }
 }

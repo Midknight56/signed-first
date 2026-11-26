@@ -20,6 +20,17 @@ public enum Pricing {
 
   static func signed(_ sign: Int, _ v: Int) -> Int { v == 0 ? 0 : sign * v }
 
+  public static func bundledCents(_ line: Line) throws -> Int {
+    try Num.roundHalfAway(Num.mul(line.bundledUnitCents, line.qtyMilli), 1000)
+  }
+
+  public static func materialCents(_ material: Material) throws -> Int? {
+    if material.clientSupplies { return 0 }
+    guard material.priceFrom == .book || material.priceFrom == .typed,
+          let cents = material.unitPriceCents else { return nil }
+    return try Num.roundHalfAway(Num.mul(cents, material.qtyMilli), 1000)
+  }
+
   public static func priceLine(_ line: Line, rates: Rates, unconfirmed: Set<String>) throws -> (calc: LineCalc, needs: [String]) {
     var needs = line.needs.filter { keptNeeds.contains($0) }
     let sign = line.credit ? -1 : 1
@@ -35,10 +46,10 @@ public enum Pricing {
       if rate <= 0 { needs.append("trade") }
     }
 
-    var materials = try Num.roundHalfAway(try Num.mul(line.bundledUnitCents, line.qtyMilli), 1000)
-    for (i, m) in line.materials.enumerated() where !m.clientSupplies {
-      if (m.priceFrom == .book || m.priceFrom == .typed), let unit = m.unitPriceCents {
-        materials = try Num.add(materials, try Num.roundHalfAway(try Num.mul(unit, m.qtyMilli), 1000))
+    var materials = try bundledCents(line)
+    for (i, m) in line.materials.enumerated() {
+      if let cents = try materialCents(m) {
+        materials = try Num.add(materials, cents)
       } else {
         needs.append("price:\(i)")
       }
@@ -86,7 +97,8 @@ public enum Pricing {
       if let m = l.minutes, m < 0 || m > maxLineMinutes { out.append("Hours must be 100 or less.") }
       if l.bundledUnitCents < 0 || l.bundledUnitCents > 9_999_999 { out.append("The price cannot be below 0.") }
       for m in l.materials {
-        if m.qtyMilli < 1 || m.qtyMilli > 9_999_000 { out.append("How many must be above 0 on line \(i + 1).") }
+        let minimum = m.clientSupplies ? 0 : 1
+        if m.qtyMilli < minimum || m.qtyMilli > 9_999_000 { out.append("How many must be above 0 on line \(i + 1).") }
         if let p = m.unitPriceCents, p < 0 || p > 9_999_999 { out.append("The price cannot be below 0.") }
       }
     }

@@ -11,7 +11,8 @@ struct ChecksTests {
   let guards = try! SchemaGuard.folder(sharedBundle.appending(path: "schemas"))
   let rules = try! Rules(shared: sharedBundle)
   let g = fixtureJSON("guard.cases.json")
-  var checks: Checks { Checks(schema: KitAnswerSchema(guards: guards), rules: rules) }
+  var checks: Checks { Checks(schema: KitAnswerSchema(guards: guards), rules: rules, plainModelText: plainAnswer) }
+  let noteWorks = ["Install pot lights in the hall"]
 
   func book() -> [PriceItem] {
     (fixtureJSON("workspace.w1.json")["priceBook"] as! [[String: Any]]).map {
@@ -108,7 +109,7 @@ struct ChecksTests {
   }
 
   @Test func introAndSummaryText() {
-    for c in g["notes"] as! [[String: Any]] { #expect(checks.intro(raw(c["reply"] as! String)).ok == c["ok"] as! Bool, "\(c["id"]!)") }
+    for c in g["notes"] as! [[String: Any]] { #expect(checks.intro(raw(c["reply"] as! String), works: noteWorks).ok == c["ok"] as! Bool, "\(c["id"]!)") }
     for c in g["summaries"] as! [[String: Any]] { #expect(checks.summaryIntro(raw(c["reply"] as! String)).ok == c["ok"] as! Bool, "\(c["id"]!)") }
   }
 

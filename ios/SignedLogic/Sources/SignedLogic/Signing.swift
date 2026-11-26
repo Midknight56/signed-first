@@ -91,8 +91,66 @@ public enum Signing {
     return "This change does not change the price."
   }
 
-  public static func buildNote(intro: String, totalCents: Int, days: Int, currency: Currency, complete: Bool = true) -> String {
-    "\(Text.trim(intro)) \(moneySentence(totalCents, currency, complete: complete)) Days added: \(Fmt.daysPhrase(days))."
+  private struct SupplyGroup {
+    var entries: [(name: String, cents: Int?)] = []
+    var indices: [[UInt16]: Int] = [:]
+
+    mutating func include(_ name: String, cents: Int?) throws {
+      let key = Array(name.lowercased().utf16)
+      if let index = indices[key] {
+        if let previous = entries[index].cents, let cents {
+          entries[index].cents = try Num.add(previous, cents)
+        } else {
+          entries[index].cents = nil
+        }
+      } else {
+        indices[key] = entries.count
+        entries.append((name, cents))
+      }
+    }
+  }
+
+  private static func supplyText(_ lines: [Line], currency: Currency) throws -> String {
+    let labels = ["You supply", "We supply", "You no longer supply", "We no longer supply"]
+    var groups = labels.map { _ in SupplyGroup() }
+    for line in lines {
+      let group = line.credit ? 2 : 0
+      for var material in line.materials {
+        material.name = Text.collapseSpaces(Text.trim(material.name))
+        let name = material.clientSupplies ? Fmt.materialName(material) : material.name
+        try groups[group + (material.clientSupplies ? 0 : 1)].include(name, cents: Pricing.materialCents(material))
+      }
+      if line.bundledUnitCents > 0 {
+        try groups[group + 1].include("other materials", cents: Pricing.bundledCents(line))
+      }
+    }
+    return groups.enumerated().compactMap { index, group in
+      guard !group.entries.isEmpty else { return nil }
+      let entries = group.entries.map { entry in
+        if index % 2 == 0 { return entry.name }
+        let price = entry.cents.map { Fmt.money($0, currency) } ?? "price pending"
+        return "\(entry.name), \(price)"
+      }
+      return "\(labels[index]): \(entries.joined(separator: "; "))."
+    }.joined(separator: " ")
+  }
+
+  public static func noteParts(intro: String, totalCents: Int, days: Int, currency: Currency, complete: Bool, lines: [Line])
+    -> (supplies: String, price: String, timing: String) {
+    let price = moneySentence(totalCents, currency, complete: complete)
+    let timing = "Days added: \(Fmt.daysPhrase(days))."
+    let fallback = "See the work lines for who supplies each item."
+    var supplies = (try? supplyText(lines, currency: currency)) ?? fallback
+    if !supplies.isEmpty && Text.count("\(intro) \(supplies) \(price) \(timing)") > 400 {
+      supplies = fallback
+    }
+    return (supplies, price, timing)
+  }
+
+  public static func buildNote(intro: String, totalCents: Int, days: Int, currency: Currency, complete: Bool = true, lines: [Line] = []) -> String {
+    let work = Text.trim(intro).isEmpty ? codeIntro : intro
+    let parts = noteParts(intro: work, totalCents: totalCents, days: days, currency: currency, complete: complete, lines: lines)
+    return [work, parts.supplies, parts.price, parts.timing].filter { !$0.isEmpty }.joined(separator: " ")
   }
 
   private static let introBad = Rx(#"[0-9$£€<>*#_`\r\n]|\[phone\]|\[email\]|\[address\]|\p{Cc}"#)
