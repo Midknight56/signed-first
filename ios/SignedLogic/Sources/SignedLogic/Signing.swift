@@ -110,7 +110,7 @@ public enum Signing {
     }
   }
 
-  private static func supplyText(_ lines: [Line], currency: Currency) throws -> String {
+  private static func supplyText(_ lines: [Line], currency: Currency, showPrices: Bool) throws -> String {
     let labels = ["You supply", "We supply", "You no longer supply", "We no longer supply"]
     var groups = labels.map { _ in SupplyGroup() }
     for line in lines {
@@ -118,16 +118,16 @@ public enum Signing {
       for var material in line.materials {
         material.name = Text.collapseSpaces(Text.trim(material.name))
         let name = material.clientSupplies ? Fmt.materialName(material) : material.name
-        try groups[group + (material.clientSupplies ? 0 : 1)].include(name, cents: Pricing.materialCents(material))
+        try groups[group + (material.clientSupplies ? 0 : 1)].include(name, cents: showPrices ? Pricing.materialCents(material) : nil)
       }
       if line.bundledUnitCents > 0 {
-        try groups[group + 1].include("other materials", cents: Pricing.bundledCents(line))
+        try groups[group + 1].include("other materials", cents: showPrices ? Pricing.bundledCents(line) : nil)
       }
     }
     return groups.enumerated().compactMap { index, group in
       guard !group.entries.isEmpty else { return nil }
       let entries = group.entries.map { entry in
-        if index % 2 == 0 { return entry.name }
+        if index % 2 == 0 || !showPrices { return entry.name }
         let price = entry.cents.map { Fmt.money($0, currency) } ?? "price pending"
         return "\(entry.name), \(price)"
       }
@@ -137,10 +137,11 @@ public enum Signing {
 
   public static func noteParts(intro: String, totalCents: Int, days: Int, currency: Currency, complete: Bool, lines: [Line])
     -> (supplies: String, price: String, timing: String) {
-    let price = moneySentence(totalCents, currency, complete: complete)
+    let showPrices = !lines.contains(where: \.hasBlankQuantity)
+    let price = moneySentence(totalCents, currency, complete: complete && showPrices)
     let timing = "Days added: \(Fmt.daysPhrase(days))."
     let fallback = "See the work lines for who supplies each item."
-    var supplies = (try? supplyText(lines, currency: currency)) ?? fallback
+    var supplies = (try? supplyText(lines, currency: currency, showPrices: showPrices)) ?? fallback
     if !supplies.isEmpty && Text.count("\(intro) \(supplies) \(price) \(timing)") > 400 {
       supplies = fallback
     }

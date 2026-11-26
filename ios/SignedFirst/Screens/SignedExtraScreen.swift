@@ -51,7 +51,7 @@ struct SignedExtraScreen: View {
         case .draft: EmptyView()
         }
         linesAndTotals(o)
-        if let note = o.note { PaperCard { Text(note.text).font(Tokens.body).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true) } }
+        if let note = app.withDraftNote(o).note { PaperCard { Text(note.text).font(Tokens.body).foregroundStyle(Tokens.ink).fixedSize(horizontal: false, vertical: true) } }
         if o.status == .signed || o.status == .void, let sig = o.signature {
           PaperCard { SignaturePad(model: PadModel(), live: false, strokes: sig.strokes) }
         }
@@ -123,20 +123,23 @@ struct SignedExtraScreen: View {
         HStack(alignment: .top) {
           VStack(alignment: .leading, spacing: Tokens.space.hair) {
             Text("\(l.credit ? "\(T("line.take")): " : "")\(l.work)").font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
+            if l.hasBlankQuantity { Text(T("line.qty")).font(Tokens.small).foregroundStyle(Tokens.inkSoft) }
             ForEach(Array(l.materials.enumerated()), id: \.offset) { _, m in
               Text(LineCard.materialText(m, c, unknownPrice: ""))
                 .font(Tokens.small).foregroundStyle(Tokens.inkSoft)
             }
           }
           Spacer(minLength: Tokens.pad)
-          if let calc = l.calc { Text(Fmt.money(calc.lineCents, c)).font(Tokens.money(17)).foregroundStyle(Tokens.ink) }
+          if !l.hasBlankQuantity, let calc = l.calc { Text(Fmt.money(calc.lineCents, c)).font(Tokens.money(17)).foregroundStyle(Tokens.ink) }
         }
       }
       Rectangle().fill(Tokens.rule).frame(height: Tokens.line.rule)
       HStack {
         Text(T("card.total")).font(Tokens.title(20)).foregroundStyle(Tokens.ink)
         Spacer()
-        Text(Fmt.delta(o.totals.totalCents, c)).font(Tokens.money(26)).foregroundStyle(Tokens.ink).accessibilityLabel(Spoken.money(o.totals.totalCents, c))
+        Text(o.hasBlankQuantity ? T("card.totalNotReady") : Fmt.delta(o.totals.totalCents, c))
+          .font(Tokens.money(26)).foregroundStyle(Tokens.ink)
+          .accessibilityLabel(o.hasBlankQuantity ? T("card.totalNotReady") : Spoken.money(o.totals.totalCents, c))
       }
       Text("\(T("card.days")): \(Fmt.daysPhrase(o.daysAdded))").font(Tokens.body).foregroundStyle(Tokens.inkSoft)
     }

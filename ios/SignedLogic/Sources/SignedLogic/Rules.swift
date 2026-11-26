@@ -9,6 +9,14 @@ public struct HoursWords: Sendable {
   public let creditPhrases: [String]
 }
 
+struct ScopeRepairs: Decodable, Sendable {
+  let scopeCountStops: Set<String>
+  let scopeCountNonItems: Set<String>
+  let scopeCountDateWords: Set<String>
+  let negation: String
+  let scopeExclusion: String
+}
+
 /// The fixed tables of spec 4.1, read from the repo's `shared/rules/`. The same files drive the web and Android.
 public struct Rules: Sendable {
   public let stopwords: Set<String>
@@ -22,6 +30,7 @@ public struct Rules: Sendable {
   /// Time words and filler words of `time-only.json`: a line made only of these is a time, not work (spec 5.2 step 6b).
   public let timeWords: Set<String>
   public let timeFiller: Set<String>
+  let scopeRepairs: ScopeRepairs?
   /// Client words and supply words of `supplies-only.json` (spec 5.2 step 6c).
   public let clientWords: Set<String>
   public let supplyWords: Set<String>
@@ -33,6 +42,9 @@ public struct Rules: Sendable {
     func load(_ path: String) throws -> Any {
       try JSONSerialization.jsonObject(with: Data(contentsOf: shared.appending(path: "rules/\(path)")))
     }
+    let repairs = shared.appending(path: "rules/read-repairs.json")
+    scopeRepairs = FileManager.default.fileExists(atPath: repairs.path)
+      ? try JSONDecoder().decode(ScopeRepairs.self, from: Data(contentsOf: repairs)) : nil
     stopwords = Set(try load("stopwords.json") as! [String])
     let h = try load("hours-words.json") as! [String: Any]
     hours = HoursWords(

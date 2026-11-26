@@ -141,7 +141,11 @@ final class AppModel {
     rules = try! Rules(shared: url)
     matcher = Matcher(rules: rules)
     prompts = try! Prompts(shared: url)
-    guards = (try? SchemaGuard.folder(url.appending(path: "schemas"))) ?? [:]
+    var schemas = (try? SchemaGuard.folder(url.appending(path: "schemas"))) ?? [:]
+    if let orderSchema = schemas["order.schema.json"] {
+      schemas["order.schema.json"] = OrderSchema.withDraftQuantityRule(orderSchema)
+    }
+    guards = schemas
     store = LocalStore(file: "workspace.json", folder: folder, guards: guards)
     self.defaults = defaults
     ledgerStore = DefaultsLedgerStore(defaults)

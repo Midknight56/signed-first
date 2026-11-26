@@ -78,3 +78,29 @@ struct PricingTests {
     #expect(!Pricing.draftLimits(lines: [line], days: 61).isEmpty)
   }
 }
+
+extension PricingTests {
+  @Test func cachedPricesAreRebuiltForBlankOrFlaggedQuantities() throws {
+    let rates = ratesOf(["taxBp": 0, "markupBp": 0, "tradeRates": ["electrical": 6000]])
+    let stale = LineCalc(labourCents: 900, materialsCents: 0, markupCents: 0, lineCents: 900)
+    var line = Line(id: "l1", work: "Install outlets", source: "", trade: .electrical, qtyMilli: 0,
+                    unit: .each, credit: false, minutes: 60, calc: stale)
+    let blank = try Pricing.priceOrder([line], rates: rates, unconfirmed: [], reprice: false)
+    #expect(blank.lines[0].needs == ["qty"])
+    #expect(blank.lines[0].calc?.lineCents == 6000)
+    #expect(!blank.totals.complete)
+    line.qtyMilli = 1000
+    line.needs = ["qty"]
+    let filled = try Pricing.priceOrder([line], rates: rates, unconfirmed: [], reprice: false)
+    #expect(filled.lines[0].needs.isEmpty)
+    #expect(filled.totals.complete)
+  }
+
+  @Test func blankQuantityIsTheFirstPricingNeed() throws {
+    let line = Line(id: "l1", work: "Install outlets", source: "", trade: .electrical, qtyMilli: 0,
+                    unit: .each, credit: false, needs: ["credit"])
+    let out = try Pricing.priceOrder([line], rates: ratesOf(["taxBp": 0, "markupBp": 0, "tradeRates": [:]]), unconfirmed: [])
+    #expect(out.lines[0].needs == ["qty", "hours", "trade", "credit"])
+    #expect(!out.totals.complete)
+  }
+}

@@ -47,6 +47,7 @@ public enum Fmt {
   }
 
   public static func milliText(_ qtyMilli: Int) -> String {
+    guard qtyMilli > 0 else { return "" }
     let frac = String(qtyMilli % 1000)
     let padded = String(repeating: "0", count: 3 - frac.count) + frac
     let f = trimZeros(padded)
@@ -55,6 +56,7 @@ public enum Fmt {
 
   public static func qty(_ qtyMilli: Int, _ unit: Unit) -> String {
     let n = milliText(qtyMilli)
+    guard !n.isEmpty else { return "" }
     let label: String
     switch unit {
     case .each: label = ""

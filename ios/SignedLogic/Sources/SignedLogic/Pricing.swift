@@ -4,7 +4,7 @@ import Foundation
 public enum Pricing {
   public static let maxLineMinutes = 6000
   static let keptNeeds: Set<String> = ["credit"]
-  static let needOrder = ["hours", "trade", "credit", "confirm"]
+  static let needOrder = ["qty", "hours", "trade", "credit", "confirm"]
 
   public static func ratesFromBusiness(_ b: BusinessRates) -> Rates {
     Rates(currency: b.currency, taxLabel: b.taxLabel, taxBp: b.taxBp, markupBp: b.markupBp, tradeRates: b.tradeRates)
@@ -33,6 +33,7 @@ public enum Pricing {
 
   public static func priceLine(_ line: Line, rates: Rates, unconfirmed: Set<String>) throws -> (calc: LineCalc, needs: [String]) {
     var needs = line.needs.filter { keptNeeds.contains($0) }
+    if line.qtyMilli == 0 { needs.append("qty") }
     let sign = line.credit ? -1 : 1
     let rate = rates.tradeRates[line.trade.rawValue] ?? 0
 
@@ -70,7 +71,7 @@ public enum Pricing {
   public static func priceOrder(_ lines: [Line], rates: Rates, unconfirmed: Set<String>, reprice: Bool = true) throws -> (lines: [Line], totals: Totals) {
     var out: [Line] = []
     for l in lines {
-      if !reprice, l.calc != nil { out.append(l); continue }
+      if !reprice, l.calc != nil, l.qtyMilli != 0, !l.hasBlankQuantity { out.append(l); continue }
       let p = try priceLine(l, rates: rates, unconfirmed: unconfirmed)
       var priced = l
       priced.calc = p.calc
@@ -93,7 +94,7 @@ public enum Pricing {
     if lines.count > 12 { out.append("A change can have 12 lines at most.") }
     if days < 0 || days > 60 { out.append("Days must be 60 or less.") }
     for (i, l) in lines.enumerated() {
-      if l.qtyMilli < 1 || l.qtyMilli > 9_999_000 { out.append("How many must be above 0 on line \(i + 1).") }
+      if l.qtyMilli < 0 || l.qtyMilli > 9_999_000 { out.append("How many must be above 0 on line \(i + 1).") }
       if let m = l.minutes, m < 0 || m > maxLineMinutes { out.append("Hours must be 100 or less.") }
       if l.bundledUnitCents < 0 || l.bundledUnitCents > 9_999_999 { out.append("The price cannot be below 0.") }
       for m in l.materials {

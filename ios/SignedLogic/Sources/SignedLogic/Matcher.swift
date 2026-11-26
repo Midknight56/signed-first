@@ -27,15 +27,30 @@ public struct MatchResult: Sendable {
 /// Ties a line's words to the contractor's price book (spec 6.3). No model sees or sets a price.
 public struct Matcher: Sendable {
   private let stop: Set<String>
-  private let materialNumbers: [String: Int]
+  private let numberWords: [String: Int]
+  private let workCountStops: Set<String>
+  private let workCountNonItems: Set<String>
+  private let workCountDateWords: Set<String>
   private let supplyVerbs: Set<String>
 
   public init(rules: Rules) {
     stop = rules.stopwords
-    materialNumbers = rules.hours.numberWords.merging([
+    numberWords = rules.hours.numberWords.merging([
       "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
       "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
     ]) { _, extra in extra }
+    // These defaults cover bundles that predate read-repairs.json.
+    let repairs = rules.scopeRepairs
+    workCountStops = repairs?.scopeCountStops ?? Set(
+      "and or plus then with using for from in into at on by to of behind beside under over above below near around between inside outside through next up down back away after before again instead please only".split(separator: " ").map(String.init)
+    )
+    let nonItems = repairs?.scopeCountNonItems ?? Set(
+      "m m2 mm cm ft sq metre meter millimetre millimeter centimetre centimeter inch foot feet yard x point second sec month year dollar cent pound penny pence euro percent cad usd gbp eur".split(separator: " ").map(String.init)
+    )
+    workCountNonItems = Set(nonItems.union(rules.timeWords).map(Self.singular))
+    workCountDateWords = repairs?.scopeCountDateWords ?? Set(
+      "jan january feb february mar march apr april may jun june jul july aug august sep sept oct october nov november dec december".split(separator: " ").map(String.init)
+    )
     supplyVerbs = rules.supplyWords.union(["have", "has", "own", "owns", "got"])
   }
 
@@ -48,9 +63,9 @@ public struct Matcher: Sendable {
   }
 
   private func smallNumber(at index: Int, in words: [String]) -> (value: Int, end: Int) {
-    guard words.indices.contains(index), let value = materialNumbers[words[index]], value != 0 else { return (0, index) }
+    guard words.indices.contains(index), let value = numberWords[words[index]], value != 0 else { return (0, index) }
     let next = words.indices.contains(index + 1) && words[index + 1] == "-" ? index + 2 : index + 1
-    if value >= 20, words.indices.contains(next), let ones = materialNumbers[words[next]], (1...9).contains(ones) {
+    if value >= 20, words.indices.contains(next), let ones = numberWords[words[next]], (1...9).contains(ones) {
       return (value + ones, next + 1)
     }
     return (value, index + 1)
@@ -58,7 +73,7 @@ public struct Matcher: Sendable {
 
   private func count(at index: Int, in words: [String]) -> (qty: Int?, end: Int) {
     var (value, end) = smallNumber(at: index, in: words)
-    if value == 0 { return (Num.parseQtyMilli(words[index]), index + 1) }
+    if value == 0 { return (words.indices.contains(index) ? Num.parseQtyMilli(words[index]) : nil, index + 1) }
     var total = 0
     for (unit, scale) in [("thousand", 1000), ("hundred", 100)] {
       guard (1...9).contains(value), words.indices.contains(end), words[end] == unit else { continue }
@@ -77,6 +92,40 @@ public struct Matcher: Sendable {
     return zip(name, words[index..<(index + name.count)]).allSatisfy {
       $0.utf16.elementsEqual(singular($1).utf16)
     }
+  }
+
+  private static let scopePart = Rx(#"[,;!?+\r\n]|(?<![0-9])\.|\.(?![0-9])"#)
+  private static let countWord = Rx(#"^[\p{L}\p{M}]+$"#)
+  private static let joinsWork: Set<String> = ["and", "or", "plus", "then"]
+
+  /// A written count in the quoted work must agree with the proposed quantity.
+  func scopeQuantity(source: String, work: String, modelQty: Int) -> Int {
+    let names = Set(Self.quantityTokens(work).map(Self.singular))
+    for part in Self.scopePart.replace(source, with: "\u{0}").split(separator: "\u{0}") {
+      let words = Self.quantityTokens(String(part))
+      var separate = false
+      var at = 0
+      while at < words.count {
+        let word = words[at]
+        if Self.joinsWork.contains(word) { separate = false }
+        else if word == "with" || word == "using" || supplyVerbs.contains(word) { separate = true }
+        guard !separate, numberWords[word] != nil else { at += 1; continue }
+
+        let (quantity, end) = count(at: at, in: words)
+        let before = at > 0 ? words[at - 1] : ""
+        let prefix = words.prefix(at).filter { $0 != "-" }
+        let followsDimension = ["by", "x", "×"].contains(prefix.last ?? "")
+          && count(at: prefix.count - 2, in: prefix).qty != nil
+        at = end
+        guard quantity != modelQty, !followsDimension, !workCountDateWords.contains(before),
+              !["$", "£", "€"].contains(before) else { continue }
+        let item = Set(words.dropFirst(end).prefix {
+          !workCountStops.contains($0) && Self.countWord.test($0)
+        }.map(Self.singular))
+        if item.isDisjoint(with: workCountNonItems), !item.isDisjoint(with: names) { return 0 }
+      }
+    }
+    return modelQty
   }
 
   /// A client material count comes from the note. A count attached to the work itself does not supply a material count.
