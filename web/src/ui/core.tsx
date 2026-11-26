@@ -459,3 +459,21 @@ export function useSpan(name: string, on = true): Span | null {
 export function useView(name: string, params?: Record<string, string | number>): void {
   useEffect(() => { app.w.telemetry.log(name, params); }, []);
 }
+
+export function ReadModelNotice() {
+  const { gateState, gate, online } = app.w;
+  const state = gateState.value;
+  if (state.kind === 'available') return null;
+  const key = state.kind === 'downloadable' ? 'gate.canDownload.web'
+    : state.kind === 'downloading' ? 'gate.readDownloading'
+      : state.kind === 'error' ? 'gate.failed' : 'gate.readMissing';
+  return <div class="stack tight">
+    <p class="why" role="status">{t(key)}</p>
+    {(state.kind === 'downloadable' || state.kind === 'error') && <>
+      <button disabled={!online.value} onClick={() => void gate.get()}>
+        {t(state.kind === 'error' ? 'common.tryAgain' : 'gate.download')}
+      </button>
+      {!online.value && <p class="why">{t('gate.noSignal')}</p>}
+    </>}
+  </div>;
+}

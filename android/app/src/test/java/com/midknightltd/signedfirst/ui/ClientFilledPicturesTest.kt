@@ -1,5 +1,6 @@
 package com.midknightltd.signedfirst.ui
 
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -62,6 +63,20 @@ class ClientFilledPicturesTest(private val variant: Variant) {
     @After fun tearDown() {
         Tokens.dark = false
         LinearFont.off()
+    }
+
+    @Test fun missingClientModelOffersTheDownload() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        try {
+            val world = DebugWorld(scope = scope, device = FakeDeviceControl(DeviceStatus.DOWNLOADABLE))
+            Seed.ready(world.core)
+            kotlinx.coroutines.runBlocking { world.core.gate.refresh() }
+            rule.setContent { SignedApp(world.core, ScreenDest.JobEdit(null, false)) }
+            rule.onNodeWithText("Download the model").assertExists()
+            rule.onNodeWithText("Nothing was filled. Type the details.").assertDoesNotExist()
+        } finally {
+            scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        }
     }
 
     @Test fun jobEditAfterTheSplit() {

@@ -1,4 +1,5 @@
 // 3.4 Home, 3.5 Job edit, 3.6 Job.
+import { ReadModelNotice } from '../core';
 import { useState } from 'preact/hooks';
 import { app, t, go, Field, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, parseMoney, moneyText, EmptyBook, showToast, useSpan, Breaks, Ic } from '../core';
 import type { IconName } from '../../theme/theme';
@@ -150,7 +151,7 @@ export function JobEdit(p: { jobKey?: string }) {
               <button disabled={!paste.trim() || splitting} onClick={split}>{splitting ? t('jobEdit.splitting') : t('jobEdit.split')}</button>
               {nothing ? <p class="why" role="status">{t('jobEdit.nothingFilled')}</p> : null}
             </div>
-          ) : null}
+          ) : <ReadModelNotice />}
           <div class="stack tight"><Field label={t('jobEdit.client')} value={client} onInput={setClient} max={80} />{chip('client')}</div>
           <div class="stack tight"><Field label={t('jobEdit.site')} value={site} onInput={setSite} max={120} />{chip('site')}</div>
           <div class="stack tight"><Field label={t('jobEdit.contact')} value={contact} onInput={setContact} max={80} />{chip('contact')}</div>
@@ -220,6 +221,7 @@ export function JobView(p: { jobKey: string; embedded?: boolean }) {
         {st.count ? <p class="small">{st.count === 1 ? t('job.summaryLineOne', { delta: fmtDelta(st.cents, cur), days: `+${daysPhrase(st.days)}` }) : t('job.summaryLine', { delta: fmtDelta(st.cents, cur), days: `+${daysPhrase(st.days)}`, n: st.count })}</p> : null}
         <div class="wrapbtns">
           <button class="primary wide" disabled={job.status !== 'open'} onClick={() => go(`/ask/${job.jobKey}`)}><Ic name="add" />{t('job.newExtra')}</button>
+          {st.count > 0 && <ReadModelNotice />}
           <button disabled={st.count === 0 || writing} onClick={summary}>{t('job.jobSummary')}</button>
           <button onClick={exportSheet}><Ic name="ios_share" />{t('job.export')}</button>
         </div>

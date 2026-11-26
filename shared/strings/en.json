@@ -234,6 +234,8 @@
   "feature.second_reader": "Second reader",
   "gate.canDownload.android": "This phone can draft with no signal.",
   "gate.canDownload.web": "This browser can draft with no signal.",
+  "gate.readMissing": "No on device model is available here.",
+  "gate.readDownloading": "Getting the on device model.",
   "gate.download": "Download the model",
   "gate.downloading": "Drafts use the cloud until it is ready.",
   "gate.downloading.ios": "Apple Intelligence is still getting ready. Try again soon.",

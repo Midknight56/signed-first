@@ -223,45 +223,49 @@ fun JobEditScreen(
             error = error,
             tag = "jobName",
         )
-        SFField(
-            label = S("jobEdit.paste"),
-            value = paste,
-            onValueChange = {
-                paste = it
-                nothingFilled = false
-            },
-            limit = 200,
-            tag = "jobPaste",
-        )
-        PaperButton(
-            text = if (splitting) S("jobEdit.splitting") else S("jobEdit.split"),
-            onClick = {
-                if (paste.trim().isNotEmpty()) {
-                    splitting = true
-                    core.env.scope.launch {
-                        val res = core.splitClientLine(paste.trim())
-                        splitting = false
-                        paste = ""
-                        if (res == null || res.nothingFilled) {
-                            nothingFilled = true
-                        } else {
-                            val f = res.fields
-                            val now = mutableSetOf<String>()
-                            if (!f.name.isNullOrEmpty()) { clientName = f.name; now += "client" }
-                            if (!f.siteAddress.isNullOrEmpty()) { siteAddress = f.siteAddress; now += "site" }
-                            val contact = f.phone ?: f.email
-                            if (!contact.isNullOrEmpty()) { clientContact = contact; now += "contact" }
-                            filled = now
+        val gate by core.gate.state.collectAsState()
+        ReadModelNotice(core)
+        if (gate is com.midknightltd.hybridkit.gate.GateState.Ready) {
+            SFField(
+                label = S("jobEdit.paste"),
+                value = paste,
+                onValueChange = {
+                    paste = it
+                    nothingFilled = false
+                },
+                limit = 200,
+                tag = "jobPaste",
+            )
+            PaperButton(
+                text = if (splitting) S("jobEdit.splitting") else S("jobEdit.split"),
+                onClick = {
+                    if (paste.trim().isNotEmpty()) {
+                        splitting = true
+                        core.env.scope.launch {
+                            val res = core.splitClientLine(paste.trim())
+                            splitting = false
+                            paste = ""
+                            if (res == null || res.nothingFilled) {
+                                nothingFilled = true
+                            } else {
+                                val f = res.fields
+                                val now = mutableSetOf<String>()
+                                if (!f.name.isNullOrEmpty()) { clientName = f.name; now += "client" }
+                                if (!f.siteAddress.isNullOrEmpty()) { siteAddress = f.siteAddress; now += "site" }
+                                val contact = f.phone ?: f.email
+                                if (!contact.isNullOrEmpty()) { clientContact = contact; now += "contact" }
+                                filled = now
+                            }
                         }
                     }
-                }
-            },
-            enabled = !splitting && paste.trim().isNotEmpty(),
-            fullWidth = true,
-            tag = "job-split",
-        )
-        if (nothingFilled) {
-            Hint(S("jobEdit.nothingFilled"))
+                },
+                enabled = !splitting && paste.trim().isNotEmpty(),
+                fullWidth = true,
+                tag = "job-split",
+            )
+            if (nothingFilled) {
+                Hint(S("jobEdit.nothingFilled"))
+            }
         }
         SFField(
             label = S("jobEdit.client"),
@@ -458,6 +462,7 @@ fun JobLedgerScreen(
                 tag = "job-newExtra",
             )
             if (job.summary == null) {
+                if (signedCount > 0) ReadModelNotice(core)
                 SideBySide(
                     { m ->
                         PaperButton(
@@ -662,6 +667,7 @@ fun AskScreen(
         }
 
         KeyboardPinned {
+            ReadModelNotice(core)
             PaperButton(
                 text = S("ask.draft"),
                 onClick = {

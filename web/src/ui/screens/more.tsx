@@ -1,6 +1,6 @@
 // 3.16 Contract clause, 3.17 Settings, 3.18 Models, 3.19 Account, 3.20 What goes up, 3.21 Ledger, 3.22 Delete my data, 3.23 About.
 import { useEffect, useState } from 'preact/hooks';
-import { app, t, go, TopBar, confirmSheet, openSheet, SourceChip, sourceKind, waitingCount, useView } from '../core';
+import { ReadModelNotice, app, t, go, TopBar, confirmSheet, openSheet, SourceChip, sourceKind, waitingCount, useView } from '../core';
 import { signOutAsk } from '../../domain/account';
 import { begin } from '../../app/track';
 import { fmtTime } from '../../domain/format';
@@ -56,6 +56,7 @@ export function Clause() {
             </label>
             <span class="hint">{t('clause.counter', { n: text.length })}</span>
             <button class="primary full" disabled={!text.trim() || !!busy} onClick={read}>{busy === 'cloud' ? t('clause.readingCloud') : busy === 'device' ? t('clause.readingDevice') : t('clause.read')}</button>
+            <ReadModelNotice />
             {msg ? <p class="why" role="status">{msg}</p> : null}
             {c.text ? <button class="text" onClick={clear}>{t('clause.clear')}</button> : null}
           </section>

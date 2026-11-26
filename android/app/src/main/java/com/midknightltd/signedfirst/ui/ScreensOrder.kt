@@ -168,15 +168,14 @@ fun PriceCardScreen(
                     PaperCard(wash = true) {
                         // No device model and the cloud is blocked: say why (web draft.tsx cloudWords).
                         val block = core.cloudBlock()
-                        ErrorLine(
-                            if (core.gate.isReady) S("card.failed")
-                            else when (block) {
-                                "offByUser" -> S("cloud.offByUser")
-                                "region" -> S("cloud.region")
-                                "access" -> S("cloud.access")
-                                else -> S("card.failed")
-                            },
-                        )
+                        val errorKey = if (core.gate.isReady) "card.failed" else when (block) {
+                            "offByUser" -> "cloud.offByUser"
+                            "region", "notFetched" -> "cloud.region"
+                            "access" -> "cloud.access"
+                            else -> null
+                        }
+                        errorKey?.let { ErrorLine(S(it)) }
+                        ReadModelNotice(core)
                         PaperButton(
                             text = S("common.tryAgain"),
                             onClick = { core.draftExtra(order.id) },
@@ -194,6 +193,7 @@ fun PriceCardScreen(
                 DraftRun.Phase.NoSignalNoModel -> {
                     PaperCard(wash = true) {
                         ErrorLine(S("ask.noSignalNoModel"))
+                        ReadModelNotice(core)
                         // Spec 3.7 and web draft.tsx: "Add lines by hand" first; the empty card then says "No lines yet."
                         PaperButton(text = S("ask.byHand"), onClick = { core.setDraftRun(order.id, null) }, fullWidth = true, tag = "card-byHand")
                         PaperButton(text = S("ask.draftLater"), onClick = { core.queueDraft(order.id) }, kind = PaperButtonKind.Secondary, tag = "card-draftLater")
@@ -353,6 +353,7 @@ fun PriceCardScreen(
                         title = { m -> Text(S("card.forClient"), style = Type.title, modifier = m) },
                         aside = { SourceChip(source = order.note.introSource) },
                     )
+                    if (order.note.introSource != "TYPED") ReadModelNotice(core)
                     if (orderId in introTimeouts) ErrorLine(S("err.deviceReadTimeout"))
                     val intro = editIntro
                     if (intro == null) {

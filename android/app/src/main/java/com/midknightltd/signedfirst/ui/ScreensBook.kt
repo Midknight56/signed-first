@@ -440,6 +440,10 @@ fun ContractClauseScreen(
                     msg = null
                     busy = if (core.cloudBlock() == "none") "cloud" else "device"
                     core.env.scope.launch {
+                        if (core.online && !core.gate.isReady && core.cloudBlock() !in setOf("none", "quota")) {
+                            busy = null
+                            return@launch
+                        }
                         core.readClause(text.trim())
                         busy = null
                         msg = when (core.clauseOutcome) {
@@ -455,6 +459,7 @@ fun ContractClauseScreen(
             fullWidth = true,
             tag = "clause-read",
         )
+        ReadModelNotice(core)
         (msg ?: if (clause?.status == "waiting") S("clause.queued") else null)?.let { Text(it, style = Type.bodyStrong) }
         if (!clause?.text.isNullOrEmpty()) {
             PaperButton(text = S("clause.clear"), onClick = { askClear = true }, kind = PaperButtonKind.Text, tag = "clause-clear")

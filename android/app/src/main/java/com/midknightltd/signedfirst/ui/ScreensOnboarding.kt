@@ -432,3 +432,24 @@ fun parsePercentBp(s: String): Long? {
 
 /** Basis points back to the percent box: 1450 is "14.5", 0 is "0". */
 fun bpText(bp: Long): String = if (bp % 100L == 0L) (bp / 100L).toString() else java.math.BigDecimal(bp).movePointLeft(2).stripTrailingZeros().toPlainString()
+
+@Composable
+internal fun ReadModelNotice(core: com.midknightltd.signedfirst.data.Core) {
+    val gate by core.gate.state.collectAsState()
+    val key = when (gate) {
+        is GateState.Ready -> return
+        is GateState.CanDownload -> "gate.canDownload.android"
+        is GateState.Downloading, GateState.Checking -> "gate.readDownloading"
+        is GateState.DownloadFailed -> "gate.failed"
+        GateState.Missing -> "gate.readMissing"
+    }
+    Hint(S(key))
+    if (gate is GateState.CanDownload || gate is GateState.DownloadFailed) {
+        PaperButton(
+            text = S(if (gate is GateState.DownloadFailed) "common.tryAgain" else "gate.download"),
+            enabled = core.online,
+            onClick = { core.env.scope.launch { core.gate.download() } },
+        )
+        if (!core.online) Hint(S("gate.noSignal"))
+    }
+}

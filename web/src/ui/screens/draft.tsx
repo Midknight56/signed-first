@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { waitMessageKey } from '../waitMessage';
-import { app, t, go, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, Stepper, Field, parseMoney, moneyText, showToast, useSpan, BottomBar, Ic, Select } from '../core';
+import { ReadModelNotice, app, t, go, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, Stepper, Field, parseMoney, moneyText, showToast, useSpan, BottomBar, Ic, Select } from '../core';
 import { begin } from '../../app/track';
 import { fmtDelta, fmtMoney, fmtHours, fmtQty, fmtPercent, daysPhrase, fmtDate } from '../../domain/format';
 import { CODE_INTRO, moneySentence, noteParts, signBlocker } from '../../domain/signing';
@@ -77,6 +77,7 @@ export function Ask(p: { jobKey: string; fill?: string }) {
       const pick = await openSheet<string>((close) => (
         <div class="stack">
           <h2 id="sheet-title">{quota ? t('cloud.quota') : block === 'noSignal' ? t('ask.noSignalNoModel') : cloudWords(block)}</h2>
+          <ReadModelNotice />
           <button class="primary full" onClick={() => close('hand')}>{t('ask.byHand')}</button>
           {block === 'noSignal' || quota ? <button class="full" onClick={() => close('later')}>{quota ? t('ask.draftCloudBack') : t('ask.draftLater')}</button> : null}
         </div>
@@ -103,6 +104,7 @@ export function Ask(p: { jobKey: string; fill?: string }) {
             <button class="chip" onClick={() => setText(t('ask.example2'))}>{t('ask.example2')}</button>
           </div>
         ) : null}
+        <ReadModelNotice />
         <button class="primary full" disabled={text.trim().length < 8} onClick={() => go1(false)}>{t('ask.draft')}</button>
         {text.trim().length < 8 ? <p class="why">{t('ask.offReason')}</p> : null}
         <button class="text" onClick={() => go1(true)}>{t('ask.byHand')}</button>
@@ -353,7 +355,7 @@ export function PriceCard(p: { orderKey: string }) {
       {loading}
       {!running && result === 'failed' ? <div class="banner bad"><p>{t('card.failed')}</p><div class="row"><button onClick={() => runDraft(o.orderKey)}>{t('common.tryAgain')}</button><button onClick={() => setDraft(o.orderKey, null)}>{t('ask.byHand')}</button></div></div> : null}
       {!running && result === 'quota' ? <div class="banner bad"><p>{t('cloud.quota')}</p><div class="row"><button onClick={() => setDraft(o.orderKey, null)}>{t('ask.byHand')}</button><button onClick={async () => { if ((await app.ai.queueDraft(o.orderKey)) === 'queued') setDraft(o.orderKey, null); }}>{t('ask.draftCloudBack')}</button></div></div> : null}
-      {!running && result === 'noPath' ? <div class="banner bad"><p>{cloudWords(app.ai.cloudBlock())}</p></div> : null}
+      {!running && result === 'noPath' ? <div class="banner bad"><p>{cloudWords(app.ai.cloudBlock())}</p><ReadModelNotice /></div> : null}
       {!running && result === 'nothing' && o.lines.length === 0 ? (
         <div class="banner">
           <p>{t('card.nothingFound')}</p>
@@ -416,6 +418,7 @@ export function PriceCard(p: { orderKey: string }) {
         <p class="fixed-sentences">{note.timing}</p>
         {editIntro === null ? (
           <div class="row">
+            {o.lines.length > 0 && o.note?.introSource !== 'TYPED' && <ReadModelNotice />}
             <button disabled={!app.ai.deviceReady() || o.lines.length === 0 || o.note?.introSource === 'TYPED'} onClick={() => { app.ai.ensureDeviceModel(); void app.ai.writeIntro(o.orderKey); }}>{t('job.writeAgain')}</button>
             <button class="iconbtn tall" aria-label={`${t('common.change')} ${t('card.forClient')}`} onClick={() => setEditIntro(o.note?.intro ?? '')}><Ic name="edit" /></button>
           </div>

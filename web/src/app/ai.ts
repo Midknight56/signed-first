@@ -517,9 +517,9 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     if (block !== 'none') {
       if (device) return onDevice();
       if (block === 'quota') return 'quota';
-      if (block === 'noSignal' && !(await this.adult())) return 'cancelled';
+      if (block !== 'noSignal' || !(await this.adult())) return 'cancelled';
       const approved = !this.consent('clause_cards');
-      if (block === 'noSignal' && !this.consent('clause_cards')) {
+      if (!this.consent('clause_cards')) {
         // The queue sends later with no one there, so the yes is asked now, while the person is here.
         const env0 = buildEnvelope(prompt, this.models('clause_cards'), 0);
         const a = await this.ui.preview({ feature: 'clause_cards', envelope: env0, bytes: envelopeBytes(env0), words: prompt.input, deviceReady: false });
