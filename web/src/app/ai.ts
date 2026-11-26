@@ -1,4 +1,5 @@
 // The six model calls (spec 5), each with its consent rule, its code check and its plain code fallback.
+import { signal } from '@preact/signals';
 import { HybridError, classifyError } from '../../kit/errors';
 import type { Json } from '../../kit/types';
 import { buildEnvelope, buildPrompt, envelopeBytes, jobSummaryWorks, readerModelPlan, type RequestEnvelope } from '../domain/prompts';
@@ -43,6 +44,15 @@ type Stored = 'ON_DEVICE' | 'IN_CLOUD' | 'UNKNOWN';
 /** The side the SDK reported. No reported side (the kit then says cloud with sourceReported false) is UNKNOWN (R40). */
 const stored = (r: { source?: string | null; sourceReported?: boolean }): Stored => (r.sourceReported === false ? 'UNKNOWN' : r.source === 'device' ? 'ON_DEVICE' : 'IN_CLOUD');
 export class Ai {
+  readonly introTimeouts = signal<ReadonlySet<string>>(new Set());
+
+  clearIntroTimeout(orderKey: string): void {
+    if (!this.introTimeouts.value.has(orderKey)) return;
+    const timeouts = new Set(this.introTimeouts.value);
+    timeouts.delete(orderKey);
+    this.introTimeouts.value = timeouts;
+  }
+
   constructor(private w: World, private ui: Ui) {
     w.handlers.second_reader = (p) => this.runQueued('second_reader', p);
     w.handlers.scope_draft = (p) => this.runQueued('scope_draft', p);
@@ -290,6 +300,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
   async writeIntro(orderKey: string): Promise<void> {
     const first = this.w.db.order(orderKey);
     if (!first || first.status !== 'draft' || first.lines.length === 0 || first.note?.introSource === 'TYPED') return;
+    this.clearIntroTimeout(orderKey);
     const span = begin(this.w.telemetry, 'note');
     try {
       await this.writeIntroRun(orderKey);
@@ -313,12 +324,18 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     try {
       const r = await this.w.router.run('client_summary', { prompt: buildPrompt('client_summary', { works }).text }, { mode: 'ONLY_ON_DEVICE' });
       const c = checkIntro(r.text);
-      if (db.order(orderKey)?.status !== 'draft') return;
+      const current = db.order(orderKey);
+      if (current?.status !== 'draft' || current.note?.introSource === 'TYPED') return;
       if (c.ok) await db.setIntro(orderKey, c.text, 'ON_DEVICE', undefined, this.meta(r, 1, 0));
       else { await db.setIntro(orderKey, CODE_INTRO, 'APP'); await this.appRow('client_summary'); await this.leftOut(1); }
-    } catch {
+    } catch (e) {
+      const current = db.order(orderKey);
+      if (current?.status !== 'draft' || current.note?.introSource === 'TYPED') return;
       await db.setIntro(orderKey, CODE_INTRO, 'APP');
       await this.appRow('client_summary');
+      if (e instanceof HybridError && e.kind === 'timeout') {
+        this.introTimeouts.value = new Set([...this.introTimeouts.value, orderKey]);
+      }
     }
   }
 

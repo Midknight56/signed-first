@@ -3,10 +3,12 @@
 import { initKit } from '../../kit/firebaseBase';
 import { createFirebaseBackend } from '../../kit/firebaseBackend';
 import { signOut } from 'firebase/auth';
-import type { AiBackend } from '../../kit/interfaces';
+import { signal } from '@preact/signals';
+import strings from '../../../shared/strings/en.json';
+import { deviceReady, signedInFirst } from './signedInFirst';
 import type { World } from './world';
 
-export async function makeReal(defaults: Record<string, string>) {
+export async function makeReal(defaults: Record<string, string>, isOnline: () => boolean) {
   const kit = initKit({
     firebaseConfig: {
       apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -30,13 +32,21 @@ export async function makeReal(defaults: Record<string, string>) {
   // One quiet sign in at a time: two anonymous sign ups at once make two users, and sync could keep the first while the
   // SDK keeps the second.
   let pending: ReturnType<typeof kit.signInQuietly> | null = null;
-  const signInOnce = () => (pending ??= kit.signInQuietly().finally(() => { pending = null; }));
+  let signInStopped = false;
+  const signInOnce = (): ReturnType<typeof kit.signInQuietly> => {
+    if (signInStopped) return Promise.resolve('needs_signal');
+    return (pending ??= kit.signInQuietly().finally(() => { pending = null; }));
+  };
   const ready = signInOnce();
+  const accountKind = (): World['auth']['kind'] => {
+    const user = kit.currentUser();
+    return user ? (user.isAnonymous ? 'anon' : 'google') : 'none';
+  };
+  const kind = signal(accountKind());
+  kit.auth.onIdTokenChanged(() => { kind.value = accountKind(); });
   const auth: World['auth'] = {
     get kind() {
-      const u = kit.currentUser();
-      if (!u) return 'none';
-      return u.isAnonymous ? 'anon' : 'google';
+      return kind.value;
     },
     get email() {
       return kit.currentUser()?.email ?? undefined;
@@ -44,6 +54,7 @@ export async function makeReal(defaults: Record<string, string>) {
     ready,
     async linkGoogle() {
       const r = await kit.linkGoogle();
+      kind.value = accountKind();
       return r.linked ? 'linked' : r.reason;
     },
     async signOut() {
@@ -52,27 +63,17 @@ export async function makeReal(defaults: Record<string, string>) {
   } as World['auth'];
   return {
     kit,
-    backend: signedInFirst(createFirebaseBackend(kit.ai), () => kit.currentUser() !== null, signInOnce),
+    backend: signedInFirst(createFirebaseBackend(kit.ai), {
+      hasUser: () => kit.currentUser() !== null,
+      isOnline,
+      startSignIn: signInOnce,
+      deviceReady,
+      waitingMessage: () => strings['wait.sign_in'],
+    }),
     signInOnce,
+    stopSignIn: () => { signInStopped = true; },
     source: kit.remoteSource(defaults),
     auth,
     refreshAuth: () => kit.refreshAuth(),
-  };
-}
-
-/** A model call waits for a Firebase user when there is signal. AI Logic refuses a call with no signed in user (HTTP 401
- *  "missing required authentication credential"), and a page opened with no signal has no user until something signs
- *  in again. With no signal the call goes straight on, so the device answers. */
-function signedInFirst(b: AiBackend, hasUser: () => boolean, signIn: () => Promise<unknown>): AiBackend {
-  const ready = async () => { if (!hasUser() && navigator.onLine) await signIn(); };
-  return {
-    initializeDeviceModel: (p) => b.initializeDeviceModel(p),
-    model(params) {
-      const m = b.model(params);
-      return {
-        generate: async (input, signal) => { await ready(); return m.generate(input, signal); },
-        stream: async (input, onChunk, signal) => { await ready(); return m.stream(input, onChunk, signal); },
-      };
-    },
   };
 }

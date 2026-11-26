@@ -3,13 +3,14 @@
 // before the anonymous sign up finished). The load sign in runs once; a page opened with no signal never signed in
 // again, so every later cloud call failed. Two sign ups at once would make two users, so there is one at a time.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { AiBackend, InstanceParams } from '../../kit/interfaces';
 
-const s = { user: null as null | { uid: string; isAnonymous: boolean }, signIns: 0, online: true, userAtCall: [] as boolean[] };
+const s = { user: null as null | { uid: string; isAnonymous: boolean }, signIns: 0, online: true, userAtCall: [] as boolean[], onUser: () => {} };
 
 vi.mock('firebase/auth', () => ({ signOut: async () => {} }));
 vi.mock('../../kit/firebaseBase', () => ({
   initKit: () => ({
-    ai: {}, auth: {}, db: {},
+    ai: {}, auth: { onIdTokenChanged: (cb: () => void) => { s.onUser = cb; return () => {}; } }, db: {},
     currentUser: () => s.user,
     // A quiet sign in takes 30 ms and needs signal.
     signInQuietly: async () => {
@@ -17,6 +18,7 @@ vi.mock('../../kit/firebaseBase', () => ({
       await new Promise((r) => setTimeout(r, 30));
       if (!s.online) return 'needs_signal';
       s.user = { uid: 'u1', isAnonymous: true };
+      s.onUser();
       return 'signed_in';
     },
     remoteSource: () => ({}),
@@ -34,47 +36,49 @@ vi.mock('../../kit/firebaseBackend', () => ({
   }),
 }));
 
-const setOnline = (on: boolean) => { s.online = on; Object.defineProperty(globalThis.navigator, 'onLine', { value: on, configurable: true }); };
-const call = (b: { model(p: unknown): { generate(i: unknown): Promise<unknown> } }) => b.model({}).generate({ prompt: 'x' });
+const isOnline = () => s.online;
+const call = (backend: AiBackend, mode: InstanceParams['mode'] = 'ONLY_IN_CLOUD') => backend.model({
+  mode, cloudModel: null, expectedInputs: ['text'], cloudTimeoutMs: 45_000,
+}).generate({ prompt: 'x' });
 
-beforeEach(() => { s.user = null; s.signIns = 0; s.userAtCall = []; vi.resetModules(); });
+beforeEach(() => { s.user = null; s.signIns = 0; s.online = true; s.userAtCall = []; vi.resetModules(); });
 
 describe('a Firebase user before a cloud call', () => {
   it('two cloud calls during the load sign in both wait for it, and no second sign up starts', async () => {
-    setOnline(true);
     const { makeReal } = await import('../../src/app/realWorld');
-    const r = await makeReal({});
-    await Promise.all([call(r.backend as never), call(r.backend as never)]);
+    const r = await makeReal({}, isOnline);
+    await Promise.all([call(r.backend), call(r.backend)]);
     expect(s.userAtCall).toEqual([true, true]);
     expect(s.signIns).toBe(1);
   });
 
   it('opened with no signal: when the signal is back, a cloud call signs in first', async () => {
-    setOnline(false);
+    s.online = false;
     const { makeReal } = await import('../../src/app/realWorld');
-    const r = await makeReal({});
+    const r = await makeReal({}, isOnline);
     expect(await r.auth.ready).toBe('needs_signal');
-    setOnline(true);
-    await call(r.backend as never);
+    expect(r.auth.kind).toBe('none');
+    s.online = true;
+    await call(r.backend);
+    expect(r.auth.kind).toBe('anon');
     expect(s.userAtCall).toEqual([true]);
     expect(s.signIns).toBe(2);
   });
 
   it('with no signal, a call goes straight on (the device answers) and starts no sign in', async () => {
-    setOnline(false);
+    s.online = false;
     const { makeReal } = await import('../../src/app/realWorld');
-    const r = await makeReal({});
+    const r = await makeReal({}, isOnline);
     await r.auth.ready;
-    await call(r.backend as never);
+    await call(r.backend, 'PREFER_ON_DEVICE');
     expect(s.userAtCall).toEqual([false]);
     expect(s.signIns).toBe(1);
   });
   it('the signal coming back while the load sign in still runs joins it: one sign up, sync starts once', async () => {
-    setOnline(true);
     const { makeReal } = await import('../../src/app/realWorld');
     const { startSyncWhenSignedIn } = await import('../../src/app/world');
     const { createManualSignal } = await import('../../kit/signal');
-    const r = await makeReal({});
+    const r = await makeReal({}, isOnline);
     const sig = createManualSignal(false);
     let starts = 0;
     // The same wiring world.ts uses: the load sign in as ready, the shared sign in for the signal path.
@@ -84,5 +88,25 @@ describe('a Firebase user before a cloud call', () => {
     await new Promise((res) => setTimeout(res, 50));
     expect(s.signIns).toBe(1);
     expect(starts).toBe(1);
+  });
+
+  it('a device-only read reaches the backend while the startup sign-in is pending', async () => {
+    const { makeReal } = await import('../../src/app/realWorld');
+    const r = await makeReal({}, isOnline);
+    await call(r.backend, 'ONLY_ON_DEVICE');
+    expect(s.userAtCall).toEqual([false]);
+    await r.auth.ready;
+    expect(s.signIns).toBe(1);
+  });
+
+  it('a model call or reconnect cannot create a new user during account deletion', async () => {
+    const { makeReal } = await import('../../src/app/realWorld');
+    const r = await makeReal({}, isOnline);
+    await r.auth.ready;
+    r.stopSignIn();
+    s.user = null;
+    await Promise.all([call(r.backend), r.signInOnce()]);
+    expect(s.signIns).toBe(1);
+    expect(s.user).toBeNull();
   });
 });

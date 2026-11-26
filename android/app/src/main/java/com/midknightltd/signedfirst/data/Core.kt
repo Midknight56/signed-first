@@ -34,6 +34,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -150,6 +151,13 @@ class Core(val env: Env) {
 
     private val runsFlow = MutableStateFlow<Map<String, DraftRun>>(emptyMap())
     val draftRuns: StateFlow<Map<String, DraftRun>> = runsFlow.asStateFlow()
+
+    private val introTimeoutsFlow = MutableStateFlow<Set<String>>(emptySet())
+    val introTimeouts: StateFlow<Set<String>> = introTimeoutsFlow.asStateFlow()
+
+    internal fun setIntroTimeout(orderId: String, timedOut: Boolean) {
+        introTimeoutsFlow.update { if (timedOut) it + orderId else it - orderId }
+    }
 
     private val chipFactsFlow = MutableStateFlow<Map<String, ChipFacts>>(emptyMap())
     val chipFacts: StateFlow<Map<String, ChipFacts>> = chipFactsFlow.asStateFlow()
@@ -400,6 +408,7 @@ class Core(val env: Env) {
     /** After Delete my data: the empty workspace in memory only; the device keeps no file until the next save. */
     fun forget(empty: Workspace) {
         ws.value = empty
+        introTimeoutsFlow.value = emptySet()
         registerUntilYes()
     }
 

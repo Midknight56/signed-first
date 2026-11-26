@@ -1383,12 +1383,19 @@ fun Core.draftNoteIntro(orderId: String) {
     env.scope.launch {
         val order = workspace.value.orders[orderId] ?: return@launch
         if (order.lines.isEmpty()) return@launch
+        setIntroTimeout(orderId, false)
         val noteJob = workspace.value.jobs[order.jobId]
         val works = order.lines.map { if (noteJob != null) scrubbed(it.work, noteJob) else scrub(it.work, ScrubContext()) }
         val built = buildPrompt("client_summary", PromptFacts(ask = order.askScrubbed ?: order.ask, works = works))
         val span = telemetry.begin("note")
         val res = router.text(Features.CLIENT_SUMMARY, KitPrompt(built.text))
+        val current = workspace.value.orders[orderId]?.takeIf {
+            it.status == "draft" && it.draftRevision == order.draftRevision && it.note == order.note
+        }
         if (res !is RunResult.Ok || !checkIntro(res.reply.text).ok) span.end("failed")
+        if (current != null && res is RunResult.Failed && res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.TIMEOUT) {
+            setIntroTimeout(orderId, true)
+        }
         if (res is RunResult.Ok) {
             val checked = checkIntro(res.reply.text)
             if (checked.ok) {
@@ -1399,7 +1406,7 @@ fun Core.draftNoteIntro(orderId: String) {
                     model = res.reply.deviceModelName,
                     text = buildNote(checked.text, order.totals.totalCents, order.daysAdded, order.rates.currency, complete = order.totals.complete),
                 )
-                saveOrder(order.copy(note = updatedNote), bumpRevision = false)
+                if (current != null) saveOrder(current.copy(note = updatedNote), bumpRevision = false)
             }
         }
     }
@@ -1576,11 +1583,8 @@ private fun Core.applyClauseAnswer(text: String, reply: ModelReply<String>, span
     saveClause(record)
 }
 
-suspend fun Core.runJobSummary(jobId: String): Boolean {
-    val job = workspace.value.jobs[jobId] ?: return false
-    val signedOrders = workspace.value.ordersOf(job.id).filter { it.status == "signed" }
-    if (signedOrders.isEmpty()) return false
-    val summaryOrders = signedOrders.map {
+private fun List<OrderRecord>.summaryOrders(): List<SummaryOrder> =
+    map {
         SummaryOrder(
             label = it.displayLabel,
             works = it.lines.joinToString("; ") { l -> l.work },
@@ -1588,6 +1592,12 @@ suspend fun Core.runJobSummary(jobId: String): Boolean {
             days = it.daysAdded,
         )
     }
+
+/** Returns a string key if the write could not finish. */
+suspend fun Core.runJobSummary(jobId: String): String? {
+    val job = workspace.value.jobs[jobId] ?: return "card.failed"
+    val signedOrders = workspace.value.ordersOf(job.id).filter { it.status == "signed" }
+    if (signedOrders.isEmpty()) return "card.failed"
     // Only the words sent are scrubbed; the summary kept on the phone keeps the real words.
     // Only the works go up, newest 20 first, with no label or number (spec 5.6 Input, web jobSummaryWorks).
     val built = buildPrompt("job_summary", PromptFacts(works = jobSummaryWorks(signedOrders.map {
@@ -1602,12 +1612,13 @@ suspend fun Core.runJobSummary(jobId: String): Boolean {
             "send" -> force = Side.CLOUD
             "device" -> if (gate.isReady) force = Side.DEVICE else byApp = true
             "hand" -> byApp = true
-            else -> return false
+            else -> return "card.failed"
         }
     }
     val span = telemetry.begin("job_summary")
+    val cloudStart = goesToCloud(f, force)
     val res: RunResult<String>? = if (byApp) null else {
-        if (goesToCloud(f, force)) recordCloud(f, built.text)
+        if (cloudStart) recordCloud(f, built.text)
         router.text(Features.JOB_SUMMARY, KitPrompt(built.text), force = force)
     }
     var intro = CODE_SUMMARY_INTRO
@@ -1624,7 +1635,7 @@ suspend fun Core.runJobSummary(jobId: String): Boolean {
         setQuotaSpent(true)
     }
     span.end("success", mapOf("source" to source))
-    val text = buildJobSummary(intro, summaryOrders, job.currency)
+    val text = buildJobSummary(intro, signedOrders.summaryOrders(), job.currency)
     val rec = JobSummaryRecord(
         text = text,
         source = source,
@@ -1632,7 +1643,22 @@ suspend fun Core.runJobSummary(jobId: String): Boolean {
         at = now(),
     )
     saveJob(job.copy(summary = rec))
-    return res is RunResult.Ok || byApp
+    return when {
+        res is RunResult.Ok || byApp -> null
+        res is RunResult.Failed && res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.TIMEOUT ->
+            // Once cloud models were tried the result cannot tell if the final timeout was on the device.
+            if (!cloudStart || res.triedModels.isEmpty()) "err.deviceReadTimeout" else "err.readTimeout"
+        else -> "card.failed"
+    }
+}
+
+fun Core.typeJobSummaryIntro(jobId: String, intro: String): Boolean {
+    val job = workspace.value.jobs[jobId] ?: return false
+    if (!com.midknightltd.signedfirst.logic.introOk(intro.trim())) return false
+    val signedOrders = workspace.value.ordersOf(jobId).filter { it.status == "signed" }
+    if (signedOrders.isEmpty()) return false
+    val text = buildJobSummary(intro, signedOrders.summaryOrders(), job.currency)
+    return saveJob(job.copy(summary = JobSummaryRecord(text = text, source = "APP", at = now())))
 }
 
 // ---- Exports ----
@@ -1741,7 +1767,9 @@ fun Core.setAskedOn(orderId: String, date: String) {
 fun Core.setIntro(orderId: String, text: String) {
     val o = workspace.value.orders[orderId] ?: return
     val note = o.note ?: NoteRecord(intro = text, introSource = "TYPED", text = "")
-    saveOrder(o.copy(note = note.copy(intro = text, introSource = "TYPED", model = null)), bumpRevision = false)
+    if (saveOrder(o.copy(note = note.copy(intro = text, introSource = "TYPED", model = null)), bumpRevision = false)) {
+        setIntroTimeout(orderId, false)
+    }
 }
 
 /** Signed records in the local journal that have not reached the account (spec 3.19, R G07). */

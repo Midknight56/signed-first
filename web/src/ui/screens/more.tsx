@@ -6,6 +6,7 @@ import { begin } from '../../app/track';
 import { fmtTime } from '../../domain/format';
 import { fetchConfig } from '../../app/world';
 import { cloudWords } from './draft';
+import { waitMessageKey } from '../waitMessage';
 import type { Job as QJob, LedgerEntry, PayloadDescription } from '../../../kit/types';
 import events from '../../../../shared/tables/events.json';
 
@@ -245,16 +246,17 @@ export async function changesWaiting(w: { cloud?: { pending(): Promise<number> }
   return queuedJobs + drafts;
 }
 
-export function jobState(j: QJob, online: boolean): string {
+export function jobState(j: QJob, online: boolean, hasUser = true): string {
   if (j.status === 'removed') return t('wgu.state.removed');
   if (j.status === 'blocked') return t('wgu.state.blocked');
   if (j.status === 'failed') return t('wgu.state.failed');
   if (j.status === 'running') return t('wgu.state.running');
   if (j.status === 'waiting_quota') return t('wgu.state.cloud');
   if (j.status === 'done') return t('wgu.state.done');
-  if (!online) return t('wgu.state.signal');
+  const wait = waitMessageKey(online, hasUser);
+  if (wait !== 'wgu.state.cloud') return t(wait);
   if (j.nextTryAt && j.nextTryAt > Date.now()) return t('wgu.state.retry', { time: fmtTime(new Date(j.nextTryAt).toISOString(), -new Date().getTimezoneOffset()) });
-  return t('wgu.state.signal');
+  return t(wait);
 }
 
 export function WhatGoesUp() {
@@ -306,7 +308,7 @@ export function WhatGoesUp() {
             {!w.online.value && waiting.length ? <p class="hint">{t('wgu.openApp')}</p> : null}
             {waiting.map((j) => (
               <div class="card" key={j.id}>
-                <div class="row between"><strong>{t(FEATURE_NAME[j.feature] ?? 'feature.draft')}</strong><span class="chip">{jobState(j, w.online.value)}</span></div>
+                <div class="row between"><strong>{t(FEATURE_NAME[j.feature] ?? 'feature.draft')}</strong><span class="chip">{jobState(j, w.online.value, w.auth.kind !== 'none')}</span></div>
                 <pre>{(j.payload as { prompt?: string } | null)?.prompt ?? ''}</pre>
                 <p class="hint">{t('preview.bytes', { n: j.bytes })}</p>
                 <div class="row">

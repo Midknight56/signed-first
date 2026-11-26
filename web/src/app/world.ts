@@ -147,7 +147,7 @@ export async function makeWorld(opts: { store?: KeyValueStore } = {}): Promise<W
     };
   } else {
     const r = await import('./realWorld');
-    const made = await r.makeReal(DEFAULTS);
+    const made = await r.makeReal(DEFAULTS, sig.online);
     backend = made.backend;
     source = made.source;
     languageModel = (globalThis as { LanguageModel?: typeof languageModel }).LanguageModel;
@@ -156,7 +156,15 @@ export async function makeWorld(opts: { store?: KeyValueStore } = {}): Promise<W
     const { createSync } = await import('./sync');
     localCache = made.kit;
     const sync = createSync({ fs: made.kit.db, user: () => made.kit.currentUser(), db, kv, onError: (where, e) => console.warn('sync', where, (e as Error)?.message ?? e) });
-    cloud = { erase: () => sync.erase(), flush: () => sync.flushJournal(), pending: () => sync.pendingChanges() };
+    cloud = {
+      erase: () => {
+        // Model calls and reconnects must not create a new user after sync deletes this one.
+        made.stopSignIn();
+        return sync.erase();
+      },
+      flush: () => sync.flushJournal(),
+      pending: () => sync.pendingChanges(),
+    };
     startSyncWhenSignedIn({ ready: made.auth.ready, signIn: made.signInOnce, signal: sig, sync });
   }
 

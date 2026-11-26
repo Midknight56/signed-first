@@ -74,6 +74,7 @@ fun PriceCardScreen(
     val job = order?.let { workspace.jobs[it.jobId] }
     val draftRuns by core.draftRuns.collectAsState()
     val draftRun = draftRuns[orderId]
+    val introTimeouts by core.introTimeouts.collectAsState()
     var activeLeftGroup by remember { mutableStateOf<LeftOutGroup?>(null) }
     val readerQuota by core.readerQuotaSpent.collectAsState()
     // Spec 3.8 sheets: each one asks before it changes anything.
@@ -352,6 +353,7 @@ fun PriceCardScreen(
                         title = { m -> Text(S("card.forClient"), style = Type.title, modifier = m) },
                         aside = { SourceChip(source = order.note.introSource) },
                     )
+                    if (orderId in introTimeouts) ErrorLine(S("err.deviceReadTimeout"))
                     val intro = editIntro
                     if (intro == null) {
                         Text(order.note.text, style = Type.body)

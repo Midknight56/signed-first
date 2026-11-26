@@ -50,6 +50,7 @@ import com.midknightltd.signedfirst.data.makeDraft
 import com.midknightltd.signedfirst.data.makeJob
 import com.midknightltd.signedfirst.data.openJobs
 import com.midknightltd.signedfirst.data.runJobSummary
+import com.midknightltd.signedfirst.data.typeJobSummaryIntro
 import com.midknightltd.signedfirst.data.saveJob
 import com.midknightltd.signedfirst.data.splitClientLine
 import kotlinx.coroutines.launch
@@ -367,7 +368,20 @@ fun JobLedgerScreen(
     val orders = workspace.ordersOf(jobId).sortedByDescending { it.number }
     val signedCount = orders.count { it.status == "signed" }
     var writingSummary by remember { mutableStateOf(false) }
-    var summaryError by remember { mutableStateOf<String?>(null) }
+    var summaryError by remember(jobId) { mutableStateOf<String?>(null) }
+    var summaryEdit by remember(jobId) { mutableStateOf<String?>(null) }
+    val writeSummary: () -> Unit = {
+        writingSummary = true
+        summaryError = null
+        core.env.scope.launch {
+            try {
+                summaryError = core.runJobSummary(jobId)
+            } finally {
+                writingSummary = false
+            }
+        }
+        Unit
+    }
     var exporting by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
 
@@ -447,15 +461,7 @@ fun JobLedgerScreen(
                     { m ->
                         PaperButton(
                             text = S("job.jobSummary"),
-                            onClick = {
-                                writingSummary = true
-                                summaryError = null
-                                core.env.scope.launch {
-                                    val ok = core.runJobSummary(jobId)
-                                    if (!ok) summaryError = S("card.failed")
-                                    writingSummary = false
-                                }
-                            },
+                            onClick = writeSummary,
                             enabled = !writingSummary && signedCount > 0,
                             kind = PaperButtonKind.Secondary,
                             fullWidth = true,
@@ -481,35 +487,61 @@ fun JobLedgerScreen(
                     Text(S("job.jobSummary"), style = Type.label)
                     SourceChip(source = job.summary.source)
                 }
-                Text(job.summary.text, style = Type.body)
-                Spacer(Modifier.height(Tokens.gap))
-                val clip = androidx.compose.ui.platform.LocalClipboardManager.current
-                PaperButton(
-                    text = S("common.copy"),
-                    onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(job.summary.text)) },
-                    kind = PaperButtonKind.Secondary,
-                    tag = "job-summary-copy",
-                )
-                PaperButton(
-                    text = S("job.writeAgain"),
-                    onClick = {
-                        writingSummary = true
-                        summaryError = null
-                        core.env.scope.launch {
-                            val ok = core.runJobSummary(jobId)
-                            if (!ok) summaryError = S("card.failed")
-                            writingSummary = false
-                        }
-                    },
-                    enabled = !writingSummary,
-                    kind = PaperButtonKind.Secondary,
-                    tag = "job-summary-again",
-                )
+                summaryError?.let { ErrorLine(S(it)) }
+                val edit = summaryEdit
+                if (edit == null) {
+                    Text(job.summary.text, style = Type.body)
+                    Spacer(Modifier.height(Tokens.gap))
+                    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+                    PaperButton(
+                        text = S("common.copy"),
+                        onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(job.summary.text)) },
+                        kind = PaperButtonKind.Secondary,
+                        tag = "job-summary-copy",
+                    )
+                    PaperButton(
+                        text = S("job.writeAgain"),
+                        onClick = writeSummary,
+                        enabled = !writingSummary,
+                        kind = PaperButtonKind.Secondary,
+                        tag = "job-summary-again",
+                    )
+                    if (summaryError == "err.deviceReadTimeout" || summaryError == "err.readTimeout") {
+                        PaperButton(
+                            text = S("job.typeSummary"),
+                            onClick = { summaryEdit = "" },
+                            enabled = !writingSummary,
+                            kind = PaperButtonKind.Secondary,
+                            tag = "job-summary-type",
+                        )
+                    }
+                } else {
+                    val validIntro = com.midknightltd.signedfirst.logic.introOk(edit.trim())
+                    SFField(
+                        label = S("job.typeSummary"), value = edit, onValueChange = { summaryEdit = it },
+                        limit = 240, error = if (edit.isNotBlank() && !validIntro) S("card.introFail") else null,
+                        singleLine = false, tag = "job-summary",
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
+                        PaperButton(text = S("common.cancel"), onClick = { summaryEdit = null }, kind = PaperButtonKind.Secondary)
+                        PaperButton(
+                            text = S("common.save"),
+                            enabled = validIntro,
+                            onClick = {
+                                if (core.typeJobSummaryIntro(jobId, edit)) {
+                                    summaryEdit = null
+                                    summaryError = null
+                                }
+                            },
+                            tag = "job-summary-save",
+                        )
+                    }
+                }
             }
         }
 
-        if (summaryError != null) {
-            ErrorLine(summaryError!!)
+        if (job.summary == null) {
+            summaryError?.let { ErrorLine(S(it)) }
         }
 
         // Export (spec 3.6 and 6.9, web JobView): the ledger as a PDF or a CSV, through the share sheet.

@@ -1,6 +1,7 @@
 // 3.7 Ask, 3.8 Price card, 3.9 Line edit.
 import { useEffect, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
+import { waitMessageKey } from '../waitMessage';
 import { app, t, go, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, Stepper, Field, parseMoney, moneyText, showToast, useSpan, BottomBar, Ic, Select } from '../core';
 import { begin } from '../../app/track';
 import { fmtDelta, fmtMoney, fmtHours, fmtQty, fmtPercent, daysPhrase, fmtDate } from '../../domain/format';
@@ -155,7 +156,10 @@ export function ReaderChip(p: { o: Order }) {
     );
   }
   let label: string;
-  if (sr.status === 'waiting') label = app.w.readerQuotaOut.value ? t('cloud.quota') : t('reader.waiting');
+  if (sr.status === 'waiting') {
+    label = w.readerQuotaOut.value ? t('cloud.quota') : !w.online.value ? t('reader.waiting')
+      : t('reader.waitStatus', { status: t(waitMessageKey(true, w.auth.kind !== 'none')) });
+  }
   else if (sr.status === 'agrees' && !stale) label = t('reader.agrees');
   else if (sr.status === 'seen') label = t('reader.seen');
   else if (sr.status === 'failed') label = t('reader.failed');
@@ -331,7 +335,7 @@ export function PriceCard(p: { orderKey: string }) {
     <section class="page">
       <div class="cardhead">
         <div class="stack tight">
-          <span class="chips"><span class="pill draft"><Ic name="edit" />{t('job.status.draft')}</span>{draftChip ? <SourceChip kind={draftChip} meta={o._runs?.draft} /> : <span class="chip">{t('card.waitingSignal')}</span>}</span>
+          <span class="chips"><span class="pill draft"><Ic name="edit" />{t('job.status.draft')}</span>{draftChip ? <SourceChip kind={draftChip} meta={o._runs?.draft} /> : <span class="chip">{t(waitMessageKey(w.online.value, w.auth.kind !== 'none'))}</span>}</span>
           <span class="muted small">{job.name}</span>
           <span class="muted small">{t('card.askedOn', { date: fmtDate(o.askedOn) })}</span>
         </div>
@@ -389,13 +393,14 @@ export function PriceCard(p: { orderKey: string }) {
       </div>
       <div class="card">
         <div class="row between"><h2>{t('card.forClient')}</h2><SourceChip kind={sourceKind(o.note?.introSource)} meta={o._runs?.note} /></div>
+        {o.note?.introSource !== 'TYPED' && app.ai.introTimeouts.value.has(o.orderKey) ? <p class="err" role="status">{t('err.deviceReadTimeout')}</p> : null}
         {editIntro === null ? <p>{o.note?.intro}</p> : (
           <div class="stack">
             <textarea maxLength={240} value={editIntro} onInput={(e) => { setEditIntro((e.target as HTMLTextAreaElement).value); setIntroErr(false); }} aria-label={t('card.forClient')} />
             {introErr ? <p class="err">{t('card.introFail')}</p> : null}
             <div class="row end">
               <button onClick={() => setEditIntro(null)}>{t('common.cancel')}</button>
-              <button class="primary" onClick={async () => { if (!introOk(editIntro)) return setIntroErr(true); await db.setIntro(o.orderKey, editIntro.trim(), 'TYPED'); setEditIntro(null); }}>{t('common.save')}</button>
+              <button class="primary" onClick={async () => { if (!introOk(editIntro)) return setIntroErr(true); await db.setIntro(o.orderKey, editIntro.trim(), 'TYPED'); app.ai.clearIntroTimeout(o.orderKey); setEditIntro(null); }}>{t('common.save')}</button>
             </div>
           </div>
         )}
