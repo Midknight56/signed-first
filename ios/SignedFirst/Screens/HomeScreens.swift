@@ -401,13 +401,14 @@ struct OrderRow: View {
   var order: OrderRecord
 
   var body: some View {
+    let showPrice = !order.hasBlankQuantity && (order.totals.complete || order.status != .draft)
     VStack(alignment: .leading, spacing: Tokens.space.chipGap) {
       HStack(alignment: .top) {
         Text(app.title(order)).font(Tokens.rowTitle).foregroundStyle(Tokens.ink)
         Spacer(minLength: Tokens.pad)
-        Text(order.totals.complete || order.status != .draft ? Fmt.delta(order.totals.totalCents, order.rates.currency) : T("card.totalNotReady"))
+        Text(showPrice ? Fmt.delta(order.totals.totalCents, order.rates.currency) : T("card.totalNotReady"))
           .font(Tokens.money(18)).foregroundStyle(Tokens.ink)
-          .accessibilityLabel(Spoken.money(order.totals.totalCents, order.rates.currency))
+          .accessibilityLabel(showPrice ? Spoken.money(order.totals.totalCents, order.rates.currency) : T("card.totalNotReady"))
       }
       StatusChip(order: order)
       if let first = order.lines.first { Text(Fmt.workWithUncountedMaterials(first)).font(Tokens.small).foregroundStyle(Tokens.inkSoft).lineLimit(2) }

@@ -93,8 +93,8 @@ struct PriceCardScreen: View {
       .sheet(item: $sheet) { s in sheetView(s, o, job) }
       .confirmationDialog(T("card.declineConfirm"), isPresented: $confirmDecline, titleVisibility: .visible) {
         Button(T("card.declineYes"), role: .destructive) {
+          guard app.decline(o) else { declineSpan?.end("failed"); return }
           declineSpan?.end("success")
-          app.decline(o)
           nav.home.removeLast()
           nav.home.append(.extra(o.id))
         }
@@ -223,18 +223,22 @@ struct PriceCardScreen: View {
   private func totals(_ o: OrderRecord) -> some View {
     let c = o.rates.currency
     let t = o.totals
+    let hasBlankQuantity = o.hasBlankQuantity
+    let complete = t.complete && !hasBlankQuantity
     return VStack(alignment: .leading, spacing: Tokens.pad) {
-      totalRow(T("card.labour"), Fmt.money(t.labourCents, c))
-      totalRow(T("card.materials"), Fmt.money(t.materialsCents, c))
-      totalRow(T("card.markup", ["pct": Fmt.percent(o.rates.markupBp)]), Fmt.money(t.markupCents, c))
-      totalRow(T("card.subtotal"), Fmt.money(t.subtotalCents, c))
-      totalRow(T("card.taxLine", ["label": o.rates.taxLabel, "pct": Fmt.percent(o.rates.taxBp)]), Fmt.money(t.taxCents, c), last: true)
+      if !hasBlankQuantity {
+        totalRow(T("card.labour"), Fmt.money(t.labourCents, c))
+        totalRow(T("card.materials"), Fmt.money(t.materialsCents, c))
+        totalRow(T("card.markup", ["pct": Fmt.percent(o.rates.markupBp)]), Fmt.money(t.markupCents, c))
+        totalRow(T("card.subtotal"), Fmt.money(t.subtotalCents, c))
+        totalRow(T("card.taxLine", ["label": o.rates.taxLabel, "pct": Fmt.percent(o.rates.taxBp)]), Fmt.money(t.taxCents, c), last: true)
+      }
       Perforation().padding(.horizontal, -Tokens.edge)
       HStack {
         Text(T("card.total")).font(Tokens.title(22)).foregroundStyle(Tokens.ink)
         Spacer()
-        Text(t.complete ? Fmt.delta(t.totalCents, c) : T("card.totalNotReady")).font(Tokens.money(t.complete ? 30 : 20)).foregroundStyle(Tokens.ink)
-          .accessibilityLabel(t.complete ? Spoken.money(t.totalCents, c) : T("card.totalNotReady"))
+        Text(complete ? Fmt.delta(t.totalCents, c) : T("card.totalNotReady")).font(Tokens.money(complete ? 30 : 20)).foregroundStyle(Tokens.ink)
+          .accessibilityLabel(complete ? Spoken.money(t.totalCents, c) : T("card.totalNotReady"))
       }
     }
   }
@@ -396,7 +400,9 @@ struct PriceCardScreen: View {
           Text(blocker).font(Tokens.small).foregroundStyle(Tokens.stamp).fixedSize(horizontal: false, vertical: true)
         }
       }
-      Button(T("card.clientNo")) { declineSpan = app.begin("decline"); confirmDecline = true }.buttonStyle(.paper(.text, full: true))
+      Button(T("card.clientNo")) { declineSpan = app.begin("decline"); confirmDecline = true }
+        .buttonStyle(.paper(.text, full: true))
+        .disabled(o.hasBlankQuantity)
     }
     // The board's task bar: padding 12 16, the surface colour, a rule on top.
     .padding(.horizontal, Tokens.edge)
@@ -499,11 +505,11 @@ struct LineCard: View {
         ForEach(Array(line.materials.enumerated()), id: \.offset) { _, m in
           Text(Self.materialText(m, c)).font(Tokens.small).foregroundStyle(Tokens.inkSoft).padding(.leading, Tokens.gap)
         }
-        if line.bundledUnitCents > 0 {
+        if line.bundledUnitCents > 0, !line.hasBlankQuantity {
           let bundled = (try? Pricing.bundledCents(line)) ?? 0
           Text(T("card.bundled", ["money": Fmt.money(bundled, c)])).font(Tokens.small).foregroundStyle(Tokens.inkSoft).padding(.leading, Tokens.gap)
         }
-        if line.needs.contains("confirm") {
+        if !line.hasBlankQuantity, line.needs.contains("confirm") {
           Button { onNeed("confirm") } label: { Text(T("card.needs.confirm")) }.buttonStyle(.paper(.secondary))
         }
       }
@@ -523,7 +529,7 @@ struct LineCard: View {
   }
 
   @ViewBuilder private func trailing(_ c: Currency) -> some View {
-    if let need = line.needs.first(where: { $0 != "credit" || true }) {
+    if let need = line.hasBlankQuantity ? "qty" : line.needs.first {
       Chip(text: needWords(need), style: .copy)
     } else if let calc = line.calc {
       Text(Fmt.money(calc.lineCents, c)).font(Tokens.money(18)).foregroundStyle(Tokens.ink)
@@ -537,8 +543,10 @@ struct LineCard: View {
   static func sub(_ line: Line, _ app: AppModel) -> String {
     let hours = line.minutes.map(Fmt.hours)
     let trade = app.rules.tradeLabel(line.trade.rawValue)
-    if let hours { return T("card.lineSub", ["qty": Fmt.qty(line.qtyMilli, line.unit), "hours": hours, "trade": trade]) }
-    return "\(Fmt.qty(line.qtyMilli, line.unit)), \(trade)"
+    let qty = Fmt.qty(line.qtyMilli, line.unit)
+    if qty.isEmpty || line.hasBlankQuantity { return "\(hours ?? "?"), \(trade)" }
+    if let hours { return T("card.lineSub", ["qty": qty, "hours": hours, "trade": trade]) }
+    return "\(qty), \(trade)"
   }
 
   static func materialText(_ m: Material, _ c: Currency, unknownPrice: String = "?") -> String {
@@ -549,6 +557,7 @@ struct LineCard: View {
   }
 
   private func needWords(_ n: String) -> String {
+    if n == "qty" { return T("line.qty") }
     if n.hasPrefix("price:") { return T("card.needs.price") }
     return T("card.needs.\(n)")
   }
@@ -567,7 +576,7 @@ struct DetailsSheet: View {
         ForEach(Array(order.lines.enumerated()), id: \.element.id) { i, l in
           PaperCard {
             Text("\(i + 1). \(l.work)").font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink)
-            detail(T("card.details.qty"), Fmt.milliText(l.qtyMilli))
+            detail(T("card.details.qty"), l.hasBlankQuantity ? "" : Fmt.milliText(l.qtyMilli))
             detail(T("card.details.unit"), app.rules.unitLabels[l.unit.rawValue] ?? l.unit.rawValue)
             detail(T("card.details.addTake"), l.credit ? T("card.details.take") : T("card.details.add"))
             detail(T("card.details.hoursFrom"), l.minutesFrom.map { T("line.from.\($0.rawValue)") } ?? "-")

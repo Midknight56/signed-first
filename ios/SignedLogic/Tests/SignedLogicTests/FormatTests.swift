@@ -31,3 +31,10 @@ struct FormatTests {
     for c in rows("format.cases.json", "fmtDate") { #expect(Fmt.date(c["date"] as! String) == c["out"] as! String) }
   }
 }
+
+extension FormatTests {
+  @Test func zeroQuantityFormatsAsBlank() {
+    #expect(Fmt.qty(0, .each).isEmpty)
+    #expect(Fmt.milliText(0).isEmpty)
+  }
+}

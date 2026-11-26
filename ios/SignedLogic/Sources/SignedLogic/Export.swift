@@ -15,9 +15,11 @@ public struct ExportOrder: Sendable {
   public var days: Int
   public var recordCode: String
   public var materialDetails: [String]
+  public var hasBlankQuantity: Bool
 
   public init(number: Int, displayLabel: String, orderKey: String, status: String, currency: Currency, askedOn: String,
-              signedAt: String, work: String, totals: Totals, days: Int, recordCode: String, materialDetails: [String] = []) {
+              signedAt: String, work: String, totals: Totals, days: Int, recordCode: String, materialDetails: [String] = [],
+              hasBlankQuantity: Bool = false) {
     self.number = number
     self.displayLabel = displayLabel
     self.orderKey = orderKey
@@ -30,6 +32,7 @@ public struct ExportOrder: Sendable {
     self.days = days
     self.recordCode = recordCode
     self.materialDetails = materialDetails
+    self.hasBlankQuantity = hasBlankQuantity
   }
 }
 
@@ -52,9 +55,10 @@ public enum LedgerCsv {
     var days = 0
     for o in orders.sorted(by: { $0.number < $1.number }) {
       let t = o.totals
-      out.append(row([String(o.number), o.displayLabel, o.orderKey, o.status, o.currency.rawValue, o.askedOn, o.signedAt, o.work,
-                       decimal(t.labourCents), decimal(t.materialsCents), decimal(t.markupCents), decimal(t.subtotalCents),
-                       decimal(t.taxCents), decimal(t.totalCents), String(o.days), o.recordCode]))
+      let amounts = [t.labourCents, t.materialsCents, t.markupCents, t.subtotalCents, t.taxCents, t.totalCents]
+      let details = [String(o.number), o.displayLabel, o.orderKey, o.status, o.currency.rawValue, o.askedOn, o.signedAt, o.work]
+      let priceCells = o.hasBlankQuantity ? ["", "", "", "", "", Signing.notReadySentence] : amounts.map(decimal)
+      out.append(row(details + priceCells + [String(o.days), o.recordCode]))
       if o.status == "signed" {
         total += t.totalCents
         days += o.days
@@ -192,6 +196,7 @@ public struct PdfModel: Equatable, Sendable {
   public static func build(_ s: PdfSource) -> PdfModel {
     let c = s.core
     let money = { (n: Int) in Fmt.money(n, c.currency) }
+    let hasBlankQuantity = c.lines.contains(where: \.hasBlankQuantity)
     var b: [PdfBlock] = []
     switch s.kind {
     case .void(let reason): b.append(.banner("VOID: \(reason)"))
@@ -208,22 +213,26 @@ public struct PdfModel: Equatable, Sendable {
     b.append(.tableHeader(["Work", "How many", "Hours", "Amount"]))
     for l in c.lines {
       let calc = l.calc
-      let amount = calc.map { money($0.lineCents) } ?? ""
+      let amount = l.hasBlankQuantity ? "" : (calc.map { money($0.lineCents) } ?? "")
       let sign = l.credit ? "Take off: " : ""
-      b.append(.row(work: sign + l.work, qty: Fmt.qty(l.qtyMilli, l.unit), hours: l.minutes.map(Fmt.hours) ?? "", amount: amount, indent: false))
+      b.append(.row(work: sign + l.work, qty: l.hasBlankQuantity ? "" : Fmt.qty(l.qtyMilli, l.unit), hours: l.minutes.map(Fmt.hours) ?? "", amount: amount, indent: false))
       for m in l.materials {
-        let tail = m.clientSupplies ? "client supplies" : (m.unitPriceCents.map { "\(Fmt.money($0, c.currency)) each" } ?? "")
+        let tail = m.clientSupplies ? "client supplies" : ((l.hasBlankQuantity ? nil : m.unitPriceCents).map { "\(Fmt.money($0, c.currency)) each" } ?? "")
         b.append(.row(work: Fmt.materialName(m) + (tail.isEmpty ? "" : ", \(tail)"), qty: "", hours: "", amount: "", indent: true))
       }
       if l.bundledUnitCents > 0 { b.append(.row(work: "Other materials supplied by contractor", qty: "", hours: "", amount: "", indent: true)) }
     }
     let t = c.totals
-    b.append(.total(label: "Labour", amount: money(t.labourCents), big: false))
-    b.append(.total(label: "Materials", amount: money(t.materialsCents), big: false))
-    b.append(.total(label: "Markup \(Fmt.percent(c.rates.markupBp))", amount: money(t.markupCents), big: false))
-    b.append(.total(label: "Subtotal", amount: money(t.subtotalCents), big: false))
-    b.append(.total(label: "\(c.rates.taxLabel) \(Fmt.percent(c.rates.taxBp))", amount: money(t.taxCents), big: false))
-    b.append(.total(label: "Total", amount: Fmt.delta(t.totalCents, c.currency), big: true))
+    if hasBlankQuantity {
+      b.append(.text(Signing.notReadySentence, size: 14, bold: true, right: true))
+    } else {
+      b.append(.total(label: "Labour", amount: money(t.labourCents), big: false))
+      b.append(.total(label: "Materials", amount: money(t.materialsCents), big: false))
+      b.append(.total(label: "Markup \(Fmt.percent(c.rates.markupBp))", amount: money(t.markupCents), big: false))
+      b.append(.total(label: "Subtotal", amount: money(t.subtotalCents), big: false))
+      b.append(.total(label: "\(c.rates.taxLabel) \(Fmt.percent(c.rates.taxBp))", amount: money(t.taxCents), big: false))
+      b.append(.total(label: "Total", amount: Fmt.delta(t.totalCents, c.currency), big: true))
+    }
     b.append(.body("Days added: \(c.daysAdded)"))
     b.append(.heading("For the client"))
     b.append(.body(c.noteText))
@@ -262,7 +271,8 @@ public enum LedgerPdf {
     b.append(.tableHeader(["Change order", "Status", "Days", "Total"]))
     for o in sorted {
       let status = o.status == "declined" ? "Client said no" : o.status.prefix(1).uppercased() + o.status.dropFirst()
-      b.append(.row(work: o.displayLabel, qty: status, hours: String(o.days), amount: o.totals.complete ? Fmt.delta(o.totals.totalCents, c) : "", indent: false))
+      let amount = o.hasBlankQuantity ? Signing.notReadySentence : o.totals.complete ? Fmt.delta(o.totals.totalCents, c) : ""
+      b.append(.row(work: o.displayLabel, qty: status, hours: String(o.days), amount: amount, indent: false))
       for detail in o.materialDetails {
         b.append(.text(detail, size: 10, bold: false, right: false))
       }

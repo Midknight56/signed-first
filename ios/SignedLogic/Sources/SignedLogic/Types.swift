@@ -71,6 +71,7 @@ public struct Line: Codable, Equatable, Sendable {
   public var work: String
   public var source: String
   public var trade: Trade
+  /// Zero is a blank draft quantity and carries the "qty" need.
   public var qtyMilli: Int
   public var unit: Unit
   public var credit: Bool
@@ -81,6 +82,8 @@ public struct Line: Codable, Equatable, Sendable {
   public var materials: [Material]
   public var calc: LineCalc?
   public var needs: [String]
+
+  public var hasBlankQuantity: Bool { needs.contains("qty") }
 
   public init(id: String, work: String, source: String, trade: Trade, qtyMilli: Int, unit: Unit, credit: Bool,
               taskItemId: String? = nil, minutes: Int? = nil, minutesFrom: MinutesFrom? = nil,

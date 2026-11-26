@@ -5,10 +5,11 @@ import SignedLogic
 /// typo is plain to see and the key check catches it.
 enum Words {
   static let table: [String: String] = {
+    let local = ["block.qty": "Enter a quantity on line {n}."]
     guard let url = Bundle.main.url(forResource: "shared", withExtension: nil)?.appending(path: "strings/en.json"),
           let data = try? Data(contentsOf: url),
-          let object = try? JSONSerialization.jsonObject(with: data) as? [String: String] else { return [:] }
-    return object
+          let object = try? JSONSerialization.jsonObject(with: data) as? [String: String] else { return local }
+    return local.merging(object) { _, shared in shared }
   }()
 }
 

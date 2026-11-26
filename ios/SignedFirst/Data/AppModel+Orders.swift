@@ -83,7 +83,7 @@ extension AppModel {
   }
 
   func withDraftNote(_ order: OrderRecord) -> OrderRecord {
-    guard order.status == .draft else { return order }
+    guard order.status == .draft || order.hasBlankQuantity else { return order }
     var order = order
     guard !order.lines.isEmpty else { order.note = nil; return order }
     let fallback = NoteRecord(intro: Signing.codeIntro, introSource: .APP, model: nil, text: "")
@@ -168,6 +168,7 @@ extension AppModel {
   func signFix(_ o: OrderRecord) -> SignFix? {
     guard o.status == .draft, job(o.jobId) != nil else { return nil }
     if o.lines.isEmpty { return .addLine }
+    if let line = o.lines.first(where: { $0.hasBlankQuantity || $0.qtyMilli < 1 }) { return .line(id: line.id, need: "qty") }
     for l in o.lines {
       if l.needs.contains("hours") || (l.minutes ?? 0) > Pricing.maxLineMinutes { return .line(id: l.id, need: "hours") }
       for need in ["trade", "credit"] where l.needs.contains(need) { return .line(id: l.id, need: need) }
@@ -185,6 +186,7 @@ extension AppModel {
   func signBlocker(_ o: OrderRecord) -> String? {
     guard o.status == .draft, let job = job(o.jobId) else { return T("block.note") }
     if o.lines.isEmpty { return T("block.addLine") }
+    if let i = o.lines.firstIndex(where: { $0.hasBlankQuantity || $0.qtyMilli < 1 }) { return T("block.qty", ["n": i + 1]) }
     for (i, l) in o.lines.enumerated() {
       let n = i + 1
       if l.needs.contains("hours") || (l.minutes ?? 0) > Pricing.maxLineMinutes {
@@ -230,6 +232,8 @@ extension AppModel {
   func sign(_ session: SigningSession, name: String, strokes: [Stroke], at date: Date? = nil, zone: TimeZone = .current) throws -> OrderRecord {
     guard let current = order(session.orderId), current.status == .draft, let job = job(session.jobId) else { throw SigningError.edited }
     guard current.draftRevision == session.draftRevision else { throw SigningError.edited }
+    guard !current.hasBlankQuantity, !session.core.lines.contains(where: { $0.hasBlankQuantity || $0.qtyMilli < 1 }),
+          current.lines.allSatisfy({ $0.qtyMilli > 0 }) else { throw SigningError.notReady(Signing.notReadySentence) }
     if !session.cantPrint.isEmpty || !Glyphs.cantPrint([name]).isEmpty { throw SigningError.cantPrint }
     guard Signing.strokesValid(strokes), Signing.strokesPass(strokes), Signing.signOn(name: name, declared: true, strokesOk: true) else {
       throw SigningError.badStrokes
@@ -308,16 +312,21 @@ extension AppModel {
 
   // MARK: Decline, void, replace
 
-  func decline(_ o: OrderRecord) {
-    guard o.status == .draft else { return }
-    var next = withDraftNote(o)
+  @discardableResult
+  func decline(_ o: OrderRecord) -> Bool {
+    guard let current = order(o.id), current.status == .draft else { return false }
+    guard !current.hasBlankQuantity else {
+      lastError = Signing.notReadySentence
+      return false
+    }
+    var next = withDraftNote(current)
     next.status = .declined
     next.declinedAtDevice = Dates.deviceStamp(clock()).iso
     next.updatedAt = Dates.stamp()
-    guard let job = job(o.jobId) else { return }
+    guard let job = job(current.jobId) else { return false }
     var j = job
     j.rollup = rollup(for: job, replacing: next)
-    _ = put([("order", "\(job.id)/\(next.id)", next), ("job", j.id, j)])
+    return put([("order", "\(job.id)/\(next.id)", next), ("job", j.id, j)])
   }
 
   func voidOrder(_ o: OrderRecord, reason: String) -> Bool {
@@ -359,7 +368,7 @@ extension AppModel {
       return ExportOrder(number: o.number, displayLabel: o.displayLabel, orderKey: o.orderKey, status: o.status.rawValue, currency: o.rates.currency,
                          askedOn: o.askedOn, signedAt: when, work: work.joined(separator: "; "), totals: o.totals,
                          days: o.daysAdded, recordCode: o.signature.map { Fmt.recordCode($0.recordHash) } ?? "",
-                         materialDetails: materialDetails)
+                         materialDetails: materialDetails, hasBlankQuantity: o.hasBlankQuantity)
     }
   }
 

@@ -180,6 +180,8 @@ nonisolated struct OrderRecord: Record, Equatable {
   var createdAt: String
   var updatedAt: String
 
+  var hasBlankQuantity: Bool { lines.contains(where: \.hasBlankQuantity) }
+
   enum CodingKeys: String, CodingKey {
     case schemaVersion, orderKey, number, displayLabel, status, ask, askScrubbed, askedOn, draftSource, draftModel
     case droppedLines, leftOut, draftRevision, detailsApprovedRevision, lines, rates, totals, daysAdded, note, secondReader

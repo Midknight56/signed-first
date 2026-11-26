@@ -608,10 +608,16 @@ final class AIService {
     }
   }
 
+  private func readerPrompt(_ o: OrderRecord, job: JobRecord?) -> BuiltPrompt {
+    let facts = PromptFacts(ask: o.askScrubbed ?? o.ask, lineRows: readerRows(o, job: job))
+    var prompt = app.prompts.build(.second_reader, facts)
+    if o.hasBlankQuantity { prompt.input += Signing.notReadySentence + "\n" }
+    return prompt
+  }
+
   /// The words the second reader sends, for the preview sheet a chip tap opens.
   func readerEnvelope(_ o: OrderRecord) -> RequestEnvelope? {
-    let facts = PromptFacts(ask: o.askScrubbed ?? o.ask, lineRows: readerRows(o, job: app.job(o.jobId)))
-    return try? app.prompts.envelope(app.prompts.build(.second_reader, facts), models: spec(.secondReader).cloudModels, targetRevision: o.draftRevision)
+    try? app.prompts.envelope(readerPrompt(o, job: app.job(o.jobId)), models: spec(.secondReader).cloudModels, targetRevision: o.draftRevision)
   }
 
   /// Send on the reader's preview sheet: this one read, after a Yes to 18 or older.
@@ -623,8 +629,7 @@ final class AIService {
   func runSecondReader(_ o: OrderRecord, revision: Int) {
     guard let job = app.job(o.jobId) else { return }
     let ask = o.askScrubbed ?? o.ask
-    let facts = PromptFacts(ask: ask, lineRows: readerRows(o, job: job))
-    let built = app.prompts.build(.second_reader, facts)
+    let built = readerPrompt(o, job: job)
     let f = spec(.secondReader, excluding: o.draftSource == .IN_CLOUD ? o.draftModel : nil)
     #if DEBUG
     Demo.script(app, .secondReader, ask: ask, plan: router.plan(f))

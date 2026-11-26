@@ -172,8 +172,8 @@ struct LineEditScreen: View {
     } else if let first = rated.first {
       line.trade = first
     }
-    qtyText = Fmt.milliText(line.qtyMilli)
-    materialQtyTexts = line.materials.map { $0.qtyMilli == 0 ? "" : Fmt.milliText($0.qtyMilli) }
+    qtyText = line.hasBlankQuantity ? "" : Fmt.milliText(line.qtyMilli)
+    materialQtyTexts = line.materials.map { Fmt.milliText($0.qtyMilli) }
     if let m = line.minutes { (hoursPart, minutesPart) = Self.split(m); hasHours = true }
   }
 
@@ -193,7 +193,9 @@ struct LineEditScreen: View {
     line.taskItemId = item.id
     line.bundledUnitCents = item.unitPriceCents
     line.unit = item.unit
-    if let per = item.minutesPerUnit, let qty = Num.parseQtyMilli(qtyText), let m = try? Num.roundHalfAway(try Num.mul(per, qty), 1000) {
+    if line.minutesFrom != .typed, line.minutesFrom != .stated,
+       let per = item.minutesPerUnit, let qty = Num.parseQtyMilli(qtyText),
+       let m = try? Num.roundHalfAway(try Num.mul(per, qty), 1000) {
       line.minutes = m
       line.minutesFrom = .book
       (hoursPart, minutesPart) = Self.split(m)
@@ -241,8 +243,12 @@ struct LineEditScreen: View {
 
   private func done() {
     guard var o = order, validate(), let qty = Num.parseQtyMilli(qtyText) else { return }
-    if line.minutesFrom == .book, line.qtyMilli != qty, let id = line.taskItemId, let item = app.book.first(where: { $0.id == id }), let per = item.minutesPerUnit {
-      line.minutes = try? Num.roundHalfAway(try Num.mul(per, qty), 1000)
+    if line.hasBlankQuantity || (line.minutesFrom == .book && line.qtyMilli != qty),
+       line.minutesFrom != .typed, line.minutesFrom != .stated,
+       let id = line.taskItemId, let item = app.book.first(where: { $0.id == id }),
+       let per = item.minutesPerUnit, let minutes = try? Num.roundHalfAway(try Num.mul(per, qty), 1000) {
+      line.minutes = minutes
+      line.minutesFrom = .book
     }
     line.qtyMilli = qty
     line.work = clean(line.work)

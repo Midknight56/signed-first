@@ -269,6 +269,8 @@ struct SignScreen: View {
     } catch SigningError.edited {
       pad.clear()
       edited = true
+    } catch SigningError.notReady(let message) {
+      self.error = message
     } catch {
       self.error = T("sign.saveFailed")
     }

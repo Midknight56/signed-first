@@ -31,6 +31,8 @@ public struct Checks: Sendable {
   private let noteConnectingWords: Set<String>
   private let noteSupplyWords: Set<String>
   private let noteInstallationWords: Set<String>
+  private let scopeNegation: Rx?
+  private let scopeExclusion: Rx?
   private let plainModelText: @Sendable (String) -> String
 
   public init(schema: any AnswerSchema, rules: Rules, plainModelText: @escaping @Sendable (String) -> String = { $0 }) {
@@ -45,6 +47,8 @@ public struct Checks: Sendable {
     noteConnectingWords = rules.noteConnectingWords
     noteSupplyWords = rules.noteSupplyWords
     noteInstallationWords = rules.noteInstallationWords
+    scopeNegation = rules.scopeRepairs.map { Rx($0.negation, caseBlind: true) }
+    scopeExclusion = rules.scopeRepairs.map { Rx($0.scopeExclusion, caseBlind: true) }
     self.plainModelText = plainModelText
     let words = rules.hours.numberWords.keys.sorted { $0.count > $1.count }.map(Text.escapeRegExp).joined(separator: "|")
     dayStatement = Rx("(?<![\\p{L}\\p{N}])(?:([0-9]{1,2})|(\(words)|a|an))\\s+(?:more\\s+|extra\\s+)?days?(?![\\p{L}\\p{N}])", caseBlind: true)
@@ -126,6 +130,37 @@ public struct Checks: Sendable {
     return toks.allSatisfy { timeWords.contains($0) || timeFiller.contains($0) || Self.isNumber($0) }
   }
 
+  private static let timeLabourTotal = Rx(#"\s+(?:labou?r\s+total|total\s+labou?r)$"#, caseBlind: true)
+  private static let scopeClause = Rx(#";|[.!?](?![0-9])|[\r\n]+"#)
+
+  private func plainWork(_ raw: String) -> String {
+    let work = Text.trim(plainModelText(raw))
+    return work.isEmpty ? raw : work
+  }
+
+  private func timeOnlyWork(_ row: Any) -> String? {
+    guard let raw = (row as? [String: Any])?["work"] as? String else { return nil }
+    let work = plainWork(raw)
+    return isTimeOnly(Self.timeLabourTotal.replace(work, with: "")) ? work : nil
+  }
+
+  private func dropsScopeNegation(work: String, source: String) -> Bool {
+    guard let scopeNegation, let scopeExclusion else { return false }
+    func negations(_ text: String) -> [String] {
+      scopeNegation.values(in: text.lowercased()).map { $0 == "no" || $0 == "except" ? $0 : "not" }
+    }
+    let names = thingWords(work)
+    let parts = Self.scopeClause.replace(source, with: "\u{0}").components(separatedBy: "\u{0}")
+    let matches = parts.filter { names.isSubset(of: thingWords($0)) }
+    let relevant = matches.isEmpty ? parts : parts.filter { matches.contains($0) || scopeExclusion.test($0) }
+    var kept = negations(work)
+    for word in negations(relevant.joined(separator: "\n")) {
+      guard let index = kept.firstIndex(of: word) else { return true }
+      kept.remove(at: index)
+    }
+    return false
+  }
+
   /// True when the source says the client supplies something (a client word and a supply word).
   public func isSuppliesStatement(_ source: String) -> Bool {
     // Every part of the source (split at , ; .) must be one: a source that also names other work stays.
@@ -176,7 +211,8 @@ public struct Checks: Sendable {
     let fail = ScopeResult(failed: true, rule: nil, lines: [], dropped: 0, droppedLines: [], leftOut: [], daysAdded: 0)
     guard let obj = Self.parse(raw) as? [String: Any], let rawLines = obj["lines"] as? [Any] else { return fail }
     // The model's hours are never used as given (step 7), so a bad value there cannot cost the line.
-    let cleaned: [String: Any] = ["lines": rawLines.map { l -> Any in
+    let workRows = rawLines.count <= Self.maxLinesKept ? rawLines.filter { timeOnlyWork($0) == nil } : rawLines
+    let cleaned: [String: Any] = ["lines": workRows.map { l -> Any in
       guard var d = l as? [String: Any] else { return l }
       d.removeValue(forKey: "hours")
       d.removeValue(forKey: "days")
@@ -206,20 +242,24 @@ public struct Checks: Sendable {
 
     for (index, any) in rawLines.enumerated() {
       guard let item = any as? [String: Any] else { continue }
+      if let work = timeOnlyWork(item) {
+        dropped += 1
+        if let source = item["source"] as? String, Self.quoteOk(ctx.askScrubbed, source) {
+          if !left.contains(where: { $0.out.work == work }) { left.append((LeftOut(work: work, why: .time), index)) }
+        } else {
+          droppedLines.append(work)
+        }
+        continue
+      }
       guard let work = item["work"] as? String, let source = item["source"] as? String,
             let trade = (item["trade"] as? String).flatMap(Trade.init), let unit = (item["unit"] as? String).flatMap(Unit.init),
             let credit = item["credit"] as? Bool, let qty = (item["qty"] as? NSNumber)?.doubleValue else {
         dropped += 1
         continue
       }
-      if !Self.quoteOk(ctx.askScrubbed, source) {
+      if !Self.quoteOk(ctx.askScrubbed, source) || dropsScopeNegation(work: plainWork(work), source: source) {
         dropped += 1
         droppedLines.append(work)
-        continue
-      }
-      if isTimeOnly(work) {
-        dropped += 1
-        if !left.contains(where: { $0.out.work == work }) { left.append((LeftOut(work: work, why: .time), index)) }
         continue
       }
       let key = "\(Scrub.normQuote(source))|\(Scrub.normQuote(work))"
@@ -231,13 +271,14 @@ public struct Checks: Sendable {
       let rawMaterials = (item["materials"] as? [[String: Any]]) ?? []
       let workQty = Num.parseQtyMilli(qty)
       let materials = rawMaterials.map { buildMaterial($0, source: source, workQty: workQty, context: ctx) }
-      guard let qtyMilli = workQty, !materials.contains(where: { $0 == nil }) else {
+      guard let modelQty = workQty, !materials.contains(where: { $0 == nil }) else {
         dropped += 1
         droppedLines.append(work)
         continue
       }
+      let qtyMilli = matcher.scopeQuantity(source: source, work: plainWork(work), modelQty: modelQty)
       var line = Line(id: "l\(lines.count + 1)", work: work, source: source, trade: trade, qtyMilli: qtyMilli, unit: unit,
-                      credit: credit, bundledUnitCents: 0, materials: materials.compactMap { $0 }, needs: [])
+                      credit: credit, bundledUnitCents: 0, materials: materials.compactMap { $0 }, needs: qtyMilli == 0 ? ["qty"] : [])
       if credit, !hours.hasCreditPhrase(source) {
         line.credit = false
         line.needs.append("credit")
@@ -252,7 +293,7 @@ public struct Checks: Sendable {
         line.minutes = minutes
         line.minutesFrom = .stated
       case .none:
-        if let per = task?.minutesPerUnit, let m = try? Num.roundHalfAway(try Num.mul(per, qtyMilli), 1000) {
+        if qtyMilli > 0, let per = task?.minutesPerUnit, let m = try? Num.roundHalfAway(try Num.mul(per, qtyMilli), 1000) {
           line.minutes = m
           line.minutesFrom = .book
         }

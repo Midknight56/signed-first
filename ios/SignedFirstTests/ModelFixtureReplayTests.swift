@@ -112,6 +112,18 @@ struct ModelFixtureReplayTests {
     #expect(result.dropped == row["dropped"] as! Int)
   }
 
+  @Test func aPhoneReplyWithOnlyEmptyClientFieldsFillsNothing() throws {
+    let file = sharedBundle.appending(path: "fixtures/messy-reads.json")
+    guard FileManager.default.fileExists(atPath: file.path) else { return }
+    let rows = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]])
+    let row = try #require(rows.first { $0["id"] as? String == "client_line-10" })
+    let input = try #require(row["input"] as? String)
+    let raw = try #require(row["raw"] as? String)
+    let result = setup.checks.clientFields(raw, line: input)
+    #expect(result.nothingFilled)
+    #expect(result.dropped == 0)
+  }
+
   // Android PromptsTest replays these captured cloud answers with an empty price book.
   enum CloudReply: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case ownShape = "cloud-own-shape"
