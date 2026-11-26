@@ -105,7 +105,7 @@ private fun supplyText(lines: List<Line>, currency: Currency): String {
     for (line in lines) {
         val group = if (line.credit) 2 else 0
         for (material in line.materials) {
-            val name = material.name.trim().replace(Regex("""(?U)\s+"""), " ")
+            val name = material.name.trim().replace(Regex("""[\t-\r\uFEFF\p{Z}]+"""), " ")
             include(group + (if (material.clientSupplies) 0 else 1),
                 if (material.clientSupplies) materialName(material.copy(name = name)) else name, materialCents(material))
         }

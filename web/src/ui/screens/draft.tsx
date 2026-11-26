@@ -434,7 +434,7 @@ export function PriceCard(p: { orderKey: string }) {
     </section>
   );
   return (
-    <div class="main">
+    <div class={editIntro === null ? 'main' : 'main editing-client-note'}>
       <TopBar title={o.displayLabel} back={`/job/${o.jobKey}`} />
       <main class="content"><div class="cols">{lines}{totals}</div></main>
     </div>

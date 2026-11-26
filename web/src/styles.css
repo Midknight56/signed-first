@@ -267,6 +267,7 @@ canvas.ink { color: var(--text); }
    its corners, and a dotted rule divides them. At 900 and wider the two sheets sit side by side and keep their own stripes. */
 .joinperf { display: none; }
 @media (max-width: 899.98px) {
+  .editing-client-note > .topbar { position: static; }
   .cols > .page:has(+ .stack > .page:first-child) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; padding-bottom: 0; }
   .cols > .page + .stack > .page:first-child { border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
   .cols > .page + .stack > .page:first-child > .joinperf { display: block; }
