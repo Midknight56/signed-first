@@ -79,7 +79,12 @@ struct SignedExtraScreen: View {
             Menu {
               Button(T("extra.replace")) { if let d = app.startReplace(o) { nav.home.append(.card(d.id)) } }
               Button(T("extra.void"), role: .destructive) { voiding = true }
-            } label: { SymbolIcon(Tokens.icon.more).frame(minWidth: Tokens.touch, minHeight: Tokens.touch) }
+            } label: {
+              // Words and an image, as the bar's Back arrow is: on iOS 26.5 the bar names the menu's inner button from
+              // the label's words, and shows only the image.
+              Label { Text("More") } icon: { Image(uiImage: Sym.image(Tokens.icon.more, size: 22)) }
+                .frame(minWidth: Tokens.touch, minHeight: Tokens.touch)
+            }
               .accessibilityLabel("More")
           }
         }

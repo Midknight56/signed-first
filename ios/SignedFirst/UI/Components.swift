@@ -189,7 +189,7 @@ struct TaskHeader: View {
   private var backButton: some View {
     Button(action: back) {
       HStack(spacing: Tokens.space.tight) {
-        SymbolIcon(Tokens.icon.back)
+        BackArrow()
         Text(T("common.back")).font(Tokens.button)
       }
       .foregroundStyle(Tokens.ink)
@@ -198,6 +198,16 @@ struct TaskHeader: View {
     }
     .buttonStyle(.plain)
     .accessibilityElement(children: .combine)
+  }
+}
+
+/// The Back arrow as an image the size of a SymbolIcon. On iOS 26.5 the icon font text stays in the tree under a
+/// fullScreenCover and reads as text over the word Back; an image does not.
+private struct BackArrow: View {
+  @ScaledMetric(relativeTo: .body) private var grow: CGFloat = Tokens.iconSize.base
+
+  var body: some View {
+    Image(uiImage: Sym.image(Tokens.icon.back, size: Tokens.iconSize.base + grow)).accessibilityHidden(true)
   }
 }
 
