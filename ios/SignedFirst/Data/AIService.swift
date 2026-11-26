@@ -2,6 +2,7 @@ import Foundation
 import OSLog
 import FoundationModels
 import HybridKit
+import HybridKitFirebase
 import SignedLogic
 
 /// The kit's schema guard behind the logic package's small protocol, so the model answer checks use the same schema
@@ -43,6 +44,15 @@ struct DraftRun: Equatable {
   var retrying = false
   /// A 429 sent the draft to the next cloud model: the card says it is trying another one.
   var steppedDown = false
+  var credentialWaitText: String?
+
+  var busyText: String? {
+    guard case .running(let onDevice) = phase else { return nil }
+    if let credentialWaitText { return credentialWaitText }
+    if steppedDown { return T("card.tryingAnother") }
+    if retrying { return T("card.tryingAgain") }
+    return onDevice ? T("card.draftingDevice") : T("card.draftingCloud")
+  }
 }
 
 /// The cloud preview sheet: the exact request, before it goes up (spec 16 C2).
@@ -192,8 +202,10 @@ final class AIService {
   var useTools: Bool
   private var tasks: [String: Task<Void, Never>] = [:]
   private var recorders: [String: ToolRecorder] = [:]
+  // The router reports the feature. This keeps its status on the order that made the call.
+  @TaskLocal private static var draftOrderID: String?
 
-  init(app: AppModel) {
+  init(app: AppModel, credentialClock: any HybridKit.Clock = SystemClock()) {
     self.app = app
     #if DEBUG
     useTools = app.fake == nil
@@ -204,13 +216,22 @@ final class AIService {
     whatGoes = WhatGoesUp(store: UserDefaultsStore(app.defaults, prefix: "signedfirst.wgu."))
     checks = Checks(schema: KitAnswerSchema(guards: app.guards), rules: app.rules)
     router = HybridRouter(backend: app.backend, gate: app.gate, signal: app.signal, cloudSwitch: app.config, ledger: ledger, toolCounter: toolCounter,
-                          onStepDown: { [weak app] feature, _, _ in await app?.ai.steppedDown(feature) })
+                          onStepDown: { [weak app] feature, _, _ in await app?.ai.steppedDown(feature) },
+                          credentialClock: credentialClock,
+                          onCredentialWait: { [weak app] feature in await app?.ai.credentialWait(feature) })
   }
 
   /// A 429 sent a draft to the next cloud model (kit onStepDown): each running draft says "Trying another cloud model."
   func steppedDown(_ feature: String) {
     guard feature == Feature.scopeDraft.rawValue else { return }
     for (id, run) in app.draftRuns { if case .running = run.phase { app.draftRuns[id]?.steppedDown = true } }
+  }
+
+  private func credentialWait(_ feature: String) {
+    guard feature == Feature.scopeDraft.rawValue, !Task.isCancelled, let id = Self.draftOrderID,
+          case .running = app.draftRuns[id]?.phase else { return }
+    let uid = app.backend is FirebaseBackend ? FirebaseBase.uid : app.accountUid
+    app.draftRuns[id]?.credentialWaitText = uid == nil ? T("cloud.waitingForSignIn") : T("cloud.waitingForCloud")
   }
 
   // MARK: Feature specs (spec 5, table)
@@ -390,7 +411,9 @@ final class AIService {
       let r = checks.scopeDraft(text, ctx)
       return r.failed ? .fail(rule: r.rule ?? "Answer with only JSON that has a lines list.") : .pass
     }
-    var outcome = await router.run(f, prompt: built.text, tools: tools, check: check)
+    var outcome = await Self.$draftOrderID.withValue(o.id) {
+      await router.run(f, prompt: built.text, tools: tools, check: check)
+    }
     if case .failed(.timeout, _) = outcome, !cloudCall(f), !Task.isCancelled, app.order(o.id)?.draftRevision == revision {
       // The device ran past its time: once more on the device, with the short answer rule first.
       app.draftRuns[o.id] = DraftRun(phase: .running(onDevice: true), revision: revision, startedAt: Date(), retrying: true)

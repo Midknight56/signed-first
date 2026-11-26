@@ -52,7 +52,7 @@ struct PriceCardScreen: View {
       let run = app.draftRuns[orderId]
       Screen {
         header(o, job)
-        if let run, case .running(let onDevice) = run.phase { loading(run, onDevice: onDevice) } else {
+        if let run, let busyText = run.busyText { loading(run, busyText: busyText) } else {
           if let run { runNotice(run, o) }
           if run == nil, app.ai.waitsForSignal(o.id) {
             PaperCard(wash: true) { Text(T("card.waitingSignal")).font(Tokens.body.weight(.semibold)).foregroundStyle(Tokens.ink) }
@@ -159,7 +159,7 @@ struct PriceCardScreen: View {
     }
   }
 
-  private func loading(_ run: DraftRun, onDevice: Bool) -> some View {
+  private func loading(_ run: DraftRun, busyText: String) -> some View {
     VStack(alignment: .leading, spacing: Tokens.gap) {
       ForEach(0..<3, id: \.self) { _ in
         RoundedRectangle(cornerRadius: Tokens.corner).fill(Tokens.ruleWash).frame(height: Tokens.size.loadingBar)
@@ -168,7 +168,7 @@ struct PriceCardScreen: View {
         let s = max(0, Int(ctx.date.timeIntervalSince(run.startedAt)))
         HStack(spacing: Tokens.pad) {
           ProgressView()
-          Text(run.steppedDown ? T("card.tryingAnother") : run.retrying ? T("card.tryingAgain") : onDevice ? T("card.draftingDevice") : T("card.draftingCloud")).font(Tokens.body).foregroundStyle(Tokens.ink)
+          Text(busyText).font(Tokens.body).foregroundStyle(Tokens.ink)
           Text(T("card.seconds", ["n": s])).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
         }
       }

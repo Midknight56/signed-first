@@ -180,6 +180,8 @@
   "cloud.offByUser": "The cloud is off in your settings.",
   "cloud.quota": "Waiting for the cloud. Today's free limit is used up.",
   "cloud.region": "Cloud is not offered in your region.",
+  "cloud.waitingForCloud": "Waiting for the cloud.",
+  "cloud.waitingForSignIn": "Still waiting for sign in.",
   "common.back": "Back",
   "common.cancel": "Cancel",
   "common.change": "Change",
