@@ -21,12 +21,13 @@ public final class FakeBackend: ModelBackend, @unchecked Sendable {
     case act(@Sendable () -> Void, Step)
   }
 
-  /// A phase of the on device read that never answers and ignores cancellation, as a stuck platform call does.
-  public enum Stall: Sendable { case availability, session, answer }
+  /// A phase that never answers and ignores cancellation, as a stuck platform call does.
+  public enum Stall: Sendable { case availability, session, answer, credentials }
 
   private let lock = NSLock()
   private var script: [Step]
   private var availability: DeviceAvailability
+  private let refresh: @Sendable () async -> Void
   public private(set) var requests: [ModelRequest] = []
   public private(set) var refreshCount = 0
   private var stalled: Set<Stall> = []
@@ -43,9 +44,13 @@ public final class FakeBackend: ModelBackend, @unchecked Sendable {
     await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in lock.withLock { stuck.append(c) } }
   }
 
-  public init(_ script: [Step] = [], availability: DeviceAvailability = .available) {
+  public init(
+    _ script: [Step] = [], availability: DeviceAvailability = .available,
+    refresh: @escaping @Sendable () async -> Void = {}
+  ) {
     self.script = script
     self.availability = availability
+    self.refresh = refresh
   }
 
   public func setAvailability(_ value: DeviceAvailability) {
@@ -69,6 +74,8 @@ public final class FakeBackend: ModelBackend, @unchecked Sendable {
 
   public func refreshCredentials() async {
     lock.withLock { refreshCount += 1 }
+    await hangIf(.credentials)
+    await refresh()
   }
 
   private func next(_ request: ModelRequest) -> Step {

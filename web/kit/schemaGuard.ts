@@ -22,6 +22,32 @@ const FORMATS: Record<string, RegExp> = {
   uuid: /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/,
 };
 
+// The format regex has already checked the shape, so the fields are at fixed positions.
+function validDateFields(value: string, format: string): boolean {
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8, 10));
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (day < 1 || day > (days[month - 1] ?? 0)) return false;
+  if (format === 'date') return true;
+
+  const hour = Number(value.slice(11, 13));
+  const minute = Number(value.slice(14, 16));
+  const second = Number(value.slice(17, 19));
+  if (hour > 23 || minute > 59 || second > 59) return false;
+
+  // Android's offset date time parser allows nine fractional digits and offsets up to 18 hours.
+  const utc = value.endsWith('Z');
+  const offsetLength = utc ? 1 : 6;
+  const fraction = value.slice(19, -offsetLength);
+  if (fraction.length > 1 + 9) return false; // Decimal point and digits.
+  if (utc) return true;
+  const offsetHour = Number(value.slice(-5, -3));
+  const offsetMinute = Number(value.slice(-2));
+  return offsetMinute <= 59 && offsetHour * 60 + offsetMinute <= 18 * 60;
+}
+
 /** Keywords removed from the copy the models get (the guard still checks them after the answer). */
 const MODEL_DROP = new Set(['$schema', '$id', '$comment', '$defs', 'examples', 'default', 'title', 'format', 'pattern', 'uniqueItems', 'if', 'then', 'else', 'not']);
 
@@ -167,7 +193,8 @@ export function createSchemaGuard(files: Record<string, JsonSchema>): SchemaGuar
       if (typeof s.format === 'string') {
         const re = FORMATS[s.format];
         if (!re) throw new Error(`schema guard: unknown format "${s.format}"`);
-        if (!re.test(v) || (s.format.startsWith('date') && Number.isNaN(Date.parse(v)))) add('format', `must be a ${s.format}`);
+        const isDate = s.format === 'date' || s.format === 'date-time';
+        if (!re.test(v) || (isDate && !validDateFields(v, s.format))) add('format', `must be a ${s.format}`);
       }
     }
     if (Array.isArray(v)) {

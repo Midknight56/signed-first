@@ -10,10 +10,14 @@ public final class HybridRouter: Sendable {
   public let cloudSwitch: any CloudSwitch
   public let ledger: Ledger
   public let clock: any Clock
+  private let credentialClock: any Clock
   public let toolCounter: ToolCallCounter?
   /// Called once before each step to the next cloud model after a 429 (feature id, from model, to model), as Android
   /// `RunListener.onStepDown`. Apps say "Trying another cloud model." while it steps.
   public let onStepDown: (@Sendable (String, String, String) async -> Void)?
+  /// Receives the feature id when a credential refresh is still pending after eight seconds.
+  /// The current run waits for the refresh, then retries automatically.
+  public let onCredentialWait: (@Sendable (String) async -> Void)?
 
   /// The line put at the top of the prompt for the one retry after a failed check. It goes
   /// first so the input stays last, as in the web kit.
@@ -23,6 +27,7 @@ public final class HybridRouter: Sendable {
 
   /// Waits before each retry of an HTTP 503 (contest FAQ: retry 503 with exponential backoff).
   public static let serverBusyWaits: [Duration] = [.seconds(2), .seconds(4), .seconds(8)]
+  private static let credentialWait: Duration = .seconds(8)
 
   public init(
     backend: any ModelBackend,
@@ -32,7 +37,9 @@ public final class HybridRouter: Sendable {
     ledger: Ledger = Ledger(),
     clock: any Clock = SystemClock(),
     toolCounter: ToolCallCounter? = nil,
-    onStepDown: (@Sendable (String, String, String) async -> Void)? = nil
+    onStepDown: (@Sendable (String, String, String) async -> Void)? = nil,
+    credentialClock: any Clock = SystemClock(),
+    onCredentialWait: (@Sendable (String) async -> Void)? = nil
   ) {
     self.backend = backend
     self.gate = gate ?? ModelGate(backend: backend)
@@ -40,8 +47,10 @@ public final class HybridRouter: Sendable {
     self.cloudSwitch = cloudSwitch
     self.ledger = ledger
     self.clock = clock
+    self.credentialClock = credentialClock
     self.toolCounter = toolCounter
     self.onStepDown = onStepDown
+    self.onCredentialWait = onCredentialWait
   }
 
   enum Pin: Equatable { case device, cloud }
@@ -117,7 +126,18 @@ public final class HybridRouter: Sendable {
     tools: [any Tool] = [],
     check: @escaping @Sendable (String) -> CheckResult = { _ in .pass }
   ) async -> RunOutcome<String> {
-    await execute(feature, prompt: prompt, files: files, tools: tools, check: check) { request in
+    await run(feature, prompt: prompt, files: files, tools: tools, checkWithSource: { text, _ in check(text) })
+  }
+
+  /// A text call whose check also uses the source reported for this answer.
+  public func run(
+    _ feature: FeatureSpec,
+    prompt: String,
+    files: [FilePart] = [],
+    tools: [any Tool] = [],
+    checkWithSource: @escaping @Sendable (String, AnswerSource) -> CheckResult
+  ) async -> RunOutcome<String> {
+    await execute(feature, prompt: prompt, files: files, tools: tools, check: checkWithSource) { request in
       let raw = try await self.backend.respond(request)
       return (raw.text, raw)
     }
@@ -132,7 +152,7 @@ public final class HybridRouter: Sendable {
     tools: [any Tool] = [],
     check: @escaping @Sendable (T) -> CheckResult = { _ in .pass }
   ) async -> RunOutcome<T> {
-    await execute(feature, prompt: prompt, files: files, tools: tools, check: check) { request in
+    await execute(feature, prompt: prompt, files: files, tools: tools, check: { value, _ in check(value) }) { request in
       try await self.backend.respond(request, generating: type)
     }
   }
@@ -142,7 +162,7 @@ public final class HybridRouter: Sendable {
     prompt: String,
     files: [FilePart],
     tools: [any Tool],
-    check: (V) -> CheckResult,
+    check: (V, AnswerSource) -> CheckResult,
     call: @escaping @Sendable (ModelRequest) async throws -> (V, RawAnswer)
   ) async -> RunOutcome<V> {
     let started = clock.now()
@@ -169,7 +189,7 @@ public final class HybridRouter: Sendable {
 
       case let .success((value, raw)):
         let source = AnswerSource.from(modelVersion: raw.modelVersion)
-        let verdict = check(value)
+        let verdict = check(value, source)
         guard let rejection = verdict.rejection else {
           let bytes = source == .inCloud ? attemptPrompt.utf8.count + files.reduce(0) { $0 + $1.data.count } : 0
           await ledger.record(LedgerEntry(
@@ -294,12 +314,16 @@ public final class HybridRouter: Sendable {
           return .failure(HybridError(.timeout, detail))
 
         case .appCheck, .unauthenticated, .forbidden:
-          if !refreshed {
-            refreshed = true
-            await backend.refreshCredentials()
-            continue
+          guard route.cloudModel != nil, !refreshed else { return .failure(HybridError(kind, detail)) }
+          refreshed = true
+          // The deadline cancels its waiter. This separate task keeps the credential refresh alive.
+          let refresh = Task { await backend.refreshCredentials() }
+          let completed: Void? = await Deadline.race(Self.credentialWait, sleep: credentialClock.sleep) { await refresh.value }
+          if completed == nil {
+            await onCredentialWait?(feature.id)
+            await refresh.value
           }
-          return .failure(HybridError(kind, detail))
+          continue
 
         case let k where Self.deviceFailures.contains(k)
           && route == .device && feature.mode == .preferOnDevice && pin != .device:

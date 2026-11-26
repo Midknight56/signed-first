@@ -12,6 +12,9 @@ class PlainAnswerTest {
         "1. **Circle**\n2. **Square**" to "1. Circle\n2. Square",
         "__Bold__ and *soft* and _also_" to "Bold and soft and also",
         "***both***" to "both",
+        // A real answer (25 Nov 2026): bold around one character paired with a later mark and left single stars.
+        "**8** items expected. **7** items were returned. **1** Battery charger was missing." to "8 items expected. 7 items were returned. 1 Battery charger was missing.",
+        "__a__ and __bc__, ~~d~~ and ~~ef~~" to "a and bc, d and ef",
         "# Title\n## Sub" to "Title\nSub",
         "* one\n- two\n+ three" to "• one\n• two\n• three",
         "Use `code` here" to "Use code here",

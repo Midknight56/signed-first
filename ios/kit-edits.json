@@ -7,7 +7,7 @@
     },
     {
       "path": "ios/Kit/Sources/HybridKit/HybridRouter.swift",
-      "sha256": "9330819935fdb1749e6a8852f2cc7ff8e668f91539b6bc1cce9715d06b385692",
+      "sha256": "da46aa5d1d0ca459c653c8821fc429290b05c9e5c8d852c3be1e581ba3b55c19",
       "why": "App edit: the request carries the answer schema."
     },
     {

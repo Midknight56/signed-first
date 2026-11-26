@@ -14,13 +14,17 @@ enum Deadline {
   }
 
   /// The work's value, or nil when the limit came first.
-  static func race<T>(_ limit: Duration, _ work: @escaping @Sendable () async -> T) async -> T? {
+  static func race<T>(
+    _ limit: Duration,
+    sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+    _ work: @escaping @Sendable () async -> T
+  ) async -> T? {
     var tasks: [Task<Void, Never>] = []
     let value: UncheckedBox<T>? = await withCheckedContinuation { c in
       let once = Once<T>(c)
       let worker = Task { let v = await work(); once.finish(UncheckedBox(value: v)) }
       let timer = Task {
-        try? await Task.sleep(for: limit)
+        try? await sleep(limit)
         once.finish(nil)
       }
       tasks = [worker, timer]

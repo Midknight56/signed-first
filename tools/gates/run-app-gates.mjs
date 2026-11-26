@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 
 const gateNames = [
   'secrets', 'kit_copy', 'internal_names', 'public_text', 'model', 'billing', 'wiring',
-  'mojibake', 'personal_codes', 'android_regex', 'layout', 'a11y', 'tap_keyboard',
+  'mojibake', 'personal_codes', 'android_regex', 'layout', 'a11y', 'tap_keyboard', 'device_prompt',
 ];
 
 function reachCommand() {

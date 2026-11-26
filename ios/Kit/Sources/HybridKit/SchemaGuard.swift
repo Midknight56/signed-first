@@ -16,9 +16,9 @@ public struct SchemaGuard: Sendable {
   public static let knownKeywords: Set<String> = [
     "type", "properties", "required", "additionalProperties", "enum", "const",
     "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
-    "minLength", "maxLength", "pattern", "minItems", "maxItems", "uniqueItems", "items",
+    "minLength", "maxLength", "pattern", "format", "minItems", "maxItems", "uniqueItems", "items",
     "$ref", "$defs", "anyOf", "oneOf", "allOf", "not", "if", "then", "else",
-    "$schema", "$id", "$comment", "title", "description", "default", "examples", "format", "nullable",
+    "$schema", "$id", "$comment", "title", "description", "default", "examples", "nullable",
   ]
 
   public let schema: JSONValue
@@ -49,6 +49,11 @@ public struct SchemaGuard: Sendable {
   }
 
   public func isValid(_ value: JSONValue) -> Bool { validate(value).isEmpty }
+
+  public func isValid(json data: Data) -> Bool {
+    guard let value = try? JSONValue(data: data) else { return false }
+    return isValid(value)
+  }
 
   /// Checks a typed answer by turning it into plain JSON first.
   public func validate<T: Generable>(_ value: T) -> [SchemaIssue] {
@@ -198,6 +203,42 @@ public struct SchemaGuard: Sendable {
         issues.append(SchemaIssue(path: path, message: "does not match \(pattern)"))
       }
     }
+    if let format = s["format"]?.stringValue, !Self.matchesFormat(text, format: format) {
+      issues.append(SchemaIssue(path: path, message: "must be a \(format)"))
+    }
+  }
+
+  private static func matchesFormat(_ text: String, format: String) -> Bool {
+    switch format {
+    case "date", "date-time":
+      return matchesDateFormat(text, format: format)
+    case "uuid":
+      let pattern = #/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/#
+      return text.wholeMatch(of: pattern) != nil
+    default:
+      return true
+    }
+  }
+
+  private static func matchesDateFormat(_ text: String, format: String) -> Bool {
+    let datePattern = #/([0-9]{4})-([0-9]{2})-([0-9]{2})/#
+    guard let date = text.prefix(10).wholeMatch(of: datePattern),
+          let year = Int(date.1), let month = Int(date.2), let day = Int(date.3),
+          (1...12).contains(month) else { return false }
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+    let days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    guard (1...days[month - 1]).contains(day) else { return false }
+
+    let suffix = text.dropFirst(10)
+    if format == "date" { return suffix.isEmpty }
+    let timePattern = #/T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]+))?(?:Z|[+-]([0-9]{2}):([0-9]{2}))/#
+    guard let time = suffix.wholeMatch(of: timePattern),
+          let hour = Int(time.1), let minute = Int(time.2), let second = Int(time.3),
+          hour <= 23, minute <= 59, second <= 59, (time.4?.count ?? 0) <= 9 else { return false }
+    // Android's offset date time parser allows offsets up to 18 hours.
+    guard let offsetHour = time.5.flatMap({ Int($0) }),
+          let offsetMinute = time.6.flatMap({ Int($0) }) else { return true } // Z
+    return offsetMinute <= 59 && offsetHour * 60 + offsetMinute <= 18 * 60
   }
 
   private func checkArray(_ items: [JSONValue], _ s: [String: JSONValue], _ root: JSONValue, _ path: String, _ issues: inout [SchemaIssue]) {
