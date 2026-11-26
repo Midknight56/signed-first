@@ -14,7 +14,7 @@ import type {
   SchemaGuard,
   SignalWatcher,
 } from './interfaces';
-import type { CallInput, CheckedResult, FeatureSpec, Mode, PayloadDescription, RunOptions, RunResult, DeviceLanguage } from './types';
+import type { CallInput, CheckedResult, FeatureSpec, LeftOut, Mode, PayloadDescription, RunOptions, RunResult, DeviceLanguage } from './types';
 
 const DEVICE_TIMEOUT_MS = 90_000;
 const CLOUD_TIMEOUT_MS = 45_000;
@@ -22,7 +22,8 @@ const DEVICE_JSON_BLANK_LIMIT = 200;
 const DEVICE_IMAGE_TYPES = new Set(['image/jpeg', 'image/png']);
 const utf8Bytes = (s: string) => new TextEncoder().encode(s).length;
 
-interface CallOutcome<T> extends RunResult<T> {}
+interface Parsed<T> { value?: T; reason?: string; rule?: string; leftOut?: LeftOut[] }
+interface CallOutcome<T> extends RunResult<T> { leftOut?: LeftOut[] }
 
 export function createRouter(o: {
   backend: AiBackend;
@@ -43,6 +44,7 @@ export function createRouter(o: {
   for (const f of o.features) {
     if (f.deviceOnly && f.mode !== 'ONLY_ON_DEVICE') throw new Error(`router: ${f.id} is device only, so its mode must be ONLY_ON_DEVICE`);
     if (f.output === 'json' && (!f.schemaId || !o.guard?.has(f.schemaId))) throw new Error(`router: ${f.id} needs a schema the guard has`);
+    if (f.output === 'json' && f.deviceSalvage && !o.guard?.salvageDeviceAnswer) throw new Error(`router: ${f.id} needs a guard that supports device repair`);
   }
 
   function feature(id: string): FeatureSpec {
@@ -137,12 +139,16 @@ export function createRouter(o: {
     }
   }
 
-  function parse<T>(f: FeatureSpec, text: string): { value?: T; reason?: string; rule?: string } {
+  function parse<T>(f: FeatureSpec, text: string, salvageInput?: CallInput): Parsed<T> {
     if (f.output !== 'json') return {};
     // A fence anywhere and a bare list for a one list schema are read (answerJson); the guard still checks the value.
     const value = answerJson(text, o.guard!.modelSchema(f.schemaId!));
     if (value === undefined) return { reason: 'not_json', rule: 'answer with JSON only' };
-    const g = o.guard!.check(f.schemaId!, value);
+    const read = f.deviceRetype;
+    const repaired = salvageInput && o.guard!.salvageDeviceAnswer!(f.schemaId!, value,
+      read ? (path, text) => read(path, text, salvageInput) : undefined);
+    if (repaired && repaired.ok) return { value: repaired.value as T, leftOut: repaired.leftOut };
+    const g = repaired || o.guard!.check(f.schemaId!, value);
     if (!g.ok) {
       const e = g.errors[0]!;
       return { reason: 'schema', rule: `${e.path || 'the answer'} ${e.message}` };
@@ -151,7 +157,7 @@ export function createRouter(o: {
   }
 
   /** One SDK call path with consent, step down and the device after cloud step. Does not write the ledger for a success. */
-  async function call<T>(f: FeatureSpec, input: CallInput, opts: RunOptions): Promise<CallOutcome<T>> {
+  async function call<T>(f: FeatureSpec, input: CallInput, opts: RunOptions, salvageInput?: CallInput): Promise<CallOutcome<T>> {
     const deviceLimit = f.deviceTimeoutMs ?? DEVICE_TIMEOUT_MS;
     const deviceDeadline = performance.now() + deviceLimit;
     const deviceTimeLeft = () => deviceDeadline - performance.now();
@@ -208,6 +214,7 @@ export function createRouter(o: {
       const cloudModel = m === 'ONLY_ON_DEVICE' ? null : list[idx ?? 0] ?? null;
       const t0 = now();
       let soFar = '';
+      let earlyParsed: Parsed<T> | undefined;
       const limit = m === 'ONLY_ON_DEVICE' || startsOnDevice ? deviceTimeLeft() : f.cloudTimeoutMs ?? CLOUD_TIMEOUT_MS;
       const res = await withTimeout(limit, opts.signal, async (s) => {
         const check = m !== 'ONLY_ON_DEVICE' ? o.preview?.assertClean?.(input.prompt) : undefined;
@@ -250,7 +257,10 @@ export function createRouter(o: {
             checkedTail = true;
 
             const closed = closeJsonObjects(soFar.slice(0, -trailingBlanks));
-            if (closed === undefined || parse<T>(f, closed).reason) return;
+            if (closed === undefined) return;
+            const candidate = parse<T>(f, closed, reportedSource === 'device' ? salvageInput : undefined);
+            if (candidate.reason) return;
+            earlyParsed = candidate;
             // Resolve before aborting, so the SDK's abort rejection cannot replace the checked answer.
             resolve({ text: closed, source: 'device', sourceReported: reportedSource === 'device' });
             stop.abort();
@@ -258,10 +268,11 @@ export function createRouter(o: {
         });
       });
       const isCloud = res.source === 'cloud';
-      const parsed = parse<T>(f, res.text);
+      const parsed = earlyParsed ?? parse<T>(f, res.text, res.source === 'device' && res.sourceReported !== false ? salvageInput : undefined);
       return {
         text: res.text,
         ...(parsed.value !== undefined ? { value: parsed.value } : {}),
+        ...(parsed.leftOut ? { leftOut: parsed.leftOut } : {}),
         source: res.source,
         sourceReported: res.sourceReported !== false,
         modelName: isCloud ? cloudModel : null,
@@ -304,8 +315,8 @@ export function createRouter(o: {
 
   const rejectOf = (r: RunResult): { reason: string; rule?: string } | undefined =>
     (r as RunResult & { __reject?: { reason: string; rule?: string } }).__reject;
-  const strip = <T>(r: RunResult<T>): RunResult<T> => {
-    const { __reject: _x, ...rest } = r as RunResult<T> & { __reject?: unknown };
+  const strip = <T>(r: CallOutcome<T>): CallOutcome<T> => {
+    const { __reject: _x, ...rest } = r as CallOutcome<T> & { __reject?: unknown };
     return rest;
   };
   const okRow = (f: FeatureSpec, r: RunResult) =>
@@ -336,21 +347,21 @@ export function createRouter(o: {
       let tries = 0;
       type Rejection = { reason: string; rule?: string };
       type Attempt =
-        | { tag: 'good'; good: RunResult<T> }
+        | { tag: 'good'; good: CallOutcome<T> }
         | { tag: 'failed'; failed: HybridError }
         | { tag: 'rejected'; rejected: Rejection; r: RunResult<T> };
       const attempt = async (inp: CallInput, opts: RunOptions): Promise<Attempt> => {
         tries++;
         let r: CallOutcome<T>;
         try {
-          r = await call<T>(f, inp, opts);
+          r = await call<T>(f, inp, opts, f.deviceSalvage ? input : undefined);
         } catch (e) {
           const err = classifyError(e);
           return { tag: 'failed', failed: err };
         }
         let rej: Rejection | undefined = rejectOf(r);
         if (!rej && c.check) {
-          const v = c.check((r.value ?? (r.text as unknown)) as T, r.text);
+          const v = c.check((r.leftOut ? r.value : r.value ?? r.text) as T, r.text);
           if (!v.ok) rej = { reason: v.reason, ...(v.rule ? { rule: v.rule } : {}) };
         }
         if (rej) {

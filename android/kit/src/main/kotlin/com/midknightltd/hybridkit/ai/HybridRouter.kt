@@ -2,6 +2,11 @@ package com.midknightltd.hybridkit.ai
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import com.midknightltd.hybridkit.guard.DeviceValueReader
+import com.midknightltd.hybridkit.guard.GuardError
+import com.midknightltd.hybridkit.guard.LeftOut
+import com.midknightltd.hybridkit.guard.SalvageResult
 import com.midknightltd.hybridkit.guard.SchemaGuard
 import com.midknightltd.hybridkit.core.Clock
 import com.midknightltd.hybridkit.core.DeviceOption
@@ -22,6 +27,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+
+typealias DeviceRetype = (path: String, text: String, prompt: KitPrompt) -> JsonPrimitive?
 
 /**
  * One AI feature of an app. [cloudModels] is read on every call, so a Remote Config change takes effect at once;
@@ -53,6 +60,10 @@ data class Feature(
      * none: the SDK's generateObject sends the @Generable schema itself. The schema guard still checks every answer.
      */
     val answerSchema: String? = null,
+    /** Enable repair of on-device answers in [HybridRouter.objChecked]. */
+    val deviceSalvage: Boolean = false,
+    /** Optional reader for individual strings before repair. Quote fields are kept as written. */
+    val deviceRetype: DeviceRetype? = null,
 )
 
 /** A model answer the app can show. [side] comes only from the SDK's response. */
@@ -64,6 +75,7 @@ data class ModelReply<T>(
     val ms: Long,
     val deviceModelName: String?,
     val attempts: Int,
+    val leftOut: List<LeftOut> = emptyList(),
 )
 
 sealed interface RunResult<out T> {
@@ -112,7 +124,10 @@ data class Checked<T>(
     /** Each failed check's rule text, in order. */
     val rejects: List<String>,
     val failure: KitFailure?,
-)
+) {
+    /** Each omitted field or item in the accepted device answer. */
+    val leftOut: List<LeftOut> get() = reply?.leftOut.orEmpty()
+}
 
 /** Inside [HybridRouter.checked], records are held here so the check's verdict can be added before they are written. */
 private class RecordSink : AbstractCoroutineContextElement(Key) {
@@ -233,12 +248,20 @@ class HybridRouter(
         call: suspend (KitPrompt, Side?) -> RunResult<T>,
         check: (T) -> Reject?,
         cloudOnSecondFail: Boolean = false,
+    ): Checked<T> = checkedReplies(featureId, prompt, call, { reply -> reply to check(reply.value) }, cloudOnSecondFail)
+
+    private suspend fun <A, T> checkedReplies(
+        featureId: String,
+        prompt: KitPrompt,
+        call: suspend (KitPrompt, Side?) -> RunResult<A>,
+        check: (ModelReply<A>) -> Pair<ModelReply<T>?, Reject?>,
+        cloudOnSecondFail: Boolean,
     ): Checked<T> {
         val f = feature(featureId)
         val rejects = mutableListOf<String>()
         var lastFailure: KitFailure? = null
 
-        suspend fun attempt(p: KitPrompt, side: Side?): Pair<ModelReply<T>?, String?> {
+        suspend fun attempt(p: KitPrompt, side: Side?): Pair<ModelReply<T>?, Side?> {
             val sink = RecordSink()
             val result = withContext(sink) { call(p, side) }
             val record = sink.last
@@ -249,38 +272,39 @@ class HybridRouter(
                     null to null
                 }
                 is RunResult.Ok -> {
-                    val reject = check(result.reply.value)
+                    val (reply, reject) = check(result.reply)
                     if (reject != null) {
                         rejects += reject.rule
                         record?.let { emitRecord(it.copy(ok = false, rejectReason = reject.reason)) }
                     } else {
                         record?.let { emitRecord(it) }
                     }
-                    result.reply to reject?.rule
+                    (if (reject == null) reply else null) to result.reply.side
                 }
             }
         }
 
-        val (first, rule1) = attempt(prompt, null)
-        if (first == null) return Checked(null, Side.APP, null, rejects, lastFailure)
-        if (rule1 == null) return Checked(first.value, first.side, first, rejects, null)
+        val (first, firstSide) = attempt(prompt, null)
+        if (first != null) return Checked(first.value, first.side, first, rejects, null)
+        if (firstSide == null) return Checked(null, Side.APP, null, rejects, lastFailure)
 
-        val (second, rule2) = attempt(prompt.plus(retryLine.replace("{rule}", rule1)), first.side)
-        if (second != null && rule2 == null) return Checked(second.value, second.side, second, rejects, null)
+        val (second) = attempt(prompt.plus(retryLine.replace("{rule}", rejects.last())), firstSide)
+        if (second != null) return Checked(second.value, second.side, second, rejects, null)
 
-        if (cloudOnSecondFail && first.side == Side.DEVICE && f.mode.canUseCloud &&
+        if (cloudOnSecondFail && firstSide == Side.DEVICE && f.mode.canUseCloud &&
             cloud.cloudOn() && signal.online.value
         ) {
-            val (third, rule3) = attempt(prompt, Side.CLOUD)
-            if (third != null && rule3 == null) return Checked(third.value, third.side, third, rejects, null)
+            val (third) = attempt(prompt, Side.CLOUD)
+            if (third != null) return Checked(third.value, third.side, third, rejects, null)
         }
         return Checked(null, Side.APP, null, rejects, lastFailure)
     }
 
     /**
      * A typed call whose answer must pass the FULL shared schema file [KitSchema.guardFile], bounds included (the model
-     * itself sees no bounds, see withoutBounds), then [check]. An answer that breaks the schema is refused as a whole:
-     * never trimmed, never with rows dropped. One retry with [retryLine], then Side.APP for the plain failed state.
+     * itself sees no bounds, see withoutBounds), then [check]. Opted-in device answers may be repaired first, with
+     * omissions in [Checked.leftOut]. Answers that still fail the schema, typed decoding or [check] are refused whole.
+     * A failed check gets one retry with [retryLine], then Side.APP if no allowed cloud try passes.
      */
     suspend fun <T : Any> objChecked(
         featureId: String,
@@ -291,13 +315,50 @@ class HybridRouter(
         check: (T) -> String? = { null },
     ): Checked<T> {
         val file = requireNotNull(schema.guardFile) { "objChecked needs the schema's shared file" }
-        var lastText = ""
-        return checked(
+        val f = feature(featureId)
+        val retype: DeviceValueReader? = f.deviceRetype?.let { read -> { path, text -> read(path, text, prompt) } }
+        fun reject(rule: String): Pair<ModelReply<T>?, Reject> = null to Reject(rule, rule)
+        return checkedReplies<T?, T>(
             featureId, prompt,
-            call = { p, side -> obj(featureId, p, schema, side).also { if (it is RunResult.Ok) lastText = it.reply.text } },
-            check = { value -> typedRule(guard, schema, lastText, value) ?: check(value) },
+            call = { p, side -> run(featureId, p, side) { spec ->
+                if (f.deviceSalvage && spec.mode != Mode.ONLY_IN_CLOUD) engine.generateObjectForRepair(spec, p, schema)
+                else engine.generateObject(spec, p, schema)
+            } },
+            check = verify@{ reply ->
+                val value: T
+                var leftOut = emptyList<LeftOut>()
+                if (f.deviceSalvage && reply.side == Side.DEVICE) {
+                    when (val repaired = repairTyped(guard, file, schema, reply, retype)) {
+                        is SalvageResult.Refused -> return@verify reject(ruleText(repaired.errors.first()))
+                        is SalvageResult.Ok -> {
+                            value = try {
+                                repairedJson.decodeFromJsonElement(schema.serializer, repaired.value)
+                            } catch (_: IllegalArgumentException) {
+                                return@verify reject("the answer does not fit the type")
+                            }
+                            leftOut = repaired.leftOut
+                        }
+                    }
+                } else {
+                    value = reply.value ?: return@verify reject("the answer does not fit the type")
+                    typedRule(guard, schema, reply.text, value)?.let { return@verify reject(it) }
+                }
+                check(value)?.let { return@verify reject(it) }
+                ModelReply(value, reply.text, reply.side, reply.cloudModel, reply.ms, reply.deviceModelName, reply.attempts, leftOut) to null
+            },
             cloudOnSecondFail = cloudOnSecondFail,
         )
+    }
+
+    private fun <T : Any> repairTyped(
+        guard: SchemaGuard, file: String, schema: KitSchema<T>, reply: ModelReply<T?>, retype: DeviceValueReader?,
+    ): SalvageResult {
+        guard.shape(file, reply.text)?.let { return guard.salvageDeviceAnswer(file, it, retype) }
+        val value = reply.value ?: return SalvageResult.Refused(listOf(GuardError("", "json", "not JSON")))
+        val absent = guard.salvageDeviceAnswer(file, absentJson.encodeToJsonElement(schema.serializer, value), retype)
+        if (absent is SalvageResult.Ok) return absent
+        val explicit = guard.salvageDeviceAnswer(file, nullJson.encodeToJsonElement(schema.serializer, value), retype)
+        return if (explicit is SalvageResult.Ok) explicit else absent
     }
 
     /**
@@ -315,9 +376,10 @@ class HybridRouter(
     }
 
     private fun schemaRule(guard: SchemaGuard, file: String, element: JsonElement): String? {
-        val error = guard.check(file, element).errors.firstOrNull() ?: return null
-        return "${error.path.ifEmpty { "/" }} ${error.message}"
+        return guard.check(file, element).errors.firstOrNull()?.let(::ruleText)
     }
+
+    private fun ruleText(error: GuardError): String = "${error.path.ifEmpty { "/" }} ${error.message}"
 
     /** For tests: the instance specs built so far. */
     fun builtSpecs(): Set<InstanceSpec> = specs.toSet()
@@ -523,6 +585,7 @@ class HybridRouter(
     companion object {
         private val absentJson = Json { encodeDefaults = true; explicitNulls = false }
         private val nullJson = Json { encodeDefaults = true; explicitNulls = true }
+        private val repairedJson = Json { ignoreUnknownKeys = true }
         /** "The maximum token limit for the entire on-device inference request is 4000 tokens" (Android get started). */
         const val DEVICE_TOKEN_LIMIT = 4_000
         /** A plain estimate: about four characters of English per token. */

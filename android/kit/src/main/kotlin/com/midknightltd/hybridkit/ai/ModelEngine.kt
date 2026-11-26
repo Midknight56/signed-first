@@ -43,7 +43,7 @@ class KitSchema<T : Any>(
 )
 
 /** What an engine hands back: the value, its raw text, and the side read from the SDK's response. */
-data class EngineReply<T>(
+data class EngineReply<out T>(
     val value: T,
     val text: String,
     val side: Side,
@@ -56,5 +56,8 @@ data class EngineChunk(val text: String, val side: Side)
 interface ModelEngine {
     suspend fun generateText(spec: InstanceSpec, prompt: KitPrompt): EngineReply<String>
     suspend fun <T : Any> generateObject(spec: InstanceSpec, prompt: KitPrompt, schema: KitSchema<T>): EngineReply<T>
+    /** A device engine may return its raw JSON without a typed value so objChecked can repair it before decoding. */
+    suspend fun <T : Any> generateObjectForRepair(spec: InstanceSpec, prompt: KitPrompt, schema: KitSchema<T>): EngineReply<T?> =
+        generateObject(spec, prompt, schema)
     fun streamText(spec: InstanceSpec, prompt: KitPrompt): Flow<EngineChunk>
 }

@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "domain_enums.json",
+  "$defs": {
+    "period_kind": {
+      "enum": [
+        "weekly",
+        "biweekly",
+        "semimonthly",
+        "monthly"
+      ]
+    },
+    "rounding_min": {
+      "enum": [
+        0,
+        5,
+        6,
+        15
+      ]
+    },
+    "shift_source": {
+      "enum": [
+        "typed",
+        "picker",
+        "schedule"
+      ]
+    },
+    "stub_side": {
+      "enum": [
+        "device",
+        "typed"
+      ]
+    },
+    "verdict_state": {
+      "enum": [
+        "match",
+        "short",
+        "over",
+        "cannot_tell"
+      ]
+    },
+    "topic": {
+      "enum": [
+        "overtime",
+        "breaks",
+        "minimum_wage",
+        "pay_stub",
+        "call_in",
+        "other"
+      ]
+    },
+    "revision_field": {
+      "enum": [
+        "date",
+        "start",
+        "end",
+        "unpaid_break_min",
+        "planned",
+        "note",
+        "struck"
+      ]
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "shift_timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "T(?:[01]\\d|2[0-3]):[0-5]\\d:00(?:\\.0+)?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$"
+    },
+    "time": {
+      "type": "string",
+      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+    },
+    "ot_rule": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "none"
+            },
+            "threshold_hours": {
+              "type": "number",
+              "minimum": 0
+            },
+            "multiplier": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "threshold_hours",
+            "multiplier"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "weekly",
+                "daily"
+              ]
+            },
+            "threshold_hours": {
+              "type": "number",
+              "minimum": 0
+            },
+            "multiplier": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        }
+      ]
+    }
+  }
+}

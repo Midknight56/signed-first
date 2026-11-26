@@ -1,7 +1,7 @@
 // Schema guard: a small JSON Schema 2020-12 validator with a fixed keyword list, plus the reduced
 // copy of each schema that the models take. The same keyword list is written for Kotlin and Swift.
-import type { GuardError, GuardResult, SchemaGuard } from './interfaces';
-import type { JsonSchema } from './types';
+import type { GuardError, GuardResult, SchemaGuard, SalvageResult } from './interfaces';
+import type { DeviceValueReader, JsonSchema, LeftOut } from './types';
 
 /** Keywords that hold a check. */
 const CHECKS = [
@@ -74,8 +74,22 @@ function boundWords(s: Record<string, unknown>): string[] {
 
 type Schema = JsonSchema | boolean;
 interface Loc { file: string; schema: Schema }
+interface Repair { value: unknown; leftOut: LeftOut[] }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const childPath = (path: string, key: string | number) => `${path}/${String(key).replaceAll('~', '~0').replaceAll('/', '~1')}`;
+
+function retypeStrings(value: unknown, read: DeviceValueReader, path = ''): unknown {
+  if (typeof value === 'string') {
+    const typed = read(path, value);
+    return typeof typed === 'string' || (typeof typed === 'number' && Number.isFinite(typed)) ? typed : value;
+  }
+  if (Array.isArray(value)) return value.map((item, i) => retypeStrings(item, read, childPath(path, i)));
+  if (isObj(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [
+    key, key === 'quote' ? item : retypeStrings(item, read, childPath(path, key)),
+  ]));
+  return value;
+}
 
 function dirOf(file: string): string {
   const i = file.lastIndexOf('/');
@@ -122,7 +136,9 @@ function typeOk(t: string, v: unknown): boolean {
   }
 }
 
-export function createSchemaGuard(files: Record<string, JsonSchema>): SchemaGuard {
+export function createSchemaGuard(files: Record<string, JsonSchema>): SchemaGuard & {
+  salvageDeviceAnswer(id: string, value: unknown, retype?: DeviceValueReader): SalvageResult;
+} {
   const byId = new Map<string, JsonSchema>();
   for (const [key, s] of Object.entries(files)) {
     byId.set(key, s);
@@ -163,14 +179,16 @@ export function createSchemaGuard(files: Record<string, JsonSchema>): SchemaGuar
   }
   for (const [key, s] of Object.entries(files)) walk(key, s, '');
 
-  function validate(file: string, s: Schema, v: unknown, path: string, errs: GuardError[]): void {
+  function validate(file: string, s: Schema, v: unknown, path: string, errs: GuardError[], ownKeys = false): void {
     if (s === true) return;
     if (s === false) { errs.push({ path, rule: 'false', message: 'no value is allowed here' }); return; }
     const add = (rule: string, message: string, at = path) => errs.push({ path: at, rule, message });
+    const has = (obj: object, key: string) => ownKeys ? Object.hasOwn(obj, key) : key in obj;
+    const child = (key: string | number) => ownKeys ? childPath(path, key) : `${path}/${key}`;
 
     if (typeof s.$ref === 'string') {
       const loc = resolve(file, s.$ref);
-      validate(loc.file, loc.schema, v, path, errs);
+      validate(loc.file, loc.schema, v, path, errs, ownKeys);
     }
     if (s.type !== undefined) {
       const types = Array.isArray(s.type) ? (s.type as string[]) : [s.type as string];
@@ -201,28 +219,28 @@ export function createSchemaGuard(files: Record<string, JsonSchema>): SchemaGuar
       if (typeof s.minItems === 'number' && v.length < s.minItems) add('minItems', `must have at least ${s.minItems} items`);
       if (typeof s.maxItems === 'number' && v.length > s.maxItems) add('maxItems', `must have at most ${s.maxItems} items`);
       if (s.uniqueItems === true && new Set(v.map(canon)).size !== v.length) add('uniqueItems', 'items must not repeat');
-      if (s.items !== undefined) v.forEach((item, i) => validate(file, s.items as Schema, item, `${path}/${i}`, errs));
+      if (s.items !== undefined) v.forEach((item, i) => validate(file, s.items as Schema, item, child(i), errs, ownKeys));
     }
     if (isObj(v)) {
-      if (Array.isArray(s.required)) for (const k of s.required as string[]) if (!(k in v)) add('required', `"${k}" is missing`);
+      if (Array.isArray(s.required)) for (const k of s.required as string[]) if (!has(v, k)) add('required', `"${k}" is missing`);
       const props = isObj(s.properties) ? s.properties : {};
-      for (const [k, sub] of Object.entries(props)) if (k in v) validate(file, sub as Schema, v[k], `${path}/${k}`, errs);
+      for (const [k, sub] of Object.entries(props)) if (has(v, k)) validate(file, sub as Schema, v[k], child(k), errs, ownKeys);
       if (s.additionalProperties !== undefined) {
         for (const k of Object.keys(v)) {
-          if (k in props) continue;
-          if (s.additionalProperties === false) add('additionalProperties', `"${k}" is not allowed`, `${path}/${k}`);
-          else validate(file, s.additionalProperties as Schema, v[k], `${path}/${k}`, errs);
+          if (has(props, k)) continue;
+          if (s.additionalProperties === false) add('additionalProperties', `"${k}" is not allowed`, child(k));
+          else validate(file, s.additionalProperties as Schema, v[k], child(k), errs, ownKeys);
         }
       }
     }
-    const passes = (sub: Schema) => { const e: GuardError[] = []; validate(file, sub, v, path, e); return e.length === 0; };
-    if (Array.isArray(s.allOf)) for (const sub of s.allOf as Schema[]) validate(file, sub, v, path, errs);
+    const passes = (sub: Schema) => { const e: GuardError[] = []; validate(file, sub, v, path, e, ownKeys); return e.length === 0; };
+    if (Array.isArray(s.allOf)) for (const sub of s.allOf as Schema[]) validate(file, sub, v, path, errs, ownKeys);
     if (Array.isArray(s.anyOf) && !(s.anyOf as Schema[]).some(passes)) add('anyOf', 'must match one of the allowed shapes');
     if (Array.isArray(s.oneOf) && (s.oneOf as Schema[]).filter(passes).length !== 1) add('oneOf', 'must match exactly one allowed shape');
     if (s.not !== undefined && passes(s.not as Schema)) add('not', 'must not match');
     if (s.if !== undefined) {
-      if (passes(s.if as Schema)) { if (s.then !== undefined) validate(file, s.then as Schema, v, path, errs); }
-      else if (s.else !== undefined) validate(file, s.else as Schema, v, path, errs);
+      if (passes(s.if as Schema)) { if (s.then !== undefined) validate(file, s.then as Schema, v, path, errs, ownKeys); }
+      else if (s.else !== undefined) validate(file, s.else as Schema, v, path, errs, ownKeys);
     }
   }
 
@@ -236,6 +254,102 @@ export function createSchemaGuard(files: Record<string, JsonSchema>): SchemaGuar
     const errors: GuardError[] = [];
     validate(id, root(id), value, '', errors);
     return { ok: errors.length === 0, errors };
+  }
+
+  function fits(nodes: Loc[], value: unknown): boolean {
+    return nodes.every(({ file, schema }) => {
+      const errors: GuardError[] = [];
+      validate(file, schema, value, '', errors, true);
+      return errors.length === 0;
+    });
+  }
+
+  // Follow references and conjunctions at this level. Try alternatives separately, retaining the full constraints.
+  function* shapes(pending: Loc[], value: unknown, active: Loc[] = []): Generator<Loc[]> {
+    const [node, ...rest] = pending;
+    if (!node) { yield active; return; }
+    const { file, schema: s } = node;
+    if (s === true) { yield* shapes(rest, value, active); return; }
+    if (s === false) return;
+    const types = Array.isArray(s.type) ? s.type : [s.type];
+    if (s.type !== undefined && !types.some((type) => typeOk(type as string, value))) return;
+    const next = [...rest];
+    if (typeof s.$ref === 'string') next.push(resolve(file, s.$ref));
+    if (Array.isArray(s.allOf)) next.push(...s.allOf.map((schema: Schema) => ({ file, schema })));
+    if (s.if !== undefined) {
+      const branch = fits([{ file, schema: s.if as Schema }], value) ? s.then : s.else;
+      if (branch !== undefined) next.push({ file, schema: branch as Schema });
+    }
+    const choices = (key: 'anyOf' | 'oneOf'): Schema[] => Array.isArray(s[key]) ? s[key] as Schema[] : [true];
+    for (const any of choices('anyOf')) for (const one of choices('oneOf')) {
+      const branches = [any, one].filter((schema) => schema !== true).map((schema) => ({ file, schema }));
+      yield* shapes([...next, ...branches], value, [...active, node]);
+    }
+  }
+
+  function repairStructure(nodes: Loc[], value: unknown, raw: unknown, path: string): Repair | undefined {
+    const leftOut: LeftOut[] = [];
+    if (Array.isArray(value) && Array.isArray(raw)) {
+      const items = nodes.flatMap(({ file, schema }) => isObj(schema) && schema.items !== undefined
+        ? [{ file, schema: schema.items as Schema }] : []);
+      const kept: unknown[] = [];
+      value.forEach((item, i) => {
+        const at = childPath(path, i);
+        const next = repair(items, item, raw[i], at);
+        if (next) { kept.push(next.value); leftOut.push(...next.leftOut); }
+        else leftOut.push({ path: at, raw: raw[i] });
+      });
+      return { value: kept, leftOut };
+    }
+    if (!isObj(value) || !isObj(raw)) return;
+    const objects = nodes.flatMap(({ file, schema }) => isObj(schema)
+      ? [{ file, props: isObj(schema.properties) ? schema.properties : {}, extra: schema.additionalProperties }] : []);
+    const knows = (key: string) => objects.some(({ props }) => Object.hasOwn(props, key));
+    const fact = knows('value') && knows('quote');
+    const kept: [string, unknown][] = [];
+    for (const [key, item] of Object.entries(value)) {
+      const at = childPath(path, key);
+      const fields = objects.flatMap(({ file, props, extra }) => {
+        const schema = Object.hasOwn(props, key) ? props[key] : extra;
+        return schema === undefined ? [] : [{ file, schema: schema as Schema }];
+      });
+      if (objects.some(({ props, extra }) => extra === false && !Object.hasOwn(props, key))) {
+        leftOut.push({ path: at, raw: raw[key] });
+        continue;
+      }
+      // A fact's own fields must pass together after retyping.
+      if (fact) { kept.push([key, item]); continue; }
+      const next = repair(fields, item, raw[key], at, true);
+      if (!next) return;
+      kept.push([key, next.value]);
+      leftOut.push(...next.leftOut);
+    }
+    return { value: Object.fromEntries(kept), leftOut };
+  }
+
+  function repair(nodes: Loc[], value: unknown, raw: unknown, path: string, field = false): Repair | undefined {
+    if (fits(nodes, value)) return { value, leftOut: [] };
+    let best: Repair | undefined;
+    let ambiguous = false;
+    if (isObj(value) || Array.isArray(value)) {
+      for (const shape of shapes(nodes, value)) {
+        const candidate = repairStructure(shape, value, raw, path);
+        if (!candidate || !fits(shape, candidate.value)) continue;
+        if (!best || candidate.leftOut.length < best.leftOut.length) { best = candidate; ambiguous = false; }
+        else if (candidate.leftOut.length === best.leftOut.length && canon(candidate.value) !== canon(best.value)) ambiguous = true;
+      }
+    }
+    if (best && !ambiguous) return best;
+    if (field && fits(nodes, null)) return { value: null, leftOut: [{ path, raw }] };
+  }
+
+  function salvageDeviceAnswer(id: string, raw: unknown, retype?: DeviceValueReader): SalvageResult {
+    const schema = root(id);
+    const typed = retype ? retypeStrings(raw, retype) : raw;
+    const repaired = repair([{ file: id, schema }], typed, raw, '');
+    const errors: GuardError[] = [];
+    validate(id, schema, repaired ? repaired.value : typed, '', errors, true);
+    return repaired && errors.length === 0 ? { ok: true, ...repaired } : { ok: false, errors };
   }
 
   function inline(file: string, s: Schema, seen: string[]): Schema {
@@ -281,6 +395,7 @@ export function createSchemaGuard(files: Record<string, JsonSchema>): SchemaGuar
 
   return {
     check,
+    salvageDeviceAnswer,
     checkEach(id, value, arrayKey) {
       const s = root(id);
       const items = isObj(value) ? value[arrayKey] : undefined;

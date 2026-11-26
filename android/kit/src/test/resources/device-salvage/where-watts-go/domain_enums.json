@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "domain_enums.json",
+  "$defs": {
+    "watts": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 20000
+    },
+    "hours_per_day": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 24
+    },
+    "duty_percent": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "reading_kind": {
+      "type": "string",
+      "enum": [
+        "read",
+        "estimated",
+        "unknown"
+      ]
+    },
+    "thing_source": {
+      "type": "string",
+      "enum": [
+        "label",
+        "typed",
+        "typical"
+      ]
+    },
+    "reading_source": {
+      "type": "string",
+      "enum": [
+        "photo",
+        "typed"
+      ]
+    },
+    "side": {
+      "type": "string",
+      "enum": [
+        "device",
+        "cloud",
+        "none"
+      ]
+    },
+    "card_topic": {
+      "type": "string",
+      "enum": [
+        "energy_rate",
+        "fixed_charge",
+        "tier",
+        "time_of_use",
+        "tax",
+        "other"
+      ]
+    }
+  }
+}

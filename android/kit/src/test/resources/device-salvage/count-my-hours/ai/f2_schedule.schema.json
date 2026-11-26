@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ai/f2_schedule.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "days"
+  ],
+  "properties": {
+    "days": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "day",
+          "start",
+          "end"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "minLength": 1
+          },
+          "start": {
+            "$ref": "../domain_enums.json#/$defs/time"
+          },
+          "end": {
+            "$ref": "../domain_enums.json#/$defs/time"
+          }
+        }
+      }
+    }
+  }
+}

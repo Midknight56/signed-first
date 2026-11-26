@@ -43,6 +43,17 @@ data class GuardResult(val errors: List<GuardError>) {
 /** One array checked item by item, so one bad line does not sink the rest. */
 data class ItemsResult(val kept: List<JsonElement>, val dropped: List<Pair<Int, GuardResult>>)
 
+/** Location in the parsed answer (JSON Pointer) and the untouched value before repair. */
+data class LeftOut(val path: String, val raw: JsonElement)
+
+sealed interface SalvageResult {
+    data class Ok(val value: JsonElement, val leftOut: List<LeftOut>) : SalvageResult
+    data class Refused(val errors: List<GuardError>) : SalvageResult
+}
+
+/** Retype a string as the same value in string or number form. Null leaves it as written. */
+typealias DeviceValueReader = (path: String, text: String) -> JsonPrimitive?
+
 /**
  * The schema guard: a small JSON Schema 2020-12 checker that knows exactly these words and refuses a schema file
  * that uses any other: type (a name or a list), properties, required, additionalProperties (true, false or a schema),
@@ -57,11 +68,137 @@ class SchemaGuard(private val source: SchemaSource) {
     private val json = Json { encodeDefaults = true; explicitNulls = false }
 
     private class Node(val file: String, val schema: JsonElement)
+    private data class Repair(val value: JsonElement, val leftOut: List<LeftOut>)
 
     fun check(file: String, value: JsonElement): GuardResult {
         val errors = mutableListOf<GuardError>()
         validate(Node(normalize(file), load(normalize(file))), value, "", errors)
         return GuardResult(errors)
+    }
+
+    /** For opted-in device answers only. Pass a parsed answer, then run the app's own checks on the result. */
+    fun salvageDeviceAnswer(file: String, value: JsonElement, retype: DeviceValueReader? = null): SalvageResult {
+        val path = normalize(file)
+        val typed = retype?.let { retypeStrings(value, it, "") } ?: value
+        val repaired = repair(listOf(Node(path, load(path))), typed, value, "")
+        val result = check(path, repaired?.value ?: typed)
+        return if (repaired != null && result.ok) SalvageResult.Ok(repaired.value, repaired.leftOut)
+        else SalvageResult.Refused(result.errors)
+    }
+
+    private fun retypeStrings(value: JsonElement, read: DeviceValueReader, path: String): JsonElement = when (value) {
+        is JsonObject -> JsonObject(value.mapValues { (key, item) ->
+            if (key == "quote") item else retypeStrings(item, read, childPath(path, key))
+        })
+        is JsonArray -> JsonArray(value.mapIndexed { index, item -> retypeStrings(item, read, "$path/$index") })
+        is JsonPrimitive -> if (value.isString) {
+            read(path, value.content)?.let(::retypedPrimitive) ?: value
+        } else value
+    }
+
+    private fun retypedPrimitive(value: JsonPrimitive): JsonPrimitive? {
+        if (value.isString) return value
+        if (value.content.toDoubleOrNull()?.isFinite() != true) return null
+        val decimal = number(value)?.stripTrailingZeros() ?: return null
+        // A Kotlin integer field reads 3, while the number reader returns 3.0 for the same value.
+        return if (decimal.scale() <= 0) JsonPrimitive(decimal.toBigIntegerExact()) else value
+    }
+
+    private fun childPath(path: String, key: String): String = "$path/${key.replace("~", "~0").replace("/", "~1")}"
+
+    // Follow references and conjunctions at this level. Try alternatives separately, retaining the full constraints.
+    private fun shapes(pending: List<Node>, value: JsonElement, active: List<Node> = emptyList()): Sequence<List<Node>> = sequence {
+        val node = pending.firstOrNull()
+        if (node == null) {
+            yield(active)
+            return@sequence
+        }
+        val rest = pending.drop(1)
+        val file = node.file
+        val s = node.schema as? JsonObject
+        if (s == null) {
+            if (node.schema == JsonPrimitive(true)) yieldAll(shapes(rest, value, active))
+            return@sequence
+        }
+        val type = s["type"]
+        if (type != null) {
+            val types = if (type is JsonArray) type else listOf(type)
+            if (types.none { isType(value, it.jsonPrimitive.content) }) return@sequence
+        }
+        val next = rest.toMutableList()
+        s["\$ref"]?.let { next += resolveRef(file, it.jsonPrimitive.content) }
+        (s["allOf"] as? JsonArray)?.forEach { next += Node(file, it) }
+        s["if"]?.let {
+            val branch = if (passes(Node(file, it), value, "")) s["then"] else s["else"]
+            if (branch != null) next += Node(file, branch)
+        }
+        val any = s["anyOf"] as? JsonArray ?: listOf(JsonPrimitive(true))
+        val one = s["oneOf"] as? JsonArray ?: listOf(JsonPrimitive(true))
+        for (a in any) for (o in one) {
+            val branches = listOf(a, o).filterNot { it == JsonPrimitive(true) }.map { Node(file, it) }
+            yieldAll(shapes(next + branches, value, active + node))
+        }
+    }
+
+    private fun repairStructure(nodes: List<Node>, value: JsonElement, raw: JsonElement, path: String): Repair? {
+        val leftOut = mutableListOf<LeftOut>()
+        if (value is JsonArray && raw is JsonArray) {
+            val items = nodes.mapNotNull { (it.schema as? JsonObject)?.get("items")?.let { item -> Node(it.file, item) } }
+            val kept = value.mapIndexedNotNull { i, item ->
+                val at = "$path/$i"
+                val next = repair(items, item, raw[i], at)
+                if (next != null) leftOut += next.leftOut else leftOut += LeftOut(at, raw[i])
+                next?.value
+            }
+            return Repair(JsonArray(kept), leftOut)
+        }
+        if (value !is JsonObject || raw !is JsonObject) return null
+        data class ObjectShape(val file: String, val props: Map<String, JsonElement>, val extra: JsonElement?)
+        val objects = nodes.mapNotNull { (it.schema as? JsonObject)?.let { s ->
+            ObjectShape(it.file, (s["properties"] as? JsonObject).orEmpty(), s["additionalProperties"])
+        } }
+        fun knows(key: String) = objects.any { key in it.props }
+        val fact = knows("value") && knows("quote")
+        val kept = linkedMapOf<String, JsonElement>()
+        for ((key, item) in value) {
+            val at = childPath(path, key)
+            if (objects.any { it.extra == JsonPrimitive(false) && key !in it.props }) {
+                leftOut += LeftOut(at, raw.getValue(key))
+                continue
+            }
+            // A fact's own fields must pass together after retyping.
+            if (fact) {
+                kept[key] = item
+                continue
+            }
+            val fields = objects.mapNotNull { shape -> (shape.props[key] ?: shape.extra)?.let { Node(shape.file, it) } }
+            val next = repair(fields, item, raw.getValue(key), at, field = true) ?: return null
+            kept[key] = next.value
+            leftOut += next.leftOut
+        }
+        return Repair(JsonObject(kept), leftOut)
+    }
+
+    private fun repair(nodes: List<Node>, value: JsonElement, raw: JsonElement, path: String, field: Boolean = false): Repair? {
+        if (nodes.all { passes(it, value, "") }) return Repair(value, emptyList())
+        var best: Repair? = null
+        var ambiguous = false
+        if (value is JsonObject || value is JsonArray) {
+            for (shape in shapes(nodes, value)) {
+                val candidate = repairStructure(shape, value, raw, path) ?: continue
+                if (!shape.all { passes(it, candidate.value, "") }) continue
+                val previous = best
+                if (previous == null || candidate.leftOut.size < previous.leftOut.size) {
+                    best = candidate
+                    ambiguous = false
+                } else if (candidate.leftOut.size == previous.leftOut.size && !same(candidate.value, previous.value)) {
+                    ambiguous = true
+                }
+            }
+        }
+        if (best != null && !ambiguous) return best
+        if (field && nodes.all { passes(it, JsonNull, "") }) return Repair(JsonNull, listOf(LeftOut(path, raw)))
+        return null
     }
 
     /**

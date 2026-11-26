@@ -3,6 +3,7 @@ export * from './types';
 export * from './interfaces';
 export { HybridError, classifyError, tooBigForQuota } from './errors';
 export { createSchemaGuard, KEYWORDS } from './schemaGuard';
+export { number, date, time } from './valueReaders';
 export { createPreview, findPersonal, assertNoPersonal, type PersonalCode } from './preview';
 export { hasPhone } from './phoneScan';
 export { plainAnswer } from './plainAnswer';

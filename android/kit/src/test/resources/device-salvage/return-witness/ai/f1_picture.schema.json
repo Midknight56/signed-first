@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ai/f1_picture.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "object",
+    "label_text",
+    "marks"
+  ],
+  "properties": {
+    "object": {
+      "type": "string",
+      "minLength": 0,
+      "maxLength": 60
+    },
+    "label_text": {
+      "type": "string",
+      "minLength": 0,
+      "maxLength": 120
+    },
+    "marks": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "$ref": "../domain_enums.json#/$defs/proposed_mark"
+      }
+    }
+  }
+}

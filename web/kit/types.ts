@@ -38,6 +38,16 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 /** A JSON Schema document, as loaded from `shared/schemas/`. */
 export type JsonSchema = { [key: string]: unknown };
 
+/** Location in the parsed answer (JSON Pointer) and the untouched value before repair. */
+export interface LeftOut {
+  path: string;
+  raw: unknown;
+}
+
+/** Return the same text in a typed or normalized form. Returning nothing leaves the text as written. */
+export type DeviceValueReader = (path: string, text: string) => string | number | null | undefined;
+export type DeviceRetype = (path: string, text: string, input: CallInput) => ReturnType<DeviceValueReader>;
+
 /** One feature (one model call kind) of an app. Registered once with the router. */
 export interface FeatureSpec {
   /** Stable id, used in the ledger, the queue and analytics, for example `f2_line`. */
@@ -50,6 +60,10 @@ export interface FeatureSpec {
   output: 'text' | 'json';
   /** Id of the output schema in the schema guard, for example `ai/f2_line_items.schema.json`. */
   schemaId?: string;
+  /** Enable repair of on-device JSON answers in runChecked. Defaults to false. */
+  deviceSalvage?: boolean;
+  /** Optional reader for individual strings before repair. Quote fields are kept as written. */
+  deviceRetype?: DeviceRetype;
   /** True for a feature that must never reach the cloud (a personal page). Any mode but ONLY_ON_DEVICE throws. */
   deviceOnly?: boolean;
   /** Inputs the on device model must accept. Default `['text']`. */
@@ -135,7 +149,7 @@ export type CheckResult = { ok: true } | { ok: false; reason: string; rule?: str
 
 /** Result of `runChecked`: either a checked answer, or the reason the app should take its plain code path. */
 export type CheckedResult<T = unknown> =
-  | ({ ok: true; tries: number } & RunResult<T>)
+  | ({ ok: true; tries: number; leftOut?: LeftOut[] } & RunResult<T>)
   | {
       ok: false;
       tries: number;

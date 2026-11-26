@@ -53,13 +53,25 @@ class FirebaseEngine(
     }
 
     override suspend fun <T : Any> generateObject(spec: InstanceSpec, prompt: KitPrompt, schema: KitSchema<T>): EngineReply<T> {
+        val reply = readObject(spec, prompt, schema, keepDeviceJson = false)
+        return EngineReply(checkNotNull(reply.value), reply.text, reply.side, reply.deviceModelName)
+    }
+
+    override suspend fun <T : Any> generateObjectForRepair(spec: InstanceSpec, prompt: KitPrompt, schema: KitSchema<T>): EngineReply<T?> =
+        readObject(spec, prompt, schema, keepDeviceJson = true)
+
+    private suspend fun <T : Any> readObject(
+        spec: InstanceSpec, prompt: KitPrompt, schema: KitSchema<T>, keepDeviceJson: Boolean,
+    ): EngineReply<T?> {
         val model = modelOffMain(spec)
         val response = model.generateObject(schema.firebase().withoutBounds(), prompt.toContent())
         val raw = response.response.text.orEmpty()
-        val value: T = runCatching { response.getObject() }.getOrNull()
+        val value = runCatching { response.getObject() }.getOrNull()
             ?: AnswerJson.decode(raw, schema.serializer)
-            ?: throw KitFailure(FailureKind.BAD_OUTPUT, "the answer does not fit the type")
         val side = response.response.side()
+        if (value == null && !(keepDeviceJson && side == Side.DEVICE && AnswerJson.parse(raw) != null)) {
+            throw KitFailure(FailureKind.BAD_OUTPUT, "the answer does not fit the type")
+        }
         return EngineReply(value, raw, side, deviceName(model, side))
     }
 

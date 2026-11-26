@@ -8,8 +8,9 @@ import kotlin.reflect.KClass
  * The schema the model is given. It carries no item or number bounds: the cloud model answered a bounded schema with
  * HTTP 400 "The specified schema produces a constraint that has too many states for serving" (17 Nov 2026). Each bound
  * is written into the field's description instead. The answer is then checked against the FULL shared schema, bounds
- * included (HybridRouter.objChecked). An answer that breaks it is refused as a whole: never trimmed, never with rows
- * dropped; one retry with the rule, then the app's plain failed state.
+ * included (HybridRouter.objChecked). Opted-in device answers are retyped and repaired first, with omissions reported.
+ * An answer that still fails the full schema, typed decoding or the app check is refused whole. A failed check
+ * gets one retry on the same side. A passing repair goes straight to the app check.
  *
  * Built again with the SDK's public builders (its constructor is internal), keeping each field's class, so the answer
  * still decodes into the same type.

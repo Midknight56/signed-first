@@ -1,0 +1,58 @@
+[
+  {
+    "name": "label read without a quote",
+    "schema": "where-watts-go/ai/f2_label.schema.json",
+    "raw": {"watts": null, "volts": "230V", "amps": null, "kwh_per_year": null},
+    "value": {"watts": null, "volts": null, "amps": null, "kwh_per_year": null},
+    "leftOut": [{"path": "/volts", "raw": "230V"}]
+  },
+  {
+    "name": "label read with quoted values and a range",
+    "schema": "where-watts-go/ai/f2_label.schema.json",
+    "raw": {"watts": {"value": "10", "quote": "10W"}, "volts": {"value": "100-240V", "quote": "100-240V"}, "amps": {"value": "0.35", "quote": "0.35A"}, "kwh_per_year": null},
+    "value": {"watts": {"value": 10, "quote": "10W"}, "volts": null, "amps": {"value": 0.35, "quote": "0.35A"}, "kwh_per_year": null},
+    "leftOut": [{"path": "/volts", "raw": {"value": "100-240V", "quote": "100-240V"}}]
+  },
+  {
+    "name": "bill read without quotes",
+    "schema": "where-watts-go/ai/f4_bill.schema.json",
+    "raw": {"period_start": null, "period_end": "2026-11-20", "kwh_billed": 412, "total_amount": "$68.40", "fixed_charges": null, "reading_kind": "read", "prev_reading": null, "curr_reading": null},
+    "value": {"period_start": null, "period_end": null, "kwh_billed": null, "total_amount": null, "fixed_charges": null, "reading_kind": null, "prev_reading": null, "curr_reading": null},
+    "leftOut": [{"path": "/period_end", "raw": "2026-11-20"}, {"path": "/kwh_billed", "raw": 412}, {"path": "/total_amount", "raw": "$68.40"}, {"path": "/reading_kind", "raw": "read"}]
+  },
+  {
+    "name": "pay stub with missing quotes",
+    "schema": "count-my-hours/ai/f3_stub.schema.json",
+    "raw": {"period_start": {"value": null, "quote": null}, "period_end": {"value": "October 14, 2026", "quote": "Period ending October 14, 2026"}, "regular_hours": {"value": 40, "quote": "Hours 40"}, "overtime_hours": {"value": 0, "quote": null}, "rate": {"value": 18.50, "quote": "$18.50/hr"}, "gross": {"value": 740.00, "quote": "Total earnings $740.00"}},
+    "value": {"period_start": null, "period_end": {"value": "2026-10-14", "quote": "Period ending October 14, 2026"}, "regular_hours": {"value": 40, "quote": "Hours 40"}, "overtime_hours": null, "rate": {"value": 18.50, "quote": "$18.50/hr"}, "gross": {"value": 740.00, "quote": "Total earnings $740.00"}},
+    "leftOut": [{"path": "/period_start", "raw": {"value": null, "quote": null}}, {"path": "/overtime_hours", "raw": {"value": 0, "quote": null}}]
+  },
+  {
+    "name": "picture read with an extra box",
+    "schema": "return-witness/ai/f1_picture.schema.json",
+    "raw": {"object": "camera lens information", "label_text": "SONY FE 24-70mm F2.8 GM", "marks": [], "box_2d": [103, 44, 477, 566]},
+    "value": {"object": "camera lens information", "label_text": "SONY FE 24-70mm F2.8 GM", "marks": []},
+    "leftOut": [{"path": "/box_2d", "raw": [103, 44, 477, 566]}]
+  },
+  {
+    "name": "note marks with an unknown kind",
+    "schema": "return-witness/ai/f2_note_marks.schema.json",
+    "raw": {"marks": [{"part_label": "Bag", "text": "zipper broken", "kind": "broken"}, {"part_label": "Lens", "text": "lens cap missing", "kind": "missing_piece"}]},
+    "value": {"marks": [{"part_label": "Lens", "text": "lens cap missing", "kind": "missing_piece"}]},
+    "leftOut": [{"path": "/marks/0", "raw": {"part_label": "Bag", "text": "zipper broken", "kind": "broken"}}]
+  },
+  {
+    "name": "hours read with words and numeric strings",
+    "schema": "where-watts-go/ai/f3_hours.schema.json",
+    "raw": {"items": [{"thing_name": "Fridge", "hours_per_day": "all day"}, {"thing_name": "TV", "hours_per_day": "3 hrs"}, {"thing_name": "A/C", "hours_per_day": "6"}]},
+    "value": {"items": [{"thing_name": "TV", "hours_per_day": 3}, {"thing_name": "A/C", "hours_per_day": 6}]},
+    "leftOut": [{"path": "/items/0", "raw": {"thing_name": "Fridge", "hours_per_day": "all day"}}]
+  },
+  {
+    "name": "schedule read with compact times",
+    "schema": "count-my-hours/ai/f2_schedule.schema.json",
+    "raw": {"days": [{"day": "12 Oct", "start": "0700", "end": "1530"}, {"day": "13 Oct", "start": null, "end": null}, {"day": "14 Oct", "start": "1400", "end": "2200"}]},
+    "value": {"days": [{"day": "12 Oct", "start": "07:00", "end": "15:30"}, {"day": "14 Oct", "start": "14:00", "end": "22:00"}]},
+    "leftOut": [{"path": "/days/1", "raw": {"day": "13 Oct", "start": null, "end": null}}]
+  }
+]
