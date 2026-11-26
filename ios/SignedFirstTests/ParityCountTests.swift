@@ -9,7 +9,8 @@ struct ParityCountTests {
     "hash.cases.json", "hours.cases.json", "ledger.cases.json", "matcher.cases.json", "pdf/e1.texts.json",
     "pricing.cases.json", "scrub.cases.json", "workspace.w1.json",
     // SignedFirstTests
-    "guard.cases.json", "model/clause_cards/c1.json", "model/scope_draft/e1.json", "sync-payloads/ios.json",
+    "client-note.cases.json", "guard.cases.json", "model/clause_cards/c1.json", "model/scope_draft/e1.json",
+    "sync-payloads/ios.json",
   ]
   /// What web and Android sync sends, saved by their own tests for the rules replay. The iPhone writes ios.json.
   private static let otherPlatformsWrite: Set<String> = ["sync-payloads/android.json", "sync-payloads/web.json"]
