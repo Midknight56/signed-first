@@ -1,7 +1,11 @@
 import { expect, test } from '@playwright/test';
-import payloads from '../../../shared/fixtures/sync-payloads/web.json';
+import { readFileSync } from 'node:fs';
 import type { Job, Order } from '../../src/app/db';
 import { readyWorkspace } from './helpers';
+
+const payloads = JSON.parse(readFileSync(new URL('../../../shared/fixtures/sync-payloads/web.json', import.meta.url), 'utf8')) as {
+  writes: Array<{ data?: Partial<Order> }>;
+};
 
 test('an order received with a blank quantity stays pending until the quantity is entered', async ({ page }) => {
   await readyWorkspace(page, 'device=unavailable&store=idb');
@@ -39,6 +43,7 @@ test('an order received with a blank quantity stays pending until the quantity i
     }
   }, blank);
   const start = '/?fake=1&device=unavailable&store=idb';
+  await page.reload();
   await page.goto(`${start}#/job/${jobKey}`);
   await expect(page.getByText('Total not ready', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Change order 99/ }).click();
