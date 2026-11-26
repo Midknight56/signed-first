@@ -798,10 +798,6 @@ struct PreviewSheet: View {
         group(T("preview.shape"), envelope.outputSchemaId)
         Text(T("preview.bytes", ["n": envelope.bytes])).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
         Toggle(T("preview.always"), isOn: $always).tint(Tokens.pencil).frame(minHeight: Tokens.touch)
-        Button(T("preview.send")) {
-          editSpan?.end("success", ["feature": .word("draft")])
-          onSend(editing ? edited : nil, always)
-        }.buttonStyle(.paper(.primary, full: true))
         if feature == .scopeDraft {
           Button(T("preview.edit")) {
             edited = askText
@@ -809,12 +805,28 @@ struct PreviewSheet: View {
             editSpan = app.begin("payload_edit")
           }.buttonStyle(.paper(.secondary, full: true)).disabled(editing)
         }
-        Button(hasDevice ? T("preview.useDevice") : T("preview.byHand")) { hasDevice ? onDevice() : onHand() }.buttonStyle(.paper(.secondary, full: true))
       }
+      .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
       .navigationBarTitleDisplayMode(.inline)
     }
     .presentationDetents([.large])
     .onDisappear { editSpan?.end("cancelled", ["feature": .word("draft")]) }
+  }
+
+  private var actionBar: some View {
+    VStack(spacing: Tokens.pad) {
+      Button(T("preview.send")) {
+        editSpan?.end("success", ["feature": .word("draft")])
+        onSend(editing ? edited : nil, always)
+      }.buttonStyle(.paper(.primary, full: true))
+      Button(hasDevice ? T("preview.useDevice") : T("preview.byHand")) {
+        hasDevice ? onDevice() : onHand()
+      }.buttonStyle(.paper(.secondary, full: true))
+    }
+    .padding(.horizontal, Tokens.edge)
+    .padding(.vertical, Tokens.pad)
+    .background(Tokens.paper)
+    .overlay(alignment: .top) { Rectangle().fill(Tokens.rule).frame(height: Tokens.line.hair) }
   }
 
   private func group(_ title: String, _ text: String) -> some View {
