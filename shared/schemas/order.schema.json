@@ -497,7 +497,13 @@
           "evidenceVersion",
           "signedCoreJson",
           "note"
-        ]
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": { "type": "object", "properties": { "qtyMilli": { "$ref": "#/$defs/qtyMilli" } } }
+          }
+        }
       }
     },
     {
@@ -589,7 +595,10 @@
           ]
         },
         "qtyMilli": {
-          "$ref": "#/$defs/qtyMilli"
+          "anyOf": [
+            { "$ref": "#/$defs/qtyMilli" },
+            { "const": 0 }
+          ]
         },
         "unit": {
           "$ref": "#/$defs/unit"
@@ -706,10 +715,12 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "pattern": "^(hours|trade|confirm|credit|price:[0-7])$"
+            "pattern": "^(qty|hours|trade|confirm|credit|price:[0-7])$"
           }
         }
-      }
+      },
+      "if": { "properties": { "qtyMilli": { "const": 0 } } },
+      "then": { "properties": { "needs": { "not": { "type": "array", "items": { "not": { "const": "qty" } } } } } }
     }
   }
 }

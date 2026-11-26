@@ -254,7 +254,7 @@ fun PriceCardScreen(
                             .heightIn(min = Tokens.touch)
                             .clickable(role = Role.Button) {
                                 // A "Check price" line asks about its first unconfirmed price book item; else Line edit.
-                                val unconfirmed = if ("confirm" in line.needs) {
+                                val unconfirmed = if (line.qtyMilli > 0L && "confirm" in line.needs) {
                                     (listOfNotNull(line.taskItemId) + line.materials.mapNotNull { it.itemId })
                                         .mapNotNull { workspace.book[it] }.firstOrNull { !it.confirmed }
                                 } else null
@@ -558,7 +558,7 @@ fun LineEditScreen(
     var credit by remember { mutableStateOf(existing?.credit ?: false) }
     var trade by remember { mutableStateOf(existing?.trade ?: tradeList.firstOrNull() ?: "carpentry") }
     var task by remember { mutableStateOf(existing?.taskItemId) }
-    var qty by remember { mutableStateOf(existing?.let { qtyText(it.qtyMilli) } ?: "1") }
+    var qty by remember { mutableStateOf(existing?.let { if (it.qtyMilli == 0L) "" else qtyText(it.qtyMilli) } ?: "1") }
     var unit by remember { mutableStateOf(existing?.unit ?: "each") }
     var h by remember { mutableStateOf(existing?.minutes?.let { it / 60L } ?: 0L) }
     var m by remember { mutableStateOf(existing?.minutes?.let { it % 60L } ?: 0L) }
@@ -594,10 +594,10 @@ fun LineEditScreen(
             task = id
             val it = id?.let { workspace.book[it] } ?: return
             if (it.minutesPerUnit != null && from != "typed" && from != "stated") {
-                val q = com.midknightltd.signedfirst.logic.parseQtyMilli(qty) ?: 1000L
+                unit = it.unit
+                val q = com.midknightltd.signedfirst.logic.parseQtyMilli(qty) ?: return
                 val mins = (it.minutesPerUnit * q + 500L) / 1000L
                 h = mins / 60L; m = mins % 60L; from = "book"; hoursSet = true
-                unit = it.unit
             }
         }
 
@@ -708,6 +708,8 @@ fun LineEditScreen(
                         }
                     }
                     val taskItem = task?.let { workspace.book[it] }
+                    val bookMinutes = taskItem?.minutesPerUnit?.takeIf { existing?.qtyMilli == 0L && from != "typed" && from != "stated" }
+                        ?.let { (it * q!! + 500L) / 1000L }
                     val taken = order.lines.map { it.id }.toSet()
                     var n = order.lines.size + 1
                     while ("l$n" in taken) n++
@@ -720,8 +722,8 @@ fun LineEditScreen(
                         unit = unit,
                         credit = credit,
                         taskItemId = task,
-                        minutes = if (hoursSet) h * 60L + m else null,
-                        minutesFrom = if (hoursSet) (from ?: "typed") else null,
+                        minutes = bookMinutes ?: if (hoursSet) h * 60L + m else null,
+                        minutesFrom = if (bookMinutes != null) "book" else if (hoursSet) (from ?: "typed") else null,
                         bundledUnitCents = taskItem?.unitPriceCents ?: 0L,
                         materials = materials.mapIndexed { i, mm -> savedIds[i]?.let { mm.copy(itemId = it) } ?: mm },
                     )
@@ -775,8 +777,12 @@ internal fun <T> ChoicePicker(options: List<Pair<T, String>>, selected: T, onPic
 }
 
 /** Spec 3.8: a line's sub row, "2 x 1 h 30 min, Electrical" (web: card.lineSub). */
-fun lineSubText(line: Line): String =
-    S("card.lineSub", "qty" to com.midknightltd.signedfirst.logic.fmtQty(line.qtyMilli, line.unit), "hours" to (line.minutes?.let { com.midknightltd.signedfirst.logic.fmtHours(it) } ?: "?"), "trade" to tradeWord(line.trade))
+fun lineSubText(line: Line): String {
+    val hours = line.minutes?.let { com.midknightltd.signedfirst.logic.fmtHours(it) } ?: "?"
+    val trade = tradeWord(line.trade)
+    if (line.qtyMilli == 0L) return "$hours, $trade"
+    return S("card.lineSub", "qty" to com.midknightltd.signedfirst.logic.fmtQty(line.qtyMilli, line.unit), "hours" to hours, "trade" to trade)
+}
 
 /** Spec 3.8: one material's sub row, "Pot light fixture x 2, client supplies" or "Wire x 3 m, $4.00". */
 fun materialText(m: Material, cur: String, unknownPrice: String = "?"): String {
@@ -788,6 +794,7 @@ fun materialText(m: Material, cur: String, unknownPrice: String = "?"): String {
 
 /** Spec 3.8: a needs code in words ("hours" is "Add hours"); web's needLabel. */
 fun needWords(need: String): String = when (need) {
+    "qty" -> S("line.qty")
     "hours" -> S("card.needs.hours")
     "trade" -> S("card.needs.trade")
     "credit" -> S("card.needs.credit")

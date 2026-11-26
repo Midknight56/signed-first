@@ -3,7 +3,7 @@ import hoursWords from '../../../shared/rules/hours-words.json';
 import stopwords from '../../../shared/rules/stopwords.json';
 import { plainAnswer } from '../../kit/plainAnswer';
 
-const TIME_WORDS = new Set(timeOnly.timeWords);
+export const TIME_WORDS = new Set(timeOnly.timeWords);
 export const TIME_FILLER = new Set([...timeOnly.fillerWords, ...Object.keys(hoursWords.numberWords), ...stopwords]);
 
 export function isTimeOnly(work: string): boolean {

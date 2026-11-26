@@ -1,0 +1,306 @@
+{
+  "scope": [
+    {
+      "id": "scope_draft-01",
+      "input": "swap two outlets + move one light swtch. Adds two days.",
+      "raw": "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"swap two outlets\",\n      \"source\": \"swap two outlets\",\n      \"trade\": \"electrical\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    },\n    {\n      \"work\": \"move one light swtch\",\n      \"source\": \"move one light swtch\",\n      \"trade\": \"electrical\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    },\n    {\n      \"work\": \"adds two days\",\n      \"source\": \"Adds two days.\",\n      \"trade\": \"labor\",\n      \"qty\": 2,\n      \"unit\": \"days\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```",
+      "check": {
+        "work": [
+          "swap two outlets",
+          "move one light swtch"
+        ],
+        "qty": [
+          0,
+          1000
+        ],
+        "credit": [
+          false,
+          false
+        ],
+        "days": 2,
+        "dropped": [],
+        "left": [
+          "adds two days"
+        ]
+      }
+    },
+    {
+      "id": "scope_draft-02",
+      "input": "2.5 metres of baseboard to replace, plus patch 3 square metres of drywall",
+      "raw": "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"baseboard to replace\",\n      \"source\": \"2.5 metres of baseboard to replace\",\n      \"trade\": \"drywall\",\n      \"qty\": 2.5,\n      \"unit\": \"m\",\n      \"credit\": false,\n      \"materials\": []\n    },\n    {\n      \"work\": \"patch drywall\",\n      \"source\": \"patch 3 square metres of drywall\",\n      \"trade\": \"drywall\",\n      \"qty\": 3,\n      \"unit\": \"m2\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```",
+      "check": {
+        "work": [
+          "baseboard to replace",
+          "patch drywall"
+        ],
+        "qty": [
+          2500,
+          3000
+        ],
+        "credit": [
+          false,
+          false
+        ],
+        "days": 0,
+        "dropped": [],
+        "left": []
+      }
+    },
+    {
+      "id": "scope_draft-03",
+      "input": "Don't install the second grab bar; give credit for one. Refit the towel rail instead.",
+      "raw": "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Refit the towel rail\",\n      \"source\": \"Refit the towel rail instead.\",\n      \"trade\": \"plumbing\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": true,\n      \"materials\": []\n    },\n    {\n      \"work\": \"Don't install the second grab bar\",\n      \"source\": \"Don't install the second grab bar; give credit for one.\",\n      \"trade\": \"electrical\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": true,\n      \"materials\": []\n    }\n  ]\n}\n```",
+      "check": {
+        "work": [
+          "Refit the towel rail",
+          "Don't install the second grab bar"
+        ],
+        "qty": [
+          1000,
+          1000
+        ],
+        "credit": [
+          false,
+          true
+        ],
+        "days": 0,
+        "dropped": [],
+        "left": []
+      }
+    },
+    {
+      "id": "scope_draft-04",
+      "input": "Fit 4 cabinet pulls; owner supplies 4 brass pulls. No price from me.",
+      "raw": "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Fit 4 cabinet pulls\",\n      \"source\": \"Fit 4 cabinet pulls; owner supplies 4 brass pulls. No price from me.\",\n      \"trade\": \"carpentry\",\n      \"qty\": 4,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": [\n        {\n          \"name\": \"brass pulls\",\n          \"qty\": 4,\n          \"unit\": \"each\",\n          \"clientSupplies\": true\n        }\n      ]\n    }\n  ]\n}\n```",
+      "check": {
+        "work": [
+          "Fit 4 cabinet pulls"
+        ],
+        "qty": [
+          4000
+        ],
+        "credit": [
+          false
+        ],
+        "days": 0,
+        "dropped": [],
+        "left": []
+      }
+    },
+    {
+      "id": "scope_draft-05",
+      "input": "Painted price is wrong: $1,250 then 1250. Work is replace one cracked floor tile only.",
+      "raw": "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"replace one cracked floor tile\",\n      \"source\": \"Painted price is wrong: $1,250 then 1250. Work is replace one cracked floor tile only.\",\n      \"trade\": \"flooring\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": true,\n      \"materials\": []\n    }\n  ]\n}\n```",
+      "check": {
+        "work": [
+          "replace one cracked floor tile"
+        ],
+        "qty": [
+          1000
+        ],
+        "credit": [
+          false
+        ],
+        "days": 0,
+        "dropped": [],
+        "left": []
+      }
+    },
+    {
+      "id": "scope_draft-06",
+      "input": "Install trim in hall, 1 1/2 hours labour total. 3 more days.",
+      "raw": "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Install trim in hall\",\n      \"source\": \"Install trim in hall, 1 1/2 hours labour total. 3 more days.\",\n      \"trade\": \"carpentry\",\n      \"qty\": 1,\n      \"unit\": \"hour\",\n      \"credit\": false,\n      \"materials\": []\n    },\n    {\n      \"work\": \"3 more days\",\n      \"source\": \"Install trim in hall, 1 1/2 hours labour total. 3 more days.\",\n      \"trade\": \"carpentry\",\n      \"qty\": 3,\n      \"unit\": \"day\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```",
+      "check": {
+        "work": [
+          "Install trim in hall"
+        ],
+        "qty": [
+          1000
+        ],
+        "credit": [
+          false
+        ],
+        "minutes": 90,
+        "days": 3,
+        "dropped": [],
+        "left": [
+          "3 more days"
+        ]
+      }
+    },
+    {
+      "id": "scope_draft-07",
+      "input": "Fix kitchen sink leak pls\nalso add one outlet behind fridge\nnot the lights",
+      "raw": "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Fix kitchen sink leak\",\n      \"source\": \"Fix kitchen sink leak pls\",\n      \"trade\": \"plumbing\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    },\n    {\n      \"work\": \"add one outlet behind fridge\",\n      \"source\": \"also add one outlet behind fridge\",\n      \"trade\": \"electrical\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```",
+      "check": {
+        "work": [
+          "Fix kitchen sink leak",
+          "add one outlet behind fridge"
+        ],
+        "qty": [
+          1000,
+          1000
+        ],
+        "credit": [
+          false,
+          false
+        ],
+        "days": 0,
+        "dropped": [],
+        "left": []
+      }
+    },
+    {
+      "id": "scope_draft-08",
+      "input": "Build a shelf by Oct 1; finish windows Oct 31, 2026. The dates are targets, no extra days.",
+      "raw": "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Build a shelf\",\n      \"source\": \"Build a shelf by Oct 1\",\n      \"trade\": \"carpentry\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    },\n    {\n      \"work\": \"finish windows\",\n      \"source\": \"finish windows Oct 31, 2026\",\n      \"trade\": \"exterior\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```",
+      "check": {
+        "work": [
+          "Build a shelf",
+          "finish windows"
+        ],
+        "qty": [
+          1000,
+          1000
+        ],
+        "credit": [
+          false,
+          false
+        ],
+        "days": 0,
+        "dropped": [],
+        "left": []
+      }
+    },
+    {
+      "id": "scope_draft-09",
+      "input": "add a vent;\nbaseboards, take out 6 metres (credit)",
+      "raw": "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"add a vent\",\n      \"source\": \"add a vent;\",\n      \"trade\": \"hvac\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    },\n    {\n      \"work\": \"baseboards, take out 6 metres\",\n      \"source\": \"baseboards, take out 6 metres (credit)\",\n      \"trade\": \"carpentry\",\n      \"qty\": 6,\n      \"unit\": \"m\",\n      \"credit\": true,\n      \"materials\": []\n    }\n  ]\n}\n```",
+      "check": {
+        "work": [
+          "add a vent",
+          "baseboards, take out 6 metres"
+        ],
+        "qty": [
+          1000,
+          6000
+        ],
+        "credit": [
+          false,
+          true
+        ],
+        "days": 0,
+        "dropped": [],
+        "left": []
+      }
+    },
+    {
+      "id": "scope_draft-10",
+      "input": "Client supplies two packs of screws. Add two days.",
+      "raw": "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Add two days\",\n      \"source\": \"Add two days.\",\n      \"trade\": \"demolition\",\n      \"qty\": 2,\n      \"unit\": \"days\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```",
+      "check": {
+        "work": [],
+        "qty": [],
+        "credit": [],
+        "days": 0,
+        "dropped": [],
+        "left": [
+          "Add two days"
+        ]
+      }
+    }
+  ],
+  "note": [
+    {
+      "id": "client_summary-01",
+      "input": "swap tap / patch wall",
+      "raw": "We will swap tap and patch wall.",
+      "works": [
+        "swap tap",
+        "patch wall"
+      ],
+      "check": "We will swap tap and patch wall."
+    },
+    {
+      "id": "client_summary-02",
+      "input": "rplce skirting in hall",
+      "raw": "We will replace skirting in hall and replace skirting in hall.",
+      "works": [
+        "rplce skirting in hall"
+      ],
+      "check": null
+    },
+    {
+      "id": "client_summary-03",
+      "input": "Fit brass pulls; owner supplies pulls",
+      "raw": "We will fit brass pulls and owner supplies pulls.",
+      "works": [
+        "Fit brass pulls; owner supplies pulls"
+      ],
+      "check": null
+    },
+    {
+      "id": "client_summary-04",
+      "input": "Install 2 outlets $125 each",
+      "raw": "We will install outlets and install outlets.",
+      "works": [
+        "Install 2 outlets $125 each"
+      ],
+      "check": null
+    },
+    {
+      "id": "client_summary-05",
+      "input": "finish floor\npatch plaster",
+      "raw": "We will finish floor and patch plaster.",
+      "works": [
+        "finish floor\npatch plaster"
+      ],
+      "check": "We will finish floor and patch plaster."
+    },
+    {
+      "id": "client_summary-06",
+      "input": "Remove old fan, NOT the vent",
+      "raw": "We will remove old fan and remove vent.",
+      "works": [
+        "Remove old fan, NOT the vent"
+      ],
+      "check": null
+    },
+    {
+      "id": "client_summary-07",
+      "input": "Re-fit backsplash (Oct 31, 2026)",
+      "raw": "We will re-fit backsplash and",
+      "works": [
+        "Re-fit backsplash (Oct 31, 2026)"
+      ],
+      "check": null
+    },
+    {
+      "id": "client_summary-08",
+      "input": "C0ver dent on stair riser",
+      "raw": "We will cover dent on stair riser and cover dent on stair riser.",
+      "works": [
+        "C0ver dent on stair riser"
+      ],
+      "check": null
+    },
+    {
+      "id": "client_summary-09",
+      "input": "Relocate sink",
+      "raw": "We will relocate sink and relocate sink.",
+      "works": [
+        "Relocate sink"
+      ],
+      "check": null
+    },
+    {
+      "id": "client_summary-10",
+      "input": "$1,250 / +/- 2 d; details TBD",
+      "raw": "We will do $1,250 and details TBD.",
+      "works": [
+        "$1,250 / +/- 2 d; details TBD"
+      ],
+      "check": null
+    }
+  ]
+}

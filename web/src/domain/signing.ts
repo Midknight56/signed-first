@@ -3,6 +3,7 @@ import { daysPhrase, fmtMoney, materialName } from './format';
 import { add } from './numbers';
 import { bundledCents, materialCents } from './pricing';
 import type { Currency, Line } from './types';
+import strings from '../../../shared/strings/en.json';
 
 export interface Stroke {
   p: number[];
@@ -153,6 +154,8 @@ export interface GateFacts {
 export function signBlocker(o: GateFacts): string | null {
   if (o.lines.length === 0) return 'Add a line.';
   const find = (test: (l: GateFacts['lines'][number]) => boolean) => o.lines.findIndex(test) + 1;
+  const quantity = find((l) => l.needs.includes('qty'));
+  if (quantity) return strings['block.qty'].replace('{n}', String(quantity));
   const hours = find((l) => l.needs.includes('hours') && !(typeof l.minutes === 'number' && l.minutes > 6000));
   if (hours) return `Add hours on line ${hours}.`;
   if (find((l) => l.needs.includes('hours'))) return 'Hours must be 100 or less.';

@@ -1,6 +1,11 @@
 {
   "explicitCredit": "(?:\\(\\s*credit\\s*\\)|\\bcredit\\s*(?::|\\bfor\\b)|\\b(?:give|apply|issue|allow|deduct|take|as)\\s+(?:a\\s+|the\\s+)?credit\\b(?!\\s+card\\b))",
   "negatedCredit": "\\b(?:no|not|without)\\s+(?:a\\s+)?credit\\b|\\b(?:do not|don['’]t|never)\\s+(?:give|apply|issue|allow|deduct|take)\\s+(?:a\\s+|the\\s+)?credit\\b",
+  "negation": "(?<![\\p{L}\\p{M}\\p{N}])(?:do[\\s\\p{Z}]+not|don['’]t|not|no|except)(?![\\p{L}\\p{M}\\p{N}])",
+  "scopeExclusion": "^[\\s\\p{Z}]*(?:not|except|no(?![\\s\\p{Z}]+(?:price|cost|charge|credit|time|days?|extra[\\s\\p{Z}]+days?)\\b))\\b",
+  "scopeCountStops": ["and", "or", "plus", "then", "with", "using", "for", "from", "in", "into", "at", "on", "by", "to", "of", "behind", "beside", "under", "over", "above", "below", "near", "around", "between", "inside", "outside", "through", "next", "up", "down", "back", "away", "after", "before", "again", "instead", "please", "only"],
+  "scopeCountNonItems": ["m", "m2", "mm", "cm", "ft", "sq", "metre", "meter", "millimetre", "millimeter", "centimetre", "centimeter", "inch", "foot", "feet", "yard", "x", "point", "second", "sec", "month", "year", "dollar", "cent", "pound", "penny", "pence", "euro", "percent", "cad", "usd", "gbp", "eur"],
+  "scopeCountDateWords": ["jan", "january", "feb", "february", "mar", "march", "apr", "april", "may", "jun", "june", "jul", "july", "aug", "august", "sep", "sept", "september", "oct", "october", "nov", "november", "dec", "december"],
   "notice": "\\b(?:notice|notif(?:y|ies|ication)|tells?|informs?)\\b",
   "writtenOrder": "\\b(?:in writing|written (?:change|variation|order))\\b",
   "required": "\\b(?:must|shall|is required to|will)\\s+(?:be\\s+)?(?:show(?:n)?|state[d]?|list(?:ed)?|record(?:ed)?|include[d]?|give[n]?|in\\s+the|set out)\\b",

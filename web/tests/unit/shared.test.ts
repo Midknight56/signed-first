@@ -61,6 +61,7 @@ describe('shared folder', () => {
     expect(lineCheck(withMaterial), JSON.stringify(lineCheck.errors)).toBe(true);
     expect(lineCheck({ ...withMaterial, materials: [{ ...material, clientSupplies: false }] })).toBe(false);
     expect(lineCheck({ ...withMaterial, qtyMilli: 0 })).toBe(false);
+    expect(lineCheck({ ...withMaterial, qtyMilli: 0, needs: ['qty', 'hours'] })).toBe(true);
   });
 });
 

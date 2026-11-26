@@ -33,7 +33,7 @@ class DraftProofTest {
         assertFalse("hvac" in setup.trades, "a trade with no rate is not offered")
     }
 
-    @Test fun eachRecordedAnswerPassesTheAppsCheckAndKeepsTheExpectedLines() = runTest {
+    @Test fun recordedAnswersKeepTheExpectedLinesOrLeaveOutWorkThatDropsNo() = runTest {
         val sent = mutableListOf<String>()
         val results = DraftProof.run(asks, setup, "DEVICE", "Your last answer broke this rule: {rule}. Follow every rule.", { p, _ ->
             sent += p
@@ -44,7 +44,13 @@ class DraftProofTest {
         results.forEach { r ->
             assertTrue(r.checkPass, "${r.id} passes the check")
             assertFalse(r.retried, r.id)
-            assertTrue(r.itemsMatch, "${r.id} keeps the expected lines: ${r.linesKept} of ${r.linesExpected}")
+            if (r.id == "E6" || r.id == "E8") {
+                assertFalse(r.itemsMatch, r.id)
+                assertEquals(1, r.linesDropped, r.id)
+                assertEquals(r.linesExpected - 1, r.linesKept, r.id)
+            } else {
+                assertTrue(r.itemsMatch, "${r.id} keeps the expected lines: ${r.linesKept} of ${r.linesExpected}")
+            }
         }
         assertEquals(0, results.single { it.id == "E3" }.linesKept, "E3 finds nothing")
         val csv = DraftProof.csv(results).lines()

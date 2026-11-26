@@ -76,6 +76,7 @@ fun milliText(qtyMilli: Long): String {
 }
 
 fun fmtQty(qtyMilli: Long, unit: String): String {
+    if (qtyMilli == 0L) return ""
     val n = milliText(qtyMilli)
     val label = UNIT_LABEL[unit] ?: unit
     return if (label.isNotEmpty()) "$n $label" else n

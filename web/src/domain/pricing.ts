@@ -5,7 +5,7 @@ export const MAX_LINE_MINUTES = 6000;
 
 /** Needs flags set outside pricing; pricing keeps them as they are. */
 const KEPT_NEEDS = new Set(['credit']);
-const NEED_ORDER = ['hours', 'trade', 'credit', 'confirm'];
+const NEED_ORDER = ['qty', 'hours', 'trade', 'credit', 'confirm'];
 
 export function ratesFromBusiness(b: {
   currency: Currency;
@@ -51,6 +51,7 @@ export function materialCents(m: Material): number | null {
 
 export function priceLine(line: Line, rates: Rates, unconfirmed: ReadonlySet<string>): PricedLine {
   const needs: string[] = (line.needs ?? []).filter((n) => KEPT_NEEDS.has(n));
+  if (line.qtyMilli === 0) needs.push('qty');
   const sign = line.credit ? -1 : 1;
   const rate = rates.tradeRates[line.trade] ?? 0;
 

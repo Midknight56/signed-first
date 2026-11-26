@@ -1,6 +1,21 @@
 {
   "scope": [
     {
+      "id": "scope exclusions stay with their work",
+      "input": "Remove fan, not the vent. No tile work. Don’t paint the hall. Don't seal the floor. Do not drill the rails. Clean all doors except the back door.",
+      "raw": "{\"lines\":[{\"work\":\"Remove fan and vent\",\"source\":\"Remove fan, not the vent\",\"trade\":\"hvac\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]},{\"work\":\"Tile work\",\"source\":\"No tile work\",\"trade\":\"flooring\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]},{\"work\":\"Paint the hall\",\"source\":\"Don’t paint the hall\",\"trade\":\"drywall\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]},{\"work\":\"Seal the floor\",\"source\":\"Don't seal the floor\",\"trade\":\"flooring\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]},{\"work\":\"Drill the rails\",\"source\":\"Do not drill the rails\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]},{\"work\":\"Clean all doors\",\"source\":\"Clean all doors except the back door\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]}]}",
+      "check": {
+        "work": [],
+        "dropped": ["Remove fan and vent", "Tile work", "Paint the hall", "Seal the floor", "Drill the rails", "Clean all doors"]
+      }
+    },
+    {
+      "id": "dimensions time dates prices and references keep their quantities",
+      "input": "Fit two by four timber. Replace two wide windows in two days. Fit rails by October two. Fit three hooks for two dollars. Move one behind the fridge. Fit twenty two extra outlets.",
+      "raw": "{\"lines\":[{\"work\":\"Fit two by four timber\",\"source\":\"Fit two by four timber\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]},{\"work\":\"Replace windows\",\"source\":\"Replace two wide windows in two days\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]},{\"work\":\"Fit rails\",\"source\":\"Fit rails by October two\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]},{\"work\":\"Fit three hooks for two dollars\",\"source\":\"Fit three hooks for two dollars\",\"trade\":\"carpentry\",\"qty\":3,\"unit\":\"each\",\"credit\":false,\"materials\":[]},{\"work\":\"Move one behind the fridge\",\"source\":\"Move one behind the fridge\",\"trade\":\"carpentry\",\"qty\":3,\"unit\":\"each\",\"credit\":false,\"materials\":[]},{\"work\":\"Fit outlets\",\"source\":\"Fit twenty two extra outlets\",\"trade\":\"electrical\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]}]}",
+      "check": { "qty": [1000, 0, 1000, 3000, 3000, 0], "days": 2 }
+    },
+    {
       "id": "scope_draft-10",
       "input": "Client supplies two packs of screws. Add two days.",
       "raw": "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Add two days\",\n      \"source\": \"Add two days.\",\n      \"trade\": \"n/a\",\n      \"qty\": 2,\n      \"unit\": \"days\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```",
@@ -62,10 +77,8 @@
         ]
       },
       "check": {
-        "credit": [
-          true,
-          false
-        ]
+        "credit": [false],
+        "dropped": ["Credit for second grab bar"]
       }
     },
     {
@@ -144,7 +157,7 @@
     {
       "id": "credit-applies-only-to-the-named-work",
       "input": "Fit rail by the door. Do not fit rail in the kitchen; give credit for one.",
-      "raw": "{\"lines\":[{\"work\":\"Fit rail by the door\",\"source\":\"Fit rail by the door. Do not fit rail in the kitchen; give credit for one.\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]},{\"work\":\"Credit for rail in the kitchen\",\"source\":\"Do not fit rail in the kitchen; give credit for one.\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]}]}",
+      "raw": "{\"lines\":[{\"work\":\"Fit rail by the door\",\"source\":\"Fit rail by the door. Do not fit rail in the kitchen; give credit for one.\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]},{\"work\":\"Do not fit rail in the kitchen\",\"source\":\"Do not fit rail in the kitchen; give credit for one.\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]}]}",
       "check": {
         "credit": [
           false,
@@ -380,6 +393,16 @@
     }
   ],
   "note": [
+    { "id": "summary keeps not", "input": "Remove old fan, not the vent", "works": ["Remove old fan, not the vent"], "raw": "We will remove old fan, not the vent.", "check": "We will remove old fan, not the vent." },
+    { "id": "summary drops no", "input": "Fit rails, no drilling", "works": ["Fit rails, no drilling"], "raw": "We will fit rails and drilling.", "check": null },
+    { "id": "summary drops do not", "input": "Do not paint the hall", "works": ["Do not paint the hall"], "raw": "We will paint the hall.", "check": null },
+    { "id": "summary drops straight apostrophe", "input": "Don't paint the hall", "works": ["Don't paint the hall"], "raw": "We will paint the hall.", "check": null },
+    { "id": "summary drops curly apostrophe", "input": "Don’t paint the hall", "works": ["Don’t paint the hall"], "raw": "We will paint the hall.", "check": null },
+    { "id": "summary drops except", "input": "Clean all doors except the back door", "works": ["Clean all doors except the back door"], "raw": "We will clean all doors.", "check": null },
+    { "id": "summary ends with or", "input": "Fit rail or patch wall", "works": ["Fit rail or patch wall"], "raw": "We will fit rail or.", "check": null },
+    { "id": "summary ends with comma", "input": "Fit rail", "works": ["Fit rail"], "raw": "We will fit rail,", "check": null },
+    { "id": "summary repeats with no join", "input": "Fit rail", "works": ["Fit rail"], "raw": "We will fit rail fit rail.", "check": null },
+    { "id": "summary keeps distinct places", "input": "Fit rail in hall and fit rail in kitchen", "works": ["Fit rail in hall and fit rail in kitchen"], "raw": "We will fit rail in hall and fit rail in kitchen.", "check": "We will fit rail in hall and fit rail in kitchen." },
     {
       "id": "client_summary-01",
       "input": "swap tap / patch wall",

@@ -143,26 +143,10 @@
       "id": "E6",
       "ask": "client no longer wants the closet shelf",
       "reply": "model/scope_draft/e6.json",
-      "lines": [
-        {
-          "id": "l1",
-          "work": "Closet shelf",
-          "source": "client no longer wants the closet shelf",
-          "trade": "carpentry",
-          "qtyMilli": 1000,
-          "unit": "each",
-          "credit": true,
-          "taskItemId": "t-shelf",
-          "minutes": 40,
-          "minutesFrom": "book",
-          "bundledUnitCents": 600,
-          "materials": [],
-          "needs": []
-        }
-      ],
+      "lines": [],
       "daysAdded": 0,
-      "dropped": 0,
-      "droppedLines": []
+      "dropped": 1,
+      "droppedLines": ["Closet shelf"]
     },
     {
       "id": "E7",
@@ -226,26 +210,11 @@
             }
           ],
           "needs": []
-        },
-        {
-          "id": "l2",
-          "work": "Closet shelf",
-          "source": "client no longer wants the closet shelf",
-          "trade": "carpentry",
-          "qtyMilli": 1000,
-          "unit": "each",
-          "credit": true,
-          "taskItemId": "t-shelf",
-          "minutes": 40,
-          "minutesFrom": "book",
-          "bundledUnitCents": 600,
-          "materials": [],
-          "needs": []
         }
       ],
       "daysAdded": 1,
-      "dropped": 0,
-      "droppedLines": []
+      "dropped": 1,
+      "droppedLines": ["Closet shelf"]
     },
     {
       "id": "E3",

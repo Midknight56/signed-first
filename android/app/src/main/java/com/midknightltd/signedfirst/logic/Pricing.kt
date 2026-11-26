@@ -12,7 +12,7 @@ const val MAX_LINE_MINUTES = 6000L
 
 /** Needs flags set outside pricing; pricing keeps them as they are. */
 private val KEPT_NEEDS = setOf("credit")
-private val NEED_ORDER = listOf("hours", "trade", "credit", "confirm")
+private val NEED_ORDER = listOf("qty", "hours", "trade", "credit", "confirm")
 
 @Serializable
 data class PricedLine(
@@ -72,6 +72,7 @@ fun materialCents(material: Material): Long? {
 
 fun priceLine(line: Line, rates: Rates, unconfirmed: Set<String> = emptySet()): PricedLine {
     val needs = line.needs.filter { it in KEPT_NEEDS }.toMutableList()
+    if (line.qtyMilli == 0L) needs.add("qty")
     val sign = if (line.credit) -1L else 1L
     val rate = rates.tradeRates[line.trade] ?: 0L
 

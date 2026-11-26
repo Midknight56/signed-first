@@ -183,6 +183,8 @@ data class SignBlock(val key: String, val line: Int = 0)
 fun signBlockFor(o: GateFacts): SignBlock? {
     if (o.lines.isEmpty()) return SignBlock("block.addLine")
     fun find(test: (GateLine) -> Boolean) = o.lines.indexOfFirst(test) + 1
+    val quantity = find { "qty" in it.needs }
+    if (quantity > 0) return SignBlock("block.qty", quantity)
     val hours = find { "hours" in it.needs && !((it.minutes ?: 0L) > MAX_LINE_MINUTES) }
     if (hours > 0) return SignBlock("block.hours", hours)
     if (find { "hours" in it.needs } > 0) return SignBlock("block.hoursMax")

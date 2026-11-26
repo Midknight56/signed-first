@@ -191,7 +191,11 @@ export class Ai {
       this.draftInfo = { source: stored(r), lines: checked.lines.length, dropped: checked.dropped, ms: r.ms, schema: checked.failed };
       if (checked.failed) return 'failed';
       await this.leftOut(checked.dropped);
-      if (checked.lines.length === 0) return db.order(orderKey)?.draftRevision === at ? 'nothing' : 'stale';
+      if (checked.lines.length === 0) {
+        if (db.order(orderKey)?.draftRevision !== at) return 'stale';
+        await db.recordDroppedLines(orderKey, at, checked.droppedLines);
+        return 'nothing';
+      }
       if (opts.quote) checked.daysAdded = 0;
       const ok = await db.applyDraft(orderKey, at, checked, stored(r), r.modelName, this.meta(r, checked.lines.length, checked.dropped), !!opts.quote);
       if (!ok) return 'stale';
@@ -473,7 +477,10 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
         await this.writeIntro(o.orderKey);
         await this.queueReader(o.orderKey);
         // The answer was not usable, or the order moved on while it waited.
-      } else await this.endDraftWait(o.orderKey);
+      } else {
+        if (!checked.failed) await db.recordDroppedLines(o.orderKey, p.revision ?? -1, checked.droppedLines);
+        await this.endDraftWait(o.orderKey);
+      }
     }
     if (feature === 'clause_cards') {
       const c = checkClauseCards(res.text, db.clause().text);

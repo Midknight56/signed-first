@@ -53,6 +53,7 @@ export function milliText(qtyMilli: number): string {
 }
 
 export function fmtQty(qtyMilli: number, unit: Unit): string {
+  if (qtyMilli === 0) return '';
   const n = milliText(qtyMilli);
   const label = UNIT_LABEL[unit];
   return label ? `${n} ${label}` : n;

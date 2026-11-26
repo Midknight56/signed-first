@@ -503,6 +503,13 @@ export class Db {
     return this.saveOrder({ ...this.draft(orderKey), ask, askScrubbed, draftSource: source });
   }
 
+  async recordDroppedLines(orderKey: string, fromRevision: number, names: string[]): Promise<void> {
+    const o = this.order(orderKey);
+    if (o?.status === 'draft' && o.draftRevision === fromRevision && names.length) {
+      await this.saveOrder({ ...o, droppedLines: names.slice(0, 6) }, false);
+    }
+  }
+
   /** Applies a checked A1 answer, unless the draft changed since the call started (R V26). */
   async applyDraft(orderKey: string, fromRevision: number, r: ScopeResult, source: Source, model: string | null, meta?: RunMeta, append = false): Promise<boolean> {
     const o = this.draft(orderKey);

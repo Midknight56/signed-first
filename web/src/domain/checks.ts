@@ -10,7 +10,7 @@ import words from '../../../shared/rules/hours-words.json';
 import suppliesOnly from '../../../shared/rules/supplies-only.json';
 import noteWords from '../../../shared/rules/client-note-words.json';
 import repairs from '../../../shared/rules/read-repairs.json';
-import { TIME_FILLER, timeOnlyRow } from './scopeTime';
+import { TIME_FILLER, TIME_WORDS, timeOnlyRow } from './scopeTime';
 export { isTimeOnly } from './scopeTime';
 import type { Currency, Line, Material, PriceItem, Trade, Unit } from './types';
 import { plainAnswer } from '../../kit/plainAnswer';
@@ -26,6 +26,22 @@ function parse(raw: string, list?: string): unknown {
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const quoteOk = (hay: string, q: string) => normQuote(q).length >= 3 && quotePasses(hay, q);
+
+const negation = new RegExp(repairs.negation, 'giu');
+const negations = (s: string) => [...s.matchAll(negation)].map(([word]) => {
+  const lower = word.toLowerCase();
+  return lower === 'no' || lower === 'except' ? lower : 'not';
+});
+
+function dropsNegation(text: string, source: string): boolean {
+  const kept = negations(text);
+  for (const word of negations(source)) {
+    const at = kept.indexOf(word);
+    if (at < 0) return true;
+    kept.splice(at, 1);
+  }
+  return false;
+}
 
 // ---------- A1 ----------
 
@@ -83,10 +99,24 @@ const explicitCredit = new RegExp(repairs.explicitCredit, 'iu');
 const negatedCredit = new RegExp(repairs.negatedCredit, 'iu');
 const creditInstruction = /^\s*(?:(?:and|then)\s+)?(?:give|apply|issue|allow|deduct|take)\s/i;
 const creditReference = /\b(?:one|it|that)\b/i;
+const scopeClauses = /;|[.!?](?!\d)|[\r\n]+/;
+const scopeExclusion = new RegExp(repairs.scopeExclusion, 'iu');
+
+function dropsScopeNegation(work: string, source: string): boolean {
+  const names = [...thingWords(work)];
+  const parts = source.split(scopeClauses);
+  const matches = parts.filter((part) => {
+    const terms = thingWords(part);
+    return names.every((name) => terms.has(name));
+  });
+  // A broad quote can contain other work or a separate note about price.
+  const relevant = matches.length ? parts.filter((part) => matches.includes(part) || scopeExclusion.test(part)) : parts;
+  return dropsNegation(work, relevant.join('\n'));
+}
 
 function creditsWork(work: string, source: string): boolean {
   const names = thingWords(work.replace(/\bcredit\b/gi, ''));
-  const parts = source.split(/;|[.!?](?!\d)|[\r\n]+/);
+  const parts = source.split(scopeClauses);
   const matches = parts.map((part) => [...thingWords(part.replace(/\bcredit\b/gi, ''))].filter((word) => names.has(word)).length);
   const best = Math.max(...matches);
   const at = matches.indexOf(best);
@@ -133,6 +163,38 @@ function countAt(words: readonly string[], at: number): { qty: number | null; en
 
 const namesAt = (words: readonly string[], at: number, name: readonly string[]) =>
   name.every((word, i) => words[at + i] !== undefined && singular(words[at + i]!) === word);
+
+const workCountStops = new Set(repairs.scopeCountStops);
+const workCountNonItems = new Set([...repairs.scopeCountNonItems, ...TIME_WORDS].map(singular));
+const workCountDateWords = new Set(repairs.scopeCountDateWords);
+const workCountWord = /^[\p{L}\p{M}]+$/u;
+
+function scopeQuantity(work: string, source: string, qty: number): number {
+  const names = new Set(quantityTokens(work).map(singular));
+  for (const part of source.split(/[,;!?+\r\n]|(?<!\d)\.|\.(?!\d)/)) {
+    const terms = quantityTokens(part);
+    let separate = false;
+    for (let i = 0; i < terms.length; i++) {
+      const term = terms[i]!;
+      if (['and', 'or', 'plus', 'then'].includes(term)) separate = false;
+      else if (['with', 'using'].includes(term) || supplyVerbs.has(term)) separate = true;
+      if (separate || !MATERIAL_NUMBERS.has(term)) continue;
+      const { qty: count, end } = countAt(terms, i);
+      const before = terms[i - 1] ?? '';
+      const prefix = terms.slice(0, i).filter((word) => word !== '-');
+      const followsDimension = ['by', 'x', '×'].includes(prefix.at(-1) ?? '') && countAt(prefix, prefix.length - 2).qty !== null;
+      i = end - 1;
+      if (count === qty || followsDimension || workCountDateWords.has(before) || /^[$£€]$/u.test(before)) continue;
+      const item: string[] = [];
+      for (const word of terms.slice(end)) {
+        if (workCountStops.has(word) || !workCountWord.test(word)) break;
+        item.push(singular(word));
+      }
+      if (!item.some((word) => workCountNonItems.has(word)) && item.some((word) => names.has(word))) return 0;
+    }
+  }
+  return qty;
+}
 
 function materialQuantity(ask: string, line: RawLine, names: readonly string[], modelQty: number): number {
   const candidates = names.map((name) => quantityTokens(name).map(singular)).filter((name) => name.length > 0);
@@ -230,7 +292,7 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
     // The model's own words come in as plain text (a phone model writes markdown); the client's quoted words stay.
     const row = given as RawLine;
     const item: RawLine = { ...row, work: plain(row.work), materials: row.materials.map((m) => ({ ...m, name: plain(m.name) })) };
-    if (!quoteOk(ctx.askScrubbed, item.source)) {
+    if (!quoteOk(ctx.askScrubbed, item.source) || dropsScopeNegation(item.work, item.source)) {
       dropped++;
       droppedLines.push(item.work);
       continue;
@@ -242,13 +304,14 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
       dropped++;
       continue;
     }
-    const qtyMilli = parseQtyMilli(item.qty);
+    const proposedQty = parseQtyMilli(item.qty);
     const materials = item.materials.map((m) => buildMaterial(m, item, ctx));
-    if (qtyMilli === null || materials.some((m) => m === null)) {
+    if (proposedQty === null || materials.some((m) => m === null)) {
       dropped++;
       droppedLines.push(item.work);
       continue;
     }
+    const qtyMilli = scopeQuantity(item.work, item.source, proposedQty);
     const line: Line = {
       id: `l${lines.length + 1}`,
       work: item.work,
@@ -260,7 +323,7 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
         (item.credit && !negatedCredit.test(item.source) && hasCreditPhrase(item.source)),
       bundledUnitCents: 0,
       materials: materials as Material[],
-      needs: [],
+      needs: qtyMilli === 0 ? ['qty'] : [],
     };
     if (item.credit && !line.credit) line.needs.push('credit');
     const task = matchItem(item.work, ctx.book, { kind: 'task', trade: item.trade, unit: item.unit, currency: ctx.currency }).item;
@@ -272,7 +335,7 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
     if (stated.kind === 'stated') {
       line.minutes = stated.minutes;
       line.minutesFrom = 'stated';
-    } else if (stated.kind === 'none' && task?.minutesPerUnit !== undefined) {
+    } else if (qtyMilli > 0 && stated.kind === 'none' && task?.minutesPerUnit !== undefined) {
       line.minutes = roundHalfAway(mul(task.minutesPerUnit, qtyMilli), 1000);
       line.minutesFrom = 'book';
     }
@@ -522,10 +585,30 @@ function joinIntroWorks(text: string, work: readonly string[][]): string {
   return text;
 }
 
+function repeatsIntroWork(text: string): boolean {
+  const seen = new Set<string>();
+  for (const part of text.replace(/^we\s+will\s+/iu, '').split(/[,;]|\b(?:and|or|then)\b/iu)) {
+    const words = introWords(part).filter((word) => !['a', 'an', 'the'].includes(word))
+      .map((word) => noteInstall.has(word) ? 'install' : stem(word));
+    if (!words.length) continue;
+    const key = words.join(' ');
+    if (seen.has(key)) return true;
+    seen.add(key);
+    for (let size = 2; size * 2 <= words.length; size++) {
+      for (let at = 0; at + size * 2 <= words.length; at++) {
+        if (words.slice(at, at + size).every((word, i) => word === words[at + size + i])) return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function checkIntro(raw: string, works: readonly string[]): { ok: boolean; text: string } {
   const workParts = works.flatMap((work) => work.split(/\s+\/\s+|\r?\n/u)).map(introWords);
   const text = joinIntroWorks(plain(raw.trim()), workParts);
-  if (!introOk(text) || /[.!?]/.test(text.replace(/[.!?]$/, ''))) return { ok: false, text };
+  const sentence = text.replace(/[.!?]$/, '').trimEnd();
+  if (!introOk(text) || /[.!?]/.test(sentence) || /(?:,|\b(?:and|or))$/iu.test(sentence) ||
+      dropsNegation(text, works.join('\n')) || repeatsIntroWork(sentence)) return { ok: false, text };
   const words = introWords(text);
   const work = new Set(workParts.flat().map(stem));
   const installation = [...noteInstall].some((word) => work.has(word));

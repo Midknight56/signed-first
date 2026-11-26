@@ -35,6 +35,7 @@ export interface Line {
   work: string;
   source: string;
   trade: Trade;
+  /** Zero means the quantity is blank and needs to be entered. */
   qtyMilli: number;
   unit: Unit;
   credit: boolean;

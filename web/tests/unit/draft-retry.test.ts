@@ -17,14 +17,14 @@ async function offlineWorld(answers: Array<object | string>, ask = ASK) {
   const { Ai } = await import('../../src/app/ai');
   const w = await makeWorld();
   const prompts: string[] = [];
-  const queue = answers.map((a) => JSON.stringify(a));
+  const queue = [...answers];
   const answer = async (input: { prompt: string }) => {
     prompts.push(input.prompt);
     const next = queue.shift() ?? '{"lines":[]}';
     // Chrome's model running past its output budget (seen on the device proof, 18 Nov).
-    if (next === '"SLOW"') { const e = new Error('no answer'); e.name = 'TimeoutError'; throw e; }
-    if (next === '"RUNAWAY"') { const e = new Error('The response exceeded output limits and was truncated.'); e.name = 'QuotaExceededError'; throw e; }
-    return { text: next, source: 'device' as const };
+    if (next === 'SLOW') { const e = new Error('no answer'); e.name = 'TimeoutError'; throw e; }
+    if (next === 'RUNAWAY') { const e = new Error('The response exceeded output limits and was truncated.'); e.name = 'QuotaExceededError'; throw e; }
+    return { text: typeof next === 'string' ? next : JSON.stringify(next), source: 'device' as const };
   };
   (w.backend as unknown as { model: unknown }).model = () => ({ generate: answer, stream: async (input: { prompt: string }, onChunk: (t: string) => void) => { const r = await answer(input); onChunk(r.text); return r; } });
   const ai = new Ai(w, { askAdult: async () => true, preview: async () => ({ decision: 'cancel' }) });
@@ -32,8 +32,43 @@ async function offlineWorld(answers: Array<object | string>, ask = ASK) {
   return { w, ai, o, prompts };
 }
 
+const phone = loadShared<{
+  scope: { id: string; input: string; raw: string }[];
+  note: { id: string; raw: string; works: string[]; check: string | null }[];
+}>('fixtures/client-scope-phone-replies.json');
+
+it.each(phone.note)('shows the checked summary for $id', async ({ raw, works, check }) => {
+  const { w, ai, o } = await offlineWorld([raw]);
+  for (const work of works) await w.db.addLine(o.orderKey, { work, trade: 'carpentry', qtyMilli: 1000, unit: 'each', credit: false });
+  await ai.writeIntro(o.orderKey);
+  expect(w.db.order(o.orderKey)!.note).toMatchObject({
+    intro: check ?? 'The work below is the agreed change.',
+    introSource: check === null ? 'APP' : 'ON_DEVICE',
+  });
+});
+
+it('saves a blank outlet count and clears the request after entry', async () => {
+  const row = phone.scope.find(({ id }) => id === 'scope_draft-01')!;
+  const { w, ai, o } = await offlineWorld([row.raw], row.input);
+  expect(await ai.draft(o.orderKey)).toBe('applied');
+  const order = w.db.order(o.orderKey)!;
+  const outlets = order.lines[0]!;
+  expect(order.lines.map(({ qtyMilli }) => qtyMilli)).toEqual([0, 1000]);
+  expect(outlets.needs[0]).toBe('qty');
+  expect(order.totals.complete).toBe(false);
+  await w.db.updateLine(o.orderKey, { ...outlets, qtyMilli: 2000 });
+  expect(w.db.order(o.orderKey)!.lines[0]).toMatchObject({ qtyMilli: 2000, needs: ['hours'] });
+});
+
+it('names the only refused scope line', async () => {
+  const source = 'Remove old fan, not the vent';
+  const reply = { lines: [{ ...GOOD, work: 'Remove old fan and vent', source, materials: [] }] };
+  const { w, ai, o } = await offlineWorld([reply], source);
+  expect(await ai.draft(o.orderKey)).toBe('nothing');
+  expect(w.db.order(o.orderKey)!.droppedLines).toEqual(['Remove old fan and vent']);
+});
+
 it('a scope reply with only time does not replace work already on the draft', async () => {
-  const phone = loadShared<{ scope: { id: string; input: string; raw: string }[] }>('fixtures/scope-clause-intro-phone-sweep.json');
   const row = phone.scope.find(({ id }) => id === 'scope_draft-10')!;
   const { w, ai, o, prompts } = await offlineWorld([answerJson(row.raw) as object], row.input);
   await w.db.addLine(o.orderKey, { work: 'Fit a shelf', trade: 'carpentry', qtyMilli: 1000, unit: 'each', credit: false });

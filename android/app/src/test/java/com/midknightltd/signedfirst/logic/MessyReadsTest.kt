@@ -14,9 +14,15 @@ class MessyReadsTest(@Suppress("UNUSED_PARAMETER") id: String, private val group
         @Parameterized.Parameters(name = "{0}")
         fun rows(): List<Array<Any>> {
             TestShared.install()
-            val fixture = TestShared.fixture("scope-clause-intro-phone-sweep.json")
-            return fixture.keys.flatMap { group ->
-                TestShared.cases(fixture, group).map { row -> arrayOf<Any>(row.getValue("id").jsonPrimitive.content, group, row) }
+            val files = listOf("client-scope-phone-replies.json", "scope-clause-intro-phone-sweep.json")
+            return files.flatMapIndexed { index, file ->
+                val fixture = TestShared.fixture(file)
+                fixture.keys.flatMap { group ->
+                    TestShared.cases(fixture, group).map { row ->
+                        val id = row.getValue("id").jsonPrimitive.content
+                        arrayOf<Any>(if (index == 0) id else "earlier $id", group, row)
+                    }
+                }
             }
         }
     }
@@ -40,9 +46,11 @@ class MessyReadsTest(@Suppress("UNUSED_PARAMETER") id: String, private val group
         assertEquals(check["failed"]?.jsonPrimitive?.boolean ?: false, result.failed)
         check["credit"]?.jsonArray?.let { assertEquals(it.map { entry -> entry.jsonPrimitive.boolean }, result.lines.map { line -> line.credit }) }
         check["work"]?.jsonArray?.let { assertEquals(it.map { entry -> entry.jsonPrimitive.content }, result.lines.map { line -> line.work }) }
-        check["days"]?.jsonPrimitive?.long?.let { assertEquals(it, result.daysAdded) }
+        check["qty"]?.jsonArray?.let { assertEquals(it.map { entry -> entry.jsonPrimitive.long }, result.lines.map { line -> line.qtyMilli }) }
+        if (result.lines.isNotEmpty()) check["days"]?.jsonPrimitive?.long?.let { assertEquals(it, result.daysAdded) }
         check["minutes"]?.jsonPrimitive?.long?.let { assertEquals(it, result.lines.firstOrNull()?.minutes) }
         check["left"]?.jsonArray?.let { assertEquals(it.map { entry -> entry.jsonPrimitive.content }, result.leftOut.map { row -> row.work }) }
+        check["dropped"]?.jsonArray?.let { assertEquals(it.map { entry -> entry.jsonPrimitive.content }, result.droppedLines) }
     }
 
     private fun clause(input: String, raw: String, check: JsonObject) {

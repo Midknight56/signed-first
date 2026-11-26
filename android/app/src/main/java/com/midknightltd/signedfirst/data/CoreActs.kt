@@ -684,7 +684,8 @@ fun draftLimits(lines: List<Line>, days: Long): List<String> {
     if (lines.size > 12) out.add("A change can have 12 lines at most.")
     if (days < 0L || days > 60L) out.add("Days must be 60 or less.")
     for ((i, l) in lines.withIndex()) {
-        if (l.qtyMilli < 1L || l.qtyMilli > 9_999_000L) out.add("How many must be above 0 on line ${i + 1}.")
+        val minimum = if ("qty" in l.needs) 0L else 1L
+        if (l.qtyMilli !in minimum..9_999_000L) out.add("How many must be above 0 on line ${i + 1}.")
         val m = l.minutes
         if (m != null && (m < 0L || m > MAX_LINE_MINUTES)) out.add("Hours must be 100 or less.")
         if (l.bundledUnitCents < 0L || l.bundledUnitCents > 9_999_999L) out.add("The price cannot be below 0.")
@@ -768,6 +769,7 @@ sealed interface SignFix {
 fun Core.signFix(o: OrderRecord): SignFix? {
     if (o.status != "draft" || workspace.value.jobs[o.jobId] == null) return null
     if (o.lines.isEmpty()) return SignFix.AddLine
+    o.lines.firstOrNull { "qty" in it.needs }?.let { return SignFix.OnLine(it.id, "qty") }
     for (l in o.lines) {
         if ("hours" in l.needs || (l.minutes ?: 0L) > MAX_LINE_MINUTES) return SignFix.OnLine(l.id, "hours")
         for (need in listOf("trade", "credit")) if (need in l.needs) return SignFix.OnLine(l.id, need)
@@ -1249,6 +1251,7 @@ private fun Core.applyDraftAnswer(orderId: String, order: OrderRecord, reply: Mo
             // An answer that fails the check is an error, never "nothing found".
             setDraftRun(orderId, DraftRun(DraftRun.Phase.Failed, order.draftRevision))
         } else if (checked.lines.isEmpty()) {
+            if (checked.droppedLines.isNotEmpty()) saveOrder(order.copy(droppedLines = checked.droppedLines), bumpRevision = false)
             setDraftRun(orderId, DraftRun(DraftRun.Phase.NothingFound(canAskCloud = reply.side == Side.DEVICE && cloudState() == CloudState.ON && online), order.draftRevision))
         } else {
             val base = if (append) order.lines else emptyList()

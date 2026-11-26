@@ -125,11 +125,18 @@ export function cloudWords(block: string): string {
 
 // ---------- 3.8 Price card ----------
 function needLabel(n: string): string {
+  if (n === 'qty') return t('line.qty');
   if (n === 'hours') return t('card.needs.hours');
   if (n === 'trade') return t('card.needs.trade');
   if (n === 'credit') return t('card.needs.credit');
   if (n === 'confirm') return t('card.needs.confirm');
   return t('card.needs.price');
+}
+
+function lineSubText(line: Line): string {
+  const hours = line.minutes !== undefined ? fmtHours(line.minutes) : '?';
+  const trade = t(`trade.${line.trade}`);
+  return line.qtyMilli === 0 ? `${hours}, ${trade}` : t('card.lineSub', { qty: fmtQty(line.qtyMilli, line.unit), hours, trade });
 }
 
 function Seconds(p: { from: number }) {
@@ -267,7 +274,7 @@ export function PriceCard(p: { orderKey: string }) {
   const note = noteParts(o.note?.intro ?? CODE_INTRO, o.totals.totalCents, o.daysAdded, cur, o.totals.complete, o.lines);
   const detailsOk = o.detailsApprovedRevision === o.draftRevision && o.lines.length > 0;
   const lineTap = async (l: Line) => {
-    if (l.needs.includes('confirm')) {
+    if (l.qtyMilli > 0 && l.needs.includes('confirm')) {
       const ids = [l.taskItemId, ...l.materials.map((m) => m.itemId)].filter((x): x is string => !!x && !db.item(x)?.confirmed);
       const it = ids[0] ? db.item(ids[0]) : undefined;
       if (it) {
@@ -373,7 +380,7 @@ export function PriceCard(p: { orderKey: string }) {
           <button class="text linebtn" onClick={() => lineTap(l)}>
             <span class="stack tight">
               <span class="work">{l.work}</span>
-              <span class="muted small">{t('card.lineSub', { qty: fmtQty(l.qtyMilli, l.unit), hours: l.minutes !== undefined ? fmtHours(l.minutes) : '?', trade: t(`trade.${l.trade}`) })}</span>
+              <span class="muted small">{lineSubText(l)}</span>
               {l.materials.map((m) => <span class="muted small" key={m.name}>{materialText(m, cur)}</span>)}
               {l.bundledUnitCents > 0 ? <span class="muted small">{t('card.bundled', { money: fmtMoney(bundledCents(l), cur) })}</span> : null}
             </span>
@@ -459,7 +466,7 @@ export function LineEdit(p: { orderKey: string; lineId: string }) {
   const [credit, setCredit] = useState(existing?.credit ?? false);
   const [trade, setTrade] = useState<Trade>(existing?.trade ?? trades[0] ?? 'carpentry');
   const [task, setTask] = useState(existing?.taskItemId ?? '');
-  const [qty, setQty] = useState(existing ? String(existing.qtyMilli / 1000) : '1');
+  const [qty, setQty] = useState(existing ? (existing.qtyMilli === 0 ? '' : String(existing.qtyMilli / 1000)) : '1');
   const [unit, setUnit] = useState<Unit>(existing?.unit ?? 'each');
   const [h, setH] = useState(existing?.minutes !== undefined ? Math.floor(existing.minutes / 60) : 0);
   const [m, setM] = useState(existing?.minutes !== undefined ? existing.minutes % 60 : 0);
@@ -473,10 +480,11 @@ export function LineEdit(p: { orderKey: string; lineId: string }) {
     setTask(id);
     const it = db.item(id);
     if (it?.minutesPerUnit !== undefined && from !== 'typed' && from !== 'stated') {
-      const q = parseQtyMilli(qty) ?? 1000;
+      if (it.unit) setUnit(it.unit);
+      const q = parseQtyMilli(qty);
+      if (q === null) return;
       const mins = Math.round((it.minutesPerUnit * q) / 1000);
       setH(Math.floor(mins / 60)); setM(mins % 60); setFrom('book'); setHoursSet(true);
-      if (it.unit) setUnit(it.unit);
     }
   };
   const typed = (hh: number, mm: number) => { setH(Math.max(0, Math.min(100, hh))); setM(Math.max(0, Math.min(59, mm))); setFrom('typed'); setHoursSet(true); };

@@ -163,6 +163,7 @@
     "Pick a trade on line {n}.",
     "Check add or take off on line {n}.",
     "Add a price on line {n}.",
+    "Enter a quantity on line {n}.",
     "Check the price on line {n}.",
     "Check the details first.",
     "The note is not ready yet."

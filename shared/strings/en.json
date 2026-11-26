@@ -58,6 +58,7 @@
   "block.hoursMax": "Hours must be 100 or less.",
   "block.note": "The note is not ready yet.",
   "block.price": "Add a price on line {n}.",
+  "block.qty": "Enter a quantity on line {n}.",
   "block.trade": "Pick a trade on line {n}.",
   "book.add": "Add",
   "book.checkPrice": "Check price",
