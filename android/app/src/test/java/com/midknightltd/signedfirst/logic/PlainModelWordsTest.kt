@@ -42,8 +42,8 @@ class PlainModelWordsTest {
     }
 
     @Test fun theClientNotesFirstLineIsPlain() {
-        val r = checkIntro("**Here** is the change you asked for.")
-        assertEquals("Here is the change you asked for.", r.text)
+        val r = checkIntro("We will install the **door**.", listOf("Install the door"))
+        assertEquals("We will install the door.", r.text)
         assertTrue(r.ok)
     }
 }

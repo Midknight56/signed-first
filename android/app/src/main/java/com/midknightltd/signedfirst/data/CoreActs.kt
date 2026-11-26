@@ -640,6 +640,16 @@ fun Core.makeDraft(
     }, "order/${job.id}/$id", "job/${job.id}")) order else null
 }
 
+fun OrderRecord.withDraftNote(): OrderRecord {
+    if (status != "draft") return this
+    if (lines.isEmpty()) return copy(note = null)
+    val fallback = NoteRecord(intro = CODE_INTRO, introSource = "APP", text = "")
+    val saved = note ?: fallback
+    val current = if (saved.introSource == "ON_DEVICE" && !checkIntro(saved.intro, lines.map { it.work }).ok) fallback else saved
+    val text = buildNote(current.intro, totals.totalCents, daysAdded, rates.currency, totals.complete, lines)
+    return copy(note = current.copy(text = text))
+}
+
 fun Core.recalc(o: OrderRecord): OrderRecord {
     var next = o
     val priced = runCatching {
@@ -648,14 +658,7 @@ fun Core.recalc(o: OrderRecord): OrderRecord {
     if (priced != null) {
         next = next.copy(lines = priced.lines, totals = priced.totals)
     }
-    if (next.lines.isEmpty()) {
-        next = next.copy(note = null)
-    } else {
-        val note = next.note ?: NoteRecord(intro = CODE_INTRO, introSource = "APP", text = "")
-        val complete = next.lines.none { it.needs.isNotEmpty() }
-        val built = buildNote(note.intro, next.totals.totalCents, next.daysAdded, next.rates.currency, complete = complete)
-        next = next.copy(note = note.copy(text = built))
-    }
+    next = next.withDraftNote()
     val c = workspace.value.clause
     if (c != null && c.cards.isNotEmpty()) {
         val facts = ClauseOrderFacts(status = next.status, askedOn = next.askedOn, signedOn = null)
@@ -807,7 +810,7 @@ fun Core.beginSigning(o: OrderRecord): SigningSession? {
     if (signBlocker(o) != null) return null
     val job = workspace.value.jobs[o.jobId] ?: return null
     val b = business ?: return null
-    val note = o.note ?: return null
+    val note = o.withDraftNote().note ?: return null
     val core = SignedCore(
         jobKey = job.jobKey,
         orderKey = o.orderKey,
@@ -866,6 +869,7 @@ fun Core.sign(
 
     val signed = current.copy(
         status = "signed",
+        note = current.withDraftNote().note?.copy(text = core.noteText),
         signature = SignatureRecord(
             signerName = core.signerName,
             strokes = strokes,
@@ -1382,7 +1386,7 @@ internal suspend fun Core.sendQueuedClause(payload: String?): HandlerResult {
 fun Core.draftNoteIntro(orderId: String) {
     env.scope.launch {
         val order = workspace.value.orders[orderId] ?: return@launch
-        if (order.lines.isEmpty()) return@launch
+        if (order.status != "draft" || order.lines.isEmpty() || order.note?.introSource == "TYPED") return@launch
         setIntroTimeout(orderId, false)
         val noteJob = workspace.value.jobs[order.jobId]
         val works = order.lines.map { if (noteJob != null) scrubbed(it.work, noteJob) else scrub(it.work, ScrubContext()) }
@@ -1392,23 +1396,17 @@ fun Core.draftNoteIntro(orderId: String) {
         val current = workspace.value.orders[orderId]?.takeIf {
             it.status == "draft" && it.draftRevision == order.draftRevision && it.note == order.note
         }
-        if (res !is RunResult.Ok || !checkIntro(res.reply.text).ok) span.end("failed")
-        if (current != null && res is RunResult.Failed && res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.TIMEOUT) {
+        val checked = (res as? RunResult.Ok)?.let { checkIntro(it.reply.text, works) }
+        if (checked?.ok == true) span.end("success", mapOf("source" to "ON_DEVICE"))
+        else span.end("failed")
+        if (current == null) return@launch
+        if (res is RunResult.Failed && res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.TIMEOUT) {
             setIntroTimeout(orderId, true)
         }
-        if (res is RunResult.Ok) {
-            val checked = checkIntro(res.reply.text)
-            if (checked.ok) {
-                span.end("success", mapOf("source" to "ON_DEVICE"))
-                val updatedNote = NoteRecord(
-                    intro = checked.text,
-                    introSource = "ON_DEVICE",
-                    model = res.reply.deviceModelName,
-                    text = buildNote(checked.text, order.totals.totalCents, order.daysAdded, order.rates.currency, complete = order.totals.complete),
-                )
-                if (current != null) saveOrder(current.copy(note = updatedNote), bumpRevision = false)
-            }
-        }
+        val updatedNote = if (checked?.ok == true && res is RunResult.Ok) {
+            NoteRecord(intro = checked.text, introSource = "ON_DEVICE", model = res.reply.deviceModelName, text = "")
+        } else NoteRecord(intro = CODE_INTRO, introSource = "APP", text = "")
+        saveOrder(current.copy(note = updatedNote), bumpRevision = false)
     }
 }
 

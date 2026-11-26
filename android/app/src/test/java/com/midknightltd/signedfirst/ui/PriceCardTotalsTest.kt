@@ -28,8 +28,8 @@ import kotlin.test.assertTrue
 
 /**
  * Spec 3.8 totals and note, as web has them (web/src/ui/screens/draft.tsx:315 to :394): the markup and tax rows name
- * their percent ("HST 13%"); the pencil makes the introduction a field, a failing introduction says "Leave out numbers
- * and prices. The app adds them.", and a saved one is "Typed by you"; a running draft counts its seconds and says
+ * their percent ("HST 13%"); the pencil opens the introduction and the saved words are "Typed by you".
+ * A running draft counts its seconds and says
  * "That took a while. Trying once more." while it retries.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -49,23 +49,21 @@ class PriceCardTotalsTest {
         rule.onNodeWithText("Markup ${fmtPercent(r.markupBp)}", substring = true).performScrollTo().assertIsDisplayed()
     }
 
-    @Test fun aTypedIntroductionIsCheckedAndSavedAsTyped() {
+    @Test fun aTypedIntroductionKeepsTheWordsAndTheSupplySentence() {
         val w = world()
         val d = Seed.draft(w.core)
         rule.setContent { SignedApp(w.core, ScreenDest.PriceCard(d.id)) }
         rule.onNodeWithTag("btn:card-editIntro").performScrollTo().performClick()
         rule.onNodeWithTag("field:intro").performTextClearance()
-        rule.onNodeWithTag("field:intro").performTextInput("Adds 2 pot lights for 300 dollars")
-        rule.onNodeWithTag("btn:intro-save").performClick()
-        rule.onNodeWithText("Leave out numbers and prices. The app adds them.").assertIsDisplayed()
-        rule.onNodeWithTag("field:intro").performTextClearance()
-        rule.onNodeWithTag("field:intro").performTextInput("Adds pot lights in the hall")
+        val typed = "Adds 2 pot lights for 300 dollars"
+        rule.onNodeWithTag("field:intro").performTextInput(typed)
         rule.onNodeWithTag("btn:intro-save").performClick()
         rule.waitForIdle()
         val note = w.core.workspace.value.orders[d.id]!!.note!!
-        assertEquals("Adds pot lights in the hall", note.intro)
+        assertEquals(typed, note.intro)
         assertEquals("TYPED", note.introSource)
-        assertTrue(note.text.startsWith("Adds pot lights in the hall"))
+        assertTrue(note.text.startsWith(typed))
+        assertTrue(note.text.contains("other materials, $30.00."))
     }
 
     @Test fun aRunningDraftCountsItsSecondsAndSaysWhenItTriesOnceMore() {

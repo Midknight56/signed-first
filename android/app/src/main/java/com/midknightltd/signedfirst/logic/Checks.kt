@@ -212,6 +212,38 @@ private val SUPPLY_WORDS by lazy {
 private fun splitTokens(s: String): List<String> = s.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
 private fun stem(t: String): String = if (t.length > 3 && t.endsWith("s") && !t.endsWith("ss")) t.dropLast(1) else t
 
+private val potLightCount by lazy {
+    Regex("""\b(\d+|""" + numberWordsMap.keys.joinToString("|") + """)\s+(?:pot lights?|recessed lights?|can lights?|downlights?)\b""", RegexOption.IGNORE_CASE)
+}
+
+private val fixtureName = Regex("(?:(?:pot light|recessed) )?fixtures?")
+
+/** A counted pot light takes one matching fixture when the client gives no separate fixture count. */
+private fun matchFixtureQuantity(lines: List<Line>, ask: String): List<Line> {
+    val parts = ask.lowercase().split(Regex("[,;.]")).map { it.trim() }.filter { it.isNotEmpty() && !isTimeOnly(it) }
+    if (parts.size != 2) return lines
+    val (work, supplies) = parts
+    val words = splitTokens(supplies).filter { it != "the" }
+    if (words.getOrNull(0) !in CLIENT_WORDS || words.getOrNull(1) !in SUPPLY_WORDS ||
+        !fixtureName.matches(words.drop(2).joinToString(" "))) return lines
+    val match = potLightCount.find(work) ?: return lines
+    if (splitTokens(work.removeRange(match.range)).any {
+            it.all(Char::isDigit) || it in numberWordsMap || it == "fixture" || it == "fixtures"
+        }) return lines
+    val countWord = match.groupValues[1]
+    val count = numberWordsMap[countWord] ?: countWord.toLongOrNull() ?: return lines
+    if (count !in 1L..9999L) return lines
+    val line = lines.singleOrNull { it.taskItemId == "t-potlight" } ?: return lines
+    if (line.credit || line.unit != "each" || line.qtyMilli != count * 1000L ||
+        potLightCount.find(line.source)?.value?.lowercase() != match.value) return lines
+    val fixture = line.materials.singleOrNull { it.itemId == "m-potlight-fixture" } ?: return lines
+    if (!fixture.clientSupplies || fixture.unit != "each") return lines
+    val updated = line.copy(materials = line.materials.map {
+        if (it === fixture) it.copy(qtyMilli = line.qtyMilli) else it
+    })
+    return lines.map { if (it === line) updated else it }
+}
+
 private fun thingWords(source: String): Set<String> {
     return splitTokens(source)
         .filter { it !in TIME_FILLER && !it.all { c -> c.isDigit() } && it !in CLIENT_WORDS && it !in SUPPLY_WORDS }
@@ -363,7 +395,7 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
 
     return ScopeResult(
         failed = false,
-        lines = finalLines,
+        lines = matchFixtureQuantity(finalLines, ctx.askScrubbed),
         dropped = dropped,
         droppedLines = droppedLines,
         leftOut = leftOut,
@@ -506,9 +538,33 @@ fun checkClientFields(raw: String, line: String): ClientFieldsResult {
     return ClientFieldsResult(fields = fields, dropped = dropped, nothingFilled = nothingFilled)
 }
 
-fun checkIntro(raw: String): IntroCheckResult {
+private val introWord = Regex("""[\p{L}\p{M}\p{N}]+""")
+private val introPunctuation = Regex("[.!?]")
+private val introEnd = Regex("[.!?]$")
+private val noteWords by lazy {
+    Shared.json("rules/client-note-words.json").mapValues { (_, value) ->
+        value.jsonArray.map { it.jsonPrimitive.content }.toSet()
+    }
+}
+
+private fun introWords(text: String) = introWord.findAll(text.lowercase()).map { it.value }.toList()
+
+fun checkIntro(raw: String, works: List<String>): IntroCheckResult {
     val text = plain(raw.trim())
-    return IntroCheckResult(ok = introOk(text), text = text)
+    if (!introOk(text) || introPunctuation.containsMatchIn(text.replace(introEnd, ""))) {
+        return IntroCheckResult(false, text)
+    }
+    val words = introWords(text)
+    val work = works.flatMap(::introWords).map(::stem).toSet()
+    val connecting = noteWords.getValue("connectingWords")
+    val supply = noteWords.getValue("supplyWords")
+    val install = noteWords.getValue("installationWords")
+    val installation = install.any { it in work }
+    // Content words must come from work labels. A fixture named as the work object can stay.
+    val ok = words.any { it !in connecting } && words.all {
+        it !in supply && (it in connecting || stem(it) in work || installation && it in install)
+    }
+    return IntroCheckResult(ok, text)
 }
 
 fun checkSummaryIntro(raw: String): IntroCheckResult {

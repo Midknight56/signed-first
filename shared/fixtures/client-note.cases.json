@@ -1,0 +1,704 @@
+{
+  "note": "Device drafts from 26 November. Draft 7 had no model text because the app kept its own introduction.",
+  "intros": [
+    {
+      "id": "Draft 1",
+      "text": "Enhance your home's ambiance with professionally installed pot lights. We expertly install pot lights using high-quality materials provided by approved suppliers.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "Draft 2",
+      "text": "We can brighten your home with the professional installation of pot lights. Our team will ensure a safe and seamless integration of new lighting fixtures into your existing ceiling structure.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "Draft 3",
+      "text": "We can enhance your home's lighting by installing recessed pot lights in your ceilings. Our team will expertly install the provided pot lights, ensuring a clean and modern look.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "Draft 4",
+      "text": "Enhance your home's ambiance with professionally installed pot lights. We provide the lighting fixtures and ensure a seamless and safe installation process.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "Draft 5",
+      "text": "This service involves the installation of recessed lighting fixtures within your ceilings. We will ensure proper wiring and secure mounting of the pot lights.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "Draft 6",
+      "text": "We can enhance your home's lighting with professionally installed pot lights. Our team will expertly integrate these fixtures to create a modern and inviting atmosphere.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "Draft 7",
+      "text": null,
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "Draft 8",
+      "text": "This work involves the installation of pot lights in your home, enhancing both aesthetics and illumination. We will carefully install the fixtures according to best practices for a secure and polished finish.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "Draft 9",
+      "text": "We can enhance your home's lighting by installing stylish pot lights. Our team will professionally install these fixtures according to your specifications.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "Draft 10",
+      "text": "This service involves installing new pot lights to enhance your home's lighting. We will ensure professional and safe installation using materials provided by you.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "Plain work",
+      "text": "We will install pot lights in the hall.",
+      "ok": true,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "Work names a fixture",
+      "text": "We will replace the bathroom light fixture.",
+      "ok": true,
+      "works": [
+        "Replace the bathroom light fixture"
+      ]
+    },
+    {
+      "id": "Work names wiring",
+      "text": "We will replace the hall wiring.",
+      "ok": true,
+      "works": [
+        "Replace the hall wiring"
+      ]
+    },
+    {
+      "id": "Work names material",
+      "text": "We will install oak trim.",
+      "ok": true,
+      "works": [
+        "Install oak trim"
+      ]
+    },
+    {
+      "id": "New material",
+      "text": "We will install copper pot lights in the hall.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "New brand",
+      "text": "We will install Acme pot lights.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "New fixture",
+      "text": "We will install the fixtures in the hall.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "Supply claim",
+      "text": "We will supply and install the light fixture.",
+      "ok": false,
+      "works": [
+        "Supply and install the light fixture"
+      ]
+    },
+    {
+      "id": "Supplier name",
+      "text": "We will install lights from the supplier.",
+      "ok": false,
+      "works": [
+        "Install lights from the supplier"
+      ]
+    },
+    {
+      "id": "New claim Safe",
+      "text": "We will install pot lights with safe.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "New claim Secure",
+      "text": "We will install pot lights with secure.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "New claim Guarantee",
+      "text": "We will install pot lights with guarantee.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "New claim Warranty",
+      "text": "We will install pot lights with warranty.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "New claim Code",
+      "text": "We will install pot lights with code.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "New claim Best practices",
+      "text": "We will install pot lights with best practices.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "New claim Wiring",
+      "text": "We will install pot lights with wiring.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "New claim High quality",
+      "text": "We will install pot lights with high quality.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "New claim Expertly",
+      "text": "We will install pot lights with expertly.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    },
+    {
+      "id": "New claim Ensure",
+      "text": "We will install pot lights with ensure.",
+      "ok": false,
+      "works": [
+        "Install pot lights in the hall"
+      ]
+    }
+  ],
+  "notes": [
+    {
+      "id": "Both parties",
+      "intro": "We will install pot lights in the hall.",
+      "totalCents": 0,
+      "currency": "CAD",
+      "complete": true,
+      "lines": [
+        {
+          "id": "l1",
+          "work": "Install pot lights in the hall",
+          "source": "",
+          "trade": "electrical",
+          "qtyMilli": 2000,
+          "unit": "each",
+          "credit": false,
+          "bundledUnitCents": 1500,
+          "minutes": 0,
+          "materials": [
+            {
+              "name": "fixtures",
+              "qtyMilli": 2000,
+              "unit": "each",
+              "clientSupplies": true,
+              "priceFrom": "client"
+            }
+          ],
+          "needs": []
+        }
+      ],
+      "expected": "We will install pot lights in the hall. You supply: fixtures. We supply: other materials, $30.00. This change does not change the price. Days added: 1 day."
+    },
+    {
+      "id": "Only client",
+      "intro": "The work below is the agreed change.",
+      "totalCents": 0,
+      "currency": "CAD",
+      "complete": true,
+      "lines": [
+        {
+          "id": "l1",
+          "work": "Install pot lights in the hall",
+          "source": "",
+          "trade": "electrical",
+          "qtyMilli": 1000,
+          "unit": "each",
+          "credit": false,
+          "bundledUnitCents": 0,
+          "minutes": 0,
+          "materials": [
+            {
+              "name": "fixtures",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": true,
+              "priceFrom": "client"
+            }
+          ],
+          "needs": []
+        }
+      ],
+      "expected": "The work below is the agreed change. You supply: fixtures. This change does not change the price. Days added: 1 day."
+    },
+    {
+      "id": "Only contractor",
+      "intro": "The work below is the agreed change.",
+      "totalCents": 0,
+      "currency": "CAD",
+      "complete": true,
+      "lines": [
+        {
+          "id": "l1",
+          "work": "Install pot lights in the hall",
+          "source": "",
+          "trade": "electrical",
+          "qtyMilli": 1000,
+          "unit": "each",
+          "credit": false,
+          "bundledUnitCents": 0,
+          "minutes": 0,
+          "materials": [
+            {
+              "name": "tiles",
+              "qtyMilli": 2000,
+              "unit": "each",
+              "clientSupplies": false,
+              "priceFrom": "typed",
+              "unitPriceCents": 900
+            }
+          ],
+          "needs": []
+        }
+      ],
+      "expected": "The work below is the agreed change. We supply: tiles, $18.00. This change does not change the price. Days added: 1 day."
+    },
+    {
+      "id": "Neither",
+      "intro": "The work below is the agreed change.",
+      "totalCents": 0,
+      "currency": "CAD",
+      "complete": true,
+      "lines": [
+        {
+          "id": "l1",
+          "work": "Install pot lights in the hall",
+          "source": "",
+          "trade": "electrical",
+          "qtyMilli": 1000,
+          "unit": "each",
+          "credit": false,
+          "bundledUnitCents": 0,
+          "minutes": 0,
+          "materials": [],
+          "needs": []
+        }
+      ],
+      "expected": "The work below is the agreed change. This change does not change the price. Days added: 1 day."
+    },
+    {
+      "id": "Several lines with repeats",
+      "intro": "The work below is the agreed change.",
+      "totalCents": 0,
+      "currency": "CAD",
+      "complete": true,
+      "lines": [
+        {
+          "id": "l1",
+          "work": "Install pot lights in the hall",
+          "source": "",
+          "trade": "electrical",
+          "qtyMilli": 1000,
+          "unit": "each",
+          "credit": false,
+          "bundledUnitCents": 1500,
+          "minutes": 0,
+          "materials": [
+            {
+              "name": "fixtures",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": true,
+              "priceFrom": "client"
+            },
+            {
+              "name": "tile",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": false,
+              "priceFrom": "typed",
+              "unitPriceCents": 600
+            }
+          ],
+          "needs": []
+        },
+        {
+          "id": "l2",
+          "work": "Install pot lights in the hall",
+          "source": "",
+          "trade": "electrical",
+          "qtyMilli": 1000,
+          "unit": "each",
+          "credit": false,
+          "bundledUnitCents": 1500,
+          "minutes": 0,
+          "materials": [
+            {
+              "name": "Fixtures",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": true,
+              "priceFrom": "client"
+            },
+            {
+              "name": "Tile",
+              "qtyMilli": 2000,
+              "unit": "each",
+              "clientSupplies": false,
+              "priceFrom": "typed",
+              "unitPriceCents": 600
+            },
+            {
+              "name": "grout",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": false,
+              "priceFrom": "typed",
+              "unitPriceCents": 400
+            }
+          ],
+          "needs": []
+        }
+      ],
+      "expected": "The work below is the agreed change. You supply: fixtures. We supply: tile, $18.00; other materials, $30.00; grout, $4.00. This change does not change the price. Days added: 1 day."
+    },
+    {
+      "id": "Credit",
+      "intro": "The work below is the agreed change.",
+      "totalCents": -1200,
+      "currency": "GBP",
+      "complete": true,
+      "lines": [
+        {
+          "id": "l1",
+          "work": "Install pot lights in the hall",
+          "source": "",
+          "trade": "electrical",
+          "qtyMilli": 1000,
+          "unit": "each",
+          "credit": true,
+          "bundledUnitCents": 0,
+          "minutes": 0,
+          "materials": [
+            {
+              "name": "tiles",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": false,
+              "priceFrom": "typed",
+              "unitPriceCents": 1200
+            },
+            {
+              "name": "fixtures",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": true,
+              "priceFrom": "client"
+            }
+          ],
+          "needs": []
+        }
+      ],
+      "expected": "The work below is the agreed change. You no longer supply: fixtures. We no longer supply: tiles, £12.00. This change reduces the price by £12.00. Days added: 1 day."
+    },
+    {
+      "id": "Incomplete",
+      "intro": "The work below is the agreed change.",
+      "totalCents": 0,
+      "currency": "EUR",
+      "complete": false,
+      "lines": [
+        {
+          "id": "l1",
+          "work": "Install pot lights in the hall",
+          "source": "",
+          "trade": "electrical",
+          "qtyMilli": 2000,
+          "unit": "each",
+          "credit": false,
+          "bundledUnitCents": 1500,
+          "minutes": 0,
+          "materials": [
+            {
+              "name": "fixtures",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": true,
+              "priceFrom": "client"
+            },
+            {
+              "name": "grout",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": false,
+              "priceFrom": "none"
+            }
+          ],
+          "needs": []
+        }
+      ],
+      "expected": "The work below is the agreed change. You supply: fixtures. We supply: grout, price pending; other materials, €30.00. The price is not ready yet. Days added: 1 day."
+    },
+    {
+      "id": "Supplier changed",
+      "intro": "The work below is the agreed change.",
+      "totalCents": 0,
+      "currency": "CAD",
+      "complete": true,
+      "lines": [
+        {
+          "id": "l1",
+          "work": "Install pot lights in the hall",
+          "source": "",
+          "trade": "electrical",
+          "qtyMilli": 2000,
+          "unit": "each",
+          "credit": false,
+          "bundledUnitCents": 1500,
+          "minutes": 0,
+          "materials": [
+            {
+              "name": "fixtures",
+              "qtyMilli": 2000,
+              "unit": "each",
+              "clientSupplies": false,
+              "priceFrom": "typed",
+              "unitPriceCents": 3400
+            }
+          ],
+          "needs": []
+        }
+      ],
+      "expected": "The work below is the agreed change. We supply: fixtures, $68.00; other materials, $30.00. This change does not change the price. Days added: 1 day."
+    },
+    {
+      "id": "Typed text stays",
+      "intro": "  I guarantee 2 years.\nWe can use Acme fixtures.  ",
+      "totalCents": 0,
+      "currency": "CAD",
+      "complete": true,
+      "lines": [
+        {
+          "id": "l1",
+          "work": "Install pot lights in the hall",
+          "source": "",
+          "trade": "electrical",
+          "qtyMilli": 1000,
+          "unit": "each",
+          "credit": false,
+          "bundledUnitCents": 0,
+          "minutes": 0,
+          "materials": [
+            {
+              "name": "fixtures",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": true,
+              "priceFrom": "client"
+            }
+          ],
+          "needs": []
+        }
+      ],
+      "expected": "  I guarantee 2 years.\nWe can use Acme fixtures.   You supply: fixtures. This change does not change the price. Days added: 1 day."
+    },
+    {
+      "id": "Long item list",
+      "intro": "𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀",
+      "totalCents": 0,
+      "currency": "CAD",
+      "complete": true,
+      "lines": [
+        {
+          "id": "l1",
+          "work": "Install pot lights in the hall",
+          "source": "",
+          "trade": "electrical",
+          "qtyMilli": 1000,
+          "unit": "each",
+          "credit": false,
+          "bundledUnitCents": 0,
+          "minutes": 0,
+          "materials": [
+            {
+              "name": "Item 0 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": true,
+              "priceFrom": "client",
+              "unitPriceCents": 100
+            },
+            {
+              "name": "Item 1 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": false,
+              "priceFrom": "typed",
+              "unitPriceCents": 100
+            },
+            {
+              "name": "Item 2 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": true,
+              "priceFrom": "client",
+              "unitPriceCents": 100
+            },
+            {
+              "name": "Item 3 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": false,
+              "priceFrom": "typed",
+              "unitPriceCents": 100
+            },
+            {
+              "name": "Item 4 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": true,
+              "priceFrom": "client",
+              "unitPriceCents": 100
+            },
+            {
+              "name": "Item 5 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": false,
+              "priceFrom": "typed",
+              "unitPriceCents": 100
+            },
+            {
+              "name": "Item 6 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": true,
+              "priceFrom": "client",
+              "unitPriceCents": 100
+            },
+            {
+              "name": "Item 7 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "qtyMilli": 1000,
+              "unit": "each",
+              "clientSupplies": false,
+              "priceFrom": "typed",
+              "unitPriceCents": 100
+            }
+          ],
+          "needs": []
+        }
+      ],
+      "expected": "𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀𐐀 See the work lines for who supplies each item. This change does not change the price. Days added: 1 day."
+    }
+  ],
+  "quantities": [
+    {
+      "id": "Device quantity",
+      "ask": "add two pot lights in the hall, client supplies fixtures, adds one day",
+      "reply": "model/scope_draft/g17.json",
+      "expected": 2000,
+      "bundledCents": 3000
+    },
+    {
+      "id": "Cloud quantity",
+      "ask": "add two pot lights in the hall, client supplies fixtures, adds one day",
+      "reply": "model/scope_draft/cloud-shaped.json",
+      "expected": 2000,
+      "bundledCents": 3000
+    },
+    {
+      "id": "Explicit partial supply",
+      "ask": "add two pot lights in the hall, client supplies one fixture",
+      "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights in the hall\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"fixtures\",\"qty\":1,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
+      "expected": 1000,
+      "bundledCents": 3000
+    },
+    {
+      "id": "Unrelated material",
+      "ask": "add two pot lights in the hall, client supplies dimmers",
+      "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights in the hall\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"dimmers\",\"qty\":1,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
+      "expected": 1000,
+      "bundledCents": 3000
+    },
+    {
+      "id": "No supply words",
+      "ask": "add two pot lights in the hall",
+      "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights in the hall\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"fixtures\",\"qty\":1,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
+      "expected": 1000,
+      "bundledCents": 3000
+    },
+    {
+      "id": "Explicit separate setup",
+      "ask": "add two pot lights in the hall, client supplies fixtures, one fixture from stock",
+      "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights in the hall\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"fixtures\",\"qty\":1,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
+      "expected": 1000,
+      "bundledCents": 3000
+    }
+  ]
+}

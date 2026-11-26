@@ -91,7 +91,7 @@ describe('A0 client fields check (spec 5.1)', () => {
 });
 
 describe('A2 and A5 text checks', () => {
-  it.each(G.notes)('A2 $id', (c) => expect(checkIntro(raw(c.reply)).ok).toBe(c.ok));
+  it.each(G.notes)('A2 $id', (c) => expect(checkIntro(raw(c.reply), ['Install pot lights in the hall']).ok).toBe(c.ok));
   it.each(G.summaries)('A5 $id', (c) => expect(checkSummaryIntro(raw(c.reply)).ok).toBe(c.ok));
   it('A5 full summary: count, money, days, ledger lines, code intro', () => {
     const s = buildJobSummary(CODE_SUMMARY_INTRO, [

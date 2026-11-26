@@ -17,6 +17,9 @@ it('keeps the fallback intro after a device timeout and lets the person type a r
   const order = await w.db.newDraft(w.db.jobs()[0]!.jobKey, 'Add a shelf');
   const { orderKey } = order;
   await w.db.addLine(orderKey, { work: 'Add a shelf', trade: 'carpentry', qtyMilli: 1000, unit: 'each', credit: false });
+  const line = w.db.order(orderKey)!.lines[0]!;
+  const material = { name: 'brackets', qtyMilli: 2000, unit: 'each', clientSupplies: true, priceFrom: 'client' } as const;
+  await w.db.updateLine(orderKey, { ...line, materials: [material] });
   const read = vi.spyOn(w.router, 'run').mockRejectedValueOnce(new HybridError('timeout', 'the model did not answer in time'));
   const root = document.createElement('main');
   try {
@@ -28,12 +31,23 @@ it('keeps the fallback intro after a device timeout and lets the person type a r
     await act(() => root.querySelector<HTMLButtonElement>('button[aria-label="Change For the client"]')!.click());
     const field = root.querySelector('textarea')!;
     await act(() => {
-      field.value = 'We will fit the shelf.';
+      field.value = '  We guarantee the shelf for 2 years.  ';
       field.dispatchEvent(new Event('input', { bubbles: true }));
     });
     const save = [...root.querySelectorAll('button')].find((b) => b.textContent === 'Save')!;
     await act(async () => { save.click(); });
-    expect(w.db.order(orderKey)?.note).toMatchObject({ intro: 'We will fit the shelf.', introSource: 'TYPED' });
+    const typed = '  We guarantee the shelf for 2 years.  ';
+    expect(w.db.order(orderKey)?.note).toMatchObject({ intro: typed, introSource: 'TYPED' });
+    expect(root.textContent).toContain('You supply: brackets.');
+    await act(async () => {
+      await w.db.updateLine(orderKey, { ...line, materials: [
+        { ...material, name: 'shelf brackets', clientSupplies: false, priceFrom: 'typed', unitPriceCents: 200 },
+      ] });
+    });
+    expect(root.textContent).toContain('We supply: shelf brackets, $4.00.');
+    expect(w.db.snapshot(orderKey)?.noteText).toContain(typed + ' We supply: shelf brackets, $4.00.');
+    await app.ai.writeIntro(orderKey);
+    expect(read).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(root.textContent).not.toContain('This device could not read it.'));
   } finally {
     await act(() => render(null, root));

@@ -164,7 +164,7 @@ describe('review cases on the device store (spec 9.8)', () => {
     await db.addLine(o.orderKey, { work: 'Move the outlet', trade: 'electrical', qtyMilli: 1000, unit: 'each', credit: false, taskItemId: 't-outlet-move' });
     const snap = db.snapshot(o.orderKey)!;
     const copy = JSON.parse(JSON.stringify(snap));
-    await db.setIntro(o.orderKey, 'A new introduction.', 'ON_DEVICE');
+    await db.setIntro(o.orderKey, 'We will move the outlet.', 'ON_DEVICE');
     const b = db.business()!;
     await db.saveRates({ currency: b.currency, taxLabel: b.taxLabel, taxBp: b.taxBp, markupBp: b.markupBp, tradeRates: { ...b.tradeRates, electrical: 20000 } });
     expect(snap).toEqual(copy);

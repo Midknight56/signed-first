@@ -25,5 +25,5 @@ it('the second reader\'s missed work is plain, and its quote is the client\'s ow
 });
 
 it('the client note\'s first line is plain', () => {
-  expect(checkIntro('**Here** is the change you asked for.')).toEqual({ ok: true, text: 'Here is the change you asked for.' });
+  expect(checkIntro('We will install the **door**.', ['Install the door'])).toEqual({ ok: true, text: 'We will install the door.' });
 });

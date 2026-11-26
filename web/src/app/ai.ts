@@ -323,14 +323,14 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     const works = o.lines.map((l) => this.scrubFor(l.work, db.job(o.jobKey)));
     try {
       const r = await this.w.router.run('client_summary', { prompt: buildPrompt('client_summary', { works }).text }, { mode: 'ONLY_ON_DEVICE' });
-      const c = checkIntro(r.text);
       const current = db.order(orderKey);
-      if (current?.status !== 'draft' || current.note?.introSource === 'TYPED') return;
+      if (current?.status !== 'draft' || current.draftRevision !== o.draftRevision || current.note?.introSource === 'TYPED') return;
+      const c = checkIntro(r.text, works);
       if (c.ok) await db.setIntro(orderKey, c.text, 'ON_DEVICE', undefined, this.meta(r, 1, 0));
       else { await db.setIntro(orderKey, CODE_INTRO, 'APP'); await this.appRow('client_summary'); await this.leftOut(1); }
     } catch (e) {
       const current = db.order(orderKey);
-      if (current?.status !== 'draft' || current.note?.introSource === 'TYPED') return;
+      if (current?.status !== 'draft' || current.draftRevision !== o.draftRevision || current.note?.introSource === 'TYPED') return;
       await db.setIntro(orderKey, CODE_INTRO, 'APP');
       await this.appRow('client_summary');
       if (e instanceof HybridError && e.kind === 'timeout') {

@@ -223,7 +223,7 @@ class ChecksTest {
             val id = c.getValue("id").jsonPrimitive.content
             val replyPath = c.getValue("reply").jsonPrimitive.content
             val expectedOk = c.getValue("ok").jsonPrimitive.boolean
-            assertEquals(expectedOk, checkIntro(raw(replyPath)).ok, "note $id")
+            assertEquals(expectedOk, checkIntro(raw(replyPath), listOf("Install pot lights in the hall")).ok, "note $id")
         }
 
         val summaryCases = TestShared.cases(fixtureGuard, "summaries")

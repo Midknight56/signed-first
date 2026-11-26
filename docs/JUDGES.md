@@ -48,9 +48,12 @@ Integrity). They do not run on an Android emulator. Everything on the phone itse
    Press **Draft the extra**. The first time, the app asks "For adults using this for work. Are you 18 or older?"
    Press **Yes**. When the cloud drafts it, a box called **Words for the cloud** shows the exact words that will be
    sent. Press **Send these words**.
-5. The price card shows each line, the labour, materials, markup and tax, the **Total**, and **Days added**. Code
-   works out every number from the price book; the model only drafts the lines. On 17 Nov this note priced at
+5. The price card shows each line, the labour, materials, markup and tax, the **Total**, and **Days added**. The app
+   works out the price from the lines and the price book. On 17 Nov this note priced at
    **Total +$372.60** with **Days added 1**, both in the cloud and on the device with the network off.
+   On web and Android, **For the client** says who supplies each item. Look for
+   `You supply: Pot light fixture. We supply: other materials, $30.00.`
+   The device writes about the work. The app adds the supplies, the price and the days to the note you sign.
 6. Press **Check the details**, read the sheet, and press **These details are right**. Press **Get it signed**.
 7. Tick **The work has not started.** Sign with the mouse, or a finger on a phone. Press **Sign**. Then press **Share the PDF**. On a
    computer the PDF downloads. On a phone the share menu opens.

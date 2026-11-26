@@ -90,8 +90,52 @@ fun moneySentence(totalCents: Long, currency: Currency, complete: Boolean = true
     return "This change does not change the price."
 }
 
-fun buildNote(intro: String, totalCents: Long, days: Long, currency: Currency, complete: Boolean = true): String {
-    return "${intro.trim()} ${moneySentence(totalCents, currency, complete)} Days added: ${daysPhrase(days)}."
+private fun supplyText(lines: List<Line>, currency: Currency): String {
+    data class Entry(val name: String, val cents: Long?)
+    val labels = listOf("You supply", "We supply", "You no longer supply", "We no longer supply")
+    val groups = labels.map { linkedMapOf<String, Entry>() }
+    fun include(group: Int, name: String, cents: Long?) {
+        val items = groups[group]
+        val key = name.lowercase()
+        val previous = items[key]
+        val total = if (cents == null || (previous != null && previous.cents == null)) null
+            else add(previous?.cents ?: 0L, cents)
+        items[key] = Entry(previous?.name ?: name, total)
+    }
+    for (line in lines) {
+        val group = if (line.credit) 2 else 0
+        for (material in line.materials) {
+            val name = material.name.trim().replace(Regex("""(?U)\s+"""), " ")
+            include(group + (if (material.clientSupplies) 0 else 1), name, materialCents(material))
+        }
+        if (line.bundledUnitCents > 0L) include(group + 1, "other materials", bundledCents(line))
+    }
+    return groups.mapIndexedNotNull { i, items ->
+        if (items.isEmpty()) return@mapIndexedNotNull null
+        val entries = items.values.joinToString("; ") { (name, cents) ->
+            if (i % 2 == 0) name else "$name, ${cents?.let { fmtMoney(it, currency) } ?: "price pending"}"
+        }
+        "${labels[i]}: $entries."
+    }.joinToString(" ")
+}
+
+fun buildNote(
+    intro: String,
+    totalCents: Long,
+    days: Long,
+    currency: Currency,
+    complete: Boolean = true,
+    lines: List<Line> = emptyList(),
+): String {
+    val work = intro.ifBlank { CODE_INTRO }
+    val price = moneySentence(totalCents, currency, complete)
+    val timing = "Days added: ${daysPhrase(days)}."
+    val supplies = supplyText(lines, currency)
+    val full = listOf(work, supplies, price, timing).filter { it.isNotEmpty() }.joinToString(" ")
+    // The signed work lines still list every item when the note has no room for the list.
+    return if (supplies.isNotEmpty() && full.codePointCount(0, full.length) > 400) {
+        "$work See the work lines for who supplies each item. $price $timing"
+    } else full
 }
 
 private val INTRO_BAD = Regex("""[0-9$£€<>*#_`\r\n]|\[phone\]|\[email\]|\[address\]|\p{Cc}""")

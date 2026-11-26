@@ -9,6 +9,7 @@ import { introOk } from './signing';
 import words from '../../../shared/rules/hours-words.json';
 import timeOnly from '../../../shared/rules/time-only.json';
 import suppliesOnly from '../../../shared/rules/supplies-only.json';
+import noteWords from '../../../shared/rules/client-note-words.json';
 import stopwords from '../../../shared/rules/stopwords.json';
 import type { Currency, Line, Material, PriceItem, Trade, Unit } from './types';
 import { plainAnswer } from '../../kit/plainAnswer';
@@ -88,6 +89,34 @@ interface RawLine {
 }
 
 const NUMBER_WORDS = words.numberWords as Record<string, number>;
+const POT_LIGHT_COUNT = new RegExp(
+  '\\b(\\d+|' + Object.keys(NUMBER_WORDS).join('|') + ')\\s+(?:pot lights?|recessed lights?|can lights?|downlights?)\\b',
+  'i',
+);
+
+/** A counted pot light takes one matching fixture when the client gives no separate fixture count. */
+function matchFixtureQuantity(lines: Line[], ask: string): void {
+  const parts = ask.toLowerCase().split(/[,;.]/).map((part) => part.trim()).filter((part) => part && !isTimeOnly(part));
+  if (parts.length !== 2) return;
+  const [work, supplies] = parts;
+  const [owner, verb, ...item] = tokens(supplies!).filter((word) => word !== 'the');
+  if (!owner || !verb || !CLIENT_WORDS.has(owner) || !SUPPLY_WORDS.has(verb) ||
+      !/^(?:(?:pot light|recessed) )?fixtures?$/.test(item.join(' '))) return;
+  const match = POT_LIGHT_COUNT.exec(work!);
+  if (!match || tokens(work!.replace(match[0], '')).some((word) =>
+    /^\d+$/.test(word) || Object.hasOwn(NUMBER_WORDS, word) || /^fixtures?$/.test(word))) return;
+  const count = NUMBER_WORDS[match[1]!] ?? Number(match[1]);
+  const candidates = lines.filter((line) => line.taskItemId === 't-potlight');
+  if (candidates.length !== 1) return;
+  const line = candidates[0]!;
+  if (line.credit || line.unit !== 'each' || line.qtyMilli !== count * 1000 ||
+      POT_LIGHT_COUNT.exec(line.source)?.[0].toLowerCase() !== match[0]) return;
+  const fixtures = line.materials.filter((m) => m.itemId === 'm-potlight-fixture');
+  if (fixtures.length === 1 && fixtures[0]!.clientSupplies && fixtures[0]!.unit === 'each') {
+    fixtures[0]!.qtyMilli = line.qtyMilli;
+  }
+}
+
 const DAY_STATEMENT = new RegExp(
   `(?<![\\p{L}\\p{N}])(?:(\\d{1,2})|(${Object.keys(NUMBER_WORDS).join('|')}|a|an))\\s+(?:more\\s+|extra\\s+)?days?(?![\\p{L}\\p{N}])`,
   'giu',
@@ -212,6 +241,7 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
     left.push(holder === undefined ? { work: lines[i]!.work, why: 'supplies', at: at[i]! } : { work: lines[i]!.work, why: 'repeat', line: kept.indexOf(lines[holder]!) + 1, at: at[i]! });
   }
   kept.forEach((l, i) => (l.id = `l${i + 1}`));
+  matchFixtureQuantity(kept, ctx.askScrubbed);
   const leftOut = left.sort((a, b) => a.at - b.at).map(({ at: _at, ...x }) => x);
   return { failed: false, lines: kept, dropped, droppedLines, leftOut, daysAdded: daysInAsk(ctx.askScrubbed) };
 }
@@ -332,9 +362,21 @@ export function checkClientFields(raw: string, line: string): { fields: ClientFi
 
 // ---------- A2 and A5 ----------
 
-export function checkIntro(raw: string): { ok: boolean; text: string } {
+const noteConnecting = new Set(noteWords.connectingWords);
+const noteSupply = new Set(noteWords.supplyWords);
+const noteInstall = new Set(noteWords.installationWords);
+const introWords = (value: string) => value.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+
+export function checkIntro(raw: string, works: readonly string[]): { ok: boolean; text: string } {
   const text = plain(raw.trim());
-  return { ok: introOk(text), text };
+  if (!introOk(text) || /[.!?]/.test(text.replace(/[.!?]$/, ''))) return { ok: false, text };
+  const words = introWords(text);
+  const work = new Set(works.flatMap(introWords).map(stem));
+  const installation = [...noteInstall].some((word) => work.has(word));
+  // Content words must come from work labels. A fixture named as the work object can stay.
+  const ok = words.some((word) => !noteConnecting.has(word)) && words.every((word) =>
+    !noteSupply.has(word) && (noteConnecting.has(word) || work.has(stem(word)) || installation && noteInstall.has(word)));
+  return { ok, text };
 }
 
 export function checkSummaryIntro(raw: string): { ok: boolean; text: string } {

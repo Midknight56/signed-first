@@ -2,6 +2,7 @@ package com.midknightltd.signedfirst.data
 
 import com.midknightltd.signedfirst.debug.DebugWorld
 import com.midknightltd.signedfirst.logic.Line
+import com.midknightltd.signedfirst.logic.Material
 import com.midknightltd.signedfirst.logic.Shared
 import com.midknightltd.signedfirst.logic.Stroke
 import com.midknightltd.signedfirst.logic.TestShared
@@ -113,6 +114,8 @@ class ActsTest {
         val core = DebugWorld(backgroundScope).core
         assertTrue(core.loadReadyWorkspace())
         val job = core.workspace.value.jobs.values.first()
+        val existing = core.workspace.value.orders.values.first { it.status == "signed" }
+        assertTrue(core.verify(existing))
 
         val draft = core.makeDraft(job, "add closet shelf")!!
         val line = Line(
@@ -126,8 +129,18 @@ class ActsTest {
             minutes = 40L,
             minutesFrom = "book",
             bundledUnitCents = 600L,
+            materials = listOf(Material("brackets", 2000L, "each", clientSupplies = true, priceFrom = "client")),
         )
         assertTrue(core.saveOrder(draft.copy(lines = listOf(line))))
+        val typed = "  We guarantee the shelf for 2 years.  "
+        core.setIntro(draft.id, typed)
+        val withClientSupply = core.workspace.value.order(draft.id)!!
+        assertEquals(typed, withClientSupply.note?.intro)
+        assertTrue(withClientSupply.note!!.text.startsWith("$typed You supply: brackets. We supply: other materials, $6.00."))
+        val edited = line.copy(materials = listOf(
+            line.materials.single().copy(name = "shelf brackets", clientSupplies = false, unitPriceCents = 200L, priceFrom = "typed"),
+        ))
+        assertTrue(core.saveOrder(withClientSupply.copy(lines = listOf(edited))))
 
         // Blocker before details are approved
         val saved = core.workspace.value.order(draft.id)!!
@@ -139,6 +152,7 @@ class ActsTest {
         // Begin signing session
         val session = core.beginSigning(ready)
         assertNotNull(session)
+        assertTrue(session.core.noteText.startsWith("$typed We supply: shelf brackets, $4.00; other materials, $6.00."))
 
         // Sign
         val signed = core.sign(session, "Dana Whitfield", validStrokes)
@@ -146,6 +160,9 @@ class ActsTest {
         assertNotNull(signed.signature)
         assertEquals("Dana Whitfield", signed.signature?.signerName)
         assertTrue(core.verify(signed))
+        assertEquals(session.core.noteText, signed.note?.text)
+        assertEquals(existing, core.workspace.value.order(existing.id))
+        assertTrue(core.verify(core.workspace.value.order(existing.id)!!))
 
         // Void
         assertTrue(core.voidOrder(signed, "Client changed mind"))

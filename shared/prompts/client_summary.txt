@@ -1,8 +1,5 @@
-Write a short introduction to the work listed below, for a home owner.
-Use at most two plain sentences.
-Do not state prices, numbers, quantities, dates, hours or days.
-Do not promise work that is not listed.
-Do not change who supplies a material.
-The contractor will review the introduction before signing.
+Write one short, plain sentence about the listed work.
+Skip materials, fixtures, parts, suppliers and who provides anything.
+Skip numbers, prices, dates, hours, days and promises about quality, safety or method.
 Work:
 {{WORKS}}

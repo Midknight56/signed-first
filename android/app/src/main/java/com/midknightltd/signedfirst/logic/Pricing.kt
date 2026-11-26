@@ -63,6 +63,13 @@ private fun signed(sign: Long, v: Long): Long = if (v == 0L) 0L else sign * v
  */
 fun bundledCents(line: Line): Long = roundHalfAway(mul(line.bundledUnitCents, line.qtyMilli), 1000L)
 
+fun materialCents(material: Material): Long? {
+    if (material.clientSupplies) return 0L
+    val cents = material.unitPriceCents ?: return null
+    if (material.priceFrom != "book" && material.priceFrom != "typed") return null
+    return roundHalfAway(mul(cents, material.qtyMilli), 1000L)
+}
+
 fun priceLine(line: Line, rates: Rates, unconfirmed: Set<String> = emptySet()): PricedLine {
     val needs = line.needs.filter { it in KEPT_NEEDS }.toMutableList()
     val sign = if (line.credit) -1L else 1L
@@ -83,13 +90,9 @@ fun priceLine(line: Line, rates: Rates, unconfirmed: Set<String> = emptySet()): 
 
     var materials = bundledCents(line)
     line.materials.forEachIndexed { i, m ->
-        if (!m.clientSupplies) {
-            if ((m.priceFrom == "book" || m.priceFrom == "typed") && m.unitPriceCents != null) {
-                materials = add(materials, roundHalfAway(mul(m.unitPriceCents, m.qtyMilli), 1000L))
-            } else {
-                needs.add("price:$i")
-            }
-        }
+        val cents = materialCents(m)
+        if (cents == null) needs.add("price:$i")
+        else materials = add(materials, cents)
     }
 
     val markup = roundHalfAway(mul(materials, rates.markupBp), 10000L)

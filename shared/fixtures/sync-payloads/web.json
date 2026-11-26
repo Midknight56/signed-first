@@ -789,7 +789,7 @@
         "note": {
           "intro": "The work below is the agreed change.",
           "introSource": "APP",
-          "text": "The work below is the agreed change. This change adds $126.96 to the price. Days added: 0 days."
+          "text": "The work below is the agreed change. We supply: other materials, $12.00. This change adds $126.96 to the price. Days added: 0 days."
         },
         "number": 3,
         "orderKey": "V7EZvKg7RHqm1mRTH94m",
@@ -866,7 +866,7 @@
         "note": {
           "intro": "The work below is the agreed change.",
           "introSource": "APP",
-          "text": "The work below is the agreed change. This change adds $126.96 to the price. Days added: 1 day."
+          "text": "The work below is the agreed change. We supply: other materials, $12.00. This change adds $126.96 to the price. Days added: 1 day."
         },
         "number": 3,
         "orderKey": "V7EZvKg7RHqm1mRTH94m",
@@ -965,7 +965,7 @@
         "note": {
           "intro": "The work below is the agreed change.",
           "introSource": "APP",
-          "text": "The work below is the agreed change. This change adds $126.96 to the price. Days added: 1 day."
+          "text": "The work below is the agreed change. We supply: other materials, $12.00. This change adds $126.96 to the price. Days added: 1 day."
         },
         "number": 3,
         "orderKey": "V7EZvKg7RHqm1mRTH94m",
@@ -994,7 +994,7 @@
           "aspectMilli": 3000,
           "method": "drawn",
           "platform": "web",
-          "recordHash": "dc23bd2b99dca4955cf77fd54a5d5d1e3b9aa6a0eb6313177d59ae67c5f95ce3",
+          "recordHash": "e6400eef6af5398f04c14d8aad1f6c7d93f33a8dbeac7f3be699694b5324a18d",
           "signal": "online",
           "signedAtDevice": "2026-11-17T14:14:09-05:00",
           "signedZoneOffsetMinutes": -300,
@@ -1034,7 +1034,7 @@
         "signedAtServer": {
           "$serverTimestamp": true
         },
-        "signedCoreJson": "{\"approvalText\":\"I approve the work, supplies, price change and days shown here.\",\"askedOn\":\"2026-11-17\",\"businessName\":\"Tall Thistle Renovations\",\"clientName\":\"Dana Whitfield\",\"currency\":\"CAD\",\"daysAdded\":1,\"displayLabel\":\"Change order 3\",\"jobKey\":\"MClchKYFut9irEoC3MQr\",\"jobName\":\"Whitfield basement\",\"lines\":[{\"bundledUnitCents\":1200,\"calc\":{\"labourCents\":9600,\"lineCents\":11040,\"markupCents\":240,\"materialsCents\":1200},\"credit\":false,\"id\":\"l1\",\"materials\":[],\"minutes\":60,\"minutesFrom\":\"book\",\"needs\":[],\"qtyMilli\":1000,\"source\":\"\",\"taskItemId\":\"t-outlet-move\",\"trade\":\"electrical\",\"unit\":\"each\",\"work\":\"Move the outlet\"}],\"noteText\":\"The work below is the agreed change. This change adds $126.96 to the price. Days added: 1 day.\",\"orderKey\":\"V7EZvKg7RHqm1mRTH94m\",\"rates\":{\"currency\":\"CAD\",\"markupBp\":2000,\"taxBp\":1500,\"taxLabel\":\"Tax\",\"tradeRates\":{\"electrical\":9600}},\"revisionKey\":\"Eaq674s5tzrNSBd8HFTz\",\"signedAtDevice\":\"2026-11-17T14:14:09-05:00\",\"signedZoneOffsetMinutes\":-300,\"signerName\":\"Dana Whitfield\",\"siteAddress\":\"14 Birch Lane\",\"strokesDigest\":\"b2bc30758924ba7ba2015d161eb19f3789d489bdafe66111c22e6ba3364c9e8d\",\"totals\":{\"complete\":true,\"labourCents\":9600,\"markupCents\":240,\"materialsCents\":1200,\"subtotalCents\":11040,\"taxCents\":1656,\"totalCents\":12696},\"version\":2,\"workNotStartedDeclared\":true}",
+        "signedCoreJson": "{\"approvalText\":\"I approve the work, supplies, price change and days shown here.\",\"askedOn\":\"2026-11-17\",\"businessName\":\"Tall Thistle Renovations\",\"clientName\":\"Dana Whitfield\",\"currency\":\"CAD\",\"daysAdded\":1,\"displayLabel\":\"Change order 3\",\"jobKey\":\"MClchKYFut9irEoC3MQr\",\"jobName\":\"Whitfield basement\",\"lines\":[{\"bundledUnitCents\":1200,\"calc\":{\"labourCents\":9600,\"lineCents\":11040,\"markupCents\":240,\"materialsCents\":1200},\"credit\":false,\"id\":\"l1\",\"materials\":[],\"minutes\":60,\"minutesFrom\":\"book\",\"needs\":[],\"qtyMilli\":1000,\"source\":\"\",\"taskItemId\":\"t-outlet-move\",\"trade\":\"electrical\",\"unit\":\"each\",\"work\":\"Move the outlet\"}],\"noteText\":\"The work below is the agreed change. We supply: other materials, $12.00. This change adds $126.96 to the price. Days added: 1 day.\",\"orderKey\":\"V7EZvKg7RHqm1mRTH94m\",\"rates\":{\"currency\":\"CAD\",\"markupBp\":2000,\"taxBp\":1500,\"taxLabel\":\"Tax\",\"tradeRates\":{\"electrical\":9600}},\"revisionKey\":\"Eaq674s5tzrNSBd8HFTz\",\"signedAtDevice\":\"2026-11-17T14:14:09-05:00\",\"signedZoneOffsetMinutes\":-300,\"signerName\":\"Dana Whitfield\",\"siteAddress\":\"14 Birch Lane\",\"strokesDigest\":\"b2bc30758924ba7ba2015d161eb19f3789d489bdafe66111c22e6ba3364c9e8d\",\"totals\":{\"complete\":true,\"labourCents\":9600,\"markupCents\":240,\"materialsCents\":1200,\"subtotalCents\":11040,\"taxCents\":1656,\"totalCents\":12696},\"version\":2,\"workNotStartedDeclared\":true}",
         "status": "signed",
         "totals": {
           "complete": true,

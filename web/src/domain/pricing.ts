@@ -1,5 +1,5 @@
 import { add, mul, roundHalfAway, sum } from './numbers';
-import type { Currency, Line, LineCalc, Rates, Totals } from './types';
+import type { Currency, Line, LineCalc, Material, Rates, Totals } from './types';
 
 export const MAX_LINE_MINUTES = 6000;
 
@@ -41,6 +41,14 @@ export function bundledCents(line: Pick<Line, 'bundledUnitCents' | 'qtyMilli'>):
   return roundHalfAway(mul(line.bundledUnitCents, line.qtyMilli), 1000);
 }
 
+export function materialCents(m: Material): number | null {
+  if (m.clientSupplies) return 0;
+  if ((m.priceFrom === 'book' || m.priceFrom === 'typed') && m.unitPriceCents !== undefined) {
+    return roundHalfAway(mul(m.unitPriceCents, m.qtyMilli), 1000);
+  }
+  return null;
+}
+
 export function priceLine(line: Line, rates: Rates, unconfirmed: ReadonlySet<string>): PricedLine {
   const needs: string[] = (line.needs ?? []).filter((n) => KEPT_NEEDS.has(n));
   const sign = line.credit ? -1 : 1;
@@ -58,12 +66,9 @@ export function priceLine(line: Line, rates: Rates, unconfirmed: ReadonlySet<str
 
   let materials = bundledCents(line);
   line.materials.forEach((m, i) => {
-    if (m.clientSupplies) return;
-    if ((m.priceFrom === 'book' || m.priceFrom === 'typed') && m.unitPriceCents !== undefined) {
-      materials = add(materials, roundHalfAway(mul(m.unitPriceCents, m.qtyMilli), 1000));
-    } else {
-      needs.push(`price:${i}`);
-    }
+    const cents = materialCents(m);
+    if (cents === null) needs.push(`price:${i}`);
+    else materials = add(materials, cents);
   });
 
   const markup = roundHalfAway(mul(materials, rates.markupBp), 10000);

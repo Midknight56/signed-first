@@ -230,7 +230,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 240,
-          "description": "no digits, no money; see 5.3"
+          "description": "The work description or the text typed by the contractor"
         },
         "introSource": {
           "enum": [
@@ -247,7 +247,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 400,
-          "description": "intro + the fixed money sentence + the fixed days sentence, built by code"
+          "description": "The introduction followed by supplies, price and days from the app"
         }
       }
     },

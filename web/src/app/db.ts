@@ -6,7 +6,7 @@ import { buildNote, CODE_INTRO, draftLabel, type Stroke } from '../domain/signin
 import { roundHalfAway, mul, sum } from '../domain/numbers';
 import { canonicalJson, sha256Hex } from '../domain/canonical';
 import { buildSnapshot, localIso, signRecord, type SavedRecord, type Snapshot } from './record';
-import type { LeftOut, ScopeResult } from '../domain/checks';
+import { checkIntro, type LeftOut, type ScopeResult } from '../domain/checks';
 import type { Currency, Line, Material, PriceItem, Rates, Totals, Trade, Unit } from '../domain/types';
 import w1 from '../../../shared/fixtures/workspace.w1.json';
 import starter from '../../../shared/fixtures/starter-book.json';
@@ -251,7 +251,10 @@ export class Db {
   jobs(): Job[] { return this.sortJobs(Object.values(this.state.value.jobs).filter((j) => j.status !== 'deleted')); }
   openJobs(): Job[] { return this.jobs().filter((j) => j.status === 'open'); }
   job(id: string): Job | undefined { return this.state.value.jobs[id]; }
-  order(id: string): Order | undefined { return this.state.value.orders[id]; }
+  order(id: string): Order | undefined {
+    const order = this.state.value.orders[id];
+    return order?.status === 'draft' ? this.withDraftNote(order) : order;
+  }
   journal(orderKey: string): JournalEntry | undefined { return this.state.value.journal[orderKey]; }
   ordersFor(jobKey: string): Order[] {
     return Object.values(this.state.value.orders).filter((o) => o.jobKey === jobKey).sort((a, b) => b.number - a.number || b.createdAt.localeCompare(a.createdAt));
@@ -453,12 +456,19 @@ export class Db {
     return next;
   }
 
-  /** Recalculates by code (spec 6.2), and rewrites the two fixed sentences of the note. */
+  private withDraftNote(o: Order): Order {
+    let note: Note = o.note ?? { introSource: 'APP', intro: CODE_INTRO, text: '' };
+    if (note.introSource === 'ON_DEVICE' && !checkIntro(note.intro, o.lines.map((l) => l.work)).ok) {
+      note = { introSource: 'APP', intro: CODE_INTRO, text: '' };
+    }
+    const text = buildNote(note.intro, o.totals.totalCents, o.daysAdded, o.rates.currency, o.totals.complete, o.lines);
+    return note === o.note && note.text === text ? o : { ...o, note: { ...note, text } };
+  }
+
+  /** Recalculates the price and the fixed words in the client note. */
   private priced(o: Order): Order {
     const p = priceOrder(o.lines, o.rates, this.unconfirmed());
-    const intro = o.note?.intro ?? CODE_INTRO;
-    const note: Note = { ...(o.note ?? { introSource: 'APP' }), intro, text: buildNote(intro, p.totals.totalCents, o.daysAdded, o.rates.currency, p.totals.complete) } as Note;
-    return { ...o, lines: p.lines, totals: p.totals, note };
+    return this.withDraftNote({ ...o, lines: p.lines, totals: p.totals });
   }
 
   async reprice(orderKey: string, bump = true): Promise<Order> {

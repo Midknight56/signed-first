@@ -57,6 +57,7 @@ import com.midknightltd.signedfirst.data.draftNoteIntro
 import com.midknightltd.signedfirst.data.signBlock
 import com.midknightltd.signedfirst.data.signBlocker
 import com.midknightltd.signedfirst.data.title
+import com.midknightltd.signedfirst.data.withDraftNote
 import com.midknightltd.signedfirst.logic.Line
 import com.midknightltd.signedfirst.logic.Material
 import com.midknightltd.signedfirst.logic.MAX_LINE_MINUTES
@@ -70,7 +71,7 @@ fun PriceCardScreen(
     onBack: () -> Unit,
 ) {
     val workspace by core.workspace.collectAsState()
-    val order = workspace.orders[orderId]
+    val order = remember(workspace.orders[orderId]) { workspace.orders[orderId]?.withDraftNote() }
     val job = order?.let { workspace.jobs[it.jobId] }
     val draftRuns by core.draftRuns.collectAsState()
     val draftRun = draftRuns[orderId]
@@ -86,7 +87,6 @@ fun PriceCardScreen(
     var askMissed by remember { mutableStateOf<com.midknightltd.signedfirst.data.MissedRecord?>(null) }
     var showClause by remember { mutableStateOf(false) }
     var editIntro by remember { mutableStateOf<String?>(null) }
-    var introErr by remember { mutableStateOf(false) }
 
     ScreenScaffold(
         title = order?.let { core.title(it) } ?: S("feature.draft"),
@@ -361,14 +361,14 @@ fun PriceCardScreen(
                             PaperButton(
                                 text = S("job.writeAgain"),
                                 onClick = { core.draftNoteIntro(order.id) },
-                                enabled = core.gate.isReady && order.lines.isNotEmpty(),
+                                enabled = core.gate.isReady && order.note.introSource != "TYPED",
                                 kind = PaperButtonKind.Secondary,
                                 tag = "card-writeAgain",
                             )
                             IconButton(
                                 icon = "edit",
                                 spoken = "${S("common.change")} ${S("card.forClient")}",
-                                onClick = { editIntro = order.note.intro; introErr = false },
+                                onClick = { editIntro = order.note.intro },
                                 tag = "card-editIntro",
                             )
                         }
@@ -376,19 +376,21 @@ fun PriceCardScreen(
                         SFField(
                             label = S("card.forClient"),
                             value = intro,
-                            onValueChange = { editIntro = it.take(240); introErr = false },
+                            onValueChange = { editIntro = it },
                             limit = 240,
-                            error = if (introErr) S("card.introFail") else null,
                             singleLine = false,
                             tag = "intro",
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
                             PaperButton(text = S("common.cancel"), onClick = { editIntro = null }, kind = PaperButtonKind.Secondary, tag = "intro-cancel")
-                            PaperButton(text = S("common.save"), onClick = {
-                                if (!com.midknightltd.signedfirst.logic.introOk(intro)) introErr = true
-                                else { core.setIntro(order.id, intro.trim()); editIntro = null }
-                            }, tag = "intro-save")
+                            PaperButton(
+                                text = S("common.save"),
+                                enabled = intro.isNotBlank(),
+                                onClick = { core.setIntro(order.id, intro); editIntro = null },
+                                tag = "intro-save",
+                            )
                         }
+                        Text(order.note.text.removePrefix(order.note.intro).trimStart(), style = Type.body)
                     }
                 }
             }

@@ -1,0 +1,5 @@
+{
+  "connectingWords": ["a", "an", "and", "are", "at", "be", "by", "for", "from", "in", "into", "is", "of", "on", "the", "to", "we", "will", "with"],
+  "installationWords": ["add", "fit", "install"],
+  "supplyWords": ["bring", "brings", "bringing", "brought", "buy", "buys", "buying", "bought", "deliver", "delivers", "delivered", "delivering", "furnish", "furnishes", "furnished", "furnishing", "procure", "procures", "procured", "procuring", "provide", "provides", "provided", "providing", "provider", "providers", "source", "sources", "sourced", "sourcing", "supply", "supplies", "supplied", "supplying", "supplier", "suppliers", "vendor", "vendors"]
+}

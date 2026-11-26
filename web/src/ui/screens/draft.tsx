@@ -5,7 +5,7 @@ import { waitMessageKey } from '../waitMessage';
 import { app, t, go, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, Stepper, Field, parseMoney, moneyText, showToast, useSpan, BottomBar, Ic, Select } from '../core';
 import { begin } from '../../app/track';
 import { fmtDelta, fmtMoney, fmtHours, fmtQty, fmtPercent, daysPhrase, fmtDate } from '../../domain/format';
-import { moneySentence, signBlocker, introOk } from '../../domain/signing';
+import { CODE_INTRO, moneySentence, noteParts, signBlocker } from '../../domain/signing';
 import { bundledCents, priceOrder } from '../../domain/pricing';
 import { checkClause } from '../../domain/clause';
 import { canonicalJson } from '../../domain/canonical';
@@ -242,7 +242,6 @@ export function PriceCard(p: { orderKey: string }) {
   const db = w.db;
   const o = db.order(p.orderKey);
   const [editIntro, setEditIntro] = useState<string | null>(null);
-  const [introErr, setIntroErr] = useState(false);
   if (!o) return <div class="main"><TopBar title={t('extra.error')} back="/home" /><main class="content"><p>{t('extra.error')}</p></main></div>;
   if (o.status !== 'draft') { go(`/extra/${o.orderKey}`, true); return null; }
   const job = db.job(o.jobKey)!;
@@ -253,6 +252,7 @@ export function PriceCard(p: { orderKey: string }) {
   const recalc = priceOrder(o.lines, o.rates, db.unconfirmed());
   const blocker = signBlocker({ status: o.status, lines: o.lines, complete: o.totals.complete, recalcEqual: canonicalJson(recalc.totals) === canonicalJson(o.totals), draftRevision: o.draftRevision, detailsApprovedRevision: o.detailsApprovedRevision, hasNote: !!o.note?.text });
   const ratesChanged = o.rates.currency === db.business()?.currency && canonicalJson({ ...db.rates(), currency: cur }) !== canonicalJson(o.rates);
+  const note = noteParts(o.note?.intro ?? CODE_INTRO, o.totals.totalCents, o.daysAdded, cur, o.totals.complete, o.lines);
   const detailsOk = o.detailsApprovedRevision === o.draftRevision && o.lines.length > 0;
   const lineTap = async (l: Line) => {
     if (l.needs.includes('confirm')) {
@@ -394,21 +394,21 @@ export function PriceCard(p: { orderKey: string }) {
       <div class="card">
         <div class="row between"><h2>{t('card.forClient')}</h2><SourceChip kind={sourceKind(o.note?.introSource)} meta={o._runs?.note} /></div>
         {o.note?.introSource !== 'TYPED' && app.ai.introTimeouts.value.has(o.orderKey) ? <p class="err" role="status">{t('err.deviceReadTimeout')}</p> : null}
-        {editIntro === null ? <p>{o.note?.intro}</p> : (
+        {editIntro === null ? <p style={{ whiteSpace: 'pre-wrap' }}>{o.note?.intro}</p> : (
           <div class="stack">
-            <textarea maxLength={240} value={editIntro} onInput={(e) => { setEditIntro((e.target as HTMLTextAreaElement).value); setIntroErr(false); }} aria-label={t('card.forClient')} />
-            {introErr ? <p class="err">{t('card.introFail')}</p> : null}
+            <textarea maxLength={240} value={editIntro} onInput={(e) => setEditIntro((e.target as HTMLTextAreaElement).value)} aria-label={t('card.forClient')} />
             <div class="row end">
               <button onClick={() => setEditIntro(null)}>{t('common.cancel')}</button>
-              <button class="primary" onClick={async () => { if (!introOk(editIntro)) return setIntroErr(true); await db.setIntro(o.orderKey, editIntro.trim(), 'TYPED'); app.ai.clearIntroTimeout(o.orderKey); setEditIntro(null); }}>{t('common.save')}</button>
+              <button class="primary" disabled={!editIntro.trim()} onClick={async () => { await db.setIntro(o.orderKey, editIntro, 'TYPED'); app.ai.clearIntroTimeout(o.orderKey); setEditIntro(null); }}>{t('common.save')}</button>
             </div>
           </div>
         )}
-        <p class="fixed-sentences">{moneySentence(o.totals.totalCents, cur, o.totals.complete)}</p>
-        <p class="fixed-sentences">{t('pdf.daysAdded', { n: daysPhrase(o.daysAdded) })}.</p>
+        {note.supplies ? <p class="fixed-sentences">{note.supplies}</p> : null}
+        <p class="fixed-sentences">{note.price}</p>
+        <p class="fixed-sentences">{note.timing}</p>
         {editIntro === null ? (
           <div class="row">
-            <button disabled={!app.ai.deviceReady() || o.lines.length === 0} onClick={async () => { app.ai.ensureDeviceModel(); await db.setIntro(o.orderKey, o.note?.intro ?? '', 'APP'); await app.ai.writeIntro(o.orderKey); }}>{t('job.writeAgain')}</button>
+            <button disabled={!app.ai.deviceReady() || o.lines.length === 0 || o.note?.introSource === 'TYPED'} onClick={() => { app.ai.ensureDeviceModel(); void app.ai.writeIntro(o.orderKey); }}>{t('job.writeAgain')}</button>
             <button class="iconbtn tall" aria-label={`${t('common.change')} ${t('card.forClient')}`} onClick={() => setEditIntro(o.note?.intro ?? '')}><Ic name="edit" /></button>
           </div>
         ) : null}

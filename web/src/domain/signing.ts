@@ -1,6 +1,8 @@
 // The can sign gate, the stroke test, titles, the note and ledger cells (spec 6.7, 6.6, 5.3, 6.9).
 import { daysPhrase, fmtMoney } from './format';
-import type { Currency } from './types';
+import { add } from './numbers';
+import { bundledCents, materialCents } from './pricing';
+import type { Currency, Line } from './types';
 
 export interface Stroke {
   p: number[];
@@ -75,8 +77,49 @@ export function moneySentence(totalCents: number, currency: Currency, complete =
   return 'This change does not change the price.';
 }
 
-export function buildNote(intro: string, totalCents: number, days: number, currency: Currency, complete = true): string {
-  return `${intro.trim()} ${moneySentence(totalCents, currency, complete)} Days added: ${daysPhrase(days)}.`;
+function supplyText(lines: readonly Line[], currency: Currency): string {
+  const labels = ['You supply', 'We supply', 'You no longer supply', 'We no longer supply'];
+  const groups = labels.map(() => new Map<string, { name: string; cents: number | null }>());
+  function include(group: number, name: string, cents: number | null) {
+    const items = groups[group]!;
+    const key = name.toLowerCase();
+    const previous = items.get(key);
+    items.set(key, {
+      name: previous?.name ?? name,
+      cents: cents === null || previous?.cents === null ? null : add(previous?.cents ?? 0, cents),
+    });
+  }
+  for (const line of lines) {
+    const group = line.credit ? 2 : 0;
+    for (const material of line.materials) {
+      const name = material.name.trim().replace(/\s+/gu, ' ');
+      include(group + (material.clientSupplies ? 0 : 1), name, materialCents(material));
+    }
+    if (line.bundledUnitCents > 0) include(group + 1, 'other materials', bundledCents(line));
+  }
+  return groups.flatMap((items, i) => {
+    if (!items.size) return [];
+    const entries = [...items.values()].map(({ name, cents }) =>
+      i % 2 === 0 ? name : `${name}, ${cents === null ? 'price pending' : fmtMoney(cents, currency)}`);
+    return [`${labels[i]}: ${entries.join('; ')}.`];
+  }).join(' ');
+}
+
+export function noteParts(intro: string, totalCents: number, days: number, currency: Currency, complete: boolean, lines: readonly Line[]) {
+  const price = moneySentence(totalCents, currency, complete);
+  const timing = `Days added: ${daysPhrase(days)}.`;
+  let supplies = supplyText(lines, currency);
+  // The signed work lines still list every item when the note has no room for the list.
+  if (supplies && [...`${intro} ${supplies} ${price} ${timing}`].length > 400) {
+    supplies = 'See the work lines for who supplies each item.';
+  }
+  return { supplies, price, timing };
+}
+
+export function buildNote(intro: string, totalCents: number, days: number, currency: Currency, complete = true, lines: readonly Line[] = []): string {
+  const work = intro.trim() ? intro : CODE_INTRO;
+  const { supplies, price, timing } = noteParts(work, totalCents, days, currency, complete, lines);
+  return [work, supplies, price, timing].filter(Boolean).join(' ');
 }
 
 const INTRO_BAD = /[0-9$£€<>*#_`\r\n]|\[phone\]|\[email\]|\[address\]|\p{Cc}/u;
