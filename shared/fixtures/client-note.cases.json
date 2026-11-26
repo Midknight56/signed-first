@@ -90,6 +90,38 @@
       ]
     },
     {
+      "id": "Model reply with trailing space",
+      "text": "We will install pot lights. ",
+      "ok": true,
+      "works": [
+        "install pot lights"
+      ]
+    },
+    {
+      "id": "Model reply past tense",
+      "text": "Pot lights were installed.",
+      "ok": false,
+      "works": [
+        "install pot lights"
+      ]
+    },
+    {
+      "id": "Model reply adds ceiling",
+      "text": "Pot lights are attached to ceilings.",
+      "ok": false,
+      "works": [
+        "install pot lights"
+      ]
+    },
+    {
+      "id": "Model reply describes work",
+      "text": "The work involves attaching recessed lighting to a ceiling.",
+      "ok": false,
+      "works": [
+        "install pot lights"
+      ]
+    },
+    {
       "id": "Work names a fixture",
       "text": "We will replace the bathroom light fixture.",
       "ok": true,

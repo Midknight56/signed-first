@@ -1,5 +1,5 @@
-Write one short, plain sentence about the listed work.
-Skip materials, fixtures, parts, suppliers and who provides anything.
-Skip numbers, prices, dates, hours, days and promises about quality, safety or method.
+Write one sentence about the work below.
+Start with "We will". Use only the words in the work list.
+Add no other words about rooms, materials or quality.
 Work:
 {{WORKS}}

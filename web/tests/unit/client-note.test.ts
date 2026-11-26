@@ -21,7 +21,7 @@ describe('Client note', () => {
   it.each(cases.intros)('$id', ({ text, works, ok }) => {
     const result = checkIntro(text ?? '', works);
     expect(result.ok).toBe(ok);
-    expect(result.ok ? result.text : CODE_INTRO).toBe(ok ? text : CODE_INTRO);
+    expect(result.ok ? result.text : CODE_INTRO).toBe(ok ? text?.trim() : CODE_INTRO);
   });
 
   it.each(cases.notes)('$id', ({ intro, totalCents, currency, complete, lines, expected }) => {

@@ -44,7 +44,7 @@ class ClientNoteTest(private val group: String, private val id: String, private 
                 val checked = checkIntro(raw.orEmpty(), works)
                 val ok = row.getValue("ok").jsonPrimitive.boolean
                 assertEquals(ok, checked.ok, id)
-                assertEquals(if (ok) raw else CODE_INTRO, if (checked.ok) checked.text else CODE_INTRO)
+                assertEquals(if (ok) raw?.trim() else CODE_INTRO, if (checked.ok) checked.text else CODE_INTRO)
             }
             "notes" -> {
                 val lines = row.getValue("lines").jsonArray.map { json.decodeFromJsonElement<Line>(it) }
