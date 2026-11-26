@@ -3,6 +3,7 @@ import { render } from 'preact';
 import './theme/tokens.css';
 import './styles.css';
 import { makeWorld } from './app/world';
+import { keepFonts } from './app/files';
 import { Ai } from './app/ai';
 import { app, waitingCount } from './ui/core';
 import { App, ui } from './ui/app';
@@ -18,6 +19,7 @@ async function start(): Promise<void> {
   if (w.fake) Object.assign(globalThis, { __testEvents: () => ({ names: w.events.map((e) => e.name).reverse(), refused: w.telemetry.refused() }) });
   w.jobStore.subscribe((jobs) => (waitingCount.value = jobs.filter((j) => j.status !== 'done' && j.status !== 'removed').length));
   render(<App />, document.getElementById('app')!);
+  void keepFonts();
   // The offline shell, built apps only (the dev server's files change on every edit; the browser tests run on it).
   if (!import.meta.env.DEV) {
     const sw = await startServiceWorker(navigator, w.signal, { onChange: (s) => { swState.value = s; } });

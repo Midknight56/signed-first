@@ -106,10 +106,30 @@ export function buildPdfModel(s: PdfSource): PdfItem[] {
   return out;
 }
 
+// Sign and the PDF must work with no signal, even on a first visit before the offline helper has stored anything. So
+// the two fonts they need are fetched once and kept in memory. A fetch that failed is tried again at the next ask.
+const kept = new Map<string, Promise<Uint8Array>>();
+function fontBytes(file: string): Promise<Uint8Array> {
+  let bytes = kept.get(file);
+  if (!bytes) {
+    bytes = fetch(`/fonts/${file}`).then(async (r) => {
+      if (r.ok === false) throw new Error(`font ${r.status}`);
+      return new Uint8Array(await r.arrayBuffer());
+    });
+    kept.set(file, bytes);
+    bytes.catch(() => kept.delete(file));
+  }
+  return bytes;
+}
+
+/** Fetches the fonts as the app starts. A failure here is silent: Sign asks again. */
+export async function keepFonts(): Promise<void> {
+  await Promise.allSettled([fontBytes('Barlow-Regular.ttf'), fontBytes('Barlow-SemiBold.ttf')]);
+}
+
 async function fonts(doc: PDFDocument): Promise<{ regular: PDFFont; bold: PDFFont }> {
   doc.registerFontkit(fontkit);
-  const get = async (f: string) => new Uint8Array(await (await fetch(`/fonts/${f}`)).arrayBuffer());
-  return { regular: await doc.embedFont(await get('Barlow-Regular.ttf'), { subset: true }), bold: await doc.embedFont(await get('Barlow-SemiBold.ttf'), { subset: true }) };
+  return { regular: await doc.embedFont(await fontBytes('Barlow-Regular.ttf'), { subset: true }), bold: await doc.embedFont(await fontBytes('Barlow-SemiBold.ttf'), { subset: true }) };
 }
 
 function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
@@ -129,7 +149,7 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
 /** Characters the embedded font cannot draw (V57): asked of the font's own character map, so a character that would
  *  print as the empty "missing" box is named, never drawn. A control character is refused the same way. */
 export async function missingGlyphs(texts: string[]): Promise<string[]> {
-  const bytes = new Uint8Array(await (await fetch('/fonts/Barlow-Regular.ttf')).arrayBuffer());
+  const bytes = await fontBytes('Barlow-Regular.ttf');
   const font = fontkit.create(bytes) as unknown as { hasGlyphForCodePoint(cp: number): boolean };
   const bad = new Set<string>();
   for (const s of texts) for (const ch of s) {
