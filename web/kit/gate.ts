@@ -8,6 +8,8 @@ interface LanguageModelLike {
 
 // Leave time for the app to recover when the browser never answers a readiness check.
 const READY_TIMEOUT_MS = 5_000;
+const TIMED_OUT = Symbol('readiness timeout');
+const CHECK_FAILED = { kind: 'error', reason: 'check_failed', message: 'Could not check the on device model. Try again.' } as const;
 
 const expected = (inputs: Array<'text' | 'image'>) => ({
   expectedInputs: inputs.map((t) => (t === 'text' ? { type: 'text', languages: ['en'] } : { type: 'image' })),
@@ -36,8 +38,8 @@ export function createWebGate(o: {
     signal?.throwIfAborted();
     let timer: ReturnType<typeof setTimeout>;
     let onAbort: () => void;
-    const limit = new Promise<undefined>((resolve, reject) => {
-      timer = setTimeout(() => resolve(undefined), READY_TIMEOUT_MS);
+    const limit = new Promise<typeof TIMED_OUT>((resolve, reject) => {
+      timer = setTimeout(() => resolve(TIMED_OUT), READY_TIMEOUT_MS);
       onAbort = () => reject(signal?.reason);
       signal?.addEventListener('abort', onAbort);
     });
@@ -45,15 +47,16 @@ export function createWebGate(o: {
       // Chrome accepts no cancellation signal for availability itself.
       const a = await Promise.race([lm.availability(expected(set_)), limit]);
       switch (a) {
-        case undefined: return { kind: 'unavailable', timedOut: true };
+        case TIMED_OUT: return { ...CHECK_FAILED, timedOut: true };
         case 'available': return { kind: 'available' };
         case 'downloadable': return { kind: 'downloadable' };
         case 'downloading': return { kind: 'downloading', progress: state.kind === 'downloading' ? state.progress : 0 };
-        default: return { kind: 'unavailable' };
+        case 'unavailable': return { kind: 'unavailable' };
+        default: return { ...CHECK_FAILED };
       }
-    } catch (e) {
+    } catch {
       signal?.throwIfAborted();
-      return { kind: 'error', message: e instanceof Error ? e.message : String(e) };
+      return { ...CHECK_FAILED };
     } finally {
       clearTimeout(timer!);
       signal?.removeEventListener('abort', onAbort!);
@@ -64,7 +67,10 @@ export function createWebGate(o: {
     current: () => state,
     async refresh() {
       const s = await check(inputs);
-      if (s.kind !== state.kind || (s.kind === 'downloading' && state.kind === 'downloading' && s.progress !== state.progress)) set(s);
+      if (s.kind === 'error' && s.reason === 'check_failed' && state.kind === 'error' && !state.reason) return state;
+      if (s.kind !== state.kind
+        || (s.kind === 'downloading' && state.kind === 'downloading' && s.progress !== state.progress)
+        || (s.kind === 'error' && state.kind === 'error' && (s.reason !== state.reason || s.timedOut !== state.timedOut || s.message !== state.message))) set(s);
       return state;
     },
     async get(onProgress) {

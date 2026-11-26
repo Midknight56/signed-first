@@ -8,17 +8,20 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 
 class FakeControl : DeviceModelControl {
     val statuses = mutableMapOf<DeviceOption, DeviceStatus>()
+    val statusReads = mutableMapOf<DeviceOption, suspend () -> DeviceStatus>()
     var events: List<DownloadEvent> = emptyList()
     var warmUps = 0
     var downloads = 0
-    override suspend fun status(option: DeviceOption) = statuses[option] ?: DeviceStatus.UNAVAILABLE
+    override suspend fun status(option: DeviceOption) = statusReads[option]?.invoke() ?: statuses[option] ?: DeviceStatus.UNAVAILABLE
     override fun download(option: DeviceOption): Flow<DownloadEvent> {
         downloads++
         return flowOf(*events.toTypedArray())
@@ -43,6 +46,37 @@ class ModelGateTest {
         val g = gate()
         assertEquals(GateState.Missing, g.refresh())
         assertFalse(g.isReady)
+    }
+
+    @Test fun unavailableAndThrowingIsACheckFailureAndCanBeRetried() = runTest {
+        control.statusReads[DeviceOption.STABLE] = { error("Status read failed") }
+        val g = gate()
+        assertEquals(false, g.checkReady())
+        assertEquals(GateState.CheckFailed(), g.state.value)
+        assertEquals(g.state.value, g.refresh())
+        assertFalse(g.isReady)
+        control.statusReads.clear()
+        control.statuses[DeviceOption.STABLE] = DeviceStatus.AVAILABLE
+        assertEquals(GateState.Ready(DeviceOption.STABLE, "nano-v3"), g.refresh())
+    }
+
+    @Test fun aTimedOutCheckStillReturnsNullForRoutingAndCanBeRetried() = runTest {
+        control.statusReads[DeviceOption.STABLE] = { awaitCancellation() }
+        val g = gate()
+        assertNull(g.checkReady())
+        assertEquals(GateState.CheckFailed(timedOut = true), g.state.value)
+        assertEquals(g.state.value, g.refresh())
+        assertFalse(g.isReady)
+        control.statusReads.clear()
+        assertEquals(GateState.Missing, g.refresh())
+    }
+
+    @Test fun aFailedCheckDoesNotHideAKnownStableModel() = runTest {
+        control.statusReads[DeviceOption.PREVIEW] = { error("Status read failed") }
+        control.statuses[DeviceOption.STABLE] = DeviceStatus.AVAILABLE
+        val g = gate()
+        assertEquals(true, g.checkReady())
+        assertEquals(GateState.Ready(DeviceOption.STABLE, "nano-v3"), g.state.value)
     }
 
     @Test fun previewMissingButStableThereUsesStableAndRemembersIt() = runTest {
@@ -85,6 +119,19 @@ class ModelGateTest {
         control.events = listOf(DownloadEvent.Started(10), DownloadEvent.Failed(KitFailure(FailureKind.OFFLINE)))
         val end = assertIs<GateState.DownloadFailed>(g.download())
         assertEquals(FailureKind.OFFLINE, end.failure.kind)
+    }
+
+    @Test fun anInconclusiveCheckKeepsTheDownloadFailureUntilADefiniteStatus() = runTest {
+        val g = gate()
+        control.events = listOf(DownloadEvent.Failed(KitFailure(FailureKind.OFFLINE)))
+        val failure = g.download()
+        control.statusReads[DeviceOption.PREVIEW] = { error("Status read failed") }
+        assertEquals(failure, g.refresh())
+        control.statusReads[DeviceOption.PREVIEW] = { awaitCancellation() }
+        assertNull(g.checkReady())
+        assertEquals(failure, g.state.value)
+        control.statusReads.clear()
+        assertEquals(GateState.Missing, g.refresh())
     }
 
     @Test fun warmUpRunsOnce() = runTest {

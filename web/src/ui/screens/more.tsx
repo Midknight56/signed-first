@@ -116,7 +116,8 @@ export function Models() {
   const [, bump] = useState(0);
   const [checkMsg, setCheckMsg] = useState<string | null>(null);
   const s = w.gateState.value;
-  const state = s.kind === 'available' ? t('models.state.ready') : s.kind === 'downloading' ? t('models.state.downloading') : s.kind === 'downloadable' ? t('gate.download') : t('models.state.missing');
+  const checkFailed = s.kind === 'error' && s.reason === 'check_failed';
+  const state = checkFailed ? t('gate.check_failed') : s.kind === 'available' ? t('models.state.ready') : s.kind === 'downloading' ? t('models.state.downloading') : s.kind === 'downloadable' ? t('gate.download') : t('models.state.missing');
   const list = w.config.modelList('cloud_model_list');
   const fetched = w.configFetchedAt.value;
   const regionOn = fetched !== null && w.config.bool('cloud_enabled');
@@ -145,6 +146,7 @@ export function Models() {
       <main class="content">
         <section class="card">
           <div class="row between"><span>{t('models.device')}: <strong>{state}</strong></span><button onClick={() => go('/gate')}>{t('models.open')}</button></div>
+          {checkFailed && <div class="row"><button onClick={() => void w.gate.refresh()}>{t('common.tryAgain')}</button><button onClick={() => go('/home')}>{t('gate.type_it')}</button></div>}
           <ModelNames label={t('models.cloud', { model: '' }).trimEnd()} names={list.slice(0, 1)} />
           <ModelNames label={t('models.reader', { model: '' }).trimEnd()} names={w.config.modelList('second_reader_model').slice(0, 1)} />
           <ModelNames label={t('models.busy', { models: '' }).trimEnd()} names={list.slice(1)} />

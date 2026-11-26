@@ -118,9 +118,9 @@ class DeviceReadLimitTest {
         assertTrue(cancelled)
     }
 
-    @Test fun timedOutGateGoesMissingAndNextCallCanRun() = runTest {
+    @Test fun timedOutGateReportsCheckFailureAndNextCallCanRun() = runTest {
         control.readStatus = { awaitCancellation() }
-        assertEquals(GateState.Missing, withTimeout(5001) { gate.refresh() })
+        assertEquals(GateState.CheckFailed(timedOut = true), withTimeout(5001) { gate.refresh() })
         assertEquals(5000, currentTime)
         control.readStatus = { DeviceStatus.AVAILABLE }
         assertEquals("ok", assertIs<RunResult.Ok<String>>(router().text("read", prompt)).reply.text)

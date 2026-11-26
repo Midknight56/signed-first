@@ -78,6 +78,7 @@ fun SignedApp(
         // 3.3 Model Gate
         is ScreenDest.ModelGate -> ModelGateScreen(
             core = core,
+            onType = { nav.replace(ScreenDest.Home) },
             onContinue = {
                 if (dest.returnTo != null) nav.replace(dest.returnTo)
                 else nav.replace(ScreenDest.Home)

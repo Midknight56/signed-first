@@ -192,7 +192,9 @@ fun PriceCardScreen(
                 }
                 DraftRun.Phase.NoSignalNoModel -> {
                     PaperCard(wash = true) {
-                        ErrorLine(S("ask.noSignalNoModel"))
+                        val gate by core.gate.state.collectAsState()
+                        if (gate !is com.midknightltd.hybridkit.gate.GateState.CheckFailed) ErrorLine(S("ask.noSignalNoModel"))
+                        else ErrorLine(S("sync.noSignal"))
                         ReadModelNotice(core)
                         // Spec 3.7 and web draft.tsx: "Add lines by hand" first; the empty card then says "No lines yet."
                         PaperButton(text = S("ask.byHand"), onClick = { core.setDraftRun(order.id, null) }, fullWidth = true, tag = "card-byHand")

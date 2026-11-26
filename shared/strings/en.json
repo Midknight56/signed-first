@@ -1,4 +1,6 @@
 {
+  "gate.type_it": "Type it in",
+  "gate.check_failed": "Could not check the model. Try again.",
   "about.counts": "What this app counts",
   "about.eventCount": "Events kept on this device: {n}",
   "about.licence.app": "Signed First: Apache License 2.0.",

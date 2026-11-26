@@ -141,6 +141,7 @@ fun ModelsScreen(
                 is com.midknightltd.hybridkit.gate.GateState.Ready -> S("models.state.ready")
                 is com.midknightltd.hybridkit.gate.GateState.Downloading -> S("models.state.downloading")
                 is com.midknightltd.hybridkit.gate.GateState.CanDownload -> S("gate.download")
+                is com.midknightltd.hybridkit.gate.GateState.CheckFailed -> S("gate.check_failed")
                 else -> S("models.state.missing")
             }
             // The state and Open share a row; at a large text size Open goes under the state, which keeps the card's width.
@@ -150,6 +151,10 @@ fun ModelsScreen(
                     PaperButton(text = S("models.open"), onClick = { onNavigate(ScreenDest.ModelGate(returnTo = ScreenDest.Models)) }, kind = PaperButtonKind.Secondary, tag = "models-open")
                 },
             )
+            if (gate is com.midknightltd.hybridkit.gate.GateState.CheckFailed) {
+                PaperButton(S("common.tryAgain"), { core.env.scope.launch { core.gate.refresh() } })
+                PaperButton(S("gate.type_it"), { onNavigate(ScreenDest.Home) })
+            }
             Text(S("models.androidType"), style = Type.small)
         }
         PaperCard {

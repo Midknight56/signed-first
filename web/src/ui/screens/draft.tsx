@@ -74,9 +74,11 @@ export function Ask(p: { jobKey: string; fill?: string }) {
     const block = app.ai.cloudBlock();
     if (!device && block !== 'none') {
       const quota = block === 'quota';
+      const gate = w.gateState.value;
+      const checkFailed = gate.kind === 'error' && gate.reason === 'check_failed';
       const pick = await openSheet<string>((close) => (
         <div class="stack">
-          <h2 id="sheet-title">{quota ? t('cloud.quota') : block === 'noSignal' ? t('ask.noSignalNoModel') : cloudWords(block)}</h2>
+          <h2 id="sheet-title">{quota ? t('cloud.quota') : block === 'noSignal' && !checkFailed ? t('ask.noSignalNoModel') : cloudWords(block)}</h2>
           <ReadModelNotice />
           <button class="primary full" onClick={() => close('hand')}>{t('ask.byHand')}</button>
           {block === 'noSignal' || quota ? <button class="full" onClick={() => close('later')}>{quota ? t('ask.draftCloudBack') : t('ask.draftLater')}</button> : null}

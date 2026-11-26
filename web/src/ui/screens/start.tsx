@@ -151,8 +151,10 @@ export function ModelGate() {
       setFailed(true);
     }
   };
+  const checkFailed = s.kind === 'error' && s.reason === 'check_failed';
   let body;
-  if (failed || s.kind === 'error') body = <><p>{t('gate.failed')}</p><button onClick={download} disabled={!online}>{t('common.tryAgain')}</button></>;
+  if (checkFailed) body = <><p role="status">{t('gate.check_failed')}</p><button onClick={() => { setFailed(false); void w.gate.refresh(); }}>{t('common.tryAgain')}</button></>;
+  else if (failed || s.kind === 'error') body = <><p>{t('gate.failed')}</p><button onClick={download} disabled={!online}>{t('common.tryAgain')}</button></>;
   else if (s.kind === 'available') body = <p>{t('gate.ready')}</p>;
   else if (s.kind === 'downloadable') body = <><p>{t('gate.canDownload.web')}</p><button class="primary" disabled={!online} onClick={download}>{t('gate.download')}</button>{online ? null : <p class="why">{t('gate.noSignal')}</p>}</>;
   else if (s.kind === 'downloading') body = <><div class="progress" role="progressbar" aria-valuenow={Math.round(s.progress * 100)} aria-valuemin={0} aria-valuemax={100}><div style={`width:${Math.round(s.progress * 100)}%`} /></div><p>{Math.round(s.progress * 100)}%</p><p>{t('gate.downloading')}</p></>;
@@ -162,7 +164,7 @@ export function ModelGate() {
       <TopBar title={t('gate.title')} back={first ? undefined : '/models'} noSync={first} />
       <main class="content">
         <section class="card">{body}</section>
-        <button class="primary" onClick={() => go(first ? '/home' : '/models', true)}>{t('common.continue')}</button>
+        <button class="primary" onClick={() => go(first || checkFailed ? '/home' : '/models', true)}>{t(checkFailed ? 'gate.type_it' : 'common.continue')}</button>
       </main>
     </div>
   );

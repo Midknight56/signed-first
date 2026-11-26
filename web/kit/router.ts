@@ -169,7 +169,7 @@ export function createRouter(o: {
       try {
         const state = await withTimeout(deviceTimeLeft(), opts.signal, (s) => o.gate.check(f.expectedInputs ?? ['text'], s));
         ready = state.kind === 'available';
-        readyTimedOut = state.kind === 'unavailable' && state.timedOut === true;
+        readyTimedOut = (state.kind === 'unavailable' || (state.kind === 'error' && state.reason === 'check_failed')) && state.timedOut === true;
         if (mode === 'ONLY_ON_DEVICE' && readyTimedOut) {
           throw new HybridError('timeout', 'the on device model did not report its status in time');
         }
@@ -204,7 +204,7 @@ export function createRouter(o: {
       }
     }
 
-    // A timed-out device check is unavailable for this call, including inside Firebase.
+    // Use only the cloud for this call if the device check times out.
     if (readyTimedOut) mode = 'ONLY_IN_CLOUD';
 
     const stepDown = opts.stepDown ?? true;

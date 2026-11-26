@@ -27,7 +27,13 @@ class FakeDeviceControl(var status: DeviceStatus = DeviceStatus.UNAVAILABLE, var
     var downloadFailure: com.midknightltd.hybridkit.core.KitFailure? = null
     /** When set, the download waits here after its progress, so a test can read the screen mid download. */
     var holdAfterProgress: kotlinx.coroutines.CompletableDeferred<Unit>? = null
-    override suspend fun status(option: DeviceOption): DeviceStatus = if (option == DeviceOption.STABLE || option == DeviceOption.PREVIEW) status else DeviceStatus.UNAVAILABLE
+    var failStatusCheck = false
+    @Volatile var statusChecks = 0
+    override suspend fun status(option: DeviceOption): DeviceStatus {
+        statusChecks++
+        check(!failStatusCheck) { "Readiness check failed" }
+        return if (option == DeviceOption.STABLE || option == DeviceOption.PREVIEW) status else DeviceStatus.UNAVAILABLE
+    }
     override fun download(option: DeviceOption): Flow<DownloadEvent> = flow {
         emit(DownloadEvent.Started(100))
         for (p in downloadPercents) emit(DownloadEvent.Progress(p.toLong()))

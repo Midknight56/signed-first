@@ -319,6 +319,7 @@ fun SetupScreen(
 @Composable
 fun ModelGateScreen(
     core: Core,
+    onType: (() -> Unit)? = null,
     onContinue: () -> Unit,
 ) {
     val state by core.gate.state.collectAsState()
@@ -332,7 +333,7 @@ fun ModelGateScreen(
             is GateState.Ready -> "ready"
             is GateState.CanDownload -> "can_download"
             is GateState.Downloading -> "downloading"
-            is GateState.DownloadFailed -> "failed"
+            is GateState.DownloadFailed, is GateState.CheckFailed -> "failed"
             else -> "missing"
         }
     }
@@ -356,6 +357,13 @@ fun ModelGateScreen(
             Text(S("gate.title"), style = Type.title)
             val s = state
             when {
+                s is GateState.CheckFailed -> {
+                    Text(S("gate.check_failed"), style = Type.body)
+                    PaperButton(S("common.tryAgain"), {
+                        failed = false
+                        core.env.scope.launch { core.gate.refresh() }
+                    }, tag = "gate-tryAgain")
+                }
                 failed || s is GateState.DownloadFailed -> {
                     Text(S("gate.failed"), style = Type.body)
                     PaperButton(text = S("common.tryAgain"), onClick = download, enabled = online, tag = "gate-retryDownload")
@@ -398,8 +406,8 @@ fun ModelGateScreen(
         }
 
         PaperButton(
-            text = S("common.continue"),
-            onClick = onContinue,
+            text = S(if (state is GateState.CheckFailed) "gate.type_it" else "common.continue"),
+            onClick = if (state is GateState.CheckFailed) onType ?: onContinue else onContinue,
             fullWidth = true,
             tag = "gate-continue",
         )
@@ -441,9 +449,13 @@ internal fun ReadModelNotice(core: com.midknightltd.signedfirst.data.Core) {
         is GateState.CanDownload -> "gate.canDownload.android"
         is GateState.Downloading, GateState.Checking -> "gate.readDownloading"
         is GateState.DownloadFailed -> "gate.failed"
+        is GateState.CheckFailed -> "gate.check_failed"
         GateState.Missing -> "gate.readMissing"
     }
     Hint(S(key))
+    if (gate is GateState.CheckFailed) {
+        PaperButton(S("common.tryAgain"), { core.env.scope.launch { core.gate.refresh() } })
+    }
     if (gate is GateState.CanDownload || gate is GateState.DownloadFailed) {
         PaperButton(
             text = S(if (gate is GateState.DownloadFailed) "common.tryAgain" else "gate.download"),

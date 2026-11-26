@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** The SDK's OnDeviceModelStatus. */
@@ -36,6 +37,8 @@ sealed interface GateState {
     data object Checking : GateState
     /** No on device model on this phone (the SDK says UNAVAILABLE for every category tried). */
     data object Missing : GateState
+    /** The model could not be checked. Offer to check again. */
+    data class CheckFailed(val timedOut: Boolean = false) : GateState
     data class CanDownload(val option: DeviceOption) : GateState
     data class Downloading(val option: DeviceOption, val bytesDownloaded: Long, val bytesTotal: Long?) : GateState {
         /** 0 to 100, or null when the total is not known. */
@@ -76,36 +79,41 @@ class ModelGate(
     override val option: DeviceOption
         get() = prefs.getString(KEY_OPTION)?.let { DeviceOption.parse(it) } ?: preferred()
 
-    override suspend fun checkReady(): Boolean? = refreshWithinLimit()?.let { it is GateState.Ready }
+    override suspend fun checkReady(): Boolean? {
+        val next = readWithinLimit()
+        publish(next)
+        if (next is GateState.CheckFailed && next.timedOut) return null
+        return next is GateState.Ready
+    }
 
-    suspend fun refresh(): GateState = refreshWithinLimit() ?: GateState.Missing
+    suspend fun refresh(): GateState = publish(readWithinLimit())
 
-    private suspend fun refreshWithinLimit(): GateState? {
-        val next = withTimeoutOrNull(READY_TIMEOUT_MS) { readState() }
-        stateFlow.value = next ?: GateState.Missing
-        return next
+    private suspend fun readWithinLimit(): GateState =
+        withTimeoutOrNull(READY_TIMEOUT_MS) { readState() } ?: GateState.CheckFailed(timedOut = true)
+
+    private fun publish(next: GateState): GateState = stateFlow.updateAndGet { current ->
+        if (next is GateState.CheckFailed && current is GateState.DownloadFailed) current else next
     }
 
     private suspend fun readState(): GateState {
         val tried = linkedSetOf(option, DeviceOption.STABLE)
-        var chosen: DeviceOption? = null
-        var status = DeviceStatus.UNAVAILABLE
+        var failed = false
         for (o in tried) {
-            status = readOrNull { control.status(o) } ?: DeviceStatus.UNAVAILABLE
-            if (status != DeviceStatus.UNAVAILABLE) {
-                chosen = o
-                break
+            val next = when (readOrNull { control.status(o) }) {
+                null -> {
+                    failed = true
+                    continue
+                }
+                DeviceStatus.UNAVAILABLE -> continue
+                DeviceStatus.AVAILABLE -> GateState.Ready(o, readOrNull { control.modelName(o) })
+                DeviceStatus.DOWNLOADING -> (stateFlow.value as? GateState.Downloading)
+                    ?.takeIf { it.option == o } ?: GateState.Downloading(o, 0, null)
+                DeviceStatus.DOWNLOADABLE -> GateState.CanDownload(o)
             }
+            if (o != preferred()) prefs.putString(KEY_OPTION, o.name)
+            return next
         }
-        val next = when {
-            chosen == null -> GateState.Missing
-            status == DeviceStatus.AVAILABLE -> GateState.Ready(chosen, readOrNull { control.modelName(chosen) })
-            status == DeviceStatus.DOWNLOADING -> (stateFlow.value as? GateState.Downloading)
-                ?.takeIf { it.option == chosen } ?: GateState.Downloading(chosen, 0, null)
-            else -> GateState.CanDownload(chosen)
-        }
-        if (chosen != null && chosen != preferred()) prefs.putString(KEY_OPTION, chosen.name)
-        return next
+        return if (failed) GateState.CheckFailed() else GateState.Missing
     }
 
     private suspend fun <T> readOrNull(read: suspend () -> T): T? = try {
@@ -162,7 +170,7 @@ class ModelGate(
 
     companion object {
         const val KEY_OPTION = "kit.device_option"
-        // Treat a stalled status read as missing so the app can respond and a later check can retry.
+        // Give the app time to respond when a status read stalls.
         private const val READY_TIMEOUT_MS = 5_000L
     }
 }

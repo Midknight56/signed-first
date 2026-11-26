@@ -464,6 +464,10 @@ export function ReadModelNotice() {
   const { gateState, gate, online } = app.w;
   const state = gateState.value;
   if (state.kind === 'available') return null;
+  if (state.kind === 'error' && state.reason === 'check_failed') return <div class="stack tight">
+    <p class="why" role="status">{t('gate.check_failed')}</p>
+    <button onClick={() => void gate.refresh()}>{t('common.tryAgain')}</button>
+  </div>;
   const key = state.kind === 'downloadable' ? 'gate.canDownload.web'
     : state.kind === 'downloading' ? 'gate.readDownloading'
       : state.kind === 'error' ? 'gate.failed' : 'gate.readMissing';

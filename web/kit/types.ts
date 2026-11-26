@@ -163,11 +163,11 @@ export type CheckedResult<T = unknown> =
 /** State of the on device model, the same words on every platform. */
 export type GateState =
   | { kind: 'no_api' } // this browser has no on device model API
-  | { kind: 'unavailable'; timedOut?: true } // this computer cannot run it, or the check did not answer
+  | { kind: 'unavailable'; /** Legacy timeout from a custom gate. */ timedOut?: true }
   | { kind: 'downloadable' }
   | { kind: 'downloading'; progress: number } // 0 to 1
   | { kind: 'available' }
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; message: string; reason?: 'check_failed'; timedOut?: true };
 
 /** A What goes up description, shown before a cloud send. */
 export interface PayloadDescription {
