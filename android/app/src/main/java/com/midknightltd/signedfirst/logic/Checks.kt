@@ -546,13 +546,17 @@ private val clausePriceRule by lazy { readRepair("price") }
 private val clauseTimeRule by lazy { readRepair("time") }
 private val filingRule by lazy { readRepair("filing") }
 private val bareAmountRule by lazy { readRepair("bareAmount") }
+private const val clauseWhitespace = """[\u0009-\u000D\u0085\p{Z}]+"""
+private const val clauseWord = """[\p{L}\p{M}\p{Nl}\p{Nd}\p{Pc}\u200C\u200D]"""
 private val noticePeriod = Regex(
-    """(?U)\b(?:within|no later than|not later than|at most|no more than)\s+(\d{1,3}|[a-z]+(?:[ -][a-z]+){0,3}?)\s+(?:calendar\s+)?days?\b""",
+    """(?<!$clauseWord)(?:within|no later than|not later than|at most|no more than)$clauseWhitespace""" +
+        """(\p{Nd}{1,3}|[a-z]+(?:[ -][a-z]+){0,3}?)$clauseWhitespace(?:calendar$clauseWhitespace)?days?(?!$clauseWord)""",
     RegexOption.IGNORE_CASE,
 )
-private val clauseSpace = Regex("""(?U)\s+""")
+private val clauseSpace = Regex(clauseWhitespace)
 private val clauseBreak = Regex(
-    """(?U)[!?,;]|\.(?!\d)|\b(?:and|then)\s+(?=(?:start|begin|finish|complete|perform|proceed|carry out)\b)""",
+    """[!?,;]|\.(?!\p{Nd})|(?<!$clauseWord)(?:and|then)$clauseWhitespace""" +
+        """(?=(?:start|begin|finish|complete|perform|proceed|carry out)(?!$clauseWord))""",
     RegexOption.IGNORE_CASE,
 )
 private val noticeNotRequired = Regex("""\b(?:no notice|need not|not required to|must not)\b""", RegexOption.IGNORE_CASE)
@@ -562,8 +566,8 @@ private fun clauseQuote(clause: String, quote: String): kotlin.text.MatchResult?
     if (!quoteOk(clause, quote)) return null
     for (text in listOf(quote.trim(), quote.trim().trim(*BARE_PUNCT))) {
         if (text.length < 3) continue
-        val literal = text.split(clauseSpace).joinToString("""\s+""") { Regex.escape(it) }
-        val found = Regex("""(?U)(?<![\p{L}\p{M}\p{N}])$literal(?![\p{L}\p{M}\p{N}])""", RegexOption.IGNORE_CASE).find(clause)
+        val literal = text.split(clauseSpace).joinToString(clauseWhitespace) { Regex.escape(it) }
+        val found = Regex("""(?<![\p{L}\p{M}\p{N}])$literal(?![\p{L}\p{M}\p{N}])""", RegexOption.IGNORE_CASE).find(clause)
         if (found != null && quoteOk(clause, found.value)) return found
     }
     return null

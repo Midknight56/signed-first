@@ -196,6 +196,48 @@ class ChecksTest {
     }
 
     @Test
+    fun noticePeriodKeepsUnicodeSpacesAndWordEdges() {
+        val quote = "Notify Zoë within\u00A05\u2009calendar\u00A0days."
+        assertEquals(listOf(ClauseCardOut("notice_within_days", quote, 5L)), noticeCard(quote).cards)
+
+        for (embedded in listOf("Notify Zoë éwithin\u00A05 days.", "Notify Zoë within 5\u2009daysé.")) {
+            assertEquals(1, noticeCard(embedded).dropped, embedded)
+        }
+    }
+
+    @Test
+    fun clauseSplitUsesUnicodeSpacesAndWordEdges() {
+        for (space in listOf("\u00A0", "\u2009")) {
+            val split = "Give notice at the café and${space}start within 5 days."
+            assertEquals(1, noticeCard(split).dropped, split)
+
+            for (joined in listOf("éand${space}start", "and${space}starté")) {
+                val clause = "Give notice at the café $joined within 5 days."
+                assertEquals(listOf(ClauseCardOut("notice_within_days", clause, 5L)), noticeCard(clause).cards)
+            }
+        }
+    }
+
+    @Test
+    fun clauseSplitKeepsDecimalWithUnicodeDigit() {
+        val quote = "Give notice at the café at 1.\u0662 within 5 days."
+        assertEquals(listOf(ClauseCardOut("notice_within_days", quote, 5L)), noticeCard(quote).cards)
+    }
+
+    @Test
+    fun clauseQuoteKeepsSourceSpacingAndAccentedWordEdges() {
+        val quote = "Notify\u00A0Zoë within 5\u2009days"
+        val source = "Notify Zoë\u2009within\u00A05 days"
+        val clause = "é$source. ${source}é. $source."
+        assertEquals(listOf(ClauseCardOut("notice_within_days", source, 5L)), noticeCard(quote, clause).cards)
+
+        assertEquals(1, noticeCard(quote, "é$source. ${source}é.").dropped)
+    }
+
+    private fun noticeCard(quote: String, clause: String = quote): ClauseCardsResult =
+        checkClauseCards("""{"cards":[{"kind":"notice_within_days","quote":"$quote"}]}""", clause)
+
+    @Test
     fun testClientFieldsCases() {
         val clientCases = TestShared.cases(fixtureGuard, "client")
         for (c in clientCases) {
