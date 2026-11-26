@@ -39,6 +39,19 @@ private val DAY_STATEMENT by lazy {
 private val BARE_PUNCT = charArrayOf('.', ',', ';', ':', '!', '?', '\'', '"', ' ')
 private val PHONE_PATTERN = Regex("""^[0-9+() .-]{7,20}$""")
 private val EMAIL_PATTERN = Regex("""^[^@\s]+@[^@\s]+\.[^@\s]{2,}$""")
+private val EMAIL_INSIDE = Regex("""[^@\s,;<>()]+@[^@\s,;<>()]+\.[^@\s,;<>()]{2,}""")
+// A phone number: ten digits or more in the usual groups, or three digits and four. A ZIP with its four extra digits
+// has nine, and a street, unit or road number is shorter.
+private val PHONE_INSIDE = Regex("""(?<![\p{L}\p{N}])(?:(?:\+?\d{1,3}[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}|\+\d[\d .-]{7,}\d|\d{3}[ .-]\d{4})(?![\p{L}\p{N}])""")
+private val CONTACT_LABEL = Regex("""(?<![\p{L}])(?:phone|tel|telephone|cell|mobile|email|e-mail)\s*[:.]?\s*(?=[,;|/]|$)""", RegexOption.IGNORE_CASE)
+
+/** An address with every phone number and email taken out, and the marks and labels they leave behind. */
+private fun addressOnly(address: String): String {
+    val cut = address.replace(EMAIL_INSIDE, "").replace(PHONE_INSIDE, "")
+    if (cut == address) return address
+    return cut.replace(CONTACT_LABEL, "").split(',', ';', '|')
+        .map { it.trim().trim('-', '/', ':').trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+}
 private val SUMMARY_BAD = Regex("""[0-9$£€<>*#_`\r\n]|\[(phone|email|address)\]""")
 
 data class ScopeContext(
@@ -556,9 +569,12 @@ fun checkClientFields(raw: String, line: String): ClientFieldsResult {
     }
 
     if (siteAddress.isNotEmpty()) {
-        if (!hay.contains(normQuote(siteAddress))) {
+        val kept = addressOnly(siteAddress)
+        if (!hay.contains(normQuote(siteAddress)) || kept.isEmpty()) {
             siteAddress = ""
             dropped++
+        } else {
+            siteAddress = kept
         }
     }
 

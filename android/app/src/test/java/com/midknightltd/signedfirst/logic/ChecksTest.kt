@@ -216,6 +216,24 @@ class ChecksTest {
         assertTrue(nonJson.nothingFilled, "non-JSON should fill nothing")
     }
 
+    // The first case is a real answer of Chrome's model, 26 Nov 2026 (1 of 10 reads).
+    @Test
+    fun theAddressHoldsNoPhoneOrEmail() {
+        listOf(
+            Triple("Dana Reyes, 14 Elm Street, Dartmouth, 902 555 0142, dana@example.com", "14 Elm Street, Dartmouth, 902 555 0142", "14 Elm Street, Dartmouth"),
+            Triple("Dana Reyes, 14 Elm Street, Dartmouth, dana@example.com", "14 Elm Street, Dartmouth, dana@example.com", "14 Elm Street, Dartmouth"),
+            Triple("Dana, 14 Elm Street, phone 902-555-0142", "14 Elm Street, phone 902-555-0142", "14 Elm Street"),
+            Triple("Dana, 14 Elm Street, (902) 555 0142, Dartmouth", "14 Elm Street, (902) 555 0142, Dartmouth", "14 Elm Street, Dartmouth"),
+            Triple("Dana, 14 Elm Street, 555-0142", "14 Elm Street, 555-0142", "14 Elm Street"),
+            Triple("Dana, +1 902 555 0142", "+1 902 555 0142", ""),
+            Triple("Dana, 1200 Highway 102, Unit 4, Boston MA 02134-1234", "1200 Highway 102, Unit 4, Boston MA 02134-1234", "1200 Highway 102, Unit 4, Boston MA 02134-1234"),
+            Triple("Dana, 12 4th Avenue, Halifax B3K 2S7", "12 4th Avenue, Halifax B3K 2S7", "12 4th Avenue, Halifax B3K 2S7"),
+        ).forEach { (line, address, kept) ->
+            val reply = """{"name":"Dana","siteAddress":"$address","phone":"","email":""}"""
+            assertEquals(kept, checkClientFields(reply, line).fields.siteAddress, line)
+        }
+    }
+
     @Test
     fun testIntroAndSummaryIntro() {
         val notesCases = TestShared.cases(fixtureGuard, "notes")

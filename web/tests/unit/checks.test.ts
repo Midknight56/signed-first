@@ -85,6 +85,20 @@ describe('A0 client fields check (spec 5.1)', () => {
     expect(out.dropped).toBe(c.dropped);
     expect(out.nothingFilled).toBe(!!c.nothingFilled);
   });
+  // The first case is a real answer of Chrome's model, 26 Nov 2026 (1 of 10 reads).
+  it.each([
+    ['Dana Reyes, 14 Elm Street, Dartmouth, 902 555 0142, dana@example.com', '14 Elm Street, Dartmouth, 902 555 0142', '14 Elm Street, Dartmouth'],
+    ['Dana Reyes, 14 Elm Street, Dartmouth, dana@example.com', '14 Elm Street, Dartmouth, dana@example.com', '14 Elm Street, Dartmouth'],
+    ['Dana, 14 Elm Street, phone 902-555-0142', '14 Elm Street, phone 902-555-0142', '14 Elm Street'],
+    ['Dana, 14 Elm Street, (902) 555 0142, Dartmouth', '14 Elm Street, (902) 555 0142, Dartmouth', '14 Elm Street, Dartmouth'],
+    ['Dana, 14 Elm Street, 555-0142', '14 Elm Street, 555-0142', '14 Elm Street'],
+    ['Dana, +1 902 555 0142', '+1 902 555 0142', ''],
+    ['Dana, 1200 Highway 102, Unit 4, Boston MA 02134-1234', '1200 Highway 102, Unit 4, Boston MA 02134-1234', '1200 Highway 102, Unit 4, Boston MA 02134-1234'],
+    ['Dana, 12 4th Avenue, Halifax B3K 2S7', '12 4th Avenue, Halifax B3K 2S7', '12 4th Avenue, Halifax B3K 2S7'],
+  ])('the address holds no phone or email: %s', (line, address, kept) => {
+    const out = checkClientFields(JSON.stringify({ name: 'Dana', siteAddress: address, phone: '', email: '' }), line);
+    expect(out.fields.siteAddress).toBe(kept);
+  });
   it('a reply that is not JSON fills nothing', () => {
     expect(checkClientFields('no', 'Dana, 902 555 0143').nothingFilled).toBe(true);
   });

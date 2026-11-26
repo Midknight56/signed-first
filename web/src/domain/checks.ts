@@ -379,6 +379,19 @@ export interface ClientFields {
 
 const PHONE = /^[0-9+() .-]{7,20}$/;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
+const EMAIL_INSIDE = /[^@\s,;<>()]+@[^@\s,;<>()]+\.[^@\s,;<>()]{2,}/g;
+// A phone number: ten digits or more in the usual groups, or three digits and four. A ZIP with its four extra digits
+// has nine, and a street, unit or road number is shorter.
+const PHONE_INSIDE = /(?<![\p{L}\p{N}])(?:(?:\+?\d{1,3}[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}|\+\d[\d .-]{7,}\d|\d{3}[ .-]\d{4})(?![\p{L}\p{N}])/gu;
+const CONTACT_LABEL = /(?<![\p{L}])(?:phone|tel|telephone|cell|mobile|email|e-mail)\s*[:.]?\s*(?=[,;|/]|$)/giu;
+
+/** An address with every phone number and email taken out, and the marks and labels they leave behind. */
+function addressOnly(address: string): string {
+  const cut = address.replace(EMAIL_INSIDE, '').replace(PHONE_INSIDE, '');
+  if (cut === address) return address;
+  return cut.replace(CONTACT_LABEL, '').split(/[,;|]/).map((part) => part.trim().replace(/^[-/:]+|[-/:]+$/g, '').trim())
+    .filter(Boolean).join(', ');
+}
 
 export function checkClientFields(raw: string, line: string): { fields: ClientFields; dropped: number; nothingFilled: boolean } {
   const empty: ClientFields = { name: '', siteAddress: '', phone: '', email: '' };
@@ -395,7 +408,8 @@ export function checkClientFields(raw: string, line: string): { fields: ClientFi
     }
     const found = hay.includes(normQuote(v));
     const shape = k === 'phone' ? PHONE.test(v) : k === 'email' ? EMAIL.test(v) : true;
-    if (found && shape) f[k] = v;
+    const kept = k === 'siteAddress' ? addressOnly(v) : v;
+    if (found && shape && kept) f[k] = kept;
     else {
       f[k] = '';
       dropped++;
