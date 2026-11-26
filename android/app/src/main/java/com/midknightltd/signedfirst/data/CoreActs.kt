@@ -1627,9 +1627,9 @@ suspend fun Core.runJobSummary(jobId: String): String? {
         val checked = checkSummaryIntro(res.reply.text)
         if (checked.ok) {
             intro = checked.text
+            source = if (res.reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD"
+            model = if (res.reply.side == Side.DEVICE) res.reply.deviceModelName else res.reply.cloudModel
         }
-        source = if (res.reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD"
-        model = if (res.reply.side == Side.DEVICE) res.reply.deviceModelName else res.reply.cloudModel
     } else if (res is RunResult.Failed && res.failure.kind == com.midknightltd.hybridkit.core.FailureKind.RATE_LIMITED) {
         setQuotaSpent(true)
     }

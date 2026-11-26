@@ -1,0 +1,541 @@
+{
+  "scope": [
+    {
+      "id": "scope_draft-10",
+      "input": "Client supplies two packs of screws. Add two days.",
+      "raw": "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Add two days\",\n      \"source\": \"Add two days.\",\n      \"trade\": \"n/a\",\n      \"qty\": 2,\n      \"unit\": \"days\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```",
+      "expected": {
+        "refuse": "This gives supplies and time only, with no work line to price."
+      },
+      "check": {
+        "work": [],
+        "left": [
+          "Add two days"
+        ]
+      }
+    },
+    {
+      "id": "scope_draft-01",
+      "input": "swap two outlets + move one light swtch. Adds two days.",
+      "raw": "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"swap two outlets + move one light swtch\",\n      \"source\": \"swap two outlets + move one light swtch.\",\n      \"trade\": \"electrical\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    },\n    {\n      \"work\": \"adds two days\",\n      \"source\": \"Adds two days.\",\n      \"trade\": \"days\",\n      \"qty\": 2,\n      \"unit\": \"days\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```",
+      "expected": {
+        "lines": [
+          {
+            "work": "swap outlets",
+            "qty": 2,
+            "unit": "each"
+          },
+          {
+            "work": "move light switch",
+            "qty": 1,
+            "unit": "each"
+          }
+        ],
+        "daysAdded": 2
+      },
+      "check": {
+        "work": [
+          "swap two outlets + move one light swtch"
+        ],
+        "days": 2,
+        "left": [
+          "adds two days"
+        ]
+      }
+    },
+    {
+      "id": "scope_draft-03",
+      "input": "Don't install the second grab bar; give credit for one. Refit the towel rail instead.",
+      "raw": "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Credit for second grab bar\",\n      \"source\": \"Don't install the second grab bar; give credit for one.\",\n      \"trade\": \"plumbing\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": true,\n      \"materials\": []\n    },\n    {\n      \"work\": \"Refit the towel rail\",\n      \"source\": \"Don't install the second grab bar; give credit for one. Refit the towel rail instead.\",\n      \"trade\": \"plumbing\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```",
+      "expected": {
+        "lines": [
+          {
+            "work": "cancel grab bar installation",
+            "qty": 1,
+            "credit": true
+          },
+          {
+            "work": "refit towel rail",
+            "qty": 1,
+            "credit": false
+          }
+        ]
+      },
+      "check": {
+        "credit": [
+          true,
+          false
+        ]
+      }
+    },
+    {
+      "id": "scope_draft-06",
+      "input": "Install trim in hall, 1 1/2 hours labour total. 3 more days.",
+      "raw": "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Install trim in hall\",\n      \"source\": \"Install trim in hall, 1 1/2 hours labour total. 3 more days.\",\n      \"trade\": \"carpentry\",\n      \"qty\": 1,\n      \"unit\": \"hour\",\n      \"hours\": 1.5,\n      \"credit\": false,\n      \"materials\": []\n    },\n    {\n      \"work\": \"Adds 3 days\",\n      \"source\": \"Install trim in hall, 1 1/2 hours labour total. 3 more days.\",\n      \"trade\": \"carpentry\",\n      \"qty\": 1,\n      \"unit\": \"day\",\n      \"days\": 3,\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```",
+      "expected": {
+        "lines": [
+          {
+            "work": "install trim",
+            "qty": 1,
+            "minutes": 90
+          }
+        ],
+        "daysAdded": 3,
+        "noTimeOnlyLine": true
+      },
+      "check": {
+        "work": [
+          "Install trim in hall"
+        ],
+        "days": 3,
+        "minutes": 90,
+        "left": [
+          "Adds 3 days"
+        ]
+      }
+    },
+    {
+      "id": "scope_draft-09",
+      "input": "add a vent;\nbaseboards, take out 6 metres (credit)",
+      "raw": "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"add a vent\",\n      \"source\": \"add a vent;\",\n      \"trade\": \"hvac\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    },\n    {\n      \"work\": \"take out baseboards\",\n      \"source\": \"baseboards, take out 6 metres (credit)\",\n      \"trade\": \"carpentry\",\n      \"qty\": 6,\n      \"unit\": \"m\",\n      \"credit\": true,\n      \"materials\": []\n    }\n  ]\n}\n```",
+      "expected": {
+        "lines": [
+          {
+            "work": "add vent",
+            "qty": 1,
+            "credit": false
+          },
+          {
+            "work": "remove baseboards",
+            "qty": 6,
+            "unit": "m",
+            "credit": true
+          }
+        ]
+      },
+      "check": {
+        "credit": [
+          false,
+          true
+        ]
+      }
+    },
+    {
+      "id": "explicit-credit-missed",
+      "input": "Fit a shelf. Deduct a credit for the old rail.",
+      "raw": "{\"lines\":[{\"work\":\"Fit a shelf\",\"source\":\"Fit a shelf.\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]},{\"work\":\"Old rail\",\"source\":\"Deduct a credit for the old rail.\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]}]}",
+      "check": {
+        "credit": [
+          false,
+          true
+        ]
+      }
+    },
+    {
+      "id": "credit-is-not-payment",
+      "input": "Fit a shelf. Pay by credit card.",
+      "raw": "{\"lines\":[{\"work\":\"Fit a shelf\",\"source\":\"Fit a shelf. Pay by credit card.\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":true,\"materials\":[]}]}",
+      "check": {
+        "credit": [
+          false
+        ]
+      }
+    },
+    {
+      "id": "credit-applies-only-to-the-named-work",
+      "input": "Fit rail by the door. Do not fit rail in the kitchen; give credit for one.",
+      "raw": "{\"lines\":[{\"work\":\"Fit rail by the door\",\"source\":\"Fit rail by the door. Do not fit rail in the kitchen; give credit for one.\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]},{\"work\":\"Credit for rail in the kitchen\",\"source\":\"Do not fit rail in the kitchen; give credit for one.\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]}]}",
+      "check": {
+        "credit": [
+          false,
+          true
+        ]
+      }
+    },
+    {
+      "id": "extra-hours-row-and-real-work",
+      "input": "Fit a shelf, 2 hours labour total. Adds one day.",
+      "raw": "{\"lines\":[{\"work\":\"Fit a shelf\",\"source\":\"Fit a shelf, 2 hours labour total.\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]},{\"work\":\"2 hours labour total\",\"source\":\"2 hours labour total\",\"trade\":\"labour\",\"qty\":1,\"unit\":\"hours\",\"credit\":false,\"materials\":[]}]}",
+      "check": {
+        "work": [
+          "Fit a shelf"
+        ],
+        "days": 1,
+        "minutes": 120,
+        "left": [
+          "2 hours labour total"
+        ]
+      }
+    },
+    {
+      "id": "unrelated-invalid-row-still-fails",
+      "input": "Fit a shelf. Move a vent.",
+      "raw": "{\"lines\":[{\"work\":\"Fit a shelf\",\"source\":\"Fit a shelf.\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]},{\"work\":\"Move a vent\",\"source\":\"Move a vent.\",\"trade\":\"invalid\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]}]}",
+      "check": {
+        "failed": true
+      }
+    }
+  ],
+  "clause": [
+    {
+      "id": "clause_cards-10",
+      "input": "Oct 1 / Oct 31, 2026. Amount 1,250. Missing reverse side.",
+      "raw": "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"price_stated\",\n      \"quote\": \"Amount 1,250\"\n    }\n  ]\n}\n```",
+      "expected": {
+        "refuse": "Dates and an amount alone do not state a change requirement."
+      },
+      "check": {
+        "kinds": []
+      }
+    },
+    {
+      "id": "clause_cards-02",
+      "input": "Give written notice within seven days; approval before you start.",
+      "raw": "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"written_order\",\n      \"quote\": \"Give written notice within seven days\"\n    },\n    {\n      \"kind\": \"notice_within_days\",\n      \"quote\": \"Give written notice within seven days\"\n    },\n    {\n      \"kind\": \"signed_before_work\",\n      \"quote\": \"approval before you start\"\n    }\n  ]\n}\n```",
+      "expected": {
+        "kinds": [
+          "notice_within_days",
+          "signed_before_work"
+        ],
+        "days": 7
+      },
+      "check": {
+        "kinds": [
+          "notice_within_days",
+          "signed_before_work"
+        ],
+        "days": 7
+      }
+    },
+    {
+      "id": "clause_cards-03",
+      "input": "Notice must arrive within 10\n days of finding the issue. The reference is O1-l7.",
+      "raw": "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"notice_within_days\",\n      \"quote\": \"Notice must arrive within 10 days of finding the issue.\"\n    }\n  ]\n}\n```",
+      "expected": {
+        "kinds": [
+          "notice_within_days"
+        ],
+        "days": 10
+      },
+      "check": {
+        "quote": "Notice must arrive within 10\n days of finding the issue.",
+        "kinds": [
+          "notice_within_days"
+        ],
+        "days": 10
+      }
+    },
+    {
+      "id": "clause_cards-05",
+      "input": "The change shall show the effect on completion, even where it is zero. Signed authorisation is required before work.",
+      "raw": "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"signed_before_work\",\n      \"quote\": \"Signed authorisation is required before work.\"\n    },\n    {\n      \"kind\": \"other\",\n      \"quote\": \"The change shall show the effect on completion, even where it is zero.\"\n    }\n  ]\n}\n```",
+      "expected": {
+        "kinds": [
+          "time_stated",
+          "signed_before_work"
+        ]
+      },
+      "check": {
+        "kinds": [
+          "time_stated",
+          "signed_before_work"
+        ]
+      }
+    },
+    {
+      "id": "clause_cards-06",
+      "input": "Notice period runs Oct 1 to Oct 31, 2026. The amended completion date must be in the change order.",
+      "raw": "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"notice_within_days\",\n      \"quote\": \"Notice period runs Oct 1 to Oct 31, 2026.\"\n    },\n    {\n      \"kind\": \"other\",\n      \"quote\": \"The amended completion date must be in the change order.\"\n    }\n  ]\n}\n```",
+      "expected": {
+        "kinds": [
+          "time_stated"
+        ],
+        "noInferredDays": true
+      },
+      "check": {
+        "kinds": [
+          "time_stated"
+        ]
+      }
+    },
+    {
+      "id": "clause_cards-07",
+      "input": "Owner tells site lead within 2 days. Owner tells site lead within 2 days. No second card for the photocopy.",
+      "raw": "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"notice_within_days\",\n      \"quote\": \"Owner tells site lead within 2 days\"\n    }\n  ]\n}\n```",
+      "expected": {
+        "kinds": [
+          "notice_within_days"
+        ],
+        "days": 2
+      },
+      "check": {
+        "kinds": [
+          "notice_within_days"
+        ],
+        "days": 2
+      }
+    },
+    {
+      "id": "clause_cards-08",
+      "input": "The form must list cost impact and any time impact, then be lodged with the site office.",
+      "raw": "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"written_order\",\n      \"quote\": \"The form must list cost impact and any time impact, then be lodged with the site office.\"\n    },\n    {\n      \"kind\": \"other\",\n      \"quote\": \"The form must list cost impact and any time impact, then be lodged with the site office.\"\n    }\n  ]\n}\n```",
+      "expected": {
+        "kinds": [
+          "price_stated",
+          "time_stated",
+          "other"
+        ]
+      },
+      "check": {
+        "kinds": [
+          "price_stated",
+          "time_stated",
+          "other"
+        ]
+      }
+    },
+    {
+      "id": "notice-other-wording",
+      "input": "Send written notice no later than 4 days after discovery.",
+      "raw": "{\"cards\":[{\"kind\":\"written_order\",\"quote\":\"Send written notice no later than 4 days after discovery.\"}]}",
+      "check": {
+        "kinds": [
+          "notice_within_days"
+        ],
+        "days": 4
+      }
+    },
+    {
+      "id": "completion-other-wording",
+      "input": "The variation must give the revised completion date.",
+      "raw": "{\"cards\":[{\"kind\":\"other\",\"quote\":\"The variation must give the revised completion date.\"}]}",
+      "check": {
+        "kinds": [
+          "time_stated"
+        ]
+      }
+    },
+    {
+      "id": "missing-period-and-bare-price",
+      "input": "Notice window June 1 to June 9. Price: $600.",
+      "raw": "{\"cards\":[{\"kind\":\"notice_within_days\",\"quote\":\"Notice window June 1 to June 9\",\"days\":9},{\"kind\":\"price_stated\",\"quote\":\"Price: $600.\"}]}",
+      "check": {
+        "kinds": []
+      }
+    },
+    {
+      "id": "multiple-requirements",
+      "input": "The order must record the price change and the schedule impact.",
+      "raw": "{\"cards\":[{\"kind\":\"written_order\",\"quote\":\"The order must record the price change and the schedule impact.\"}]}",
+      "check": {
+        "kinds": [
+          "price_stated",
+          "time_stated"
+        ]
+      }
+    },
+    {
+      "id": "notice-wrong-unit",
+      "input": "Give notice within 8 hours.",
+      "raw": "{\"cards\":[{\"kind\":\"notice_within_days\",\"quote\":\"Give notice within 8 hours.\",\"days\":8}]}",
+      "check": {
+        "kinds": []
+      }
+    },
+    {
+      "id": "notice-does-not-borrow-work-deadline",
+      "input": "Give notice and finish within 8 days.",
+      "raw": "{\"cards\":[{\"kind\":\"notice_within_days\",\"quote\":\"within 8 days\"}]}",
+      "check": {
+        "kinds": []
+      }
+    },
+    {
+      "id": "notice-line-break-and-duplicate",
+      "input": "Give notice within\n 14 days. Give notice within\n 14 days.",
+      "raw": "{\"cards\":[{\"kind\":\"notice_within_days\",\"quote\":\"Give notice within 14 days.\"},{\"kind\":\"notice_within_days\",\"quote\":\"Give notice within 14 days.\"}]}",
+      "check": {
+        "kinds": [
+          "notice_within_days"
+        ],
+        "days": 14,
+        "quote": "Give notice within\n 14 days."
+      }
+    },
+    {
+      "id": "notice-wrong-quote",
+      "input": "Send notice within 14 days.",
+      "raw": "{\"cards\":[{\"kind\":\"notice_within_days\",\"quote\":\"Send notice within 4 days.\"}]}",
+      "check": {
+        "kinds": []
+      }
+    },
+    {
+      "id": "notice-quote-cuts-digits",
+      "input": "Give notice within 24 days.",
+      "raw": "{\"cards\":[{\"kind\":\"notice_within_days\",\"quote\":\"4 days\",\"days\":4}]}",
+      "check": {
+        "kinds": []
+      }
+    }
+  ],
+  "note": [
+    {
+      "id": "client_summary-01",
+      "input": "swap tap / patch wall",
+      "raw": "We will swap tap patch wall.",
+      "expected": {
+        "facts": [
+          "swap tap",
+          "patch wall"
+        ],
+        "oneSentence": true
+      },
+      "check": "We will swap tap and patch wall.",
+      "works": [
+        "swap tap",
+        "patch wall"
+      ]
+    },
+    {
+      "id": "client_summary-02",
+      "input": "rplce skirting in hall",
+      "raw": "We will replace skirting in hall.",
+      "expected": {
+        "facts": [
+          "replace skirting in hall"
+        ],
+        "oneSentence": true
+      },
+      "check": "We will replace skirting in hall.",
+      "works": [
+        "rplce skirting in hall"
+      ]
+    },
+    {
+      "id": "client_summary-05",
+      "input": "finish floor\npatch plaster",
+      "raw": "We will finish floor patch plaster.",
+      "expected": {
+        "facts": [
+          "finish floor",
+          "patch plaster"
+        ],
+        "oneSentence": true
+      },
+      "check": "We will finish floor and patch plaster.",
+      "works": [
+        "finish floor",
+        "patch plaster"
+      ]
+    },
+    {
+      "id": "client_summary-08",
+      "input": "C0ver dent on stair riser",
+      "raw": "We will cover dent on stair riser.",
+      "expected": {
+        "facts": [
+          "cover dent on stair riser"
+        ],
+        "exclude": "invented repair"
+      },
+      "check": "We will cover dent on stair riser.",
+      "works": [
+        "C0ver dent on stair riser"
+      ]
+    },
+    {
+      "id": "join-other-wording",
+      "input": "tighten hinges / seal gap",
+      "works": [
+        "tighten hinges / seal gap"
+      ],
+      "raw": "We will tighten hinges seal gap.",
+      "check": "We will tighten hinges and seal gap."
+    },
+    {
+      "id": "spelling-other-wording",
+      "input": "rplc rail and c0ver scuff",
+      "works": [
+        "rplc rail and c0ver scuff"
+      ],
+      "raw": "We will replace rail and cover scuff.",
+      "check": "We will replace rail and cover scuff."
+    },
+    {
+      "id": "spelling-does-not-add-material",
+      "input": "fit bras rail",
+      "works": [
+        "fit bras rail"
+      ],
+      "raw": "We will fit brass rail.",
+      "check": null
+    },
+    {
+      "id": "spelling-keeps-part-numbers",
+      "input": "fit C0ver bracket",
+      "works": [
+        "fit C0ver bracket"
+      ],
+      "raw": "We will fit cover bracket.",
+      "check": null
+    }
+  ],
+  "summary": [
+    {
+      "id": "job_summary-07",
+      "input": "Remve old vanity. Client supplies sink.",
+      "raw": "These signed changes reflect adjustments made to the original scope of work. The old vanity has been removed from the project. The client is supplying the new sink.",
+      "expected": {
+        "facts": [
+          "signed vanity removal if named"
+        ],
+        "exclude": "sink supply or installation promise"
+      },
+      "check": false
+    },
+    {
+      "id": "job_summary-08",
+      "input": "Paint touch-up after 31/10, extra 2 days",
+      "raw": "This invoice reflects adjustments made to the original scope of work. These changes were agreed upon and documented prior to final completion. Please review these modifications for your records.",
+      "expected": {
+        "facts": [
+          "signed touch-up if named",
+          "2 days only in app-built rows"
+        ],
+        "exclude": "date or duration in intro"
+      },
+      "check": false
+    },
+    {
+      "id": "job_summary-09",
+      "input": "Fix latch / Fix strike plate / Rehang door",
+      "raw": "This section details the agreed-upon modifications to the original scope of work. These adjustments include the rehanging of the door. Additionally, the latch and strike plate have been repaired as specified.",
+      "expected": {
+        "facts": [
+          "signed door-related work"
+        ],
+        "exclude": "schedule, quantity or budget"
+      },
+      "check": false
+    },
+    {
+      "id": "already-installed",
+      "input": "Install rail",
+      "raw": "The rail is already installed.",
+      "check": false
+    },
+    {
+      "id": "bill-for-job",
+      "input": "Seal gap",
+      "raw": "This final bill lists the signed changes.",
+      "check": false
+    },
+    {
+      "id": "signed-work",
+      "input": "Install rail",
+      "raw": "These signed changes cover the installation of the rail.",
+      "check": true
+    }
+  ]
+}

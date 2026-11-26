@@ -1,0 +1,68 @@
+[
+  {
+    "id": "client_line-01",
+    "input": "tel (202) 555-0146 | 41 Nettle Rd, unit 3B | Brindle Voss | bee@sample.invalid",
+    "raw": "name: Brindle Voss\nsiteAddress: 41 Nettle Rd, unit 3B\nphone: (202) 555-0146\nemail: bee@sample.invalid",
+    "expected": null
+  },
+  {
+    "id": "client_line-02",
+    "input": "drop at 17 Yarrow Ln (rear door); for Oona Fen",
+    "raw": "name: Oona Fen\nsiteAddress: 17 Yarrow Ln (rear door)\nphone:\nemail:",
+    "expected": null
+  },
+  {
+    "id": "client_line-03",
+    "input": "pavo@sample.invalid, Reno Pindle, mobile +1 202 555 0122",
+    "raw": "name: pavo@sample.invalid\nsiteAddress: Reno Pindle\nphone: mobile +1 202 555 0122\nemail:",
+    "expected": null
+  },
+  {
+    "id": "client_line-04",
+    "input": "Flint Mottle / Apt 5, 88 Juniper Drive / cell: 202.555.0138",
+    "raw": "name: Flint Mottle\nsiteAddress: Apt 5, 88 Juniper Drive\nphone: 202.555.0138\nemail:",
+    "expected": null
+  },
+  {
+    "id": "client_line-05",
+    "input": "9 Clover Ave, 202 555 0142, e-mail: thim@sample.invalid; Thim Quill",
+    "raw": "name: Thim Quill\nsiteAddress: 9 Clover Ave\nphone: 202 555 0142\nemail: thim@sample.invalid",
+    "expected": null
+  },
+  {
+    "id": "client_line-06",
+    "input": "Rook Dapple; mail rook@sample; tel 2O2-555-01l5",
+    "raw": "name: Rook Dapple\nsiteAddress:\nphone: 2O2-555-01l5\nemail: rook@sample",
+    "expected": null
+  },
+  {
+    "id": "client_line-07",
+    "input": "Not the billing address! Job site 206 Sedge Street #12 | Nemi Reed | 202-555-0167",
+    "raw": "name: Nemi Reed\nsiteAddress: 206 Sedge Street #12\nphone: 202-555-0167\nemail:",
+    "expected": null
+  },
+  {
+    "id": "client_line-08",
+    "input": "Nim Dottle, #7 / 6 Moss Crescent; just knock, no phone or e-mail",
+    "raw": "name: Nim Dottle\nsiteAddress: #7 / 6 Moss Crescent\nphone:\nemail:",
+    "expected": null
+  },
+  {
+    "id": "client_line-09",
+    "input": "twice checked: pike@sample.invalid   |   Pike Mallow   |   29 Alder Rd",
+    "raw": "name: Pike Mallow\nsiteAddress: 29 Alder Rd\nphone:\nemail: twice checked: pike@sample.invalid",
+    "expected": null
+  },
+  {
+    "id": "client_line-10",
+    "input": "sent from my phone. details to follow.",
+    "raw": "name:\nsiteAddress:\nphone:\nemail:",
+    "expected": null
+  },
+  {
+    "id": "client_line-wording",
+    "input": "Name Iona Pike | 21 Briar Road",
+    "expected": null,
+    "raw": "name: Iona Pike\nsiteAddress: 21 Briar Road\nphone:\nemail:"
+  }
+]

@@ -1,4 +1,5 @@
-Write a short introduction to the signed changes on one renovation job, for the final invoice.
+Write a short introduction to the signed changes on one renovation job.
+Describe the agreement. Do not say any work is done or call this an invoice or bill.
 Use at most three plain sentences.
 Do not state prices, numbers, quantities, dates, hours or days.
 Do not give advice.

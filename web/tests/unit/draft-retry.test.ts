@@ -3,13 +3,15 @@
 // Spec Signed First, plain code check step 2: the model's hours and days are removed before the schema check, and an
 // answer that breaks the schema gets one retry on the same side with retryLine, then fails.
 import { it, expect, afterEach, vi } from 'vitest';
+import { answerJson } from '../../kit/answerJson';
+import { loadShared } from './fixtures';
 
 const GOOD = { work: 'add two pot lights in the hall', source: 'add two pot lights in the hall', trade: 'electrical', qty: 2, unit: 'each', credit: false, materials: [{ name: 'fixtures', qty: 2, unit: 'each', clientSupplies: true }] };
 const ASK = 'add two pot lights in the hall, client supplies fixtures, adds one day';
 
 afterEach(() => vi.resetModules());
 
-async function offlineWorld(answers: Array<object | string>) {
+async function offlineWorld(answers: Array<object | string>, ask = ASK) {
   (globalThis as { location?: unknown }).location = { search: '?fake=1&seed=ready&device=available&net=0', hash: '' };
   const { makeWorld } = await import('../../src/app/world');
   const { Ai } = await import('../../src/app/ai');
@@ -26,9 +28,20 @@ async function offlineWorld(answers: Array<object | string>) {
   };
   (w.backend as unknown as { model: unknown }).model = () => ({ generate: answer, stream: async (input: { prompt: string }, onChunk: (t: string) => void) => { const r = await answer(input); onChunk(r.text); return r; } });
   const ai = new Ai(w, { askAdult: async () => true, preview: async () => ({ decision: 'cancel' }) });
-  const o = await w.db.newDraft(w.db.jobs()[0]!.jobKey, ASK);
+  const o = await w.db.newDraft(w.db.jobs()[0]!.jobKey, ask);
   return { w, ai, o, prompts };
 }
+
+it('a scope reply with only time does not replace work already on the draft', async () => {
+  const phone = loadShared<{ scope: { id: string; input: string; raw: string }[] }>('fixtures/scope-clause-intro-phone-sweep.json');
+  const row = phone.scope.find(({ id }) => id === 'scope_draft-10')!;
+  const { w, ai, o, prompts } = await offlineWorld([answerJson(row.raw) as object], row.input);
+  await w.db.addLine(o.orderKey, { work: 'Fit a shelf', trade: 'carpentry', qtyMilli: 1000, unit: 'each', credit: false });
+  expect(await ai.draft(o.orderKey)).toBe('nothing');
+  expect(prompts).toHaveLength(1);
+  expect(w.db.order(o.orderKey)!.lines.map(({ work }) => work)).toEqual(['Fit a shelf']);
+  expect(w.db.order(o.orderKey)!.daysAdded).toBe(0);
+});
 
 it('a device answer with "hours": 0 drafts: the model\'s hours are never used, so they cannot cost the answer', async () => {
   const { w, ai, o, prompts } = await offlineWorld([{ lines: [{ ...GOOD, hours: 0 }] }]);

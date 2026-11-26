@@ -1,0 +1,17 @@
+{
+  "explicitCredit": "(?:\\(\\s*credit\\s*\\)|\\bcredit\\s*(?::|\\bfor\\b)|\\b(?:give|apply|issue|allow|deduct|take|as)\\s+(?:a\\s+|the\\s+)?credit\\b(?!\\s+card\\b))",
+  "negatedCredit": "\\b(?:no|not|without)\\s+(?:a\\s+)?credit\\b|\\b(?:do not|don['’]t|never)\\s+(?:give|apply|issue|allow|deduct|take)\\s+(?:a\\s+|the\\s+)?credit\\b",
+  "notice": "\\b(?:notice|notif(?:y|ies|ication)|tells?|informs?)\\b",
+  "writtenOrder": "\\b(?:in writing|written (?:change|variation|order))\\b",
+  "required": "\\b(?:must|shall|is required to|will)\\s+(?:be\\s+)?(?:show(?:n)?|state[d]?|list(?:ed)?|record(?:ed)?|include[d]?|give[n]?|in\\s+the|set out)\\b",
+  "price": "\\b(?:(?:cost|price) impact|(?:change|difference) in (?:the )?(?:contract )?(?:price|cost)|(?:price|cost) (?:change|difference)|(?:revised|amended) (?:price|cost)|(?:shown|stated|listed) as an amount)\\b",
+  "time": "\\b(?:(?:time|schedule) impact|(?:effect|impact) on (?:the )?(?:completion|schedule)|completion date|(?:change|difference) in (?:the )?(?:contract )?(?:time|schedule)|(?:time|schedule) (?:change|difference))\\b",
+  "filing": "\\b(?:then be|must be|shall be|is to be)\\s+(?:lodged|filed|submitted)\\b",
+  "bareAmount": "^(?:the )?(?:(?:total|amount|price|cost)\\s*:?\\s*)?(?:[$£€]\\s*)?\\d[\\d,.]*(?:\\s+(?:cad|usd|gbp|eur))?$",
+  "summaryStatus": "\\b(?:invoices?|billing|bills?|already|work (?:is |was )?(?:done|complete[d]?)|completed work)\\b|\\b(?:has|have|had)\\s+been\\s+(?!(?:agreed|approved|signed|recorded|documented|incorporated|accepted|authori[sz]ed)\\b)|\\b(?:is|are|was|were|we|the contractor|the crew)\\s+(?:now\\s+)?(?:complete[d]?|done|finished|installed|removed|repaired|replaced|painted|fixed|built|fitted|moved|rehung|patched|sealed)\\b",
+  "actionSpelling": {
+    "rplce": "replace",
+    "rplc": "replace",
+    "c0ver": "cover"
+  }
+}

@@ -8,6 +8,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -25,6 +26,8 @@ private const val SUMMARY_TAIL = "See the ledger export for every change."
 private val guard get() = schemaGuard()
 
 private val hoursWordsJson by lazy { Shared.json("rules/hours-words.json") }
+private val readRepairs by lazy { Shared.json("rules/read-repairs.json") }
+private fun readRepair(name: String) = Regex(readRepairs.getValue(name).jsonPrimitive.content, RegexOption.IGNORE_CASE)
 private val numberWordsMap by lazy {
     hoursWordsJson.getValue("numberWords").jsonObject.mapValues { it.value.jsonPrimitive.longOrNull ?: 0L }
 }
@@ -217,6 +220,14 @@ fun isTimeOnly(work: String): Boolean {
     return toks.all { it in TIME_WORDS || it in TIME_FILLER || it.all { c -> c.isDigit() } }
 }
 
+private val labourTotal = Regex("""\s+(?:labou?r\s+total|total\s+labou?r)$""", RegexOption.IGNORE_CASE)
+
+private fun timeOnlyWork(row: JsonElement): String? {
+    val value = (row as? JsonObject)?.get("work") as? JsonPrimitive ?: return null
+    if (!value.isString) return null
+    return plain(value.content).takeIf { isTimeOnly(it.replace(labourTotal, "")) }
+}
+
 private val CLIENT_WORDS by lazy {
     Shared.json("rules/supplies-only.json")["clientWords"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet()
 }
@@ -317,6 +328,28 @@ fun isSuppliesStatement(source: String): Boolean {
     return parts.isNotEmpty() && parts.all { t -> t.any { it in CLIENT_WORDS } && t.any { it in SUPPLY_WORDS } }
 }
 
+private val explicitCredit by lazy { readRepair("explicitCredit") }
+private val negatedCredit by lazy { readRepair("negatedCredit") }
+private val creditWord = Regex("""\bcredit\b""", RegexOption.IGNORE_CASE)
+private val creditPart = Regex(""";|[.!?](?!\d)|[\r\n]+""")
+private val creditInstruction = Regex("""^\s*(?:(?:and|then)\s+)?(?:give|apply|issue|allow|deduct|take)\s""", RegexOption.IGNORE_CASE)
+private val creditReference = Regex("""\b(?:one|it|that)\b""", RegexOption.IGNORE_CASE)
+
+private fun creditsWork(work: String, source: String): Boolean {
+    val names = thingWords(work.replace(creditWord, ""))
+    val parts = source.split(creditPart)
+    val matches = parts.map { part -> thingWords(part.replace(creditWord, "")).count { it in names } }
+    val best = matches.max()
+    val at = matches.indexOf(best)
+    // A broad quote can name two similar pieces of work. Require one clear match.
+    if (best == 0 || at != matches.lastIndexOf(best)) return false
+    val part = parts[at]
+    val next = parts.getOrElse(at + 1) { "" }
+    return explicitCredit.containsMatchIn(part) && !negatedCredit.containsMatchIn(part) ||
+        explicitCredit.containsMatchIn(next) && !negatedCredit.containsMatchIn(next) &&
+            creditInstruction.containsMatchIn(next) && creditReference.containsMatchIn(next)
+}
+
 fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
     val fail = ScopeResult(failed = true, lines = emptyList(), dropped = 0, droppedLines = emptyList(), leftOut = emptyList(), daysAdded = 0L)
     val parsed = parseJson(raw, "lines") as? JsonObject ?: return fail
@@ -329,9 +362,11 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
             l
         }
     })
-    val cleaned = JsonObject(mapOf("lines" to cleanedLines))
-    // An answer that breaks the full schema is refused as a whole; no rows are kept from it.
-    // Only then do the content checks drop rows, and each drop is shown.
+    // Check all work rows. Keep the original cap and report time only rows below.
+    val workRows = if (cleanedLines.size <= MAX_LINES_KEPT) {
+        JsonArray(cleanedLines.filter { timeOnlyWork(it) == null })
+    } else cleanedLines
+    val cleaned = JsonObject(parsed + ("lines" to workRows))
     if (!guard.check("scope-draft.schema.json", cleaned).ok) return fail
 
     var dropped = 0
@@ -344,6 +379,14 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
 
     for ((index, itemElem) in cleanedLines.withIndex()) {
         val item = itemElem as? JsonObject ?: continue
+        val timeWork = timeOnlyWork(item)
+        if (timeWork != null) {
+            val source = (item["source"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            dropped++
+            if (source == null || !quoteOk(ctx.askScrubbed, source)) droppedLines.add(timeWork)
+            else if (left.none { it.work == timeWork }) left.add(LeftItem(timeWork, "time", null, index))
+            continue
+        }
         // The model's own words come in as plain text (a phone model writes markdown); the client's quoted words stay.
         val work = plain(item["work"]?.jsonPrimitive?.content ?: "")
         val source = item["source"]?.jsonPrimitive?.content ?: ""
@@ -355,11 +398,6 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
         if (!quoteOk(ctx.askScrubbed, source)) {
             dropped++
             droppedLines.add(work)
-            continue
-        }
-        if (isTimeOnly(work)) {
-            dropped++
-            if (left.none { it.work == work }) left.add(LeftItem(work, "time", null, index))
             continue
         }
         val key = "${normQuote(source)}|${normQuote(work)}"
@@ -377,12 +415,10 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
             continue
         }
 
-        var lineCredit = credit
+        val lineCredit = creditsWork(work, source) ||
+            (credit && !negatedCredit.containsMatchIn(source) && hasCreditPhrase(source))
         val lineNeeds = mutableListOf<String>()
-        if (credit && !hasCreditPhrase(source)) {
-            lineCredit = false
-            lineNeeds.add("credit")
-        }
+        if (credit && !lineCredit) lineNeeds.add("credit")
 
         var taskItemId: String? = null
         var bundledUnitCents = 0L
@@ -498,16 +534,45 @@ fun checkSecondReader(raw: String, ctx: ReaderContext): ReaderResult {
     return ReaderResult(failed = false, status = status, missed = missed, dropped = dropped)
 }
 
-private fun numberInQuote(quote: String, n: Long): Boolean {
-    val digitRegex = Regex("""(?<![\p{N}])$n(?![\p{N}])""")
-    if (digitRegex.containsMatchIn(quote)) return true
-    val word = numberWordsMap.entries.find { it.value == n }?.key
-    return if (word != null) {
-        val wordRegex = Regex("""(?<![\p{L}])$word(?![\p{L}])""", RegexOption.IGNORE_CASE)
-        wordRegex.containsMatchIn(quote)
-    } else {
-        false
+private val noticeRule by lazy { readRepair("notice") }
+private val writtenOrderRule by lazy { readRepair("writtenOrder") }
+private val requiredClauseRule by lazy { readRepair("required") }
+private val clausePriceRule by lazy { readRepair("price") }
+private val clauseTimeRule by lazy { readRepair("time") }
+private val filingRule by lazy { readRepair("filing") }
+private val bareAmountRule by lazy { readRepair("bareAmount") }
+private val noticePeriod = Regex(
+    """(?U)\b(?:within|no later than|not later than|at most|no more than)\s+(\d{1,3}|[a-z]+(?:[ -][a-z]+){0,3}?)\s+(?:calendar\s+)?days?\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val clauseSpace = Regex("""(?U)\s+""")
+private val clauseBreak = Regex(
+    """(?U)[!?,;]|\.(?!\d)|\b(?:and|then)\s+(?=(?:start|begin|finish|complete|perform|proceed|carry out)\b)""",
+    RegexOption.IGNORE_CASE,
+)
+private val noticeNotRequired = Regex("""\b(?:no notice|need not|not required to|must not)\b""", RegexOption.IGNORE_CASE)
+
+/** Keep the source's actual spacing and take the first copy if it occurs more than once. */
+private fun clauseQuote(clause: String, quote: String): kotlin.text.MatchResult? {
+    if (!quoteOk(clause, quote)) return null
+    for (text in listOf(quote.trim(), quote.trim().trim(*BARE_PUNCT))) {
+        if (text.length < 3) continue
+        val literal = text.split(clauseSpace).joinToString("""\s+""") { Regex.escape(it) }
+        val found = Regex("""(?U)(?<![\p{L}\p{M}\p{N}])$literal(?![\p{L}\p{M}\p{N}])""", RegexOption.IGNORE_CASE).find(clause)
+        if (found != null && quoteOk(clause, found.value)) return found
     }
+    return null
+}
+
+private fun noticeDays(quote: String, before: String): Long? {
+    // The count comes from the quote itself, and must use the same unit as the card.
+    val period = noticePeriod.findAll(quote).singleOrNull() ?: return null
+    val context = (before + quote.substring(0, period.range.first)).split(clauseBreak).last()
+    if (!noticeRule.containsMatchIn(context) || noticeNotRequired.containsMatchIn(context)) return null
+    val words = quantityTokens(period.groupValues[1])
+    val (qty, end) = countAt(words, 0)
+    if (qty == null || end != words.size || qty % 1000 != 0L) return null
+    return (qty / 1000).takeIf { it in 1..120 }
 }
 
 fun checkClauseCards(raw: String, clause: String): ClauseCardsResult {
@@ -524,23 +589,38 @@ fun checkClauseCards(raw: String, clause: String): ClauseCardsResult {
     for (itemElem in (parsed["cards"] as JsonArray)) {
         val itemObj = itemElem as? JsonObject ?: continue
         val kind = itemObj["kind"]?.jsonPrimitive?.content ?: ""
-        val quote = itemObj["quote"]?.jsonPrimitive?.content ?: ""
+        val found = clauseQuote(clause, itemObj["quote"]?.jsonPrimitive?.content.orEmpty())
         val days = itemObj["days"]?.jsonPrimitive?.longOrNull
-
-        val daysOk = if (kind == "notice_within_days") {
-            days != null && numberInQuote(quote, days)
-        } else {
-            days == null
-        }
-        val dup = kind != "other" && kinds.contains(kind)
-
-        if (!quoteOk(clause, quote) || !daysOk || dup || cards.size >= 8) {
+        if (found == null || (kind != "notice_within_days" && days != null)) {
             dropped++
             continue
         }
-
-        kinds.add(kind)
-        cards.add(ClauseCardOut(kind = kind, quote = quote, days = days))
+        val quote = found.value
+        val key = normQuote(quote).trimEnd('.', ',', ';', ':', '!', '?')
+        val statedDays = noticeDays(quote, clause.substring(0, found.range.first))
+        val proposed = mutableListOf<ClauseCardOut>()
+        if (kind == "notice_within_days") {
+            if (statedDays != null && (days == null || days == statedDays)) proposed.add(ClauseCardOut(kind, quote, statedDays))
+        } else if (statedDays != null && kind == "written_order" && !writtenOrderRule.containsMatchIn(quote)) {
+            proposed.add(ClauseCardOut("notice_within_days", quote, statedDays))
+        } else if (!bareAmountRule.matches(key)) {
+            if (requiredClauseRule.containsMatchIn(quote)) {
+                if (clausePriceRule.containsMatchIn(quote)) proposed.add(ClauseCardOut("price_stated", quote))
+                if (clauseTimeRule.containsMatchIn(quote)) proposed.add(ClauseCardOut("time_stated", quote))
+            }
+            if (filingRule.containsMatchIn(quote)) proposed.add(ClauseCardOut("other", quote))
+            val wrongWriting = kind == "written_order" && !writtenOrderRule.containsMatchIn(quote) &&
+                (noticeRule.containsMatchIn(quote) || proposed.isNotEmpty())
+            val wrongImpact = kind == "price_stated" && proposed.any { it.kind == "time_stated" } && !clausePriceRule.containsMatchIn(quote) ||
+                kind == "time_stated" && proposed.any { it.kind == "price_stated" } && !clauseTimeRule.containsMatchIn(quote)
+            if (!wrongWriting && !wrongImpact && !(kind == "other" && proposed.isNotEmpty())) proposed.add(ClauseCardOut(kind, quote))
+        }
+        val before = cards.size
+        for (card in proposed) {
+            val unique = if (card.kind == "other") "other:$key" else card.kind
+            if (cards.size < 8 && kinds.add(unique)) cards.add(card)
+        }
+        if (before == cards.size) dropped++
     }
 
     return ClauseCardsResult(failed = false, cards = cards, dropped = dropped)
@@ -611,30 +691,69 @@ private val noteWords by lazy {
 }
 
 private fun introWords(text: String) = introWord.findAll(text.lowercase()).map { it.value }.toList()
+private val introWorkBreak = Regex("""\s+/\s+|\r?\n""")
+private val actionSpelling by lazy {
+    readRepairs.getValue("actionSpelling").jsonObject.mapValues { it.value.jsonPrimitive.content }
+}
+private fun actionPosition(words: List<String>, at: Int) = at == 0 || words[at - 1] in listOf("and", "then")
+
+private fun joinIntroWorks(text: String, work: List<List<String>>): String {
+    if (work.size < 2 || work.any { it.isEmpty() }) return text
+    val terms = introWord.findAll(text).toList()
+    val words = terms.map { it.value.lowercase() }
+    if (words.take(2) != listOf("we", "will")) return text
+    var at = 2
+    val joins = mutableListOf<Int>()
+    for ((i, part) in work.withIndex()) {
+        if (i > 0) {
+            if (words.getOrNull(at) == "and") at++
+            else terms.getOrNull(at)?.let { joins.add(it.range.first) }
+        }
+        if (!part.indices.all { j -> words.getOrNull(at + j) == part[j] }) return text
+        at += part.size
+    }
+    if (at != terms.size) return text
+    val joined = StringBuilder(text)
+    for (index in joins.asReversed()) joined.insert(index, "and ")
+    return joined.toString()
+}
 
 fun checkIntro(raw: String, works: List<String>): IntroCheckResult {
-    val text = plain(raw.trim())
+    val workParts = works.flatMap { it.split(introWorkBreak) }.map(::introWords)
+    val text = joinIntroWorks(plain(raw.trim()), workParts)
     if (!introOk(text) || introPunctuation.containsMatchIn(text.replace(introEnd, ""))) {
         return IntroCheckResult(false, text)
     }
     val words = introWords(text)
-    val work = works.flatMap(::introWords).map(::stem).toSet()
+    val work = workParts.flatten().map(::stem).toSet()
     val connecting = noteWords.getValue("connectingWords")
     val supply = noteWords.getValue("supplyWords")
     val install = noteWords.getValue("installationWords")
     val installation = install.any { it in work }
+    // Permit known spelling fixes in action positions only, with the same next word.
+    val actionFixes = buildSet {
+        for (part in workParts) for ((index, word) in part.withIndex()) {
+            val correction = actionSpelling[word]
+            val next = part.getOrNull(index + 1)
+            if (correction != null && next != null && actionPosition(part, index)) add("$correction $next")
+        }
+    }
     // Content words must come from work labels. A fixture named as the work object can stay.
-    val ok = words.any { it !in connecting } && words.all {
-        it !in supply && (it in connecting || stem(it) in work || installation && it in install)
+    val ok = words.any { it !in connecting } && words.withIndex().all { (i, word) ->
+        word !in supply && (word in connecting || stem(word) in work || installation && word in install ||
+            (i == 2 && words.take(2) == listOf("we", "will") || actionPosition(words, i)) &&
+                "$word ${words.getOrNull(i + 1)}" in actionFixes)
     }
     return IntroCheckResult(ok, text)
 }
+
+private val summaryStatus by lazy { readRepair("summaryStatus") }
 
 fun checkSummaryIntro(raw: String): IntroCheckResult {
     val text = raw.trim()
     val n = text.codePointCount(0, text.length)
     val ok = n in 1..400 && introOk(text.take(240)) && !SUMMARY_BAD.containsMatchIn(text)
-    return IntroCheckResult(ok = ok, text = text)
+    return IntroCheckResult(ok = ok && !summaryStatus.containsMatchIn(text), text = text)
 }
 
 fun buildJobSummary(intro: String, orders: List<SummaryOrder>, currency: Currency): String {

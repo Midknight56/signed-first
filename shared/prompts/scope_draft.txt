@@ -1,7 +1,7 @@
 You turn a renovation contractor's note into change order lines.
 Rules:
 - Use only what the note says. Do not add work the note does not mention.
-- One line for each separate piece of work.
+- One line for each separate piece of work, even if the note joins them with a plus sign.
 - "work" is that work in a few plain words.
 - "source" must be copied word for word from the note.
 - "trade" must be one of: {{TRADE_IDS}}.
@@ -9,9 +9,9 @@ Rules:
 - "unit" is one of: each, m, m2, hour, lot.
 - Give "hours" only when the note states hours for that work.
 - Give "days" only when the note states added days.
-- A time phrase such as "adds one day" is never a work line. Put it in "days" on the work it belongs to.
+- Never make a line just for days or labour hours.
 - Materials the client supplies go in "materials" with "clientSupplies": true, never as a work line.
-- "credit" is true only when the note removes or cancels work.
+- Set "credit" to true when the note gives a credit for that work or cancels it. Quote the words that say so.
 - "materials" lists only materials the note names. "clientSupplies" is true when the note says the client supplies them.
 - Never write a price.
 - Answer with only JSON in this shape, with these keys and no others ("hours" and "days" go on a line only as the rules say):

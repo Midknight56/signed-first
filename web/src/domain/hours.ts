@@ -10,9 +10,9 @@ const NUMBER_WORDS = words.numberWords as Record<string, number>;
 const HOUR = `(?:${alt(words.hourWords)})`;
 const MIN = `(?:${alt(words.minuteWords)})`;
 const PER = `(?:${alt(words.perUnit)})`;
-const HOUR_AMOUNT = `(?<hd>\\d{1,4}(?:\\.\\d{1,3})?)|(?<hw>${alt(Object.keys(NUMBER_WORDS))})|(?<half>${alt(words.half)})`;
+const HOUR_AMOUNT = `(?:(?<whole>\\d{1,3})\\s+)?(?<top>\\d{1,3})/(?<bottom>\\d{1,3})|(?<hd>\\d{1,4}(?:\\.\\d{1,3})?)|(?<hw>${alt(Object.keys(NUMBER_WORDS))})|(?<half>${alt(words.half)})`;
 const EXPR = new RegExp(
-  `(?<![\\p{L}\\p{N}.])(?:(?:${HOUR_AMOUNT})\\s*${HOUR}(?:\\s+(?<hm>\\d{1,4})\\s*${MIN})?|(?<md>\\d{1,4})\\s*${MIN})(?![\\p{L}\\p{N}])(?<per>\\s+${PER}(?![\\p{L}\\p{N}]))?`,
+  `(?<![\\p{L}\\p{N}./])(?:(?:${HOUR_AMOUNT})\\s*${HOUR}(?:\\s+(?<hm>\\d{1,4})\\s*${MIN})?|(?<md>\\d{1,4})\\s*${MIN})(?![\\p{L}\\p{N}])(?<per>\\s+${PER}(?![\\p{L}\\p{N}]))?`,
   'giu',
 );
 const BARE = /(?<![\p{L}\p{N}.])\d+(?:\.\d+)?\s*(?:$|[,.;])/u;
@@ -35,7 +35,14 @@ export function statedMinutes(source: string, qtyMilli: number): Stated {
   if (g.md !== undefined) {
     minutes = Number(g.md);
   } else {
-    minutes = roundHalfAway(mul(hoursMilli(g), 60), 1000) + (g.hm !== undefined ? Number(g.hm) : 0);
+    if (g.top !== undefined) {
+      const top = Number(g.top), bottom = Number(g.bottom);
+      if (bottom === 0 || top >= bottom) return { kind: 'ambiguous' };
+      minutes = Number(g.whole ?? 0) * 60 + roundHalfAway(top * 60, bottom);
+    } else {
+      minutes = roundHalfAway(mul(hoursMilli(g), 60), 1000);
+    }
+    minutes += Number(g.hm ?? 0);
   }
   if (g.per) minutes = roundHalfAway(mul(minutes, qtyMilli), 1000);
   if (minutes <= 0) return { kind: 'ambiguous' };

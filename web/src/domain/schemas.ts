@@ -2,6 +2,7 @@
 import { createSchemaGuard } from '../../kit/schemaGuard';
 import type { SchemaGuard } from '../../kit/interfaces';
 import type { JsonSchema } from '../../kit/types';
+import { timeOnlyRow } from './scopeTime';
 
 const files = import.meta.glob('../../../shared/schemas/*.schema.json', { eager: true, import: 'default' }) as Record<string, JsonSchema>;
 
@@ -20,7 +21,9 @@ export function schemaGuard(): SchemaGuard {
  *  check steps 2, 7 and 9), so a bad value there must not cost the answer. */
 export function withoutModelTime(v: unknown): unknown {
   if (!v || typeof v !== 'object' || !Array.isArray((v as { lines?: unknown }).lines)) return v;
-  const lines = (v as { lines: unknown[] }).lines.map((l) =>
+  const original = (v as { lines: unknown[] }).lines;
+  // Keep the original row limit even when some rows are only time.
+  const lines = (original.length <= 6 ? original.filter((row) => !timeOnlyRow(row)) : original).map((l) =>
     l && typeof l === 'object' && !Array.isArray(l) ? Object.fromEntries(Object.entries(l).filter(([k]) => k !== 'hours' && k !== 'days')) : l);
   return { ...(v as object), lines };
 }

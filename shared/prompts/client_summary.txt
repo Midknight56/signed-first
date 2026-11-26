@@ -1,5 +1,6 @@
 Write one sentence about the work below.
-Start with "We will". Use only the words in the work list.
+Start with "We will". Join separate pieces of work with "and".
+Use only the work listed below. Correct clear spelling mistakes in action words only.
 Add no other words about rooms, materials or quality.
 Work:
 {{WORKS}}

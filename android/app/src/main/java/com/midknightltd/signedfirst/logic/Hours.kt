@@ -32,11 +32,11 @@ private val HOUR by lazy { "(?:${alt(hourWords)})" }
 private val MIN by lazy { "(?:${alt(minuteWords)})" }
 private val PER by lazy { "(?:${alt(perUnit)})" }
 private val HOUR_AMOUNT by lazy {
-    "(?<hd>\\d{1,4}(?:\\.\\d{1,3})?)|(?<hw>${alt(numberWords.keys.toList())})|(?<half>${alt(halfWords)})"
+    """(?:(?<whole>\d{1,3})\s+)?(?<top>\d{1,3})/(?<bottom>\d{1,3})|(?<hd>\d{1,4}(?:\.\d{1,3})?)|(?<hw>${alt(numberWords.keys.toList())})|(?<half>${alt(halfWords)})"""
 }
 private val EXPR by lazy {
     Regex(
-        """(?<![\p{L}\p{N}.])(?:(?:$HOUR_AMOUNT)\s*$HOUR(?:\s+(?<hm>\d{1,4})\s*$MIN)?|(?<md>\d{1,4})\s*$MIN)(?![\p{L}\p{N}])(?<per>\s+$PER(?![\p{L}\p{N}]))?""",
+        """(?<![\p{L}\p{N}./])(?:(?:$HOUR_AMOUNT)\s*$HOUR(?:\s+(?<hm>\d{1,4})\s*$MIN)?|(?<md>\d{1,4})\s*$MIN)(?![\p{L}\p{N}])(?<per>\s+$PER(?![\p{L}\p{N}]))?""",
         RegexOption.IGNORE_CASE
     )
 }
@@ -75,8 +75,14 @@ fun statedMinutes(source: String, qtyMilli: Long): Stated {
     var minutes: Long = if (md != null) {
         md.toLong()
     } else {
-        val hMilli = hoursMilli(m)
-        roundHalfAway(mul(hMilli, 60L), 1000L) + (hm?.toLong() ?: 0L)
+        val top = m.groups["top"]?.value?.toLong()
+        val fromHours = if (top != null) {
+            val bottom = m.groups["bottom"]!!.value.toLong()
+            if (bottom == 0L || top >= bottom) return Stated(kind = "ambiguous")
+            val whole = m.groups["whole"]?.value?.toLong() ?: 0L
+            whole * 60 + roundHalfAway(top * 60, bottom)
+        } else roundHalfAway(mul(hoursMilli(m), 60L), 1000L)
+        fromHours + (hm?.toLong() ?: 0L)
     }
     if (per != null) {
         minutes = roundHalfAway(mul(minutes, qtyMilli), 1000L)

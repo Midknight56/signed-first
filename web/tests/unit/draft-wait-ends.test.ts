@@ -1,6 +1,5 @@
 // A queued draft that leaves the queue with no lines to show no longer waits (as the Android app): the order moved on, or
 // the cloud refused the request. The chip and the Ledger's Waiting count then drop it.
-import { readFileSync } from 'node:fs';
 import { it, expect, afterEach, vi } from 'vitest';
 
 afterEach(() => vi.resetModules());
@@ -55,10 +54,11 @@ it('the cloud refused the request: the wait ends', async () => {
 });
 
 it('the order did not move: the words go up once when signal returns', async () => {
-  const good = JSON.parse(readFileSync(new URL('../../../shared/fixtures/model/scope_draft/g1.json', import.meta.url), 'utf8')) as { raw: string };
-  const { w, o, signalBack, sent } = await queuedDraft(() => good.raw);
+  const work = 'move the outlet by the door';
+  const good = JSON.stringify({ lines: [{ work, source: work, trade: 'electrical', qty: 1, unit: 'each', credit: false, materials: [] }] });
+  const { w, o, signalBack, sent } = await queuedDraft(() => good);
   expect(await signalBack()).toBe('done');
   expect(sent.length).toBeGreaterThanOrEqual(1);
-  expect(sent[0]).toContain('move the outlet by the door');
+  expect(sent[0]).toContain(work);
   expect(w.db.order(o.orderKey)!.draftSource).toBe('IN_CLOUD');
 });

@@ -1,16 +1,17 @@
 // Plain code checks on every model answer (spec 5.1 to 5.6). The model never sets a price.
 import { schemaGuard, withoutModelTime } from './schemas';
 import { matchItem, singular } from './matcher';
-import { normQuote, quotePasses } from './scrub';
+import { normQuote, quotePasses, escapeRegExp } from './scrub';
 import { hasCreditPhrase, statedMinutes } from './hours';
 import { parseQtyMilli, roundHalfAway, mul, sum } from './numbers';
 import { daysPhrase, fmtDelta, fmtMoney } from './format';
 import { introOk } from './signing';
 import words from '../../../shared/rules/hours-words.json';
-import timeOnly from '../../../shared/rules/time-only.json';
 import suppliesOnly from '../../../shared/rules/supplies-only.json';
 import noteWords from '../../../shared/rules/client-note-words.json';
-import stopwords from '../../../shared/rules/stopwords.json';
+import repairs from '../../../shared/rules/read-repairs.json';
+import { TIME_FILLER, timeOnlyRow } from './scopeTime';
+export { isTimeOnly } from './scopeTime';
 import type { Currency, Line, Material, PriceItem, Trade, Unit } from './types';
 import { plainAnswer } from '../../kit/plainAnswer';
 import { answerJson } from '../../kit/answerJson';
@@ -68,16 +69,6 @@ export function isSuppliesStatement(source: string): boolean {
   return parts.length > 0 && parts.every((t) => t.some((x) => CLIENT_WORDS.has(x)) && t.some((x) => SUPPLY_WORDS.has(x)));
 }
 
-const TIME_WORDS = new Set(timeOnly.timeWords);
-const TIME_FILLER = new Set([...timeOnly.fillerWords, ...Object.keys(words.numberWords), ...stopwords]);
-
-/** True when the work words name only a time: at least one time word, and nothing else but numbers and filler. */
-export function isTimeOnly(work: string): boolean {
-  const toks = work.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  if (!toks.some((t) => TIME_WORDS.has(t))) return false;
-  return toks.every((t) => TIME_WORDS.has(t) || TIME_FILLER.has(t) || /^\d+$/.test(t));
-}
-
 interface RawLine {
   work: string;
   source: string;
@@ -86,6 +77,25 @@ interface RawLine {
   unit: Unit;
   credit: boolean;
   materials: Array<{ name: string; qty: number; unit: Unit; clientSupplies: boolean }>;
+}
+
+const explicitCredit = new RegExp(repairs.explicitCredit, 'iu');
+const negatedCredit = new RegExp(repairs.negatedCredit, 'iu');
+const creditInstruction = /^\s*(?:(?:and|then)\s+)?(?:give|apply|issue|allow|deduct|take)\s/i;
+const creditReference = /\b(?:one|it|that)\b/i;
+
+function creditsWork(work: string, source: string): boolean {
+  const names = thingWords(work.replace(/\bcredit\b/gi, ''));
+  const parts = source.split(/;|[.!?](?!\d)|[\r\n]+/);
+  const matches = parts.map((part) => [...thingWords(part.replace(/\bcredit\b/gi, ''))].filter((word) => names.has(word)).length);
+  const best = Math.max(...matches);
+  const at = matches.indexOf(best);
+  // A broad quote can name two similar pieces of work. Require one clear match.
+  if (best === 0 || at !== matches.lastIndexOf(best)) return false;
+  const part = parts[at]!;
+  const next = parts[at + 1] ?? '';
+  return explicitCredit.test(part) && !negatedCredit.test(part) ||
+    explicitCredit.test(next) && !negatedCredit.test(next) && creditInstruction.test(next) && creditReference.test(next);
 }
 
 const NUMBER_WORDS = words.numberWords as Record<string, number>;
@@ -199,9 +209,8 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
   const fail: ScopeResult = { failed: true, lines: [], dropped: 0, droppedLines: [], leftOut: [], daysAdded: 0 };
   const obj = parse(raw, 'lines');
   if (!isObj(obj) || !Array.isArray(obj.lines)) return fail;
-  // The model's hours are never used as given (step 7), so a bad value there cannot cost the answer.
-  const cleaned = withoutModelTime({ lines: obj.lines });
-  // An answer that breaks the full schema is refused as a whole; no rows are kept from it. Only then do the content checks drop rows.
+  // Check all work rows. Report time only rows below, even when they carried an invalid trade or unit.
+  const cleaned = withoutModelTime(obj);
   if (!schemaGuard().check('scope-draft.schema.json', cleaned).ok) return fail;
   let dropped = 0;
   const droppedLines: string[] = [];
@@ -210,17 +219,20 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
   const seen = new Set<string>();
   const lines: Line[] = [];
 
-  for (const [index, given] of (obj.lines as RawLine[]).entries()) {
+  for (const [index, given] of obj.lines.entries()) {
+    if (timeOnlyRow(given)) {
+      const work = plain(given.work);
+      dropped++;
+      if (typeof given.source !== 'string' || !quoteOk(ctx.askScrubbed, given.source)) droppedLines.push(work);
+      else if (!left.some((x) => x.work === work)) left.push({ work, why: 'time', at: index });
+      continue;
+    }
     // The model's own words come in as plain text (a phone model writes markdown); the client's quoted words stay.
-    const item: RawLine = { ...given, work: plain(given.work), materials: given.materials.map((m) => ({ ...m, name: plain(m.name) })) };
+    const row = given as RawLine;
+    const item: RawLine = { ...row, work: plain(row.work), materials: row.materials.map((m) => ({ ...m, name: plain(m.name) })) };
     if (!quoteOk(ctx.askScrubbed, item.source)) {
       dropped++;
       droppedLines.push(item.work);
-      continue;
-    }
-    if (isTimeOnly(item.work)) {
-      dropped++;
-      if (!left.some((x) => x.work === item.work)) left.push({ work: item.work, why: 'time', at: index });
       continue;
     }
     const key = `${normQuote(item.source)}|${normQuote(item.work)}`;
@@ -244,15 +256,13 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
       trade: item.trade,
       qtyMilli,
       unit: item.unit,
-      credit: item.credit,
+      credit: creditsWork(item.work, item.source) ||
+        (item.credit && !negatedCredit.test(item.source) && hasCreditPhrase(item.source)),
       bundledUnitCents: 0,
       materials: materials as Material[],
       needs: [],
     };
-    if (item.credit && !hasCreditPhrase(item.source)) {
-      line.credit = false;
-      line.needs.push('credit');
-    }
+    if (item.credit && !line.credit) line.needs.push('credit');
     const task = matchItem(item.work, ctx.book, { kind: 'task', trade: item.trade, unit: item.unit, currency: ctx.currency }).item;
     if (task) {
       line.taskItemId = task.id;
@@ -340,11 +350,42 @@ export interface ClauseCardOut {
   days?: number;
 }
 
-function numberInQuote(quote: string, n: number): boolean {
-  const re = new RegExp(`(?<![\\p{N}])${n}(?![\\p{N}])`, 'u');
-  if (re.test(quote)) return true;
-  const word = Object.entries(NUMBER_WORDS).find(([, v]) => v === n)?.[0];
-  return word !== undefined && new RegExp(`(?<![\\p{L}])${word}(?![\\p{L}])`, 'iu').test(quote);
+const clauseRule = {
+  notice: new RegExp(repairs.notice, 'iu'),
+  writtenOrder: new RegExp(repairs.writtenOrder, 'iu'),
+  required: new RegExp(repairs.required, 'iu'),
+  price: new RegExp(repairs.price, 'iu'),
+  time: new RegExp(repairs.time, 'iu'),
+  filing: new RegExp(repairs.filing, 'iu'),
+  bareAmount: new RegExp(repairs.bareAmount, 'iu'),
+};
+const noticePeriod = /\b(?:within|no later than|not later than|at most|no more than)\s+(\d{1,3}|[a-z]+(?:[ -][a-z]+){0,3}?)\s+(?:calendar\s+)?days?\b/gi;
+
+/** Keep the source's actual spacing and take the first copy if it occurs more than once. */
+function clauseQuote(clause: string, quote: string): RegExpExecArray | null {
+  if (!quoteOk(clause, quote)) return null;
+  for (const text of [quote.trim(), quote.trim().replace(/^[.,;:!?"'\s]+|[.,;:!?"'\s]+$/g, '')]) {
+    if (text.length < 3) continue;
+    const literal = text.split(/\s+/u).map(escapeRegExp).join('\\s+');
+    const found = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${literal}(?![\\p{L}\\p{M}\\p{N}])`, 'iu').exec(clause);
+    if (found && quoteOk(clause, found[0])) return found;
+  }
+  return null;
+}
+
+function noticeDays(quote: string, before: string): number | undefined {
+  // The count comes from the quote itself, and must use the same unit as the card.
+  const periods = [...quote.matchAll(noticePeriod)];
+  if (periods.length !== 1) return;
+  const period = periods[0]!;
+  const context = (before + quote.slice(0, period.index)).split(
+    /[!?,;]|\.(?!\d)|\b(?:and|then)\s+(?=(?:start|begin|finish|complete|perform|proceed|carry out)\b)/iu,
+  ).at(-1)!;
+  if (!clauseRule.notice.test(context) || /\b(?:no notice|need not|not required to|must not)\b/i.test(context)) return;
+  const words = quantityTokens(period[1]!);
+  const { qty, end } = countAt(words, 0);
+  const days = (qty ?? 0) / 1000;
+  if (end === words.length && Number.isInteger(days) && days >= 1 && days <= 120) return days;
 }
 
 export function checkClauseCards(raw: string, clause: string): { failed: boolean; cards: ClauseCardOut[]; dropped: number } {
@@ -355,15 +396,39 @@ export function checkClauseCards(raw: string, clause: string): { failed: boolean
   const kinds = new Set<string>();
   const cards: ClauseCardOut[] = [];
   for (const c of obj.cards as ClauseCardOut[]) {
-    const daysOk =
-      c.kind === 'notice_within_days' ? c.days !== undefined && numberInQuote(c.quote, c.days) : c.days === undefined;
-    const dup = c.kind !== 'other' && kinds.has(c.kind);
-    if (!quoteOk(clause, c.quote) || !daysOk || dup || cards.length >= 8) {
+    const found = clauseQuote(clause, c.quote);
+    if (!found || (c.kind !== 'notice_within_days' && c.days !== undefined)) {
       dropped++;
       continue;
     }
-    kinds.add(c.kind);
-    cards.push(c);
+    const quote = found[0];
+    const key = normQuote(quote).replace(/[.,;:!?]+$/u, '');
+    const days = noticeDays(quote, clause.slice(0, found.index));
+    const proposed: ClauseCardOut[] = [];
+    if (c.kind === 'notice_within_days') {
+      if (days !== undefined && (c.days === undefined || c.days === days)) proposed.push({ kind: c.kind, quote, days });
+    } else if (days !== undefined && c.kind === 'written_order' && !clauseRule.writtenOrder.test(quote)) {
+      proposed.push({ kind: 'notice_within_days', quote, days });
+    } else if (!clauseRule.bareAmount.test(key)) {
+      if (clauseRule.required.test(quote)) {
+        if (clauseRule.price.test(quote)) proposed.push({ kind: 'price_stated', quote });
+        if (clauseRule.time.test(quote)) proposed.push({ kind: 'time_stated', quote });
+      }
+      if (clauseRule.filing.test(quote)) proposed.push({ kind: 'other', quote });
+      const wrongWriting = c.kind === 'written_order' && !clauseRule.writtenOrder.test(quote) &&
+        (clauseRule.notice.test(quote) || proposed.length > 0);
+      const wrongImpact = c.kind === 'price_stated' && proposed.some((card) => card.kind === 'time_stated') && !clauseRule.price.test(quote) ||
+        c.kind === 'time_stated' && proposed.some((card) => card.kind === 'price_stated') && !clauseRule.time.test(quote);
+      if (!wrongWriting && !wrongImpact && !(c.kind === 'other' && proposed.length > 0)) proposed.push({ kind: c.kind, quote });
+    }
+    const before = cards.length;
+    for (const card of proposed) {
+      const unique = card.kind === 'other' ? `other:${key}` : card.kind;
+      if (kinds.has(unique) || cards.length >= 8) continue;
+      kinds.add(unique);
+      cards.push(card);
+    }
+    if (before === cards.length) dropped++;
   }
   return { failed: false, cards, dropped };
 }
@@ -425,24 +490,55 @@ const noteConnecting = new Set(noteWords.connectingWords);
 const noteSupply = new Set(noteWords.supplyWords);
 const noteInstall = new Set(noteWords.installationWords);
 const introWords = (value: string) => value.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+const actionSpelling: Readonly<Record<string, string>> = repairs.actionSpelling;
+const actionPosition = (words: readonly string[], i: number) => i === 0 || ['and', 'then'].includes(words[i - 1]!);
+
+function joinIntroWorks(text: string, work: readonly string[][]): string {
+  if (work.length < 2 || work.some((words) => words.length === 0)) return text;
+  const terms = [...text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)];
+  const words = terms.map((term) => term[0].toLowerCase());
+  if (words[0] !== 'we' || words[1] !== 'will') return text;
+  let at = 2;
+  const joins: number[] = [];
+  for (const [i, part] of work.entries()) {
+    if (i > 0) {
+      if (words[at] === 'and') at++;
+      else if (terms[at]) joins.push(terms[at]!.index);
+    }
+    if (!part.every((word, j) => words[at + j] === word)) return text;
+    at += part.length;
+  }
+  if (at !== terms.length) return text;
+  for (const index of joins.reverse()) text = text.slice(0, index) + 'and ' + text.slice(index);
+  return text;
+}
 
 export function checkIntro(raw: string, works: readonly string[]): { ok: boolean; text: string } {
-  const text = plain(raw.trim());
+  const workParts = works.flatMap((work) => work.split(/\s+\/\s+|\r?\n/u)).map(introWords);
+  const text = joinIntroWorks(plain(raw.trim()), workParts);
   if (!introOk(text) || /[.!?]/.test(text.replace(/[.!?]$/, ''))) return { ok: false, text };
   const words = introWords(text);
-  const work = new Set(works.flatMap(introWords).map(stem));
+  const work = new Set(workParts.flat().map(stem));
   const installation = [...noteInstall].some((word) => work.has(word));
+  // Permit known spelling fixes in action positions only, with the same next word.
+  const actionFixes = new Set(workParts.flatMap((part) => part.flatMap((word, i) =>
+    actionPosition(part, i) && part[i + 1] && Object.hasOwn(actionSpelling, word)
+      ? [actionSpelling[word] + ' ' + part[i + 1]] : [])));
   // Content words must come from work labels. A fixture named as the work object can stay.
-  const ok = words.some((word) => !noteConnecting.has(word)) && words.every((word) =>
-    !noteSupply.has(word) && (noteConnecting.has(word) || work.has(stem(word)) || installation && noteInstall.has(word)));
+  const ok = words.some((word) => !noteConnecting.has(word)) && words.every((word, i) =>
+    !noteSupply.has(word) && (noteConnecting.has(word) || work.has(stem(word)) || installation && noteInstall.has(word) ||
+      (i === 2 && words[0] === 'we' && words[1] === 'will' || actionPosition(words, i)) &&
+        actionFixes.has(word + ' ' + words[i + 1])));
   return { ok, text };
 }
+
+const summaryStatus = new RegExp(repairs.summaryStatus, 'iu');
 
 export function checkSummaryIntro(raw: string): { ok: boolean; text: string } {
   const text = raw.trim();
   const n = [...text].length;
   const ok = n >= 1 && n <= 400 && introOk(text.slice(0, 240)) && !/[0-9$£€<>*#_`\r\n]|\[(phone|email|address)\]/.test(text);
-  return { ok, text };
+  return { ok: ok && !summaryStatus.test(text), text };
 }
 
 export const CODE_SUMMARY_INTRO = 'These are the signed changes on this job.';

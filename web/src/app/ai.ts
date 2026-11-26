@@ -191,10 +191,11 @@ export class Ai {
       this.draftInfo = { source: stored(r), lines: checked.lines.length, dropped: checked.dropped, ms: r.ms, schema: checked.failed };
       if (checked.failed) return 'failed';
       await this.leftOut(checked.dropped);
+      if (checked.lines.length === 0) return db.order(orderKey)?.draftRevision === at ? 'nothing' : 'stale';
       if (opts.quote) checked.daysAdded = 0;
       const ok = await db.applyDraft(orderKey, at, checked, stored(r), r.modelName, this.meta(r, checked.lines.length, checked.dropped), !!opts.quote);
       if (!ok) return 'stale';
-      return checked.lines.length > 0 ? 'applied' : 'nothing';
+      return 'applied';
     };
 
     const runDevice = async (): Promise<'applied' | 'nothing' | 'failed' | 'stale'> => {
@@ -468,7 +469,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
       if (!o || o.status !== 'draft') return;
       const job = db.job(o.jobKey)!;
       const checked = checkScopeDraft(res.text, { askScrubbed: p.words ?? '', tradesWithRate: this.trades(), book: db.items(), currency: job.currency });
-      if (!checked.failed && (await db.applyDraft(o.orderKey, p.revision ?? -1, checked, 'IN_CLOUD', res.model, { source: 'cloud', model: res.model, ms: res.ms, kept: checked.lines.length, dropped: checked.dropped }))) {
+      if (!checked.failed && checked.lines.length > 0 && (await db.applyDraft(o.orderKey, p.revision ?? -1, checked, 'IN_CLOUD', res.model, { source: 'cloud', model: res.model, ms: res.ms, kept: checked.lines.length, dropped: checked.dropped }))) {
         await this.writeIntro(o.orderKey);
         await this.queueReader(o.orderKey);
         // The answer was not usable, or the order moved on while it waited.
