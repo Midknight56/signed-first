@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "build:test": "tsc --noEmit && vite build --mode test --outDir dist-test",
     "preview:test": "vite preview --outDir dist-test",
-    "test": "vitest run --exclude tests/rules/** --exclude tests/e2e/** --exclude tests/e2e-cloud/**",
+    "test": "vitest run --exclude \"tests/rules/**\" --exclude \"tests/e2e/**\" --exclude \"tests/e2e-cloud/**\"",
     "test:rules": "vitest run -c vitest.rules.config.ts",
     "e2e": "node ../tools/gates/game_guard.mjs e2e && playwright test",
     "e2e:cloud": "node ../tools/gates/game_guard.mjs e2e && playwright test --config playwright.cloud.config.ts",
