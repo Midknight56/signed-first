@@ -412,6 +412,24 @@ public struct Checks: Sendable {
   private static let phoneShape = Rx(#"^[0-9+() .-]{7,20}$"#)
   private static let emailShape = Rx(#"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$"#)
 
+  // JavaScript's \s includes the BOM and excludes the next-line control character.
+  private static let addressWhitespace = #"\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF"#
+  private static let emailInside = Rx(#"[^@\#(addressWhitespace),;<>()]+@[^@\#(addressWhitespace),;<>()]+\.[^@\#(addressWhitespace),;<>()]{2,}"#)
+  // The digit groups leave ZIP+4 and street, unit, and road numbers in place.
+  private static let phoneInside = Rx(#"(?<![\p{L}\p{N}])(?:(?:\+?[0-9]{1,3}[ .-]?)?(?:\([0-9]{3}\)|[0-9]{3})[ .-]?[0-9]{3}[ .-]?[0-9]{4}|\+[0-9][0-9 .-]{7,}[0-9]|[0-9]{3}[ .-][0-9]{4})(?![\p{L}\p{N}])"#)
+  private static let contactLabel = Rx(#"(?<![\p{L}])(?:phone|tel|telephone|cell|mobile|email|e-mail)[\#(addressWhitespace)]*[:.]?[\#(addressWhitespace)]*(?=[,;|/]|\z)"#, caseBlind: true)
+  private static let addressEdgeMarks = Rx(#"\A[-/:]+|[-/:]+\z"#)
+
+  private static func addressOnly(_ address: String) -> String {
+    let cut = phoneInside.replace(emailInside.replace(address, with: ""), with: "")
+    guard cut != address else { return address }
+    return contactLabel.replace(cut, with: "")
+      .components(separatedBy: CharacterSet(charactersIn: ",;|"))
+      .map { Text.trim(addressEdgeMarks.replace(Text.trim($0), with: "")) }
+      .filter { !$0.isEmpty }
+      .joined(separator: ", ")
+  }
+
   public func clientFields(_ raw: String, line: String) -> (fields: ClientFields, dropped: Int, nothingFilled: Bool) {
     let empty = ClientFields()
     guard let obj = Self.parse(raw), schema.check("client-fields.schema.json", obj), let o = obj as? [String: Any] else {
@@ -425,12 +443,13 @@ public struct Checks: Sendable {
       if v.isEmpty { continue }
       let found = Text.containsExact(hay, Scrub.normQuote(v))
       let shape = key == "phone" ? Self.phoneShape.test(v) : key == "email" ? Self.emailShape.test(v) : true
-      if found && shape {
+      let kept = key == "siteAddress" ? Self.addressOnly(v) : v
+      if found && shape && !kept.isEmpty {
         switch key {
-        case "name": out.name = v
-        case "siteAddress": out.siteAddress = v
-        case "phone": out.phone = v
-        default: out.email = v
+        case "name": out.name = kept
+        case "siteAddress": out.siteAddress = kept
+        case "phone": out.phone = kept
+        default: out.email = kept
         }
       } else {
         dropped += 1
