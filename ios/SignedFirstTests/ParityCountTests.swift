@@ -11,6 +11,8 @@ struct ParityCountTests {
     // SignedFirstTests
     "guard.cases.json", "model/clause_cards/c1.json", "model/scope_draft/e1.json", "sync-payloads/ios.json",
   ]
+  /// What web and Android sync sends, saved by their own tests for the rules replay. The iPhone writes ios.json.
+  private static let otherPlatformsWrite: Set<String> = ["sync-payloads/android.json", "sync-payloads/web.json"]
 
   private static func fixturePaths(in directory: URL, prefix: String = "") throws -> [String] {
     let entries = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey])
@@ -25,7 +27,7 @@ struct ParityCountTests {
 
   @Test func everyFixtureFileHasAnIPhoneReplay() throws {
     let fixtures = try Self.fixturePaths(in: sharedBundle.appending(path: "fixtures"))
-    let covered = Self.existingReplays.union(ModelFixtureReplayTests.replayedPaths)
+    let covered = Self.existingReplays.union(ModelFixtureReplayTests.replayedPaths).union(Self.otherPlatformsWrite)
     for path in fixtures.sorted() {
       #expect(covered.contains(path), "No iPhone replay for \(path)")
     }
