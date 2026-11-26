@@ -461,6 +461,9 @@ public struct Checks: Sendable {
   // MARK: A2 and A5
 
   private static let introWord = Rx(#"[\p{L}\p{M}\p{N}]+"#)
+  private static let extraIntroNumberWords: Set<String> = [
+    "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "dozen",
+  ]
   private static let introPunctuation = Rx(#"[.!?]"#)
   private static let introEnd = Rx(#"[.!?]\z"#)
 
@@ -468,10 +471,14 @@ public struct Checks: Sendable {
     let trimmed = Text.trim(raw)
     let plain = Text.trim(plainModelText(trimmed))
     let text = plain.isEmpty ? trimmed : plain
-    guard Signing.introOk(text), !Self.introPunctuation.test(Self.introEnd.replace(text, with: "")) else {
+    guard Signing.introOk(text), text.rangeOfCharacter(from: .decimalDigits) == nil,
+          !Self.introPunctuation.test(Self.introEnd.replace(text, with: "")) else {
       return (false, text)
     }
     let words = Self.introWord.values(in: text.lowercased())
+    guard !words.contains(where: { numberWords[$0] != nil || Self.extraIntroNumberWords.contains($0) }) else {
+      return (false, text)
+    }
     let work = Set(works.flatMap { Self.introWord.values(in: $0.lowercased()) }.map(Self.stem))
     let installation = noteInstallationWords.contains { work.contains(Array($0.utf16)) }
     // A material named as the work object can stay.
