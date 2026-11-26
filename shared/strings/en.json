@@ -119,6 +119,7 @@
   "card.lineSub": "{qty} x {hours}, {trade}",
   "card.markup": "Markup {pct}",
   "card.materialClient": "{name} x {qty}, client supplies",
+  "card.materialClientUncounted": "{name}, client supplies",
   "card.materialPriced": "{name} x {qty}, {money}",
   "card.materials": "Materials",
   "card.needs.confirm": "Check price",

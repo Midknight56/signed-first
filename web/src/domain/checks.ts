@@ -1,6 +1,6 @@
 // Plain code checks on every model answer (spec 5.1 to 5.6). The model never sets a price.
 import { schemaGuard, withoutModelTime } from './schemas';
-import { matchItem } from './matcher';
+import { matchItem, singular } from './matcher';
 import { normQuote, quotePasses } from './scrub';
 import { hasCreditPhrase, statedMinutes } from './hours';
 import { parseQtyMilli, roundHalfAway, mul, sum } from './numbers';
@@ -89,32 +89,75 @@ interface RawLine {
 }
 
 const NUMBER_WORDS = words.numberWords as Record<string, number>;
-const POT_LIGHT_COUNT = new RegExp(
-  '\\b(\\d+|' + Object.keys(NUMBER_WORDS).join('|') + ')\\s+(?:pot lights?|recessed lights?|can lights?|downlights?)\\b',
-  'i',
-);
+const MATERIAL_NUMBERS: ReadonlyMap<string, number> = new Map(Object.entries({
+  ...NUMBER_WORDS, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+  twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+}));
+const supplyVerbs = new Set([...SUPPLY_WORDS, 'have', 'has', 'own', 'owns', 'got']);
+const quantityTokens = (s: string) => s.toLowerCase().match(/\r?\n|\d+(?:\.\d+)?|[\p{L}\p{M}\p{N}]+|[^\s]/gu) ?? [];
 
-/** A counted pot light takes one matching fixture when the client gives no separate fixture count. */
-function matchFixtureQuantity(lines: Line[], ask: string): void {
-  const parts = ask.toLowerCase().split(/[,;.]/).map((part) => part.trim()).filter((part) => part && !isTimeOnly(part));
-  if (parts.length !== 2) return;
-  const [work, supplies] = parts;
-  const [owner, verb, ...item] = tokens(supplies!).filter((word) => word !== 'the');
-  if (!owner || !verb || !CLIENT_WORDS.has(owner) || !SUPPLY_WORDS.has(verb) ||
-      !/^(?:(?:pot light|recessed) )?fixtures?$/.test(item.join(' '))) return;
-  const match = POT_LIGHT_COUNT.exec(work!);
-  if (!match || tokens(work!.replace(match[0], '')).some((word) =>
-    /^\d+$/.test(word) || Object.hasOwn(NUMBER_WORDS, word) || /^fixtures?$/.test(word))) return;
-  const count = NUMBER_WORDS[match[1]!] ?? Number(match[1]);
-  const candidates = lines.filter((line) => line.taskItemId === 't-potlight');
-  if (candidates.length !== 1) return;
-  const line = candidates[0]!;
-  if (line.credit || line.unit !== 'each' || line.qtyMilli !== count * 1000 ||
-      POT_LIGHT_COUNT.exec(line.source)?.[0].toLowerCase() !== match[0]) return;
-  const fixtures = line.materials.filter((m) => m.itemId === 'm-potlight-fixture');
-  if (fixtures.length === 1 && fixtures[0]!.clientSupplies && fixtures[0]!.unit === 'each') {
-    fixtures[0]!.qtyMilli = line.qtyMilli;
+function smallNumberAt(words: readonly string[], at: number): { value: number; end: number } {
+  const n = MATERIAL_NUMBERS.get(words[at] ?? '') ?? 0;
+  if (!n) return { value: 0, end: at };
+  const next = words[at + 1] === '-' ? at + 2 : at + 1;
+  const ones = MATERIAL_NUMBERS.get(words[next] ?? '') ?? 0;
+  return n >= 20 && ones >= 1 && ones <= 9
+    ? { value: n + ones, end: next + 1 }
+    : { value: n, end: at + 1 };
+}
+
+function countAt(words: readonly string[], at: number): { qty: number | null; end: number } {
+  let { value, end } = smallNumberAt(words, at);
+  if (!value) return { qty: parseQtyMilli(words[at] ?? ''), end: at + 1 };
+  let total = 0;
+  for (const [unit, scale] of [['thousand', 1000], ['hundred', 100]] as const) {
+    if (value < 1 || value > 9 || words[end] !== unit) continue;
+    total += value * scale;
+    end++;
+    const next = smallNumberAt(words, end + (words[end] === 'and' ? 1 : 0));
+    if (!next.value) return { qty: total * 1000, end };
+    ({ value, end } = next);
   }
+  return { qty: (total + value) * 1000, end };
+}
+
+const namesAt = (words: readonly string[], at: number, name: readonly string[]) =>
+  name.every((word, i) => words[at + i] !== undefined && singular(words[at + i]!) === word);
+
+function materialQuantity(ask: string, line: RawLine, names: readonly string[], modelQty: number): number {
+  const candidates = names.map((name) => quantityTokens(name).map(singular)).filter((name) => name.length > 0);
+  const source = quantityTokens(line.source);
+  const workQty = parseQtyMilli(line.qty);
+  const stated = new Set<number>();
+  const supplied = new Set<number>();
+  const adjacent = new Set<number>();
+  for (const part of ask.split(/[,;!?\r\n]|(?<!\d)\.|\.(?!\d)/)) {
+    const words = quantityTokens(part);
+    for (let at = 0; at < words.length; at++) {
+      const { qty, end } = countAt(words, at);
+      if (qty === null || qty > 9_999_000) continue;
+      for (const name of candidates) {
+        const beforeName = namesAt(words, end, name);
+        // A trailing number can confirm the answer. Keep it with the next item if one follows.
+        const afterName = qty === modelQty && (end === words.length || ['and', 'or', 'for', 'from'].includes(words[end]!)) &&
+          namesAt(words, at - name.length, name);
+        if (!beforeName && !afterName) continue;
+        const prefix = words.slice(0, beforeName ? at : at - name.length);
+        const before = prefix.slice(Math.max(prefix.lastIndexOf('and'), prefix.lastIndexOf('then')) + 1);
+        const supply = before.some((word) => supplyVerbs.has(word));
+        const workCount = !supply && qty === workQty &&
+          !before.some((word) => word === 'with' || word === 'using') &&
+          source.some((_, i) => {
+            const count = countAt(source, i);
+            return count.qty === qty && namesAt(source, beforeName ? count.end : i - name.length, name);
+          });
+        if (!workCount) (supply ? supplied : beforeName ? stated : adjacent).add(qty);
+      }
+      at = end - 1;
+    }
+  }
+  const counts = supplied.size ? supplied : stated.size ? stated : adjacent;
+  return counts.size === 1 ? [...counts][0]! : 0;
 }
 
 const DAY_STATEMENT = new RegExp(
@@ -135,13 +178,16 @@ export function daysInAsk(ask: string): number {
   return Math.min(MAX_DAYS, total);
 }
 
-function buildMaterial(m: RawLine['materials'][number], book: readonly PriceItem[], currency: Currency): Material | null {
+function buildMaterial(m: RawLine['materials'][number], line: RawLine, ctx: ScopeContext): Material | null {
   const qtyMilli = parseQtyMilli(m.qty);
   if (qtyMilli === null) return null;
-  const hit = matchItem(m.name, book, { kind: 'material', unit: m.unit, currency }).item;
+  const hit = matchItem(m.name, ctx.book, { kind: 'material', unit: m.unit, currency: ctx.currency }).item;
   const out: Material = { name: m.name, qtyMilli, unit: m.unit, clientSupplies: m.clientSupplies, priceFrom: 'none' };
   if (hit) out.itemId = hit.id;
-  if (m.clientSupplies) out.priceFrom = 'client';
+  if (m.clientSupplies) {
+    out.priceFrom = 'client';
+    out.qtyMilli = materialQuantity(ctx.askScrubbed, line, [m.name, ...(hit?.aliases ?? [])], qtyMilli);
+  }
   else if (hit) {
     out.priceFrom = 'book';
     out.unitPriceCents = hit.unitPriceCents;
@@ -185,7 +231,7 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
       continue;
     }
     const qtyMilli = parseQtyMilli(item.qty);
-    const materials = item.materials.map((m) => buildMaterial(m, ctx.book, ctx.currency));
+    const materials = item.materials.map((m) => buildMaterial(m, item, ctx));
     if (qtyMilli === null || materials.some((m) => m === null)) {
       dropped++;
       droppedLines.push(item.work);
@@ -241,7 +287,6 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
     left.push(holder === undefined ? { work: lines[i]!.work, why: 'supplies', at: at[i]! } : { work: lines[i]!.work, why: 'repeat', line: kept.indexOf(lines[holder]!) + 1, at: at[i]! });
   }
   kept.forEach((l, i) => (l.id = `l${i + 1}`));
-  matchFixtureQuantity(kept, ctx.askScrubbed);
   const leftOut = left.sort((a, b) => a.at - b.at).map(({ at: _at, ...x }) => x);
   return { failed: false, lines: kept, dropped, droppedLines, leftOut, daysAdded: daysInAsk(ctx.askScrubbed) };
 }

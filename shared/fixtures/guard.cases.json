@@ -29,7 +29,7 @@
           "materials": [
             {
               "name": "Pot light fixture",
-              "qtyMilli": 2000,
+              "qtyMilli": 0,
               "unit": "each",
               "clientSupplies": true,
               "itemId": "m-potlight-fixture",
@@ -63,7 +63,7 @@
           "materials": [
             {
               "name": "Pot light fixture",
-              "qtyMilli": 2000,
+              "qtyMilli": 0,
               "unit": "each",
               "clientSupplies": true,
               "itemId": "m-potlight-fixture",
@@ -184,7 +184,7 @@
           "materials": [
             {
               "name": "Paint",
-              "qtyMilli": 1000,
+              "qtyMilli": 0,
               "unit": "each",
               "clientSupplies": true,
               "itemId": "m-paint",
@@ -218,7 +218,7 @@
           "materials": [
             {
               "name": "Pot light fixture",
-              "qtyMilli": 2000,
+              "qtyMilli": 0,
               "unit": "each",
               "clientSupplies": true,
               "itemId": "m-potlight-fixture",

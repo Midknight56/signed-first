@@ -3,7 +3,7 @@ import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import { parseCanonical } from '../domain/canonical';
 import { csvCell } from '../domain/signing';
-import { fmtDate, fmtDelta, fmtHours, fmtMoney, fmtOffset, fmtPercent, fmtQty, fmtTime, recordCode, daysPhrase } from '../domain/format';
+import { fmtDate, fmtDelta, fmtHours, fmtMoney, fmtOffset, fmtPercent, fmtQty, fmtTime, recordCode, daysPhrase, materialName } from '../domain/format';
 import { sum } from '../domain/numbers';
 import type { Currency, Line, Rates, Totals } from '../domain/types';
 import type { Stroke } from '../domain/signing';
@@ -83,7 +83,7 @@ export function buildPdfModel(s: PdfSource): PdfItem[] {
     const amt = l.calc ? (l.credit ? fmtDelta(-Math.abs(l.calc.lineCents), cur) : fmtMoney(l.calc.lineCents, cur)) : '';
     out.push({ k: 'row', cells: [l.work, fmtQty(l.qtyMilli, l.unit), l.minutes !== undefined ? fmtHours(l.minutes) : '', amt] });
     for (const m of l.materials) {
-      out.push({ k: 'row', indent: true, cells: [m.clientSupplies ? `${m.name} x ${fmtQty(m.qtyMilli, m.unit)}, client supplies` : `${m.name} x ${fmtQty(m.qtyMilli, m.unit)}`, '', '', m.clientSupplies || m.unitPriceCents === undefined ? '' : fmtMoney(m.unitPriceCents * (m.qtyMilli / 1000), cur)] });
+      out.push({ k: 'row', indent: true, cells: [m.clientSupplies ? `${materialName(m)}, client supplies` : materialName(m), '', '', m.clientSupplies || m.unitPriceCents === undefined ? '' : fmtMoney(m.unitPriceCents * (m.qtyMilli / 1000), cur)] });
     }
     if (l.bundledUnitCents > 0) out.push({ k: 'row', indent: true, cells: ['Other materials supplied by contractor', '', '', ''] });
   }

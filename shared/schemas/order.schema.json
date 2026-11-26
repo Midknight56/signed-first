@@ -639,7 +639,10 @@
                 "maxLength": 80
               },
               "qtyMilli": {
-                "$ref": "#/$defs/qtyMilli"
+                "anyOf": [
+                  { "$ref": "#/$defs/qtyMilli" },
+                  { "const": 0 }
+                ]
               },
               "unit": {
                 "$ref": "#/$defs/unit"
@@ -664,6 +667,12 @@
                   "none"
                 ]
               }
+            },
+            "if": {
+              "properties": { "qtyMilli": { "const": 0 } }
+            },
+            "then": {
+              "properties": { "clientSupplies": { "const": true } }
             }
           }
         },

@@ -1,6 +1,6 @@
 // Firestore rules (spec 4.5) on the emulator. Run with `npm run rules` at the repo root.
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch, type Firestore } from 'firebase/firestore';
 
@@ -85,6 +85,21 @@ describe('owner and shape', () => {
 
 describe('orders', () => {
   beforeEach(async () => { await seed({ [p(`jobs/${J}`)]: job }); });
+
+  it('a material without a count syncs and stays in the signed record', async () => {
+    const db = me();
+    const ref = doc(db, p(`jobs/${J}/orders/${O3}`));
+    const lines = [{
+      id: 'l1', work: 'Install pot lights', source: 'add two pot lights', trade: 'electrical',
+      qtyMilli: 2000, unit: 'each', credit: false, bundledUnitCents: 0, needs: [],
+      materials: [{ name: 'Fixtures', qtyMilli: 0, unit: 'each', clientSupplies: true, priceFrom: 'client' }],
+    }];
+    await assertSucceeds(setDoc(ref, { ...draft, lines, detailsApprovedRevision: draft.draftRevision }));
+    await assertSucceeds(updateDoc(ref, { status: 'signed', ...frozen, signedCoreJson: JSON.stringify({ lines }), signedAtServer: serverTimestamp() }));
+    const saved = (await assertSucceeds(getDoc(ref))).data();
+    expect(saved?.lines).toEqual(lines);
+    expect(saved?.signedCoreJson).toBe(JSON.stringify({ lines }));
+  });
 
   it('a draft edit raises the revision by exactly one', async () => {
     await assertSucceeds(setDoc(doc(me(), p(`jobs/${J}/orders/${O3}`)), draft));

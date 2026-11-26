@@ -1,5 +1,5 @@
 // 3.10 Sign, 3.11 Signed, 3.12 Signed extra.
-import { ReaderChip, ClauseChip } from './draft';
+import { ReaderChip, ClauseChip, materialText } from './draft';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { app, t, go, TopBar, openSheet, SourceChip, sourceKind, useSpan, Breaks, Ic } from '../core';
 import { begin } from '../../app/track';
@@ -96,7 +96,7 @@ function LinesReadOnly(p: { o: { lines: Order['lines']; rates: Order['rates'] } 
           <span class="stack tight">
             <span class="work">{l.work}</span>
             <span class="muted small">{t('card.lineSub', { qty: fmtQty(l.qtyMilli, l.unit), hours: l.minutes !== undefined ? fmtHours(l.minutes) : '', trade: t(`trade.${l.trade}`) })}</span>
-            {l.materials.map((m) => <span class="muted small" key={m.name}>{m.clientSupplies ? t('card.materialClient', { name: m.name, qty: fmtQty(m.qtyMilli, m.unit) }) : t('card.materialPriced', { name: m.name, qty: fmtQty(m.qtyMilli, m.unit), money: m.unitPriceCents !== undefined ? fmtMoney(m.unitPriceCents, cur) : '' })}</span>)}
+            {l.materials.map((m) => <span class="muted small" key={m.name}>{materialText(m, cur, '')}</span>)}
           </span>
           <span class="amt">{l.calc ? (l.credit ? fmtDelta(-Math.abs(l.calc.lineCents), cur) : fmtMoney(l.calc.lineCents, cur)) : ''}</span>
         </div>

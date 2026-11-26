@@ -1,6 +1,6 @@
 // The ledger export (spec 6.9) as pure functions: no screen code, so unit tests and Android parity can run them.
 import { csvCell } from '../domain/signing';
-import { daysPhrase, fmtDelta, fmtMoney, recordCode } from '../domain/format';
+import { daysPhrase, fmtDelta, fmtMoney, recordCode, workWithUncountedMaterials } from '../domain/format';
 import { sum } from '../domain/numbers';
 import type { Job, Order } from './db';
 import type { PdfItem } from './files';
@@ -12,7 +12,7 @@ export function ledgerCsvOf(all: Order[]): string {
   const orders = [...all].sort((a, b) => a.number - b.number);
   const head = ['number', 'display_label', 'order_key', 'status', 'currency', 'asked_on', 'signed_at', 'work', 'labour', 'materials', 'markup', 'subtotal', 'tax', 'total', 'days', 'record_code'];
   const rows = orders.map((o) => [
-    String(o.number), o.displayLabel, o.orderKey, o.status, o.rates.currency, o.askedOn, o.signature?.signedAtDevice ?? '', o.lines.map((l) => l.work).join('; '),
+    String(o.number), o.displayLabel, o.orderKey, o.status, o.rates.currency, o.askedOn, o.signature?.signedAtDevice ?? '', o.lines.map(workWithUncountedMaterials).join('; '),
     dec(o.totals.labourCents), dec(o.totals.materialsCents), dec(o.totals.markupCents), dec(o.totals.subtotalCents), dec(o.totals.taxCents), dec(o.totals.totalCents),
     String(o.daysAdded), o.signature ? recordCode(o.signature.recordHash) : '',
   ]);
@@ -33,7 +33,13 @@ export function ledgerPdfModel(businessName: string, job: Pick<Job, 'name' | 'cl
     ...(job.clientName ? [{ k: 'text', text: job.clientName, size: 10 } as PdfItem] : []),
     { k: 'rule' },
     { k: 'row', header: true, cells: ['Change order', 'Status', 'Days', 'Total'] },
-    ...orders.map((o) => ({ k: 'row', cells: [o.displayLabel, o.status === 'declined' ? 'Client said no' : o.status[0]!.toUpperCase() + o.status.slice(1), String(o.daysAdded), o.totals.complete ? fmtDelta(o.totals.totalCents, cur) : ''] }) as PdfItem),
+    ...orders.flatMap((o): PdfItem[] => [
+      { k: 'row', cells: [o.displayLabel, o.status === 'declined' ? 'Client said no' : o.status[0]!.toUpperCase() + o.status.slice(1), String(o.daysAdded), o.totals.complete ? fmtDelta(o.totals.totalCents, cur) : ''] },
+      ...o.lines.flatMap((line): PdfItem[] => {
+        const text = workWithUncountedMaterials(line);
+        return text === line.work ? [] : [{ k: 'text', text, size: 10 }];
+      }),
+    ]),
     { k: 'gap', h: 8 },
     { k: 'text', text: `Signed extras ${fmtDelta(st.cents, cur)}, +${daysPhrase(st.days)}`, size: 12, bold: true, align: 'right' },
     ...(job.contractCents !== undefined ? [{ k: 'text', text: `Now ${fmtMoney(job.contractCents + st.cents, cur)}`, size: 12, bold: true, align: 'right' } as PdfItem] : []),

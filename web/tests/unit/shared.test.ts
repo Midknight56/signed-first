@@ -56,6 +56,11 @@ describe('shared folder', () => {
     const A = loadShared('fixtures/asks.json');
     const lines = [...W1.orders.flatMap((o: any) => o.lines), ...A.asks.flatMap((a: any) => a.lines)];
     for (const l of lines) expect(lineCheck(l), JSON.stringify(lineCheck.errors)).toBe(true);
+    const material = { name: 'Fixtures', qtyMilli: 0, unit: 'each', clientSupplies: true, priceFrom: 'client' };
+    const withMaterial = { ...lines[0], materials: [material] };
+    expect(lineCheck(withMaterial), JSON.stringify(lineCheck.errors)).toBe(true);
+    expect(lineCheck({ ...withMaterial, materials: [{ ...material, clientSupplies: false }] })).toBe(false);
+    expect(lineCheck({ ...withMaterial, qtyMilli: 0 })).toBe(false);
   });
 });
 

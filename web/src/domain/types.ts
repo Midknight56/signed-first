@@ -14,6 +14,7 @@ export interface Rates {
 
 export interface Material {
   name: string;
+  /** Zero means the count is unknown and is only valid for client supplies. */
   qtyMilli: number;
   unit: Unit;
   clientSupplies: boolean;

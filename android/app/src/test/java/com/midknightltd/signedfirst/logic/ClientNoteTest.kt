@@ -62,8 +62,21 @@ class ClientNoteTest(private val group: String, private val id: String, private 
                 val out = checkScopeDraft(raw, ScopeContext(text("ask"), listOf("electrical"), book, "CAD"))
                 assertFalse(out.failed, id)
                 val line = out.lines.single()
+                val original = line.materials.single()
+                val edit = row["edit"]?.jsonPrimitive?.content
+                val material = if (edit == null) original else {
+                    assertEquals(0L, original.qtyMilli, id)
+                    original.copy(qtyMilli = requireNotNull(parseMaterialQtyMilli(edit, original.clientSupplies)))
+                }
                 assertEquals(row.getValue("bundledCents").jsonPrimitive.long, bundledCents(line))
-                assertEquals(row.getValue("expected").jsonPrimitive.long, line.materials.single().qtyMilli, id)
+                assertEquals(row.getValue("expected").jsonPrimitive.long, material.qtyMilli, id)
+                assertEquals(text("materialText"), materialName(material), id)
+                assertEquals(row.getValue("materialCents").jsonPrimitive.long, materialCents(material), id)
+                if (material.clientSupplies) {
+                    val note = buildNote(CODE_INTRO, 0, out.daysAdded, "CAD", true, listOf(line.copy(materials = listOf(material))))
+                    val supply = if (line.credit) "You no longer supply" else "You supply"
+                    assertTrue(note.contains("$supply: ${text("materialText")}."), note)
+                }
             }
         }
     }

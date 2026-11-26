@@ -28,6 +28,7 @@ import com.midknightltd.signedfirst.logic.SummaryOrder
 import com.midknightltd.signedfirst.logic.TitleFacts
 import com.midknightltd.signedfirst.logic.CODE_SUMMARY_INTRO
 import com.midknightltd.signedfirst.logic.Totals
+import com.midknightltd.signedfirst.logic.workWithUncountedMaterials
 import com.midknightltd.signedfirst.logic.buildJobSummary
 import com.midknightltd.signedfirst.logic.buildNote
 import com.midknightltd.signedfirst.logic.buildPrompt
@@ -684,7 +685,7 @@ fun draftLimits(lines: List<Line>, days: Long): List<String> {
         if (m != null && (m < 0L || m > MAX_LINE_MINUTES)) out.add("Hours must be 100 or less.")
         if (l.bundledUnitCents < 0L || l.bundledUnitCents > 9_999_999L) out.add("The price cannot be below 0.")
         for (mat in l.materials) {
-            if (mat.qtyMilli < 1L || mat.qtyMilli > 9_999_000L) out.add("How many must be above 0 on line ${i + 1}.")
+            if (mat.qtyMilli !in (if (mat.clientSupplies) 0L else 1L)..9_999_000L) out.add("How many must be above 0 on line ${i + 1}.")
             val p = mat.unitPriceCents
             if (p != null && (p < 0L || p > 9_999_999L)) out.add("The price cannot be below 0.")
         }
@@ -1585,7 +1586,7 @@ private fun List<OrderRecord>.summaryOrders(): List<SummaryOrder> =
     map {
         SummaryOrder(
             label = it.displayLabel,
-            works = it.lines.joinToString("; ") { l -> l.work },
+            works = it.lines.joinToString("; ", transform = ::workWithUncountedMaterials),
             totalCents = it.totals.totalCents,
             days = it.daysAdded,
         )
@@ -1672,7 +1673,7 @@ fun Core.exportOrders(job: JobRecord): List<ExportOrder> =
             currency = o.rates.currency,
             askedOn = o.askedOn,
             signedAt = whenDate,
-            work = o.lines.joinToString("; ") { it.work },
+            work = o.lines.joinToString("; ", transform = ::workWithUncountedMaterials),
             totals = o.totals,
             days = o.daysAdded,
             recordCode = o.signature?.let { recordCode(it.recordHash) } ?: "",

@@ -1,6 +1,7 @@
 package com.midknightltd.signedfirst.ui
 
 import com.midknightltd.signedfirst.data.exportLedger
+import com.midknightltd.signedfirst.logic.workWithUncountedMaterials
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -596,7 +597,7 @@ fun JobLedgerScreen(
                         )
                         StatusPill(status = o.status, text = orderChipLabel(o))
                         Text(
-                            text = o.lines.firstOrNull()?.work ?: o.ask,
+                            text = o.lines.firstOrNull()?.let(::workWithUncountedMaterials) ?: o.ask,
                             style = Type.rowText,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,

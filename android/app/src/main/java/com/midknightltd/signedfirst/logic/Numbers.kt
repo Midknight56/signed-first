@@ -68,6 +68,9 @@ fun parseQtyMilli(v: String): Long? {
     return if (out > 0L && out <= MAX_SAFE_INTEGER) out else null
 }
 
+fun parseMaterialQtyMilli(v: String, clientSupplies: Boolean): Long? =
+    if (clientSupplies && v.isBlank()) 0L else parseQtyMilli(v)
+
 fun parseQtyMilli(v: Double): Long? {
     val s = numberToPlain(v) ?: return null
     return parseQtyMilli(s)

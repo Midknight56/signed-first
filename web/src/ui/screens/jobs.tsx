@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { app, t, go, Field, TopBar, SourceChip, sourceKind, openSheet, confirmSheet, parseMoney, moneyText, EmptyBook, showToast, useSpan, Breaks, Ic } from '../core';
 import type { IconName } from '../../theme/theme';
 import { within } from '../../app/track';
-import { fmtDelta, fmtMoney, daysPhrase, fmtTime, fmtDate } from '../../domain/format';
+import { fmtDelta, fmtMoney, daysPhrase, fmtTime, fmtDate, workWithUncountedMaterials } from '../../domain/format';
 import { exportLedgerCsv, exportLedgerPdf } from '../../app/files';
 import type { Job, Order } from '../../app/db';
 import { WIDE } from '../../theme/theme';
@@ -242,7 +242,7 @@ export function JobView(p: { jobKey: string; embedded?: boolean }) {
             <button class="listrow" key={o.orderKey} onClick={() => go(o.status === 'draft' ? `/card/${o.orderKey}` : `/extra/${o.orderKey}`)}>
               <span class="rowtop"><span class="rowname">{o.displayLabel}</span><span class="amt-r">{o.totals.complete ? fmtDelta(o.totals.totalCents, cur) : ''}</span></span>
               <StatusPill o={o} />
-              <span class="muted small">{o.lines[0]?.work ?? o.ask}</span>
+              <span class="muted small">{o.lines[0] ? workWithUncountedMaterials(o.lines[0]) : o.ask}</span>
             </button>
           ))}
         </div>

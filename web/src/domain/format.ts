@@ -1,4 +1,4 @@
-import type { Currency, Unit } from './types';
+import type { Currency, Line, Material, Unit } from './types';
 
 const SYMBOL: Record<Currency, string> = { CAD: '$', USD: '$', AUD: '$', NZD: '$', GBP: '£', EUR: '€' };
 const UNIT_LABEL: Record<Unit, string> = { each: '', m: 'm', m2: 'm²', hour: 'hour', lot: 'lot' };
@@ -56,6 +56,16 @@ export function fmtQty(qtyMilli: number, unit: Unit): string {
   const n = milliText(qtyMilli);
   const label = UNIT_LABEL[unit];
   return label ? `${n} ${label}` : n;
+}
+
+export function materialName(m: Material): string {
+  return m.clientSupplies && m.qtyMilli === 0 ? m.name : `${m.name} x ${fmtQty(m.qtyMilli, m.unit)}`;
+}
+
+/** Add client materials whose counts are unstated to a work list. */
+export function workWithUncountedMaterials(line: Line): string {
+  const names = (line.materials ?? []).filter((m) => m.clientSupplies && m.qtyMilli === 0).map((m) => m.name);
+  return [line.work, ...names].join(', ');
 }
 
 export function fmtPercent(bp: number): string {

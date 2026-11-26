@@ -43,6 +43,10 @@ export function parseQtyMilli(v: string | number): number | null {
   return out > 0 && Number.isSafeInteger(out) ? out : null;
 }
 
+export function parseMaterialQtyMilli(v: string, clientSupplies: boolean): number | null {
+  return clientSupplies && !v.trim() ? 0 : parseQtyMilli(v);
+}
+
 function numberToPlain(n: number): string | null {
   if (!Number.isFinite(n) || n <= 0) return null;
   const s = String(n);

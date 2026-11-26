@@ -264,7 +264,7 @@
           "needs": []
         }
       ],
-      "expected": "We will install pot lights in the hall. You supply: fixtures. We supply: other materials, $30.00. This change does not change the price. Days added: 1 day."
+      "expected": "We will install pot lights in the hall. You supply: fixtures x 2. We supply: other materials, $30.00. This change does not change the price. Days added: 1 day."
     },
     {
       "id": "Only client",
@@ -286,7 +286,7 @@
           "materials": [
             {
               "name": "fixtures",
-              "qtyMilli": 1000,
+              "qtyMilli": 0,
               "unit": "each",
               "clientSupplies": true,
               "priceFrom": "client"
@@ -426,7 +426,7 @@
           "needs": []
         }
       ],
-      "expected": "The work below is the agreed change. You supply: fixtures. We supply: tile, $18.00; other materials, $30.00; grout, $4.00. This change does not change the price. Days added: 1 day."
+      "expected": "The work below is the agreed change. You supply: fixtures x 1. We supply: tile, $18.00; other materials, $30.00; grout, $4.00. This change does not change the price. Days added: 1 day."
     },
     {
       "id": "Credit",
@@ -465,7 +465,7 @@
           "needs": []
         }
       ],
-      "expected": "The work below is the agreed change. You no longer supply: fixtures. We no longer supply: tiles, £12.00. This change reduces the price by £12.00. Days added: 1 day."
+      "expected": "The work below is the agreed change. You no longer supply: fixtures x 1. We no longer supply: tiles, £12.00. This change reduces the price by £12.00. Days added: 1 day."
     },
     {
       "id": "Incomplete",
@@ -503,7 +503,7 @@
           "needs": []
         }
       ],
-      "expected": "The work below is the agreed change. You supply: fixtures. We supply: grout, price pending; other materials, €30.00. The price is not ready yet. Days added: 1 day."
+      "expected": "The work below is the agreed change. You supply: fixtures x 1. We supply: grout, price pending; other materials, €30.00. The price is not ready yet. Days added: 1 day."
     },
     {
       "id": "Supplier changed",
@@ -566,7 +566,7 @@
           "needs": []
         }
       ],
-      "expected": "  I guarantee 2 years.\nWe can use Acme fixtures.   You supply: fixtures. This change does not change the price. Days added: 1 day."
+      "expected": "  I guarantee 2 years.\nWe can use Acme fixtures.   You supply: fixtures x 1. This change does not change the price. Days added: 1 day."
     },
     {
       "id": "Long item list",
@@ -659,46 +659,186 @@
   ],
   "quantities": [
     {
-      "id": "Device quantity",
+      "id": "Device fixture count is unstated",
       "ask": "add two pot lights in the hall, client supplies fixtures, adds one day",
       "reply": "model/scope_draft/g17.json",
-      "expected": 2000,
-      "bundledCents": 3000
+      "expected": 0,
+      "bundledCents": 3000,
+      "materialText": "Pot light fixtures",
+      "materialCents": 0
+    },
+    {
+      "id": "Work count does not set the fixture count",
+      "ask": "three pot lights, I have the fixtures",
+      "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"three pot lights\",\"trade\":\"electrical\",\"qty\":3,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"fixtures\",\"qty\":1,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
+      "expected": 0,
+      "bundledCents": 4500,
+      "materialText": "fixtures",
+      "materialCents": 0
     },
     {
       "id": "Cloud quantity",
       "ask": "add two pot lights in the hall, client supplies fixtures, adds one day",
       "reply": "model/scope_draft/cloud-shaped.json",
-      "expected": 2000,
-      "bundledCents": 3000
+      "expected": 0,
+      "bundledCents": 3000,
+      "materialText": "fixtures",
+      "materialCents": 0
     },
     {
       "id": "Explicit partial supply",
       "ask": "add two pot lights in the hall, client supplies one fixture",
       "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights in the hall\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"fixtures\",\"qty\":1,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
       "expected": 1000,
-      "bundledCents": 3000
+      "bundledCents": 3000,
+      "materialText": "fixtures x 1",
+      "materialCents": 0
     },
     {
       "id": "Unrelated material",
       "ask": "add two pot lights in the hall, client supplies dimmers",
       "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights in the hall\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"dimmers\",\"qty\":1,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
-      "expected": 1000,
-      "bundledCents": 3000
+      "expected": 0,
+      "bundledCents": 3000,
+      "materialText": "dimmers",
+      "materialCents": 0
     },
     {
       "id": "No supply words",
       "ask": "add two pot lights in the hall",
       "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights in the hall\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"fixtures\",\"qty\":1,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
-      "expected": 1000,
-      "bundledCents": 3000
+      "expected": 0,
+      "bundledCents": 3000,
+      "materialText": "fixtures",
+      "materialCents": 0
     },
     {
       "id": "Explicit separate setup",
       "ask": "add two pot lights in the hall, client supplies fixtures, one fixture from stock",
       "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights in the hall\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"fixtures\",\"qty\":1,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
       "expected": 1000,
-      "bundledCents": 3000
+      "bundledCents": 3000,
+      "materialText": "fixtures x 1",
+      "materialCents": 0
+    },
+    {
+      "id": "Stated digits replace the answer count",
+      "ask": "add two pot lights in the hall, client supplies 2 fixtures",
+      "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights in the hall\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"Pot light fixtures\",\"qty\":1,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
+      "expected": 2000,
+      "bundledCents": 3000,
+      "materialText": "Pot light fixtures x 2",
+      "materialCents": 0
+    },
+    {
+      "id": "Stated number words replace the answer count",
+      "ask": "add two pot lights in the hall, I have the two fixtures",
+      "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights in the hall\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"fixtures\",\"qty\":1,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
+      "expected": 2000,
+      "bundledCents": 3000,
+      "materialText": "fixtures x 2",
+      "materialCents": 0
+    },
+    {
+      "id": "A trailing number confirms the answer",
+      "ask": "add two pot lights in the hall, I have fixtures 4",
+      "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights in the hall\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"fixtures\",\"qty\":4,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
+      "expected": 4000,
+      "bundledCents": 3000,
+      "materialText": "fixtures x 4",
+      "materialCents": 0
+    },
+    {
+      "id": "A number next to another item does not count",
+      "ask": "add two pot lights in the hall, I have fixtures and 4 dimmers",
+      "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights in the hall\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"fixtures\",\"qty\":4,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
+      "expected": 0,
+      "bundledCents": 3000,
+      "materialText": "fixtures",
+      "materialCents": 0
+    },
+    {
+      "id": "A comma breaks adjacency",
+      "ask": "add two pot lights in the hall, client supplies 2, fixtures",
+      "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights in the hall\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"fixtures\",\"qty\":2,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
+      "expected": 0,
+      "bundledCents": 3000,
+      "materialText": "fixtures",
+      "materialCents": 0
+    },
+    {
+      "id": "Work and material can have the same name",
+      "ask": "add two pot lights in the hall, client supplies pot lights",
+      "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights in the hall\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"pot lights\",\"qty\":2,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
+      "expected": 0,
+      "bundledCents": 3000,
+      "materialText": "pot lights",
+      "materialCents": 0
+    },
+    {
+      "id": "Typed edit adds a count",
+      "ask": "add two pot lights in the hall, client supplies fixtures",
+      "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights in the hall\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"fixtures\",\"qty\":1,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
+      "expected": 3000,
+      "bundledCents": 3000,
+      "materialText": "fixtures x 3",
+      "materialCents": 0,
+      "edit": "3"
+    },
+    {
+      "id": "A work count can follow a supply statement",
+      "ask": "I have pot lights and add two pot lights",
+      "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"pot lights\",\"qty\":2,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
+      "expected": 0,
+      "bundledCents": 3000,
+      "materialText": "pot lights",
+      "materialCents": 0
+    },
+    {
+      "id": "Blank client count stays blank on edit",
+      "ask": "add two pot lights in the hall, client supplies fixtures",
+      "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights in the hall\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"fixtures\",\"qty\":1,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
+      "expected": 0,
+      "bundledCents": 3000,
+      "materialText": "fixtures",
+      "materialCents": 0,
+      "edit": ""
+    },
+    {
+      "id": "Contractor keeps the priced count",
+      "ask": "add two pot lights in the hall",
+      "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights in the hall\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"Pot light fixtures\",\"qty\":2,\"unit\":\"each\",\"clientSupplies\":false}]}]}",
+      "expected": 2000,
+      "bundledCents": 3000,
+      "materialText": "Pot light fixtures x 2",
+      "materialCents": 6800
+    },
+    {
+      "id": "Credit line keeps an unstated count hidden",
+      "ask": "remove two pot lights, client supplied fixtures",
+      "text": "{\"lines\":[{\"work\":\"Remove pot lights\",\"source\":\"remove two pot lights\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":true,\"materials\":[{\"name\":\"fixtures\",\"qty\":1,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
+      "expected": 0,
+      "bundledCents": 3000,
+      "materialText": "fixtures",
+      "materialCents": 0
+    },
+    {
+      "id": "Credit line shows a stated count",
+      "ask": "remove two pot lights, client supplied two fixtures",
+      "text": "{\"lines\":[{\"work\":\"Remove pot lights\",\"source\":\"remove two pot lights\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":true,\"materials\":[{\"name\":\"fixtures\",\"qty\":1,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
+      "expected": 2000,
+      "bundledCents": 3000,
+      "materialText": "fixtures x 2",
+      "materialCents": 0
+    },
+    {
+      "id": "Compound number words",
+      "ask": "add two pot lights in the hall, I have one hundred and twenty four fixtures",
+      "text": "{\"lines\":[{\"work\":\"Install pot lights in the hall\",\"source\":\"add two pot lights in the hall\",\"trade\":\"electrical\",\"qty\":2,\"unit\":\"each\",\"credit\":false,\"materials\":[{\"name\":\"fixtures\",\"qty\":1,\"unit\":\"each\",\"clientSupplies\":true}]}]}",
+      "expected": 124000,
+      "bundledCents": 3000,
+      "materialText": "fixtures x 124",
+      "materialCents": 0
     }
   ]
 }

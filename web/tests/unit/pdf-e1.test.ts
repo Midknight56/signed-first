@@ -27,4 +27,11 @@ it('X1: the PDF of signed E1 holds the shared text items in order', async () => 
     signer: { name: c.signerName, iso: c.signedAtDevice, offset: c.signedZoneOffsetMinutes, strokes: e1.strokes, hash: e1.recordHash },
   };
   expect(texts(buildPdfModel(src))).toEqual(want.texts);
+
+  const lines = src.lines.map((line) => ({
+    ...line, materials: line.materials.map((m) => m.clientSupplies ? { ...m, qtyMilli: 0 } : m),
+  }));
+  expect(texts(buildPdfModel({ ...src, lines }))).toEqual(
+    want.texts.map((text) => text === 'Pot light fixture x 2, client supplies' ? 'Pot light fixture, client supplies' : text),
+  );
 });

@@ -18,7 +18,7 @@ it('keeps the fallback intro after a device timeout and lets the person type a r
   const { orderKey } = order;
   await w.db.addLine(orderKey, { work: 'Add a shelf', trade: 'carpentry', qtyMilli: 1000, unit: 'each', credit: false });
   const line = w.db.order(orderKey)!.lines[0]!;
-  const material = { name: 'brackets', qtyMilli: 2000, unit: 'each', clientSupplies: true, priceFrom: 'client' } as const;
+  const material = { name: 'brackets', qtyMilli: 0, unit: 'each', clientSupplies: true, priceFrom: 'client' } as const;
   await w.db.updateLine(orderKey, { ...line, materials: [material] });
   const read = vi.spyOn(w.router, 'run').mockRejectedValueOnce(new HybridError('timeout', 'the model did not answer in time'));
   const root = document.createElement('main');
@@ -39,9 +39,11 @@ it('keeps the fallback intro after a device timeout and lets the person type a r
     const typed = '  We guarantee the shelf for 2 years.  ';
     expect(w.db.order(orderKey)?.note).toMatchObject({ intro: typed, introSource: 'TYPED' });
     expect(root.textContent).toContain('You supply: brackets.');
+    expect(root.textContent).toContain('brackets, client supplies');
+    expect(root.textContent).not.toContain('brackets x ');
     await act(async () => {
       await w.db.updateLine(orderKey, { ...line, materials: [
-        { ...material, name: 'shelf brackets', clientSupplies: false, priceFrom: 'typed', unitPriceCents: 200 },
+        { ...material, name: 'shelf brackets', qtyMilli: 2000, clientSupplies: false, priceFrom: 'typed', unitPriceCents: 200 },
       ] });
     });
     expect(root.textContent).toContain('We supply: shelf brackets, $4.00.');

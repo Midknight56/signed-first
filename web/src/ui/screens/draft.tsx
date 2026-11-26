@@ -9,10 +9,18 @@ import { CODE_INTRO, moneySentence, noteParts, signBlocker } from '../../domain/
 import { bundledCents, priceOrder } from '../../domain/pricing';
 import { checkClause } from '../../domain/clause';
 import { canonicalJson } from '../../domain/canonical';
-import { parseQtyMilli } from '../../domain/numbers';
+import { parseMaterialQtyMilli, parseQtyMilli } from '../../domain/numbers';
 import { matchItem } from '../../domain/matcher';
 import type { Line, Material, Trade, Unit } from '../../domain/types';
 import type { Order } from '../../app/db';
+
+export function materialText(m: Material, cur: Order['rates']['currency'], unknownPrice = '?'): string {
+  if (m.clientSupplies && m.qtyMilli === 0) return t('card.materialClientUncounted', { name: m.name });
+  const qty = fmtQty(m.qtyMilli, m.unit);
+  return m.clientSupplies
+    ? t('card.materialClient', { name: m.name, qty })
+    : t('card.materialPriced', { name: m.name, qty, money: m.unitPriceCents !== undefined ? fmtMoney(m.unitPriceCents, cur) : unknownPrice });
+}
 
 type DraftUi = { state: 'running'; route: 'device' | 'cloud'; started: number; abort: AbortController; retrying?: boolean; steppedDown?: boolean } | { state: 'done'; result: string };
 export const drafting = signal<Record<string, DraftUi>>({});
@@ -362,7 +370,7 @@ export function PriceCard(p: { orderKey: string }) {
             <span class="stack tight">
               <span class="work">{l.work}</span>
               <span class="muted small">{t('card.lineSub', { qty: fmtQty(l.qtyMilli, l.unit), hours: l.minutes !== undefined ? fmtHours(l.minutes) : '?', trade: t(`trade.${l.trade}`) })}</span>
-              {l.materials.map((m) => <span class="muted small" key={m.name}>{m.clientSupplies ? t('card.materialClient', { name: m.name, qty: fmtQty(m.qtyMilli, m.unit) }) : t('card.materialPriced', { name: m.name, qty: fmtQty(m.qtyMilli, m.unit), money: m.unitPriceCents !== undefined ? fmtMoney(m.unitPriceCents, cur) : '?' })}</span>)}
+              {l.materials.map((m) => <span class="muted small" key={m.name}>{materialText(m, cur)}</span>)}
               {l.bundledUnitCents > 0 ? <span class="muted small">{t('card.bundled', { money: fmtMoney(bundledCents(l), cur) })}</span> : null}
             </span>
           </button>
@@ -452,7 +460,7 @@ export function LineEdit(p: { orderKey: string; lineId: string }) {
   const [m, setM] = useState(existing?.minutes !== undefined ? existing.minutes % 60 : 0);
   const [from, setFrom] = useState<Line['minutesFrom'] | undefined>(existing?.minutesFrom);
   const [hoursSet, setHoursSet] = useState(existing?.minutes !== undefined);
-  const [mats, setMats] = useState<Array<Material & { priceText?: string; save?: boolean }>>(existing?.materials.map((x) => ({ ...x, priceText: moneyText(x.unitPriceCents) })) ?? []);
+  const [mats, setMats] = useState<Array<Material & { qtyText: string; priceText?: string; save?: boolean }>>(existing?.materials.map((x) => ({ ...x, qtyText: x.clientSupplies && x.qtyMilli === 0 ? '' : String(x.qtyMilli / 1000), priceText: moneyText(x.unitPriceCents) })) ?? []);
   const [errs, setErrs] = useState<Record<string, string>>({});
   if (!o || o.status !== 'draft') return null;
   const tasks = db.items().filter((i) => i.kind === 'task' && i.trade === trade);
@@ -476,10 +484,11 @@ export function LineEdit(p: { orderKey: string; lineId: string }) {
     if (mins > 6000) e.hours = t('line.err.hours');
     const materials: Material[] = [];
     mats.forEach((x, i) => {
-      const mq = parseQtyMilli(String(x.qtyMilli / 1000));
+      const mq = parseMaterialQtyMilli(x.qtyText, x.clientSupplies);
+      if (x.clientSupplies && mq === null) e[`qty${i}`] = t('line.err.qty');
       const price = x.clientSupplies || x.priceFrom === 'book' ? x.unitPriceCents : parseMoney(x.priceText ?? '');
       if (!x.clientSupplies && x.priceFrom !== 'book' && (x.priceText ?? '').trim() !== '' && price === null) e[`m${i}`] = t('line.err.price');
-      const out: Material = { name: x.name.trim() || t('line.materialName'), qtyMilli: mq ?? 1000, unit: x.unit, clientSupplies: x.clientSupplies, priceFrom: x.clientSupplies ? 'client' : x.priceFrom === 'book' ? 'book' : price !== null && price !== undefined ? 'typed' : 'none' };
+      const out: Material = { name: x.name.trim() || t('line.materialName'), qtyMilli: mq ?? (x.qtyMilli || 1000), unit: x.unit, clientSupplies: x.clientSupplies, priceFrom: x.clientSupplies ? 'client' : x.priceFrom === 'book' ? 'book' : price !== null && price !== undefined ? 'typed' : 'none' };
       if (x.itemId) out.itemId = x.itemId;
       if (!x.clientSupplies && price !== null && price !== undefined) out.unitPriceCents = price;
       materials.push(out);
@@ -511,7 +520,7 @@ export function LineEdit(p: { orderKey: string; lineId: string }) {
       go(`/card/${o.orderKey}`, true);
     }
   };
-  const setMat = (i: number, patch: Partial<Material & { priceText?: string; save?: boolean }>) => setMats(mats.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const setMat = (i: number, patch: Partial<Material & { qtyText: string; priceText?: string; save?: boolean }>) => setMats(mats.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   return (
     <div class="main">
       <TopBar title={t('line.title')} back={`/card/${o.orderKey}`} />
@@ -556,7 +565,7 @@ export function LineEdit(p: { orderKey: string; lineId: string }) {
                 setMat(i, hit && hit.name.toLowerCase() === v.toLowerCase() ? { name: v, itemId: hit.id, unitPriceCents: hit.unitPriceCents, priceFrom: 'book', unit: hit.unit } : { name: v, priceFrom: x.priceFrom === 'book' ? 'none' : x.priceFrom });
               }} />
               <div class="pair">
-                <Field label={t('line.qty')} value={String(x.qtyMilli / 1000)} inputMode="decimal" onInput={(v) => { const q = parseQtyMilli(v); if (q !== null) setMat(i, { qtyMilli: q }); }} />
+                <Field label={t('line.qty')} value={x.qtyText} placeholder={x.clientSupplies ? undefined : '1'} inputMode="decimal" error={errs[`qty${i}`] ?? null} onInput={(v) => setMat(i, { qtyText: v })} />
                 <label class="field">{t('line.unit')}
                   <Select value={x.unit} onChange={(e) => setMat(i, { unit: (e.target as HTMLSelectElement).value as Unit })}>
                     {UNITS.map((u) => <option key={u} value={u}>{t(`unit.${u}`)}</option>)}
@@ -574,7 +583,7 @@ export function LineEdit(p: { orderKey: string; lineId: string }) {
               <button class="danger" onClick={() => setMats(mats.filter((_, j) => j !== i))}>{t('common.remove')}</button>
             </div>
           ))}
-          <button disabled={mats.length >= 8} onClick={() => setMats([...mats, { name: '', qtyMilli: 1000, unit: 'each', clientSupplies: false, priceFrom: 'none', priceText: '' }])}>{t('line.addMaterial')}</button>
+          <button disabled={mats.length >= 8} onClick={() => setMats([...mats, { name: '', qtyMilli: 1000, qtyText: '', unit: 'each', clientSupplies: false, priceFrom: 'none', priceText: '' }])}>{t('line.addMaterial')}</button>
         </section>
         <button class="primary full" onClick={done}>{t('common.done')}</button>
         {existing ? <button class="danger" onClick={del}>{t('line.delete')}</button> : null}

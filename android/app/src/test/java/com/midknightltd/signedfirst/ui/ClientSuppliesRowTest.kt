@@ -45,7 +45,7 @@ class ClientSuppliesRowTest {
         trade = "electrical", qtyMilli = 2000L, unit = "each", taskItemId = "t-potlight", minutes = 180L, minutesFrom = "book",
         bundledUnitCents = 1500L,
         materials = listOf(
-            if (clientSupplies) Material(name = "fixtures", qtyMilli = 2000L, unit = "each", clientSupplies = true, itemId = "m-potlight-fixture", priceFrom = "client")
+            if (clientSupplies) Material(name = "fixtures", qtyMilli = 0L, unit = "each", clientSupplies = true, itemId = "m-potlight-fixture", priceFrom = "client")
             else Material(name = "fixtures", qtyMilli = 2000L, unit = "each", clientSupplies = false, itemId = "m-potlight-fixture", unitPriceCents = 3400L, priceFrom = "book"),
         ),
     )
@@ -75,9 +75,10 @@ class ClientSuppliesRowTest {
         }, "spec E1: labour 288.00, bundled materials 30.00, fixtures 0, markup 6.00, total 372.60")
         show(pixelLine(clientSupplies = true))
         seen("$324.00")
-        for (text in listOf("fixtures x 2, client supplies", "Other materials supplied by contractor $30.00")) {
+        for (text in listOf("fixtures, client supplies", "Other materials supplied by contractor $30.00")) {
             rule.onNodeWithText(text).performScrollTo().assertIsDisplayed()
         }
+        assertEquals(0, rule.onAllNodes(hasText("fixtures x ", substring = true)).fetchSemanticsNodes().size)
         assertEquals(0, rule.onAllNodes(hasText("Materials for this work", substring = true)).fetchSemanticsNodes().size,
             "the bundled amount never reads as the materials the client supplies")
     }

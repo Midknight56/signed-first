@@ -9,13 +9,14 @@ test('the bundled amount reads as the contractor supplies, apart from the client
   await readyWorkspace(page);
   await draft(page, 'add two pot lights in the hall, client supplies fixtures, adds one day');
   await expect(page.getByTestId('total')).toHaveText(/\+\$372\.60/);
-  await expect(page.getByText('Pot light fixture x 2, client supplies')).toBeVisible();
+  await expect(page.getByText('Pot light fixture, client supplies')).toBeVisible();
   await expect(page.getByText('Other materials supplied by contractor $30.00')).toBeVisible();
   await expect(page.getByText('Materials for this work')).toHaveCount(0);
 
   // The contractor supplies the fixtures after all: they get their own priced row; the bundled row stays $30.00.
   await page.getByText('Install pot lights in the hall').click();
   await page.getByLabel('Client supplies').uncheck();
+  await page.getByLabel('How many').last().fill('2');
   await page.getByLabel('Price for one').fill('34');
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByText('Pot light fixture x 2, $34.00')).toBeVisible();

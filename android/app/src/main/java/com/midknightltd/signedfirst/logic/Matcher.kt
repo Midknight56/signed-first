@@ -15,7 +15,7 @@ private val MARKS = Regex("""\p{M}""")
 private val NOT_LETTER_OR_DIGIT = Regex("""[^\p{L}\p{N}]+""")
 private val SINGULAR_SUFFIX = Regex("""(ches|shes|xes|sses|zes)$""")
 
-private fun singular(w: String): String {
+internal fun singular(w: String): String {
     if (SINGULAR_SUFFIX.containsMatchIn(w)) return w.substring(0, w.length - 2)
     if (w.length > 3 && w.endsWith('s') && !w.endsWith("ss")) return w.substring(0, w.length - 1)
     return w

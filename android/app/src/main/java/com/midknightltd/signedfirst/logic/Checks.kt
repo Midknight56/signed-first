@@ -157,13 +157,13 @@ fun daysInAsk(ask: String): Long {
 /** A model's words as plain text (kit plainAnswer), never empty because only marks were left. */
 private fun plain(s: String): String = plainAnswer(s).trim().ifEmpty { s }
 
-private fun buildMaterial(m: JsonObject, book: List<PriceItem>, currency: Currency): Material? {
+private fun buildMaterial(m: JsonObject, source: String, workQty: Long?, ctx: ScopeContext): Material? {
     val name = plain(m["name"]?.jsonPrimitive?.content ?: "")
     val qtyStr = m["qty"]?.jsonPrimitive?.content ?: return null
     val qtyMilli = parseQtyMilli(qtyStr) ?: return null
     val unit = m["unit"]?.jsonPrimitive?.content ?: "each"
     val clientSupplies = m["clientSupplies"]?.jsonPrimitive?.booleanOrNull ?: false
-    val hit = matchItem(name, book, MatchQuery(kind = "material", unit = unit, currency = currency)).item
+    val hit = matchItem(name, ctx.book, MatchQuery(kind = "material", unit = unit, currency = ctx.currency)).item
     var itemId: String? = null
     var unitPriceCents: Long? = null
     var priceFrom = "none"
@@ -178,7 +178,8 @@ private fun buildMaterial(m: JsonObject, book: List<PriceItem>, currency: Curren
     }
     return Material(
         name = name,
-        qtyMilli = qtyMilli,
+        qtyMilli = if (clientSupplies) materialQuantity(ctx.askScrubbed, source, workQty,
+            listOf(name) + hit?.aliases.orEmpty(), qtyMilli) else qtyMilli,
         unit = unit,
         clientSupplies = clientSupplies,
         itemId = itemId,
@@ -212,36 +213,82 @@ private val SUPPLY_WORDS by lazy {
 private fun splitTokens(s: String): List<String> = s.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
 private fun stem(t: String): String = if (t.length > 3 && t.endsWith("s") && !t.endsWith("ss")) t.dropLast(1) else t
 
-private val potLightCount by lazy {
-    Regex("""\b(\d+|""" + numberWordsMap.keys.joinToString("|") + """)\s+(?:pot lights?|recessed lights?|can lights?|downlights?)\b""", RegexOption.IGNORE_CASE)
+private val materialNumbers by lazy {
+    numberWordsMap + mapOf(
+        "thirteen" to 13L, "fourteen" to 14L, "fifteen" to 15L, "sixteen" to 16L, "seventeen" to 17L,
+        "eighteen" to 18L, "nineteen" to 19L, "twenty" to 20L, "thirty" to 30L, "forty" to 40L, "fifty" to 50L,
+        "sixty" to 60L, "seventy" to 70L, "eighty" to 80L, "ninety" to 90L,
+    )
+}
+private val supplyVerbs by lazy { SUPPLY_WORDS + setOf("have", "has", "own", "owns", "got") }
+private val quantityToken = Regex("""\r?\n|\d+(?:\.\d+)?|[\p{L}\p{M}\p{N}]+|[^\s]""")
+private val quantityPart = Regex("""[,;!?\r\n]|(?<!\d)\.|\.(?!\d)""")
+private fun quantityTokens(s: String) = quantityToken.findAll(s.lowercase()).map { it.value }.toList()
+
+private fun smallNumberAt(words: List<String>, at: Int): Pair<Long, Int> {
+    val n = materialNumbers[words.getOrNull(at)] ?: return 0L to at
+    val next = if (words.getOrNull(at + 1) == "-") at + 2 else at + 1
+    val ones = materialNumbers[words.getOrNull(next)] ?: 0L
+    return if (n >= 20L && ones in 1L..9L) n + ones to next + 1 else n to at + 1
 }
 
-private val fixtureName = Regex("(?:(?:pot light|recessed) )?fixtures?")
+private fun countAt(words: List<String>, at: Int): Pair<Long?, Int> {
+    val first = smallNumberAt(words, at)
+    var (value, end) = first
+    if (value == 0L) return parseQtyMilli(words.getOrNull(at).orEmpty()) to at + 1
+    var total = 0L
+    for ((unit, scale) in listOf("thousand" to 1000L, "hundred" to 100L)) {
+        if (value !in 1L..9L || words.getOrNull(end) != unit) continue
+        total += value * scale
+        end++
+        val (next, nextEnd) = smallNumberAt(words, end + if (words.getOrNull(end) == "and") 1 else 0)
+        if (next == 0L) return total * 1000L to end
+        value = next
+        end = nextEnd
+    }
+    return (total + value) * 1000L to end
+}
 
-/** A counted pot light takes one matching fixture when the client gives no separate fixture count. */
-private fun matchFixtureQuantity(lines: List<Line>, ask: String): List<Line> {
-    val parts = ask.lowercase().split(Regex("[,;.]")).map { it.trim() }.filter { it.isNotEmpty() && !isTimeOnly(it) }
-    if (parts.size != 2) return lines
-    val (work, supplies) = parts
-    val words = splitTokens(supplies).filter { it != "the" }
-    if (words.getOrNull(0) !in CLIENT_WORDS || words.getOrNull(1) !in SUPPLY_WORDS ||
-        !fixtureName.matches(words.drop(2).joinToString(" "))) return lines
-    val match = potLightCount.find(work) ?: return lines
-    if (splitTokens(work.removeRange(match.range)).any {
-            it.all(Char::isDigit) || it in numberWordsMap || it == "fixture" || it == "fixtures"
-        }) return lines
-    val countWord = match.groupValues[1]
-    val count = numberWordsMap[countWord] ?: countWord.toLongOrNull() ?: return lines
-    if (count !in 1L..9999L) return lines
-    val line = lines.singleOrNull { it.taskItemId == "t-potlight" } ?: return lines
-    if (line.credit || line.unit != "each" || line.qtyMilli != count * 1000L ||
-        potLightCount.find(line.source)?.value?.lowercase() != match.value) return lines
-    val fixture = line.materials.singleOrNull { it.itemId == "m-potlight-fixture" } ?: return lines
-    if (!fixture.clientSupplies || fixture.unit != "each") return lines
-    val updated = line.copy(materials = line.materials.map {
-        if (it === fixture) it.copy(qtyMilli = line.qtyMilli) else it
-    })
-    return lines.map { if (it === line) updated else it }
+private fun namesAt(words: List<String>, at: Int, name: List<String>) =
+    name.indices.all { i -> words.getOrNull(at + i)?.let(::singular) == name[i] }
+
+private fun materialQuantity(ask: String, source: String, workQty: Long?, names: List<String>, modelQty: Long): Long {
+    val candidates = names.map { quantityTokens(it).map(::singular) }.filter { it.isNotEmpty() }
+    val sourceWords = quantityTokens(source)
+    val stated = mutableSetOf<Long>()
+    val supplied = mutableSetOf<Long>()
+    val adjacent = mutableSetOf<Long>()
+    for (part in ask.split(quantityPart)) {
+        val words = quantityTokens(part)
+        var at = 0
+        while (at < words.size) {
+            val (qty, end) = countAt(words, at)
+            if (qty != null && qty <= 9_999_000L) {
+                for (name in candidates) {
+                    val beforeName = namesAt(words, end, name)
+                    // A trailing number can confirm the answer. Keep it with the next item if one follows.
+                    val afterName = qty == modelQty && (end == words.size || words.getOrNull(end) in listOf("and", "or", "for", "from")) &&
+                        namesAt(words, at - name.size, name)
+                    if (!beforeName && !afterName) continue
+                    val prefix = words.take(if (beforeName) at else at - name.size)
+                    val before = prefix.drop(prefix.indexOfLast { it == "and" || it == "then" } + 1)
+                    val supply = before.any { it in supplyVerbs }
+                    val workCount = !supply && qty == workQty &&
+                        before.none { it == "with" || it == "using" } &&
+                        sourceWords.indices.any {
+                            val (sourceQty, sourceEnd) = countAt(sourceWords, it)
+                            sourceQty == qty && namesAt(sourceWords, if (beforeName) sourceEnd else it - name.size, name)
+                        }
+                    if (!workCount) {
+                        val counts = if (supply) supplied else if (beforeName) stated else adjacent
+                        counts.add(qty)
+                    }
+                }
+            }
+            at = end
+        }
+    }
+    return (supplied.ifEmpty { stated }.ifEmpty { adjacent }).singleOrNull() ?: 0L
 }
 
 private fun thingWords(source: String): Set<String> {
@@ -310,7 +357,7 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
         }
         val qtyMilli = if (qtyStr != null) parseQtyMilli(qtyStr) else null
         val matArray = item["materials"] as? JsonArray ?: JsonArray(emptyList())
-        val materials = matArray.map { buildMaterial(it as JsonObject, ctx.book, ctx.currency) }
+        val materials = matArray.map { buildMaterial(it as JsonObject, source, qtyMilli, ctx) }
         if (qtyMilli == null || materials.any { it == null }) {
             dropped++
             droppedLines.add(work)
@@ -395,7 +442,7 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
 
     return ScopeResult(
         failed = false,
-        lines = matchFixtureQuantity(finalLines, ctx.askScrubbed),
+        lines = finalLines,
         dropped = dropped,
         droppedLines = droppedLines,
         leftOut = leftOut,

@@ -81,6 +81,13 @@ fun fmtQty(qtyMilli: Long, unit: String): String {
     return if (label.isNotEmpty()) "$n $label" else n
 }
 
+fun materialName(m: Material): String =
+    if (m.clientSupplies && m.qtyMilli == 0L) m.name else "${m.name} x ${fmtQty(m.qtyMilli, m.unit)}"
+
+/** Add client materials whose counts are unstated to a work list. */
+fun workWithUncountedMaterials(line: Line): String =
+    (listOf(line.work) + line.materials.filter { it.clientSupplies && it.qtyMilli == 0L }.map { it.name }).joinToString(", ")
+
 fun fmtPercent(bp: Long): String {
     val whole = bp / 100L
     val frac = trimZeros("%02d".format(bp % 100L))

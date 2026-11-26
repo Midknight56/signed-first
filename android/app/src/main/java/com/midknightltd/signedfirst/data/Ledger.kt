@@ -8,6 +8,7 @@ import com.midknightltd.signedfirst.logic.daysPhrase
 import com.midknightltd.signedfirst.logic.fmtDelta
 import com.midknightltd.signedfirst.logic.fmtMoney
 import com.midknightltd.signedfirst.logic.recordCode
+import com.midknightltd.signedfirst.logic.workWithUncountedMaterials
 import java.io.File
 import kotlin.math.abs
 
@@ -26,7 +27,7 @@ fun ledgerCsvOf(all: List<OrderRecord>): String {
         val t = o.totals
         listOf(
             o.number.toString(), o.displayLabel, o.orderKey, o.status, o.rates.currency, o.askedOn, o.signature?.signedAtDevice ?: "",
-            o.lines.joinToString("; ") { it.work },
+            o.lines.joinToString("; ", transform = ::workWithUncountedMaterials),
             dec(t.labourCents), dec(t.materialsCents), dec(t.markupCents), dec(t.subtotalCents), dec(t.taxCents), dec(t.totalCents),
             o.daysAdded.toString(), o.signature?.let { recordCode(it.recordHash) } ?: "",
         )
@@ -53,6 +54,10 @@ fun ledgerPdfModel(businessName: String, job: JobRecord, all: List<OrderRecord>)
     for (o in orders) {
         val status = if (o.status == "declined") "Client said no" else o.status.replaceFirstChar { it.uppercase() }
         out += PdfItem.Row(listOf(o.displayLabel, status, o.daysAdded.toString(), if (o.totals.complete) fmtDelta(o.totals.totalCents, cur) else ""))
+        for (line in o.lines) {
+            val text = workWithUncountedMaterials(line)
+            if (text != line.work) out += PdfItem.Text(text, 10)
+        }
     }
     out += PdfItem.Gap(8)
     out += PdfItem.Text("Signed extras ${fmtDelta(cents, cur)}, +${daysPhrase(days)}", 12, bold = true, right = true)

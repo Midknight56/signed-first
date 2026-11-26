@@ -16,6 +16,7 @@ import com.midknightltd.signedfirst.logic.fmtMoney
 import com.midknightltd.signedfirst.logic.fmtPercent
 import com.midknightltd.signedfirst.logic.fmtQty
 import com.midknightltd.signedfirst.logic.recordCode
+import com.midknightltd.signedfirst.logic.materialName
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.abs
@@ -53,7 +54,7 @@ fun buildPdfModel(s: PdfSource): List<PdfItem> {
         val amt = l.calc?.let { if (l.credit) fmtDelta(-abs(it.lineCents), cur) else fmtMoney(it.lineCents, cur) } ?: ""
         out += PdfItem.Row(listOf(l.work, fmtQty(l.qtyMilli, l.unit), l.minutes?.let { fmtHours(it) } ?: "", amt))
         for (m in l.materials) {
-            val name = "${m.name} x ${fmtQty(m.qtyMilli, m.unit)}" + if (m.clientSupplies) ", client supplies" else ""
+            val name = materialName(m) + if (m.clientSupplies) ", client supplies" else ""
             val price = if (m.clientSupplies || m.unitPriceCents == null) "" else fmtMoney((m.unitPriceCents * (m.qtyMilli / 1000.0)).roundToLong(), cur)
             out += PdfItem.Row(listOf(name, "", "", price), indent = true)
         }

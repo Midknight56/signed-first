@@ -5,6 +5,7 @@ import type { Json } from '../../kit/types';
 import { buildEnvelope, buildPrompt, envelopeBytes, jobSummaryWorks, readerModelPlan, type RequestEnvelope } from '../domain/prompts';
 import { scrub } from '../domain/scrub';
 import { schemaGuard } from '../domain/schemas';
+import { workWithUncountedMaterials } from '../domain/format';
 import { checkClauseCards, checkClientFields, checkIntro, checkScopeDraft, checkSecondReader, checkSummaryIntro, buildJobSummary, CODE_SUMMARY_INTRO, type ClientFields } from '../domain/checks';
 import { CODE_INTRO } from '../domain/signing';
 import { TRADES, type Trade } from '../domain/types';
@@ -568,7 +569,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     const db = this.w.db;
     const job = db.job(jobKey)!;
     const signed = db.ordersFor(jobKey).filter((o) => o.status === 'signed').sort((a, b) => a.number - b.number);
-    const rows = signed.map((o) => ({ label: o.displayLabel, works: o.lines.map((l) => l.work).join(', '), totalCents: o.totals.totalCents, days: o.daysAdded }));
+    const rows = signed.map((o) => ({ label: o.displayLabel, works: o.lines.map(workWithUncountedMaterials).join(', '), totalCents: o.totals.totalCents, days: o.daysAdded }));
     let prompt = buildPrompt('job_summary', { works: jobSummaryWorks(signed.map((o) => ({ number: o.number, status: o.status, works: this.scrubFor(o.lines.map((l) => l.work).join(', '), job) }))) });
     const at = new Date().toISOString();
     const byApp = async () => {

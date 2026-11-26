@@ -129,7 +129,7 @@ class ActsTest {
             minutes = 40L,
             minutesFrom = "book",
             bundledUnitCents = 600L,
-            materials = listOf(Material("brackets", 2000L, "each", clientSupplies = true, priceFrom = "client")),
+            materials = listOf(Material("brackets", 0L, "each", clientSupplies = true, priceFrom = "client")),
         )
         assertTrue(core.saveOrder(draft.copy(lines = listOf(line))))
         val typed = "  We guarantee the shelf for 2 years.  "
@@ -138,7 +138,8 @@ class ActsTest {
         assertEquals(typed, withClientSupply.note?.intro)
         assertTrue(withClientSupply.note!!.text.startsWith("$typed You supply: brackets. We supply: other materials, $6.00."))
         val edited = line.copy(materials = listOf(
-            line.materials.single().copy(name = "shelf brackets", clientSupplies = false, unitPriceCents = 200L, priceFrom = "typed"),
+            line.materials.single().copy(name = "shelf brackets", qtyMilli = 2000L, clientSupplies = false, unitPriceCents = 200L, priceFrom = "typed"),
+            line.materials.single().copy(name = "shelf clips"),
         ))
         assertTrue(core.saveOrder(withClientSupply.copy(lines = listOf(edited))))
 
@@ -152,7 +153,7 @@ class ActsTest {
         // Begin signing session
         val session = core.beginSigning(ready)
         assertNotNull(session)
-        assertTrue(session.core.noteText.startsWith("$typed We supply: shelf brackets, $4.00; other materials, $6.00."))
+        assertTrue(session.core.noteText.startsWith("$typed You supply: shelf clips. We supply: shelf brackets, $4.00; other materials, $6.00."))
 
         // Sign
         val signed = core.sign(session, "Dana Whitfield", validStrokes)
@@ -161,6 +162,8 @@ class ActsTest {
         assertEquals("Dana Whitfield", signed.signature?.signerName)
         assertTrue(core.verify(signed))
         assertEquals(session.core.noteText, signed.note?.text)
+        assertEquals(0L, session.core.lines.single().materials.last().qtyMilli)
+        assertTrue(ledgerCsvOf(listOf(signed)).contains("Add closet shelf, shelf clips"))
         assertEquals(existing, core.workspace.value.order(existing.id))
         assertTrue(core.verify(core.workspace.value.order(existing.id)!!))
 

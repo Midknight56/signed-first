@@ -1,5 +1,5 @@
 // The can sign gate, the stroke test, titles, the note and ledger cells (spec 6.7, 6.6, 5.3, 6.9).
-import { daysPhrase, fmtMoney } from './format';
+import { daysPhrase, fmtMoney, materialName } from './format';
 import { add } from './numbers';
 import { bundledCents, materialCents } from './pricing';
 import type { Currency, Line } from './types';
@@ -93,7 +93,8 @@ function supplyText(lines: readonly Line[], currency: Currency): string {
     const group = line.credit ? 2 : 0;
     for (const material of line.materials) {
       const name = material.name.trim().replace(/\s+/gu, ' ');
-      include(group + (material.clientSupplies ? 0 : 1), name, materialCents(material));
+      include(group + (material.clientSupplies ? 0 : 1),
+        material.clientSupplies ? materialName({ ...material, name }) : name, materialCents(material));
     }
     if (line.bundledUnitCents > 0) include(group + 1, 'other materials', bundledCents(line));
   }

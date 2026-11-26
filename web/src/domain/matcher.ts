@@ -6,7 +6,7 @@ const STOP = new Set<string>(stopwordsJson as string[]);
 const MARKS = /\p{M}/gu;
 const NOT_LETTER_OR_DIGIT = /[^\p{L}\p{N}]+/gu;
 
-function singular(w: string): string {
+export function singular(w: string): string {
   if (/(ches|shes|xes|sses|zes)$/.test(w)) return w.slice(0, -2);
   if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) return w.slice(0, -1);
   return w;

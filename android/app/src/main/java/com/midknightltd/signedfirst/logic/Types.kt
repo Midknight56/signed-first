@@ -23,6 +23,7 @@ data class Rates(
 @Serializable
 data class Material(
     val name: String = "",
+    // Zero means the count is unknown and is only valid for client supplies.
     val qtyMilli: Long = 0L,
     val unit: Unit = "each",
     val clientSupplies: Boolean = false,

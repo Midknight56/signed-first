@@ -459,10 +459,8 @@ private fun ReadOnlyLines(lines: List<com.midknightltd.signedfirst.logic.Line>, 
                             style = Type.small,
                         )
                         l.materials.forEach { m ->
-                            val q = com.midknightltd.signedfirst.logic.fmtQty(m.qtyMilli, m.unit)
                             Text(
-                                if (m.clientSupplies) S("card.materialClient", "name" to m.name, "qty" to q)
-                                else S("card.materialPriced", "name" to m.name, "qty" to q, "money" to (m.unitPriceCents?.let { Fmt.money(it, cur) } ?: "")),
+                                materialText(m, cur, ""),
                                 style = Type.small,
                             )
                         }

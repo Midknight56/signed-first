@@ -25,5 +25,12 @@ class PdfVectorTest {
             core.signedZoneOffsetMinutes.toLong(), PdfKind.Signed)
         val want = TestShared.fixture("pdf/e1.texts.json").getValue("texts").jsonArray.map { it.jsonPrimitive.content }
         assertEquals(want, pdfTexts(buildPdfModel(src)).filter { it.isNotEmpty() })
+
+        val lines = core.lines.map { line ->
+            line.copy(materials = line.materials.map { if (it.clientSupplies) it.copy(qtyMilli = 0L) else it })
+        }
+        val uncounted = src.copy(core = src.core.copy(lines = lines))
+        assertEquals(want.map { if (it == "Pot light fixture x 2, client supplies") "Pot light fixture, client supplies" else it },
+            pdfTexts(buildPdfModel(uncounted)).filter { it.isNotEmpty() })
     }
 }

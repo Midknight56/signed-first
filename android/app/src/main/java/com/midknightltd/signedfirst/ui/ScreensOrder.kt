@@ -563,7 +563,7 @@ fun LineEditScreen(
     var hoursSet by remember { mutableStateOf(existing?.minutes != null) }
     var mats by remember {
         mutableStateOf(existing?.materials.orEmpty().map {
-            MatDraft(it.name, qtyText(it.qtyMilli), it.unit, it.clientSupplies, it.itemId, it.unitPriceCents, it.priceFrom ?: "none", it.unitPriceCents?.let { c -> Fmt.centsText(c) } ?: "")
+            MatDraft(it.name, if (it.clientSupplies && it.qtyMilli == 0L) "" else qtyText(it.qtyMilli), it.unit, it.clientSupplies, it.itemId, it.unitPriceCents, it.priceFrom ?: "none", it.unitPriceCents?.let { c -> Fmt.centsText(c) } ?: "")
         })
     }
     var errs by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -639,7 +639,8 @@ fun LineEditScreen(
                     set(if (hit != null && hit.name.equals(v, ignoreCase = true)) x.copy(name = v, itemId = hit.id, unitPriceCents = hit.unitPriceCents, priceFrom = "book", unit = hit.unit)
                         else x.copy(name = v, itemId = if (x.priceFrom == "book") null else x.itemId, priceFrom = if (x.priceFrom == "book") "none" else x.priceFrom))
                 })
-                SFField(label = S("line.qty"), value = x.qtyText, limit = 8, tag = "material-$i-qty",
+                SFField(label = S("line.qty"), value = x.qtyText, placeholder = if (x.clientSupplies) "" else "1",
+                    limit = 8, error = errs["qty$i"], tag = "material-$i-qty",
                     keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal, onValueChange = { set(x.copy(qtyText = it)) })
                 ChoicePicker(options = LINE_UNITS.map { it to S("unit.$it") }, selected = x.unit, onPick = { set(x.copy(unit = it ?: "each")) }, tagPrefix = "material-$i-unit")
                 SFCheckbox(checked = x.clientSupplies, onCheckedChange = { set(x.copy(clientSupplies = it)) }, label = S("line.clientSupplies"), tag = "box:material-$i-client")
@@ -656,7 +657,7 @@ fun LineEditScreen(
         }
         PaperButton(
             text = S("line.addMaterial"),
-            onClick = { mats = mats + MatDraft("", "1", "each", false, null, null, "none", "") },
+            onClick = { mats = mats + MatDraft("", "", "each", false, null, null, "none", "") },
             enabled = mats.size < 8,
             kind = PaperButtonKind.Secondary,
             fullWidth = true,
@@ -673,11 +674,13 @@ fun LineEditScreen(
                     if (q == null) e["qty"] = S("line.err.qty")
                     if (h * 60L + m > 6000L) e["hours"] = S("line.err.hours")
                     val materials = mats.mapIndexed { i, x ->
+                        val mq = com.midknightltd.signedfirst.logic.parseMaterialQtyMilli(x.qtyText, x.clientSupplies)
+                        if (x.clientSupplies && mq == null) e["qty$i"] = S("line.err.qty")
                         val price = if (x.clientSupplies || x.priceFrom == "book") x.unitPriceCents else Fmt.parseCents(x.priceText)
                         if (!x.clientSupplies && x.priceFrom != "book" && x.priceText.isNotBlank() && price == null) e["m$i"] = S("line.err.price")
                         Material(
                             name = x.name.trim().ifEmpty { S("line.materialName") },
-                            qtyMilli = com.midknightltd.signedfirst.logic.parseQtyMilli(x.qtyText) ?: 1000L,
+                            qtyMilli = mq ?: 1000L,
                             unit = x.unit,
                             clientSupplies = x.clientSupplies,
                             itemId = x.itemId,
@@ -773,10 +776,11 @@ fun lineSubText(line: Line): String =
     S("card.lineSub", "qty" to com.midknightltd.signedfirst.logic.fmtQty(line.qtyMilli, line.unit), "hours" to (line.minutes?.let { com.midknightltd.signedfirst.logic.fmtHours(it) } ?: "?"), "trade" to tradeWord(line.trade))
 
 /** Spec 3.8: one material's sub row, "Pot light fixture x 2, client supplies" or "Wire x 3 m, $4.00". */
-fun materialText(m: Material, cur: String): String {
+fun materialText(m: Material, cur: String, unknownPrice: String = "?"): String {
+    if (m.clientSupplies && m.qtyMilli == 0L) return S("card.materialClientUncounted", "name" to m.name)
     val qty = com.midknightltd.signedfirst.logic.fmtQty(m.qtyMilli, m.unit)
     return if (m.clientSupplies) S("card.materialClient", "name" to m.name, "qty" to qty)
-    else S("card.materialPriced", "name" to m.name, "qty" to qty, "money" to (m.unitPriceCents?.let { Fmt.money(it, cur) } ?: "?"))
+    else S("card.materialPriced", "name" to m.name, "qty" to qty, "money" to (m.unitPriceCents?.let { Fmt.money(it, cur) } ?: unknownPrice))
 }
 
 /** Spec 3.8: a needs code in words ("hours" is "Add hours"); web's needLabel. */
