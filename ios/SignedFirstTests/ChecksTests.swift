@@ -108,6 +108,37 @@ struct ChecksTests {
     #expect(checks.clientFields("no", line: "Dana, 902 555 0143").nothingFilled)
   }
 
+  @Test(arguments: [
+    ("Dana Reyes, 14 Elm Street, Dartmouth, 902 555 0142, dana@example.com", "14 Elm Street, Dartmouth, 902 555 0142", "14 Elm Street, Dartmouth"),
+    ("Dana Reyes, 14 Elm Street, Dartmouth, dana@example.com", "14 Elm Street, Dartmouth, dana@example.com", "14 Elm Street, Dartmouth"),
+    ("Dana, 14 Elm Street, phone 902-555-0142", "14 Elm Street, phone 902-555-0142", "14 Elm Street"),
+    ("Dana, 14 Elm Street, (902) 555 0142, Dartmouth", "14 Elm Street, (902) 555 0142, Dartmouth", "14 Elm Street, Dartmouth"),
+    ("Dana, 14 Elm Street, 555-0142", "14 Elm Street, 555-0142", "14 Elm Street"),
+    ("Dana, +1 902 555 0142", "+1 902 555 0142", ""),
+    ("Dana, 1200 Highway 102, Unit 4, Boston MA 02134-1234", "1200 Highway 102, Unit 4, Boston MA 02134-1234", "1200 Highway 102, Unit 4, Boston MA 02134-1234"),
+    ("Dana, 12 4th Avenue, Halifax B3K 2S7", "12 4th Avenue, Halifax B3K 2S7", "12 4th Avenue, Halifax B3K 2S7"),
+    ("14 Elm Street, Dartmouth, 902 555 0142", "14 Elm Street, Dartmouth, 902 555 0142", "14 Elm Street, Dartmouth"),
+    ("14 Elm Street, dana@example.com, Dartmouth", "14 Elm Street, dana@example.com, Dartmouth", "14 Elm Street, Dartmouth"),
+  ])
+  func clientAddressHoldsNoPhoneOrEmail(_ line: String, _ address: String, _ kept: String) throws {
+    let fields = ["name": "Dana", "siteAddress": address, "phone": "", "email": ""]
+    let reply = String(decoding: try JSONEncoder().encode(fields), as: UTF8.self)
+    let out = checks.clientFields(reply, line: line)
+    #expect(out.fields.siteAddress == kept)
+  }
+
+  // The ten client line answers recorded on 26 November. Only run 5 put the phone number in the address.
+  @Test(arguments: Array(1...10))
+  func recordedClientLine(_ run: Int) {
+    let line = "Dana Reyes, 14 Elm Street, Dartmouth, 902 555 0142, dana@example.com"
+    let address = run == 5 ? "14 Elm Street, Dartmouth, 902 555 0142" : "14 Elm Street, Dartmouth"
+    let reply = #"{"name": "Dana Reyes", "siteAddress": "\#(address)", "phone": "902 555 0142", "email": "dana@example.com"}"#
+    let out = checks.clientFields(reply, line: line)
+    #expect(out.fields == Checks.ClientFields(name: "Dana Reyes", siteAddress: "14 Elm Street, Dartmouth", phone: "902 555 0142", email: "dana@example.com"))
+    #expect(out.dropped == 0)
+    #expect(!out.nothingFilled)
+  }
+
   @Test func introAndSummaryText() {
     for c in g["notes"] as! [[String: Any]] { #expect(checks.intro(raw(c["reply"] as! String), works: noteWorks).ok == c["ok"] as! Bool, "\(c["id"]!)") }
     for c in g["summaries"] as! [[String: Any]] { #expect(checks.summaryIntro(raw(c["reply"] as! String)).ok == c["ok"] as! Bool, "\(c["id"]!)") }
