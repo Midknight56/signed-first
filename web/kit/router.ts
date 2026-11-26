@@ -45,6 +45,7 @@ export function createRouter(o: {
     if (f.deviceOnly && f.mode !== 'ONLY_ON_DEVICE') throw new Error(`router: ${f.id} is device only, so its mode must be ONLY_ON_DEVICE`);
     if (f.output === 'json' && (!f.schemaId || !o.guard?.has(f.schemaId))) throw new Error(`router: ${f.id} needs a schema the guard has`);
     if (f.output === 'json' && f.deviceSalvage && !o.guard?.salvageDeviceAnswer) throw new Error(`router: ${f.id} needs a guard that supports device repair`);
+    if (f.output === 'json' && f.deviceSalvage && f.deviceLineLabels && !o.guard?.salvageDeviceLines) throw new Error(`router: ${f.id} needs a guard that supports line repair`);
   }
 
   function feature(id: string): FeatureSpec {
@@ -141,14 +142,20 @@ export function createRouter(o: {
 
   function parse<T>(f: FeatureSpec, text: string, salvageInput?: CallInput): Parsed<T> {
     if (f.output !== 'json') return {};
+    const guard = o.guard!;
+    const id = f.schemaId!;
     // A fence anywhere and a bare list for a one list schema are read (answerJson); the guard still checks the value.
-    const value = answerJson(text, o.guard!.modelSchema(f.schemaId!));
-    if (value === undefined) return { reason: 'not_json', rule: 'answer with JSON only' };
+    const value = answerJson(text, guard.modelSchema(id));
     const read = f.deviceRetype;
-    const repaired = salvageInput && o.guard!.salvageDeviceAnswer!(f.schemaId!, value,
-      read ? (path, text) => read(path, text, salvageInput) : undefined);
+    const retype = read && salvageInput ? (path: string, text: string) => read(path, text, salvageInput) : undefined;
+    let repaired;
+    if (salvageInput) {
+      if (value !== undefined) repaired = guard.salvageDeviceAnswer!(id, value, retype);
+      else if (f.deviceLineLabels) repaired = guard.salvageDeviceLines!(id, text, f.deviceLineLabels, retype);
+    }
     if (repaired && repaired.ok) return { value: repaired.value as T, leftOut: repaired.leftOut };
-    const g = repaired || o.guard!.check(f.schemaId!, value);
+    if (!repaired && value === undefined) return { reason: 'not_json', rule: 'answer with JSON only' };
+    const g = repaired ?? guard.check(id, value);
     if (!g.ok) {
       const e = g.errors[0]!;
       return { reason: 'schema', rule: `${e.path || 'the answer'} ${e.message}` };

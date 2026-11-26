@@ -69,6 +69,7 @@ class SchemaGuard(private val source: SchemaSource) {
 
     private class Node(val file: String, val schema: JsonElement)
     private data class Repair(val value: JsonElement, val leftOut: List<LeftOut>)
+    private data class LineField(var text: Boolean = false, var other: Boolean = false, var nullable: Boolean = false)
 
     fun check(file: String, value: JsonElement): GuardResult {
         val errors = mutableListOf<GuardError>()
@@ -84,6 +85,80 @@ class SchemaGuard(private val source: SchemaSource) {
         val result = check(path, repaired?.value ?: typed)
         return if (repaired != null && result.ok) SalvageResult.Ok(repaired.value, repaired.leftOut)
         else SalvageResult.Refused(result.errors)
+    }
+
+    /** Repair text from a device answer. Pass a label map to also read lines. An empty map uses the field names. */
+    fun salvageDeviceText(
+        file: String, text: String, lineLabels: Map<String, List<String>>? = null, retype: DeviceValueReader? = null,
+    ): SalvageResult? {
+        shape(file, text)?.let { return salvageDeviceAnswer(file, it, retype) }
+        return lineLabels?.let { salvageDeviceLines(file, text, it, retype) }
+    }
+
+    private fun lineFields(file: String): Map<String, LineField> {
+        val path = normalize(file)
+        val fields = mutableMapOf<String, LineField>()
+        for (shape in shapes(listOf(Node(path, load(path))), JsonObject(emptyMap()), matchConditions = false)) {
+            val properties = mutableMapOf<String, MutableList<Node>>()
+            for (node in shape) {
+                val props = (node.schema as? JsonObject)?.get("properties") as? JsonObject ?: continue
+                for ((key, property) in props) properties.getOrPut(key) { mutableListOf() }.add(Node(node.file, property))
+            }
+            for ((key, nodes) in properties) {
+                val field = fields.getOrPut(key) { LineField() }
+                // Check types here. Check the actual values in repair.
+                fun hasShape(value: JsonElement) = shapes(nodes, value, matchConditions = false).any()
+                field.text = field.text || hasShape(JsonPrimitive(""))
+                field.other = field.other || listOf(JsonPrimitive(0), JsonPrimitive(false),
+                    JsonArray(emptyList()), JsonObject(emptyMap())).any(::hasShape)
+                field.nullable = field.nullable || nodes.all { passes(it, JsonNull, "") }
+            }
+        }
+        return fields
+    }
+
+    private fun lineLabel(label: String) = label.filterNot { it == ' ' || it == '\t' }.lowercase()
+
+    private fun salvageDeviceLines(
+        file: String, text: String, labels: Map<String, List<String>>, retype: DeviceValueReader?,
+    ): SalvageResult? {
+        val fields = lineFields(file)
+        val names = mutableMapOf<String, String?>()
+        fun addLabel(key: String, label: String) {
+            val name = lineLabel(label)
+            if (name.isNotEmpty()) names[name] = if (name !in names || names[name] == key) key else null
+        }
+        for ((key, field) in fields) {
+            addLabel(key, key)
+            if (field.text && !field.other) labels[key].orEmpty().forEach { addLabel(key, it) }
+        }
+        val values = linkedMapOf<String, MutableSet<String>>()
+        for (line in text.lineSequence()) {
+            val colon = line.indexOf(':')
+            if (colon < 0) continue
+            val key = names[lineLabel(line.substring(0, colon))] ?: continue
+            val field = fields.getValue(key)
+            if (!field.text || field.other) continue
+            values.getOrPut(key) { linkedSetOf() }.add(line.substring(colon + 1).trim())
+        }
+        if (values.isEmpty()) return null
+        val conflicts = linkedMapOf<String, LeftOut>()
+        val answer = JsonObject(values.mapValues { (key, found) ->
+            val value = found.first()
+            val nullable = fields.getValue(key).nullable
+            if (found.size > 1) {
+                val path = childPath("", key)
+                conflicts[path] = LeftOut(path, JsonArray(found.map(::JsonPrimitive)))
+                if (nullable) JsonNull else JsonPrimitive("")
+            } else if (nullable && value == "null") JsonNull else JsonPrimitive(value)
+        })
+        val read: DeviceValueReader? = retype?.let { reader -> { path, value ->
+            if (path in conflicts) null else reader(path, value)
+        } }
+        val result = salvageDeviceAnswer(file, answer, read)
+        return if (result is SalvageResult.Ok) {
+            result.copy(leftOut = result.leftOut.filterNot { it.path in conflicts } + conflicts.values)
+        } else result
     }
 
     private fun retypeStrings(value: JsonElement, read: DeviceValueReader, path: String): JsonElement = when (value) {
@@ -107,7 +182,9 @@ class SchemaGuard(private val source: SchemaSource) {
     private fun childPath(path: String, key: String): String = "$path/${key.replace("~", "~0").replace("/", "~1")}"
 
     // Follow references and conjunctions at this level. Try alternatives separately, retaining the full constraints.
-    private fun shapes(pending: List<Node>, value: JsonElement, active: List<Node> = emptyList()): Sequence<List<Node>> = sequence {
+    private fun shapes(
+        pending: List<Node>, value: JsonElement, active: List<Node> = emptyList(), matchConditions: Boolean = true,
+    ): Sequence<List<Node>> = sequence {
         val node = pending.firstOrNull()
         if (node == null) {
             yield(active)
@@ -117,7 +194,7 @@ class SchemaGuard(private val source: SchemaSource) {
         val file = node.file
         val s = node.schema as? JsonObject
         if (s == null) {
-            if (node.schema == JsonPrimitive(true)) yieldAll(shapes(rest, value, active))
+            if (node.schema == JsonPrimitive(true)) yieldAll(shapes(rest, value, active, matchConditions))
             return@sequence
         }
         val type = s["type"]
@@ -128,15 +205,16 @@ class SchemaGuard(private val source: SchemaSource) {
         val next = rest.toMutableList()
         s["\$ref"]?.let { next += resolveRef(file, it.jsonPrimitive.content) }
         (s["allOf"] as? JsonArray)?.forEach { next += Node(file, it) }
-        s["if"]?.let {
-            val branch = if (passes(Node(file, it), value, "")) s["then"] else s["else"]
-            if (branch != null) next += Node(file, branch)
-        }
+        val yes = s["then"] ?: JsonPrimitive(true)
+        val no = s["else"] ?: JsonPrimitive(true)
+        val conditional = s["if"]?.let {
+            if (matchConditions) listOf(if (passes(Node(file, it), value, "")) yes else no) else listOf(yes, no)
+        } ?: listOf(JsonPrimitive(true))
         val any = s["anyOf"] as? JsonArray ?: listOf(JsonPrimitive(true))
         val one = s["oneOf"] as? JsonArray ?: listOf(JsonPrimitive(true))
-        for (a in any) for (o in one) {
-            val branches = listOf(a, o).filterNot { it == JsonPrimitive(true) }.map { Node(file, it) }
-            yieldAll(shapes(next + branches, value, active + node))
+        for (branch in conditional) for (a in any) for (o in one) {
+            val branches = listOf(branch, a, o).filterNot { it == JsonPrimitive(true) }.map { Node(file, it) }
+            yieldAll(shapes(next + branches, value, active + node, matchConditions))
         }
     }
 

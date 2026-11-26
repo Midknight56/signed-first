@@ -1,0 +1,210 @@
+[
+  {
+    "id": "client_line-01",
+    "schema": "client-fields.schema.json",
+    "raw": "name: Brindle Voss\nsiteAddress: 41 Nettle Rd, unit 3B\nphone: (202) 555-0146\nemail: bee@sample.invalid",
+    "value": {
+      "name": "Brindle Voss",
+      "siteAddress": "41 Nettle Rd, unit 3B",
+      "phone": "(202) 555-0146",
+      "email": "bee@sample.invalid"
+    },
+    "leftOut": []
+  },
+  {
+    "id": "client_line-02",
+    "schema": "client-fields.schema.json",
+    "raw": "name: Oona Fen\nsiteAddress: 17 Yarrow Ln (rear door)\nphone:\nemail:",
+    "value": {
+      "name": "Oona Fen",
+      "siteAddress": "17 Yarrow Ln (rear door)",
+      "phone": "",
+      "email": ""
+    },
+    "leftOut": []
+  },
+  {
+    "id": "client_line-03",
+    "schema": "client-fields.schema.json",
+    "raw": "name: pavo@sample.invalid\nsiteAddress: Reno Pindle\nphone: mobile +1 202 555 0122\nemail:",
+    "value": {
+      "name": "pavo@sample.invalid",
+      "siteAddress": "Reno Pindle",
+      "phone": "mobile +1 202 555 0122",
+      "email": ""
+    },
+    "leftOut": []
+  },
+  {
+    "id": "client_line-04",
+    "schema": "client-fields.schema.json",
+    "raw": "name: Flint Mottle\nsiteAddress: Apt 5, 88 Juniper Drive\nphone: 202.555.0138\nemail:",
+    "value": {
+      "name": "Flint Mottle",
+      "siteAddress": "Apt 5, 88 Juniper Drive",
+      "phone": "202.555.0138",
+      "email": ""
+    },
+    "leftOut": []
+  },
+  {
+    "id": "client_line-05",
+    "schema": "client-fields.schema.json",
+    "raw": "name: Thim Quill\nsiteAddress: 9 Clover Ave\nphone: 202 555 0142\nemail: thim@sample.invalid",
+    "value": {
+      "name": "Thim Quill",
+      "siteAddress": "9 Clover Ave",
+      "phone": "202 555 0142",
+      "email": "thim@sample.invalid"
+    },
+    "leftOut": []
+  },
+  {
+    "id": "client_line-06",
+    "schema": "client-fields.schema.json",
+    "raw": "name: Rook Dapple\nsiteAddress:\nphone: 2O2-555-01l5\nemail: rook@sample",
+    "value": {
+      "name": "Rook Dapple",
+      "siteAddress": "",
+      "phone": "2O2-555-01l5",
+      "email": "rook@sample"
+    },
+    "leftOut": []
+  },
+  {
+    "id": "client_line-07",
+    "schema": "client-fields.schema.json",
+    "raw": "name: Nemi Reed\nsiteAddress: 206 Sedge Street #12\nphone: 202-555-0167\nemail:",
+    "value": {
+      "name": "Nemi Reed",
+      "siteAddress": "206 Sedge Street #12",
+      "phone": "202-555-0167",
+      "email": ""
+    },
+    "leftOut": []
+  },
+  {
+    "id": "client_line-08",
+    "schema": "client-fields.schema.json",
+    "raw": "name: Nim Dottle\nsiteAddress: #7 / 6 Moss Crescent\nphone:\nemail:",
+    "value": {
+      "name": "Nim Dottle",
+      "siteAddress": "#7 / 6 Moss Crescent",
+      "phone": "",
+      "email": ""
+    },
+    "leftOut": []
+  },
+  {
+    "id": "client_line-09",
+    "schema": "client-fields.schema.json",
+    "raw": "name: Pike Mallow\nsiteAddress: 29 Alder Rd\nphone:\nemail: twice checked: pike@sample.invalid",
+    "value": {
+      "name": "Pike Mallow",
+      "siteAddress": "29 Alder Rd",
+      "phone": "",
+      "email": "twice checked: pike@sample.invalid"
+    },
+    "leftOut": []
+  },
+  {
+    "id": "booking_paste-02",
+    "schema": "ai/f2_booking.schema.json",
+    "raw": "flight_no: K7P3ZQ\ndate: 2026-10-31\nsched_arrival: 22:15 -04:00\nbooking_ref: N/A\nnames: [\"Pavo Thim\", \"Vela Brin\"]",
+    "source": "BOOKING: K7P3ZQ | Flight ZX781 | 31/10/2026 | arr 22:15 -04:00 | Pavo Thim / Vela Brin",
+    "value": {
+      "flight_no": "K7P3ZQ",
+      "date": "2026-10-31",
+      "sched_arrival": "22:15 -04:00",
+      "booking_ref": "N/A"
+    },
+    "leftOut": []
+  },
+  {
+    "id": "booking_paste-05",
+    "schema": "ai/f2_booking.schema.json",
+    "raw": "flight_no: ZX44\ndate: 2026-10-31\nsched_arrival: 18:10-04:00\nbooking_ref:\nnames: []",
+    "value": {
+      "flight_no": "ZX44",
+      "date": "2026-10-31",
+      "sched_arrival": "18:10-04:00",
+      "booking_ref": ""
+    },
+    "leftOut": []
+  },
+  {
+    "id": "booking_paste-07",
+    "schema": "ai/f2_booking.schema.json",
+    "raw": "flight_no: ZX090\ndate: 2026-03-04\nsched_arrival: null\nbooking_ref: W7ZT9M\nnames: [\"Flint Dapple\"]",
+    "value": {
+      "flight_no": "ZX090",
+      "date": "2026-03-04",
+      "sched_arrival": null,
+      "booking_ref": "W7ZT9M"
+    },
+    "leftOut": []
+  },
+  {
+    "id": "fields-03",
+    "schema": "ai/f2_fields_device.schema.json",
+    "raw": "{\"number\":null,\"object_name\":\"wool comb\",\"date_received\":null,\"description\":null,\"location_note\":\"Shelved beside the loom\",\"donor_present\":false}",
+    "value": {
+      "number": null,
+      "object_name": null,
+      "date_received": null,
+      "description": null,
+      "location_note": null,
+      "donor_present": false
+    },
+    "leftOut": [
+      {
+        "path": "/object_name",
+        "raw": "wool comb"
+      },
+      {
+        "path": "/location_note",
+        "raw": "Shelved beside the loom"
+      }
+    ]
+  },
+  {
+    "id": "wrong label",
+    "schema": "ai/f2_booking.schema.json",
+    "labels": {
+      "booking_ref": [
+        "Booking Code"
+      ]
+    },
+    "raw": "flight_no: ZX44\r\nNot A Booking Code: W7ZT9M\r\nSCHED_ ARRIVAL: 18:10-04:00\r\ncontinued here",
+    "value": {
+      "flight_no": "ZX44",
+      "sched_arrival": "18:10-04:00"
+    },
+    "leftOut": []
+  },
+  {
+    "id": "conflicting label",
+    "schema": "client-fields.schema.json",
+    "labels": {
+      "siteAddress": [
+        "Job Site"
+      ]
+    },
+    "raw": "name: Nim Dottle\nSITE ADDRESS: 6 Moss Crescent\njob site: 7 Moss Crescent\nsiteAddress: 6 Moss Crescent\nphone:\nemail:",
+    "value": {
+      "name": "Nim Dottle",
+      "siteAddress": "",
+      "phone": "",
+      "email": ""
+    },
+    "leftOut": [
+      {
+        "path": "/siteAddress",
+        "raw": [
+          "6 Moss Crescent",
+          "7 Moss Crescent"
+        ]
+      }
+    ]
+  }
+]

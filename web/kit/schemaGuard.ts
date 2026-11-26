@@ -1,7 +1,7 @@
 // Schema guard: a small JSON Schema 2020-12 validator with a fixed keyword list, plus the reduced
 // copy of each schema that the models take. The same keyword list is written for Kotlin and Swift.
 import type { GuardError, GuardResult, SchemaGuard, SalvageResult } from './interfaces';
-import type { DeviceValueReader, JsonSchema, LeftOut } from './types';
+import type { DeviceLineLabels, DeviceValueReader, JsonSchema, LeftOut } from './types';
 
 /** Keywords that hold a check. */
 const CHECKS = [
@@ -78,6 +78,7 @@ interface Repair { value: unknown; leftOut: LeftOut[] }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const childPath = (path: string, key: string | number) => `${path}/${String(key).replaceAll('~', '~0').replaceAll('/', '~1')}`;
+const lineLabel = (label: string) => label.replace(/[ \t]/g, '').toLowerCase();
 
 function retypeStrings(value: unknown, read: DeviceValueReader, path = ''): unknown {
   if (typeof value === 'string') {
@@ -138,6 +139,7 @@ function typeOk(t: string, v: unknown): boolean {
 
 export function createSchemaGuard(files: Record<string, JsonSchema>): SchemaGuard & {
   salvageDeviceAnswer(id: string, value: unknown, retype?: DeviceValueReader): SalvageResult;
+  salvageDeviceLines(id: string, text: string, labels: DeviceLineLabels, retype?: DeviceValueReader): SalvageResult | undefined;
 } {
   const byId = new Map<string, JsonSchema>();
   for (const [key, s] of Object.entries(files)) {
@@ -265,25 +267,27 @@ export function createSchemaGuard(files: Record<string, JsonSchema>): SchemaGuar
   }
 
   // Follow references and conjunctions at this level. Try alternatives separately, retaining the full constraints.
-  function* shapes(pending: Loc[], value: unknown, active: Loc[] = []): Generator<Loc[]> {
+  function* shapes(pending: Loc[], value: unknown, active: Loc[] = [], matchConditions = true): Generator<Loc[]> {
     const [node, ...rest] = pending;
     if (!node) { yield active; return; }
     const { file, schema: s } = node;
-    if (s === true) { yield* shapes(rest, value, active); return; }
+    if (s === true) { yield* shapes(rest, value, active, matchConditions); return; }
     if (s === false) return;
     const types = Array.isArray(s.type) ? s.type : [s.type];
     if (s.type !== undefined && !types.some((type) => typeOk(type as string, value))) return;
     const next = [...rest];
     if (typeof s.$ref === 'string') next.push(resolve(file, s.$ref));
     if (Array.isArray(s.allOf)) next.push(...s.allOf.map((schema: Schema) => ({ file, schema })));
+    let conditional: Schema[] = [true];
     if (s.if !== undefined) {
-      const branch = fits([{ file, schema: s.if as Schema }], value) ? s.then : s.else;
-      if (branch !== undefined) next.push({ file, schema: branch as Schema });
+      const yes = (s.then as Schema | undefined) ?? true;
+      const no = (s.else as Schema | undefined) ?? true;
+      conditional = matchConditions ? [fits([{ file, schema: s.if as Schema }], value) ? yes : no] : [yes, no];
     }
     const choices = (key: 'anyOf' | 'oneOf'): Schema[] => Array.isArray(s[key]) ? s[key] as Schema[] : [true];
-    for (const any of choices('anyOf')) for (const one of choices('oneOf')) {
-      const branches = [any, one].filter((schema) => schema !== true).map((schema) => ({ file, schema }));
-      yield* shapes([...next, ...branches], value, [...active, node]);
+    for (const branch of conditional) for (const any of choices('anyOf')) for (const one of choices('oneOf')) {
+      const branches = [branch, any, one].filter((schema) => schema !== true).map((schema) => ({ file, schema }));
+      yield* shapes([...next, ...branches], value, [...active, node], matchConditions);
     }
   }
 
@@ -352,6 +356,71 @@ export function createSchemaGuard(files: Record<string, JsonSchema>): SchemaGuar
     return repaired && errors.length === 0 ? { ok: true, ...repaired } : { ok: false, errors };
   }
 
+  function lineFields(id: string) {
+    const fields = new Map<string, { text: boolean; other: boolean; nullable: boolean }>();
+    for (const shape of shapes([{ file: id, schema: root(id) }], {}, [], false)) {
+      const properties = new Map<string, Loc[]>();
+      for (const { file, schema } of shape) {
+        if (!isObj(schema) || !isObj(schema.properties)) continue;
+        for (const [key, property] of Object.entries(schema.properties)) {
+          if (!properties.has(key)) properties.set(key, []);
+          properties.get(key)!.push({ file, schema: property as Schema });
+        }
+      }
+      for (const [key, nodes] of properties) {
+        const field = fields.get(key) ?? { text: false, other: false, nullable: false };
+        // Check types here. Check the actual values in repair.
+        const hasShape = (value: unknown) => !shapes(nodes, value, [], false).next().done;
+        field.text ||= hasShape('');
+        field.other ||= [0, false, [], {}].some(hasShape);
+        field.nullable ||= fits(nodes, null);
+        fields.set(key, field);
+      }
+    }
+    return fields;
+  }
+
+  function salvageDeviceLines(id: string, text: string, labels: DeviceLineLabels, retype?: DeviceValueReader): SalvageResult | undefined {
+    const fields = lineFields(id);
+    const names = new Map<string, string | null>();
+    function addLabel(key: string, label: string) {
+      const name = lineLabel(label);
+      if (name) names.set(name, !names.has(name) || names.get(name) === key ? key : null);
+    }
+    for (const [key, field] of fields) {
+      addLabel(key, key);
+      if (field.text && !field.other && Object.hasOwn(labels, key)) {
+        for (const label of labels[key]!) addLabel(key, label);
+      }
+    }
+    const values = new Map<string, Set<string>>();
+    for (const line of text.split(/\r\n|\r|\n/)) {
+      const colon = line.indexOf(':');
+      if (colon < 0) continue;
+      const key = names.get(lineLabel(line.slice(0, colon)));
+      if (key == null) continue;
+      const field = fields.get(key)!;
+      if (!field.text || field.other) continue;
+      if (!values.has(key)) values.set(key, new Set());
+      values.get(key)!.add(line.slice(colon + 1).trim());
+    }
+    if (!values.size) return;
+    const conflicts = new Map<string, LeftOut>();
+    const answer = Object.fromEntries([...values].map(([key, found]) => {
+      const [value, ...rest] = found;
+      const nullable = fields.get(key)!.nullable;
+      if (rest.length === 0) return [key, nullable && value === 'null' ? null : value];
+      const path = childPath('', key);
+      conflicts.set(path, { path, raw: [...found] });
+      return [key, nullable ? null : ''];
+    }));
+    const result = salvageDeviceAnswer(id, answer, retype && ((path, value) => {
+      if (!conflicts.has(path)) return retype(path, value);
+    }));
+    if (!result.ok) return result;
+    return { ...result, leftOut: [...result.leftOut.filter(entry => !conflicts.has(entry.path)), ...conflicts.values()] };
+  }
+
   function inline(file: string, s: Schema, seen: string[]): Schema {
     if (typeof s === 'boolean') return s;
     let out: Record<string, unknown> = {};
@@ -396,6 +465,7 @@ export function createSchemaGuard(files: Record<string, JsonSchema>): SchemaGuar
   return {
     check,
     salvageDeviceAnswer,
+    salvageDeviceLines,
     checkEach(id, value, arrayKey) {
       const s = root(id);
       const items = isObj(value) ? value[arrayKey] : undefined;

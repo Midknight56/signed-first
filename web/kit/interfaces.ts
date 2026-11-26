@@ -3,6 +3,7 @@ import type {
   CallInput,
   CheckResult,
   CheckedResult,
+  DeviceLineLabels,
   DeviceValueReader,
   LeftOut,
   FeatureSpec,
@@ -106,6 +107,8 @@ export interface SchemaGuard {
   check(id: string, value: unknown): GuardResult;
   /** Checks a device answer after optional retyping and repair. Custom guards can supply this to support opt-in repair. */
   salvageDeviceAnswer?(id: string, value: unknown, retype?: DeviceValueReader): SalvageResult;
+  /** Repairs lines from a device answer. Returns undefined when no eligible line is found. */
+  salvageDeviceLines?(id: string, text: string, labels: DeviceLineLabels, retype?: DeviceValueReader): SalvageResult | undefined;
   /** Splits an array into rows that pass and rows that do not. Use check or salvageDeviceAnswer for the full answer.
    *  It is fine for an app's content check from its spec (for example a
    *  quote that is not in the user's words) when the caller shows each dropped row to the user with the spec's words. */

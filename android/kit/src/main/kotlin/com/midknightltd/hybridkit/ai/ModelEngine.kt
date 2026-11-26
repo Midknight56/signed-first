@@ -21,6 +21,8 @@ data class InstanceSpec(
     /** The answer's JSON Schema text (Feature.answerSchema). Set: the cloud gets responseMimeType "application/json"
      *  and this schema as responseJsonSchema, bounds moved into descriptions (FirebaseEngine.cloudConfig). */
     val answerSchema: String? = null,
+    /** Keep raw device text for line repair when typed decoding fails. */
+    val acceptDeviceLines: Boolean = false,
 )
 
 /** One prompt. The same string goes to the device and to the cloud. Android's device model takes at most one Bitmap. */
@@ -56,7 +58,7 @@ data class EngineChunk(val text: String, val side: Side)
 interface ModelEngine {
     suspend fun generateText(spec: InstanceSpec, prompt: KitPrompt): EngineReply<String>
     suspend fun <T : Any> generateObject(spec: InstanceSpec, prompt: KitPrompt, schema: KitSchema<T>): EngineReply<T>
-    /** A device engine may return its raw JSON without a typed value so objChecked can repair it before decoding. */
+    /** A device engine may return raw text without a typed value so objChecked can repair it before decoding. */
     suspend fun <T : Any> generateObjectForRepair(spec: InstanceSpec, prompt: KitPrompt, schema: KitSchema<T>): EngineReply<T?> =
         generateObject(spec, prompt, schema)
     fun streamText(spec: InstanceSpec, prompt: KitPrompt): Flow<EngineChunk>

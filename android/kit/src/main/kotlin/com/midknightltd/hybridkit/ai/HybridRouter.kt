@@ -64,6 +64,8 @@ data class Feature(
     val deviceSalvage: Boolean = false,
     /** Optional reader for individual strings before repair. Quote fields are kept as written. */
     val deviceRetype: DeviceRetype? = null,
+    /** With deviceSalvage, accept lines with these extra labels. An empty map uses the field names. */
+    val deviceLineLabels: Map<String, List<String>>? = null,
 )
 
 /** A model answer the app can show. [side] comes only from the SDK's response. */
@@ -328,7 +330,7 @@ class HybridRouter(
                 val value: T
                 var leftOut = emptyList<LeftOut>()
                 if (f.deviceSalvage && reply.side == Side.DEVICE) {
-                    when (val repaired = repairTyped(guard, file, schema, reply, retype)) {
+                    when (val repaired = repairTyped(guard, file, schema, reply, f.deviceLineLabels, retype)) {
                         is SalvageResult.Refused -> return@verify reject(ruleText(repaired.errors.first()))
                         is SalvageResult.Ok -> {
                             value = try {
@@ -351,9 +353,10 @@ class HybridRouter(
     }
 
     private fun <T : Any> repairTyped(
-        guard: SchemaGuard, file: String, schema: KitSchema<T>, reply: ModelReply<T?>, retype: DeviceValueReader?,
+        guard: SchemaGuard, file: String, schema: KitSchema<T>, reply: ModelReply<T?>,
+        lineLabels: Map<String, List<String>>?, retype: DeviceValueReader?,
     ): SalvageResult {
-        guard.shape(file, reply.text)?.let { return guard.salvageDeviceAnswer(file, it, retype) }
+        guard.salvageDeviceText(file, reply.text, lineLabels, retype)?.let { return it }
         val value = reply.value ?: return SalvageResult.Refused(listOf(GuardError("", "json", "not JSON")))
         val absent = guard.salvageDeviceAnswer(file, absentJson.encodeToJsonElement(schema.serializer, value), retype)
         if (absent is SalvageResult.Ok) return absent
@@ -427,7 +430,8 @@ class HybridRouter(
 
     private fun spec(f: Feature, mode: Mode, model: String, option: DeviceOption) =
         InstanceSpec(f.id, mode, model, option, f.maxOutputTokens, f.temperature,
-            deviceAnswerTokens = if (mode == Mode.ONLY_IN_CLOUD) null else f.deviceAnswerTokens, answerSchema = f.answerSchema).also { specs += it }
+            deviceAnswerTokens = if (mode == Mode.ONLY_IN_CLOUD) null else f.deviceAnswerTokens, answerSchema = f.answerSchema,
+            acceptDeviceLines = mode != Mode.ONLY_IN_CLOUD && f.deviceSalvage && f.deviceLineLabels != null).also { specs += it }
 
     private fun startsOnDevice(mode: Mode, ready: Boolean): Boolean = when (mode) {
         Mode.ONLY_ON_DEVICE -> true

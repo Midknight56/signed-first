@@ -35,6 +35,9 @@ private data class MeterLabel(
 private data class ItemCount(val count: Int)
 
 @Serializable
+private data class BookingFlight(val flight_no: String)
+
+@Serializable
 private data class NoteMark(val part_label: String, val text: String, val kind: String)
 
 @Serializable
@@ -50,17 +53,19 @@ class DeviceSalvageRouterTest {
     private val prompt = KitPrompt("Find these values: 10W and 0.35A")
     private val prompts = mutableListOf<String>()
     private val modes = mutableListOf<Mode>()
+    private val lineRepair = mutableListOf<Boolean>()
     private val readers = mutableListOf<Pair<String, KitPrompt>>()
     private val records = mutableListOf<RunRecord>()
 
     private data class Step(val raw: String, val typedJson: String? = null, val side: Side = Side.DEVICE)
 
-    private fun router(steps: List<Step>, enabled: Boolean = true): HybridRouter {
+    private fun router(steps: List<Step>, enabled: Boolean = true, labels: Map<String, List<String>>? = null): HybridRouter {
         val replies = ArrayDeque(steps)
         val engine = object : ModelEngine by FakeEngine(FakeWorld(deviceAvailable = true)) {
             private fun <T : Any> next(spec: InstanceSpec, prompt: KitPrompt, schema: KitSchema<T>): EngineReply<T?> {
                 prompts += prompt.text
                 modes += spec.mode
+                lineRepair += spec.acceptDeviceLines
                 val step = replies.removeFirst()
                 val typed = step.typedJson?.let { Json.decodeFromString(schema.serializer, it) }
                 return EngineReply(typed, step.raw, step.side)
@@ -75,6 +80,7 @@ class DeviceSalvageRouterTest {
         return HybridRouter(engine, TestGate(ready = true), FixedSignal(true), CloudSwitch { true }, TestClock(),
             sleeper = {}, listener = RunListener { records += it }).apply {
             register(Feature("f", Mode.PREFER_ON_DEVICE, { listOf("gemini-a") }, deviceSalvage = enabled,
+                deviceLineLabels = labels,
                 deviceRetype = { path, text, source ->
                     readers += path to source
                     val units = when (path) {
@@ -176,5 +182,24 @@ class DeviceSalvageRouterTest {
         assertEquals(2, prompts.size)
         assertTrue(readers.isEmpty())
         assertNull(answer.value)
+    }
+
+    @Test fun lineRepairStillRunsTheFlightCheckOnBothTries() = runTest {
+        val booking = Json.parseToJsonElement(salvageFixture("line-reads/replies.json")).jsonArray
+            .map { it.jsonObject }.first { it.getValue("id").jsonPrimitive.content == "booking_paste-02" }
+        val step = Step(booking.getValue("raw").jsonPrimitive.content)
+        val bookingGuard = SchemaGuard { salvageFixture("line-reads/$it") }
+        val bookingSchema = KitSchema(BookingFlight.serializer(), booking.getValue("schema").jsonPrimitive.content) {
+            error("the test engine never reads this")
+        }
+        val flight = Regex("""(?:[A-Z][A-Z0-9]|[0-9][A-Z])\d{1,4}[A-Z]?""", RegexOption.IGNORE_CASE)
+        val checked = mutableListOf<String>()
+        val answer = router(listOf(step, step), labels = emptyMap()).objChecked("f", prompt, bookingSchema, bookingGuard) {
+            checked += it.flight_no
+            if (flight.matches(it.flight_no)) null else "use a flight number"
+        }
+        assertEquals(Side.APP, answer.side)
+        assertEquals(listOf("K7P3ZQ", "K7P3ZQ"), checked)
+        assertEquals(listOf(true, true), lineRepair)
     }
 }

@@ -198,6 +198,7 @@ fun JobEditScreen(
     var paste by remember { mutableStateOf("") }
     var splitting by remember { mutableStateOf(false) }
     var nothingFilled by remember { mutableStateOf(false) }
+    var leftOut by remember { mutableStateOf(emptyList<String>()) }
     // The fields the phone's model filled from the pasted line; each says so, as on the web (jobs.tsx).
     var filled by remember { mutableStateOf(emptySet<String>()) }
     var clientName by remember { mutableStateOf(existing?.clientName ?: "") }
@@ -241,19 +242,22 @@ fun JobEditScreen(
                 onClick = {
                     if (paste.trim().isNotEmpty()) {
                         splitting = true
+                        nothingFilled = false
+                        leftOut = emptyList()
                         core.env.scope.launch {
                             val res = core.splitClientLine(paste.trim())
                             splitting = false
                             paste = ""
+                            leftOut = res?.leftOut.orEmpty()
                             if (res == null || res.nothingFilled) {
                                 nothingFilled = true
                             } else {
                                 val f = res.fields
                                 val now = mutableSetOf<String>()
-                                if (!f.name.isNullOrEmpty()) { clientName = f.name; now += "client" }
-                                if (!f.siteAddress.isNullOrEmpty()) { siteAddress = f.siteAddress; now += "site" }
-                                val contact = f.phone ?: f.email
-                                if (!contact.isNullOrEmpty()) { clientContact = contact; now += "contact" }
+                                if (f.name.isNotEmpty()) { clientName = f.name; now += "client" }
+                                if (f.siteAddress.isNotEmpty()) { siteAddress = f.siteAddress; now += "site" }
+                                val contact = f.phone.ifEmpty { f.email }
+                                if (contact.isNotEmpty()) { clientContact = contact; now += "contact" }
                                 filled = now
                             }
                         }
@@ -266,6 +270,7 @@ fun JobEditScreen(
             if (nothingFilled) {
                 Hint(S("jobEdit.nothingFilled"))
             }
+            leftOut.forEach { Hint(S("jobEdit.omitted.$it")) }
         }
         SFField(
             label = S("jobEdit.client"),

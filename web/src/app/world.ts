@@ -29,7 +29,7 @@ export type FeatureId = 'client_line' | 'scope_draft' | 'client_summary' | 'seco
  * (spec 5.0, lines 1685 to 1686); ai.ts names their cloud mode on the call, only with consentGiven: true.
  */
 export const FEATURES: FeatureSpec[] = [
-  { id: 'client_line', mode: 'ONLY_ON_DEVICE', deviceOnly: true, modelListKey: 'cloud_model_list', output: 'json', schemaId: 'client-fields.schema.json' },
+  { id: 'client_line', mode: 'ONLY_ON_DEVICE', deviceOnly: true, modelListKey: 'cloud_model_list', output: 'json', schemaId: 'client-fields.schema.json', deviceSalvage: true, deviceLineLabels: {} },
   { id: 'scope_draft', mode: 'ONLY_ON_DEVICE', modelListKey: 'cloud_model_list', output: 'json', schemaId: 'scope-draft.schema.json', deviceTimeoutMs: 45000, cloudTimeoutMs: 45000 },
   { id: 'client_summary', mode: 'ONLY_ON_DEVICE', deviceOnly: true, modelListKey: 'cloud_model_list', output: 'text' },
   { id: 'second_reader', mode: 'ONLY_IN_CLOUD', modelListKey: 'second_reader_model', output: 'json', schemaId: 'second-reader.schema.json', cloudTimeoutMs: 45000 },

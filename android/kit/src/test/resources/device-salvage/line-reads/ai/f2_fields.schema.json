@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ai/f2_fields.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["number", "object_name", "date_received", "description", "location_note", "donor_present"],
+  "properties": {
+    "number": { "$ref": "#/$defs/field" },
+    "object_name": { "$ref": "#/$defs/field" },
+    "date_received": { "$ref": "#/$defs/field" },
+    "description": { "$ref": "#/$defs/field" },
+    "location_note": { "$ref": "#/$defs/field" },
+    "donor_present": { "type": "boolean" }
+  },
+  "$defs": {
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "quote"],
+      "properties": {
+        "value": { "type": "string", "maxLength": 500 },
+        "quote": { "type": "string", "maxLength": 500 }
+      }
+    }
+  }
+}

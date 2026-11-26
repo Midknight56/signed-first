@@ -125,10 +125,11 @@ function jsonAt(text, i) {
 
 function examplesIn(file, text) {
   const found = [];
+  const promptName = isPromptFile(file) ? basename(file, '.txt') : null;
   for (const marker of [/Example answer:\s*(?=\{)/g, /DeviceExample\(\s*"""\s*(?=\{)/g]) {
     for (let m; (m = marker.exec(text));) {
       const at = m.index + m[0].length;
-      found.push({ where: `${file}:${lineAt(text, at)}`, answer: jsonAt(text, at), hint: promptFeature(file) });
+      found.push({ where: `${file}:${lineAt(text, at)}`, answer: jsonAt(text, at), hint: promptFeature(file), promptName });
     }
   }
   return found;
@@ -207,6 +208,7 @@ function check(root, value, schema, owner, path, problems) {
 
 // The schema an example answers: its feature's file when the name says, else the one sharing the most fields.
 function schemaFor(root, schemas, example) {
+  if (schemas.has(example.promptName)) return example.promptName;
   if (example.hint) {
     const named = [...schemas.keys()].filter((key) => key === example.hint || key.startsWith(`${example.hint}_`)
       || example.hint.startsWith(key));

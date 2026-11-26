@@ -47,6 +47,9 @@ private val EMAIL_INSIDE = Regex("""[^@\s,;<>()]+@[^@\s,;<>()]+\.[^@\s,;<>()]{2,
 // has nine, and a street, unit or road number is shorter.
 private val PHONE_INSIDE = Regex("""(?<![\p{L}\p{N}])(?:(?:\+?\d{1,3}[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}|\+\d[\d .-]{7,}\d|\d{3}[ .-]\d{4})(?![\p{L}\p{N}])""")
 private val CONTACT_LABEL = Regex("""(?<![\p{L}])(?:phone|tel|telephone|cell|mobile|email|e-mail)\s*[:.]?\s*(?=[,;|/]|$)""", RegexOption.IGNORE_CASE)
+private val ACCESS_NOTE = Regex("""\b(?:(?:back|front|rear|side)\s+(?:door|entrance)|(?:ring|use)\s+the\s+(?:bell|door)|just\s+knock)\b""", RegexOption.IGNORE_CASE)
+private val CLIENT_LETTER = Regex("""\p{L}""")
+private val ADDRESS_NUMBER = Regex("""\p{N}""")
 
 /** An address with every phone number and email taken out, and the marks and labels they leave behind. */
 private fun addressOnly(address: String): String {
@@ -128,9 +131,11 @@ data class ClientFields(
 
 data class ClientFieldsResult(
     val fields: ClientFields,
-    val dropped: Int,
+    val leftOut: List<String>,
     val nothingFilled: Boolean,
-)
+) {
+    val dropped: Int get() = leftOut.size
+}
 
 data class IntroCheckResult(
     val ok: Boolean,
@@ -626,59 +631,34 @@ fun checkClauseCards(raw: String, clause: String): ClauseCardsResult {
     return ClauseCardsResult(failed = false, cards = cards, dropped = dropped)
 }
 
-fun checkClientFields(raw: String, line: String): ClientFieldsResult {
-    val empty = ClientFields()
-    val parsed = parseJson(raw) as? JsonObject ?: return ClientFieldsResult(fields = empty, dropped = 0, nothingFilled = true)
-    if (!guard.check("client-fields.schema.json", parsed).ok) {
-        return ClientFieldsResult(fields = empty, dropped = 0, nothingFilled = true)
+internal const val CLIENT_FIELDS_SCHEMA = "client-fields.schema.json"
+internal val clientFieldKeys = listOf("name", "siteAddress", "phone", "email")
+
+fun checkClientFields(raw: String, line: String): ClientFieldsResult = checkClientFields(parseJson(raw), line)
+
+internal fun checkClientFields(parsed: JsonElement?, line: String): ClientFieldsResult {
+    if (parsed !is JsonObject || !guard.check(CLIENT_FIELDS_SCHEMA, parsed).ok) {
+        return ClientFieldsResult(fields = ClientFields(), leftOut = emptyList(), nothingFilled = true)
     }
-
-    var name = parsed["name"]?.jsonPrimitive?.content?.trim() ?: ""
-    var siteAddress = parsed["siteAddress"]?.jsonPrimitive?.content?.trim() ?: ""
-    var phone = parsed["phone"]?.jsonPrimitive?.content?.trim() ?: ""
-    var email = parsed["email"]?.jsonPrimitive?.content?.trim() ?: ""
-
     val hay = normQuote(line)
-    var dropped = 0
-
-    if (name.isNotEmpty()) {
-        if (!hay.contains(normQuote(name))) {
-            name = ""
-            dropped++
-        }
+    val leftOut = mutableListOf<String>()
+    fun keep(key: String, valid: (String) -> Boolean): String {
+        val value = parsed.getValue(key).jsonPrimitive.content.trim()
+        if (value.isEmpty()) return ""
+        val kept = if (key == "siteAddress") addressOnly(value) else value
+        if (hay.contains(normQuote(value)) && valid(kept)) return kept
+        leftOut.add(key)
+        return ""
     }
-
-    if (siteAddress.isNotEmpty()) {
-        val kept = addressOnly(siteAddress)
-        if (!hay.contains(normQuote(siteAddress)) || kept.isEmpty()) {
-            siteAddress = ""
-            dropped++
-        } else {
-            siteAddress = kept
-        }
-    }
-
-    if (phone.isNotEmpty()) {
-        val found = hay.contains(normQuote(phone))
-        val shape = PHONE_PATTERN.matches(phone)
-        if (!found || !shape) {
-            phone = ""
-            dropped++
-        }
-    }
-
-    if (email.isNotEmpty()) {
-        val found = hay.contains(normQuote(email))
-        val shape = EMAIL_PATTERN.matches(email)
-        if (!found || !shape) {
-            email = ""
-            dropped++
-        }
-    }
-
-    val nothingFilled = name.isEmpty() && siteAddress.isEmpty() && phone.isEmpty() && email.isEmpty()
-    val fields = ClientFields(name = name, siteAddress = siteAddress, phone = phone, email = email)
-    return ClientFieldsResult(fields = fields, dropped = dropped, nothingFilled = nothingFilled)
+    val fields = ClientFields(
+        name = keep("name") { CLIENT_LETTER.containsMatchIn(it) && '@' !in it && !PHONE_INSIDE.containsMatchIn(it) },
+        siteAddress = keep("siteAddress") {
+            CLIENT_LETTER.containsMatchIn(it) && ADDRESS_NUMBER.containsMatchIn(it) && '@' !in it && !ACCESS_NOTE.containsMatchIn(it)
+        },
+        phone = keep("phone") { PHONE_PATTERN.matches(it) && it.count { c -> c in '0'..'9' } >= 7 },
+        email = keep("email") { EMAIL_PATTERN.matches(it) },
+    )
+    return ClientFieldsResult(fields = fields, leftOut = leftOut, nothingFilled = fields == ClientFields())
 }
 
 private val introWord = Regex("""[\p{L}\p{M}\p{N}]+""")

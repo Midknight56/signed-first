@@ -47,6 +47,7 @@ export interface LeftOut {
 /** Return the same text in a typed or normalized form. Returning nothing leaves the text as written. */
 export type DeviceValueReader = (path: string, text: string) => string | number | null | undefined;
 export type DeviceRetype = (path: string, text: string, input: CallInput) => ReturnType<DeviceValueReader>;
+export type DeviceLineLabels = Readonly<Record<string, readonly string[]>>;
 
 /** One feature (one model call kind) of an app. Registered once with the router. */
 export interface FeatureSpec {
@@ -64,6 +65,8 @@ export interface FeatureSpec {
   deviceSalvage?: boolean;
   /** Optional reader for individual strings before repair. Quote fields are kept as written. */
   deviceRetype?: DeviceRetype;
+  /** With deviceSalvage, accept lines with these extra labels. An empty map uses the field names. */
+  deviceLineLabels?: DeviceLineLabels;
   /** True for a feature that must never reach the cloud (a personal page). Any mode but ONLY_ON_DEVICE throws. */
   deviceOnly?: boolean;
   /** Inputs the on device model must accept. Default `['text']`. */

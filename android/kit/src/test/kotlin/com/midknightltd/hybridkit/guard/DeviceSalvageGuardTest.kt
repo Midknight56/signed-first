@@ -21,6 +21,19 @@ internal fun salvageFixture(path: String): String = checkNotNull(
 class DeviceSalvageGuardTest {
     private val guard = SchemaGuard(::salvageFixture)
 
+    @Test fun readsAFlatFieldInAConditionalAndChecksTheChosenBranch() {
+        val conditional = SchemaGuard { """
+            {"type":"object","properties":{"kind":{"type":"string"}},
+             "if":{"properties":{"kind":{"const":"detail"}},"required":["kind"]},
+             "then":{"properties":{"note":{"type":"string","minLength":1}},"required":["note"]},
+             "else":{"properties":{"note":false}}}
+        """.trimIndent() }
+        val result = conditional.salvageDeviceText("test", "kind: detail\nnote: beside the loom", emptyMap())
+        val value = Json.parseToJsonElement("""{"kind":"detail","note":"beside the loom"}""")
+        assertEquals(SalvageResult.Ok(value, emptyList()), result)
+        assertIs<SalvageResult.Refused>(conditional.salvageDeviceText("test", "kind: detail\nnote:", emptyMap()))
+    }
+
     @Test fun recordedAnswersKeepTheValidValuesAndNameTheOmissions() {
         val rows = Json.parseToJsonElement(salvageFixture("phone-answers.json")).jsonArray
         assertEquals(8, rows.size)

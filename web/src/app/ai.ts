@@ -6,7 +6,7 @@ import { buildEnvelope, buildPrompt, envelopeBytes, jobSummaryWorks, readerModel
 import { scrub } from '../domain/scrub';
 import { schemaGuard } from '../domain/schemas';
 import { workWithUncountedMaterials } from '../domain/format';
-import { checkClauseCards, checkClientFields, checkIntro, checkScopeDraft, checkSecondReader, checkSummaryIntro, buildJobSummary, CODE_SUMMARY_INTRO, type ClientFields } from '../domain/checks';
+import { checkClauseCards, checkClientFields, checkIntro, checkScopeDraft, checkSecondReader, checkSummaryIntro, buildJobSummary, clientFieldKeys, CODE_SUMMARY_INTRO, type ClientFieldKey, type ClientFields } from '../domain/checks';
 import { CODE_INTRO } from '../domain/signing';
 import { TRADES, type Trade } from '../domain/types';
 import { begin, count, msBucket, type Outcome, type Span } from './track';
@@ -613,20 +613,25 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
   }
 
   // ---------- A0 ----------
-  async splitClient(line: string): Promise<{ fields: ClientFields; nothingFilled: boolean }> {
-    const empty = { name: '', siteAddress: '', phone: '', email: '' };
+  async splitClient(line: string): Promise<{ fields: ClientFields; leftOut: ClientFieldKey[]; nothingFilled: boolean }> {
+    const empty = { fields: { name: '', siteAddress: '', phone: '', email: '' }, leftOut: [], nothingFilled: true };
     const span = begin(this.w.telemetry, 'client_line');
-    if (!this.deviceReady()) { span.end('failed', { kept: 0, dropped: 0 }); return { fields: empty, nothingFilled: true }; }
+    if (!this.deviceReady()) { span.end('failed', { kept: 0, dropped: 0 }); return empty; }
     try {
-      const r = await this.w.router.run('client_line', { prompt: buildPrompt('client_line', { line }).text }, { mode: 'ONLY_ON_DEVICE' });
-      const c = checkClientFields(r.text, line);
-      await this.leftOut(c.dropped);
+      const r = await this.w.router.runChecked<ClientFields>('client_line', { prompt: buildPrompt('client_line', { line }).text }, { opts: { mode: 'ONLY_ON_DEVICE' } });
+      if (!r.ok) {
+        span.end('failed', { kept: 0, dropped: 0 });
+        return empty;
+      }
+      const c = checkClientFields(JSON.stringify(r.value), line);
+      const leftOut = clientFieldKeys.filter((key) => c.leftOut.includes(key) || r.leftOut?.some(({ path }) => path === '/' + key));
+      await this.leftOut(leftOut.length);
       const kept = Object.values(c.fields).filter(Boolean).length;
-      span.end(c.nothingFilled ? 'failed' : 'success', { kept: count(kept), dropped: count(c.dropped) });
-      return { fields: c.fields, nothingFilled: c.nothingFilled };
+      span.end(c.nothingFilled ? 'failed' : 'success', { kept: count(kept), dropped: count(leftOut.length) });
+      return { fields: c.fields, leftOut, nothingFilled: c.nothingFilled };
     } catch {
       span.end('failed', { kept: 0, dropped: 0 });
-      return { fields: empty, nothingFilled: true };
+      return empty;
     }
   }
 }

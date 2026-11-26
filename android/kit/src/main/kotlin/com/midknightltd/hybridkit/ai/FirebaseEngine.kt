@@ -69,8 +69,10 @@ class FirebaseEngine(
         val value = runCatching { response.getObject() }.getOrNull()
             ?: AnswerJson.decode(raw, schema.serializer)
         val side = response.response.side()
-        if (value == null && !(keepDeviceJson && side == Side.DEVICE && AnswerJson.parse(raw) != null)) {
-            throw KitFailure(FailureKind.BAD_OUTPUT, "the answer does not fit the type")
+        if (value == null) {
+            val keepRaw = keepDeviceJson && side == Side.DEVICE &&
+                ((spec.acceptDeviceLines && raw.isNotBlank()) || AnswerJson.parse(raw) != null)
+            if (!keepRaw) throw KitFailure(FailureKind.BAD_OUTPUT, "the answer does not fit the type")
         }
         return EngineReply(value, raw, side, deviceName(model, side))
     }

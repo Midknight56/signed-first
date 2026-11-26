@@ -442,6 +442,9 @@ export interface ClientFields {
   email: string;
 }
 
+export const clientFieldKeys = ['name', 'siteAddress', 'phone', 'email'] as const satisfies readonly (keyof ClientFields)[];
+export type ClientFieldKey = typeof clientFieldKeys[number];
+
 const PHONE = /^[0-9+() .-]{7,20}$/;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
 const EMAIL_INSIDE = /[^@\s,;<>()]+@[^@\s,;<>()]+\.[^@\s,;<>()]{2,}/g;
@@ -449,6 +452,13 @@ const EMAIL_INSIDE = /[^@\s,;<>()]+@[^@\s,;<>()]+\.[^@\s,;<>()]{2,}/g;
 // has nine, and a street, unit or road number is shorter.
 const PHONE_INSIDE = /(?<![\p{L}\p{N}])(?:(?:\+?\d{1,3}[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}|\+\d[\d .-]{7,}\d|\d{3}[ .-]\d{4})(?![\p{L}\p{N}])/gu;
 const CONTACT_LABEL = /(?<![\p{L}])(?:phone|tel|telephone|cell|mobile|email|e-mail)\s*[:.]?\s*(?=[,;|/]|$)/giu;
+const ACCESS_NOTE = /\b(?:(?:back|front|rear|side)\s+(?:door|entrance)|(?:ring|use)\s+the\s+(?:bell|door)|just\s+knock)\b/iu;
+const clientFieldChecks: Record<ClientFieldKey, (value: string) => boolean> = {
+  name: (value) => /\p{L}/u.test(value) && !value.includes('@') && value.replace(PHONE_INSIDE, '') === value,
+  siteAddress: (value) => /\p{L}/u.test(value) && /\p{N}/u.test(value) && !value.includes('@') && !ACCESS_NOTE.test(value),
+  phone: (value) => PHONE.test(value) && (value.match(/[0-9]/g)?.length ?? 0) >= 7,
+  email: (value) => EMAIL.test(value),
+};
 
 /** An address with every phone number and email taken out, and the marks and labels they leave behind. */
 function addressOnly(address: string): string {
@@ -458,30 +468,29 @@ function addressOnly(address: string): string {
     .filter(Boolean).join(', ');
 }
 
-export function checkClientFields(raw: string, line: string): { fields: ClientFields; dropped: number; nothingFilled: boolean } {
+export function checkClientFields(raw: string, line: string): { fields: ClientFields; dropped: number; leftOut: ClientFieldKey[]; nothingFilled: boolean } {
   const empty: ClientFields = { name: '', siteAddress: '', phone: '', email: '' };
   const obj = parse(raw);
-  if (!schemaGuard().check('client-fields.schema.json', obj).ok) return { fields: empty, dropped: 0, nothingFilled: true };
+  if (!schemaGuard().check('client-fields.schema.json', obj).ok) return { fields: empty, dropped: 0, leftOut: [], nothingFilled: true };
   const f = { ...(obj as ClientFields) };
   const hay = normQuote(line);
-  let dropped = 0;
-  for (const k of ['name', 'siteAddress', 'phone', 'email'] as const) {
+  const leftOut: ClientFieldKey[] = [];
+  for (const k of clientFieldKeys) {
     const v = f[k].trim();
     if (!v) {
       f[k] = '';
       continue;
     }
     const found = hay.includes(normQuote(v));
-    const shape = k === 'phone' ? PHONE.test(v) : k === 'email' ? EMAIL.test(v) : true;
     const kept = k === 'siteAddress' ? addressOnly(v) : v;
-    if (found && shape && kept) f[k] = kept;
+    if (found && clientFieldChecks[k](kept)) f[k] = kept;
     else {
       f[k] = '';
-      dropped++;
+      leftOut.push(k);
     }
   }
   const nothingFilled = !f.name && !f.siteAddress && !f.phone && !f.email;
-  return { fields: f, dropped, nothingFilled };
+  return { fields: f, dropped: leftOut.length, leftOut, nothingFilled };
 }
 
 // ---------- A2 and A5 ----------

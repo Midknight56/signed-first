@@ -1,0 +1,63 @@
+{
+  "$id": "ai/f2_fields_device.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "number": {
+      "anyOf": [
+        {
+          "$ref": "f2_fields.schema.json#/$defs/field"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "object_name": {
+      "anyOf": [
+        {
+          "$ref": "f2_fields.schema.json#/$defs/field"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "date_received": {
+      "anyOf": [
+        {
+          "$ref": "f2_fields.schema.json#/$defs/field"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "description": {
+      "anyOf": [
+        {
+          "$ref": "f2_fields.schema.json#/$defs/field"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "location_note": {
+      "anyOf": [
+        {
+          "$ref": "f2_fields.schema.json#/$defs/field"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "donor_present": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    }
+  }
+}

@@ -3,6 +3,7 @@ package com.midknightltd.signedfirst.data
 import com.midknightltd.hybridkit.ai.KitPrompt
 import com.midknightltd.hybridkit.ai.RunResult
 import com.midknightltd.hybridkit.core.Side
+import com.midknightltd.hybridkit.guard.SalvageResult
 import com.midknightltd.signedfirst.logic.GateFacts
 import com.midknightltd.signedfirst.logic.GateLine
 import com.midknightltd.signedfirst.logic.SignBlock
@@ -11,6 +12,9 @@ import com.midknightltd.signedfirst.logic.CODE_INTRO
 import com.midknightltd.signedfirst.logic.ClauseOrderFacts
 import com.midknightltd.signedfirst.logic.ClientFields
 import com.midknightltd.signedfirst.logic.ClientFieldsResult
+import com.midknightltd.signedfirst.logic.CLIENT_FIELDS_SCHEMA
+import com.midknightltd.signedfirst.logic.clientFieldKeys
+import com.midknightltd.signedfirst.logic.schemaGuard
 import com.midknightltd.signedfirst.logic.Currency
 import com.midknightltd.signedfirst.logic.Line
 import com.midknightltd.signedfirst.logic.MAX_LINE_MINUTES
@@ -1074,7 +1078,21 @@ suspend fun Core.splitClientLine(line: String): ClientFieldsResult? {
     val built = buildPrompt("client_line", PromptFacts(line = line))
     val result = router.text(Features.CLIENT_LINE, KitPrompt(built.text))
     return if (result is RunResult.Ok) {
-        val checked = checkClientFields(result.reply.text, line)
+        val reply = result.reply
+        val repaired = if (reply.side == Side.DEVICE) {
+            schemaGuard().salvageDeviceText(CLIENT_FIELDS_SCHEMA, reply.text, emptyMap())
+        } else null
+        val checked = when (repaired) {
+            is SalvageResult.Ok -> {
+                val fields = checkClientFields(repaired.value, line)
+                val leftOut = clientFieldKeys.filter { key ->
+                    key in fields.leftOut || repaired.leftOut.any { it.path == "/$key" }
+                }
+                fields.copy(leftOut = leftOut)
+            }
+            is SalvageResult.Refused -> ClientFieldsResult(ClientFields(), emptyList(), nothingFilled = true)
+            null -> checkClientFields(reply.text, line)
+        }
         setChipFacts("client_line", ChipFacts(source = "device", model = result.reply.deviceModelName, ms = result.reply.ms))
         val f = checked.fields
         val kept = listOf(f.name, f.siteAddress, f.phone, f.email).count { it.isNotEmpty() }
