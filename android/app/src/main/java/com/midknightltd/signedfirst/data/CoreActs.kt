@@ -18,6 +18,9 @@ import com.midknightltd.signedfirst.logic.schemaGuard
 import com.midknightltd.signedfirst.logic.Currency
 import com.midknightltd.signedfirst.logic.Line
 import com.midknightltd.signedfirst.logic.MAX_LINE_MINUTES
+import com.midknightltd.signedfirst.logic.NOT_READY_SENTENCE
+import com.midknightltd.signedfirst.logic.hasBlankQuantity
+import com.midknightltd.signedfirst.logic.needsQuantity
 import com.midknightltd.signedfirst.logic.PriceItem
 import com.midknightltd.signedfirst.logic.PromptFacts
 import com.midknightltd.signedfirst.logic.PromptLineRow
@@ -100,6 +103,7 @@ data class ExportOrder(
     val totals: Totals,
     val days: Long,
     val recordCode: String,
+    val blankQuantity: Boolean = false,
 )
 
 object LedgerCsv {
@@ -127,9 +131,7 @@ object LedgerCsv {
                 row(
                     listOf(
                         o.number.toString(), o.displayLabel, o.orderKey, o.status, o.currency, o.askedOn, o.signedAt, o.work,
-                        decimal(t.labourCents), decimal(t.materialsCents), decimal(t.markupCents), decimal(t.subtotalCents),
-                        decimal(t.taxCents), decimal(t.totalCents), o.days.toString(), o.recordCode,
-                    ),
+                    ) + ledgerPriceCells(t, o.blankQuantity) + listOf(o.days.toString(), o.recordCode),
                 ),
             )
             if (o.status == "signed") {
@@ -646,7 +648,7 @@ fun Core.makeDraft(
 }
 
 fun OrderRecord.withDraftNote(): OrderRecord {
-    if (status != "draft") return this
+    if (status != "draft" && (signature != null || !lines.hasBlankQuantity())) return this
     if (lines.isEmpty()) return copy(note = null)
     val fallback = NoteRecord(intro = CODE_INTRO, introSource = "APP", text = "")
     val saved = note ?: fallback
@@ -700,6 +702,7 @@ fun draftLimits(lines: List<Line>, days: Long): List<String> {
 
 fun Core.saveOrder(o: OrderRecord, bumpRevision: Boolean = true): Boolean {
     val job = workspace.value.jobs[o.jobId] ?: return false
+    if (o.status != "draft" && o.lines.hasBlankQuantity()) return false
     val limits = draftLimits(o.lines, o.daysAdded)
     if (limits.isNotEmpty()) return false
 
@@ -769,7 +772,7 @@ sealed interface SignFix {
 fun Core.signFix(o: OrderRecord): SignFix? {
     if (o.status != "draft" || workspace.value.jobs[o.jobId] == null) return null
     if (o.lines.isEmpty()) return SignFix.AddLine
-    o.lines.firstOrNull { "qty" in it.needs }?.let { return SignFix.OnLine(it.id, "qty") }
+    o.lines.firstOrNull { it.needsQuantity() }?.let { return SignFix.OnLine(it.id, "qty") }
     for (l in o.lines) {
         if ("hours" in l.needs || (l.minutes ?: 0L) > MAX_LINE_MINUTES) return SignFix.OnLine(l.id, "hours")
         for (need in listOf("trade", "credit")) if (need in l.needs) return SignFix.OnLine(l.id, need)
@@ -807,7 +810,9 @@ fun Core.signBlock(o: OrderRecord): SignBlock? {
             val labour = (l.minutes ?: 0L) >= 1L && rate in 1L..99_999L
             val priced = l.bundledUnitCents > 0L || l.materials.any { !it.clientSupplies && it.unitPriceCents != null }
             val over = (l.minutes ?: 0L) > MAX_LINE_MINUTES
-            GateLine(needs = l.needs + listOfNotNull("hours".takeIf { over || (!labour && !priced) }), minutes = l.minutes)
+            GateLine(needs = l.needs + listOfNotNull(
+                "qty".takeIf { l.needsQuantity() }, "hours".takeIf { over || (!labour && !priced) },
+            ), minutes = l.minutes)
         },
     )
     return signBlockFor(facts)
@@ -861,6 +866,7 @@ fun Core.sign(
     val current = workspace.value.orders[session.orderId] ?: error("order not found")
     check(current.status == "draft") { "not draft" }
     check(current.draftRevision == session.draftRevision) { "draft edited" }
+    check(!current.lines.hasBlankQuantity() && !session.core.lines.hasBlankQuantity()) { NOT_READY_SENTENCE }
     check(strokesValid(strokes) && strokesPass(strokes) && signOn(name, declared = true, strokesOk = true)) { "bad strokes" }
     check(session.cantPrint.isEmpty() && cantPrint(name).isEmpty()) { "a character cannot be printed" }
 
@@ -955,7 +961,7 @@ fun Core.sign(
 }
 
 fun Core.decline(o: OrderRecord) {
-    if (o.status != "draft") return
+    if (o.status != "draft" || o.lines.hasBlankQuantity()) return
     val now = now()
     val next = o.copy(
         status = "declined",
@@ -1451,8 +1457,7 @@ fun Core.runSecondReader(orderId: String, fromTap: Boolean = false) {
                 saveOrder(order.copy(secondReader = SecondReaderRecord(status = "off", forRevision = order.draftRevision)), bumpRevision = false)
                 return@launch
             }
-            val rows = order.lines.map { PromptLineRow(work = readerJob?.let { j -> scrubbed(it.work, j) } ?: scrub(it.work, ScrubContext()), source = it.source) }
-            val a = askBeforeCloud(Features.SECOND_READER, buildPrompt("second_reader", PromptFacts(ask = words, lineRows = rows)), readerModels(), order.draftRevision.toLong(), words, deviceReady = false)
+            val a = askBeforeCloud(Features.SECOND_READER, readerRequest(order, words), readerModels(), order.draftRevision.toLong(), words, deviceReady = false)
             if (a.decision != "send") return@launch
             if (a.words != null) words = readerJob?.let { scrubbed(a.words, it) } ?: scrub(a.words, ScrubContext())
         }
@@ -1468,10 +1473,16 @@ fun Core.runSecondReader(orderId: String, fromTap: Boolean = false) {
     }
 }
 
-/**
- * Sends the second reader for this revision and saves its answer. A 429 or no signal leaves the reader waiting and
- * answers Retry, so the queue tries again later; a reader for an older revision is not sent.
- */
+internal fun Core.readerRequest(order: OrderRecord, words: String): BuiltPrompt {
+    val job = workspace.value.jobs[order.jobId]
+    val rows = order.lines.map { PromptLineRow(work = job?.let { j -> scrubbed(it.work, j) } ?: scrub(it.work, ScrubContext()), source = it.source) }
+    val prompt = buildPrompt("second_reader", PromptFacts(ask = words, lineRows = rows))
+    if (!order.lines.hasBlankQuantity()) return prompt
+    val input = "${prompt.input}$NOT_READY_SENTENCE\n"
+    return prompt.copy(input = input, text = prompt.instructions + input)
+}
+
+/** Sends the second reader for this revision. A 429 or no signal leaves it waiting for a retry. */
 internal suspend fun Core.sendReader(orderId: String, words: String, revision: Int): HandlerResult {
     val order = workspace.value.orders[orderId] ?: return HandlerResult.Done("gone")
     if (order.status != "draft" || order.draftRevision != revision || order.lines.isEmpty()) return HandlerResult.Done("stale")
@@ -1489,9 +1500,7 @@ internal suspend fun Core.sendReader(orderId: String, words: String, revision: I
         saveOrder(order.copy(secondReader = SecondReaderRecord(status = "unavailable", forRevision = order.draftRevision)), bumpRevision = false)
         return HandlerResult.Done("unavailable")
     }
-    val readerJob = workspace.value.jobs[order.jobId]
-    val lineRows = order.lines.map { PromptLineRow(work = readerJob?.let { j -> scrubbed(it.work, j) } ?: scrub(it.work, ScrubContext()), source = it.source) }
-    val built = buildPrompt("second_reader", PromptFacts(ask = words, lineRows = lineRows))
+    val built = readerRequest(order, words)
     val span = telemetry.begin("second_reader")
     recordCloud(Features.SECOND_READER, built.text)
     val res = router.text(Features.SECOND_READER, KitPrompt(built.text))
@@ -1698,6 +1707,7 @@ fun Core.exportOrders(job: JobRecord): List<ExportOrder> =
             totals = o.totals,
             days = o.daysAdded,
             recordCode = o.signature?.let { recordCode(it.recordHash) } ?: "",
+            blankQuantity = o.lines.hasBlankQuantity(),
         )
     }
 
@@ -1748,7 +1758,7 @@ fun Core.pdfSource(o: OrderRecord): PdfSource? {
         rates = o.rates,
         totals = o.totals,
         daysAdded = o.daysAdded,
-        noteText = o.note?.text ?: "",
+        noteText = if (o.lines.hasBlankQuantity()) o.withDraftNote().note?.text.orEmpty() else o.note?.text.orEmpty(),
     )
 
     return when (o.status) {

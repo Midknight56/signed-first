@@ -14,6 +14,10 @@ const val MAX_LINE_MINUTES = 6000L
 private val KEPT_NEEDS = setOf("credit")
 private val NEED_ORDER = listOf("qty", "hours", "trade", "credit", "confirm")
 
+fun Line.needsQuantity(): Boolean = "qty" in needs
+
+fun List<Line>.hasBlankQuantity(): Boolean = any { it.needsQuantity() }
+
 @Serializable
 data class PricedLine(
     val calc: LineCalc,
@@ -120,7 +124,7 @@ fun priceOrder(
     reprice: Boolean = true,
 ): PricedOrder {
     val out = lines.map { l ->
-        if (!reprice && l.calc != null) {
+        if (!reprice && l.calc != null && l.qtyMilli != 0L && !l.needsQuantity()) {
             l.copy(needs = l.needs)
         } else {
             val p = priceLine(l, rates, unconfirmed)

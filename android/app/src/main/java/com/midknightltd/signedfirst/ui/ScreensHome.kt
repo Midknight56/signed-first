@@ -2,6 +2,7 @@ package com.midknightltd.signedfirst.ui
 
 import com.midknightltd.signedfirst.data.exportLedger
 import com.midknightltd.signedfirst.logic.workWithUncountedMaterials
+import com.midknightltd.signedfirst.logic.hasBlankQuantity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -603,7 +604,10 @@ fun JobLedgerScreen(
                     ) {
                         TitleAside(
                             title = { m -> NameText(o.displayLabel, style = Type.rowName, modifier = m) },
-                            aside = { Text(Fmt.delta(o.totals.totalCents, o.rates.currency), style = Type.money) },
+                            aside = {
+                                val total = if (o.lines.hasBlankQuantity()) S("card.totalNotReady") else Fmt.delta(o.totals.totalCents, o.rates.currency)
+                                Text(total, style = Type.money)
+                            },
                         )
                         StatusPill(status = o.status, text = orderChipLabel(o))
                         Text(

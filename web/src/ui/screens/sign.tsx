@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { app, t, go, TopBar, openSheet, SourceChip, sourceKind, useSpan, Breaks, Ic } from '../core';
 import { begin } from '../../app/track';
 import { fmtDelta, fmtMoney, fmtQty, fmtHours, fmtTime, fmtDate, recordCode, daysPhrase, fmtDaysDelta } from '../../domain/format';
-import { moneySentence, signOn, strokesPass, STROKE_CAPS, type Stroke } from '../../domain/signing';
+import { buildNote, CODE_INTRO, moneySentence, NOT_READY_SENTENCE, signOn, strokesPass, STROKE_CAPS, type Stroke } from '../../domain/signing';
+import { hasBlankQuantity, needsQuantity } from '../../domain/pricing';
 import { verifyRecord, APPROVAL_TEXT, type Snapshot } from '../../app/record';
 import { missingGlyphs, shareOrderPdf } from '../../app/files';
 import { StatusPill } from './jobs';
@@ -95,10 +96,10 @@ function LinesReadOnly(p: { o: { lines: Order['lines']; rates: Order['rates'] } 
         <div class="lineitem" key={l.id}>
           <span class="stack tight">
             <span class="work">{l.work}</span>
-            <span class="muted small">{t('card.lineSub', { qty: fmtQty(l.qtyMilli, l.unit), hours: l.minutes !== undefined ? fmtHours(l.minutes) : '', trade: t(`trade.${l.trade}`) })}</span>
+            <span class="muted small">{needsQuantity(l) ? t('line.qty') : t('card.lineSub', { qty: fmtQty(l.qtyMilli, l.unit), hours: l.minutes !== undefined ? fmtHours(l.minutes) : '', trade: t(`trade.${l.trade}`) })}</span>
             {l.materials.map((m) => <span class="muted small" key={m.name}>{materialText(m, cur, '')}</span>)}
           </span>
-          <span class="amt">{l.calc ? (l.credit ? fmtDelta(-Math.abs(l.calc.lineCents), cur) : fmtMoney(l.calc.lineCents, cur)) : ''}</span>
+          <span class="amt">{!needsQuantity(l) && l.calc ? (l.credit ? fmtDelta(-Math.abs(l.calc.lineCents), cur) : fmtMoney(l.calc.lineCents, cur)) : ''}</span>
         </div>
       ))}
     </div>
@@ -126,8 +127,12 @@ export function Sign(p: { orderKey: string }) {
     void missingGlyphs([snap.businessName, snap.jobName, snap.clientName, ...snap.lines.flatMap((l) => [l.work, ...l.materials.map((m) => m.name)])]).then(setGlyphs).catch(() => setGlyphs([]));
   }, []);
   useEffect(() => { void missingGlyphs([name]).then((g) => setGlyphs((x) => [...new Set([...x.filter((c) => !name.includes(c) || g.includes(c)), ...g])])).catch(() => undefined); }, [name]);
-  if (!o || !snap) return null;
+  if (!o) return null;
   if (o.status !== 'draft') { go(`/extra/${o.orderKey}`, true); return null; }
+  if (hasBlankQuantity(o.lines)) {
+    return <main class="signcol"><p class="banner bad">{NOT_READY_SENTENCE}</p><button class="primary" onClick={() => go(`/card/${o.orderKey}`, true)}>{t('common.back')}</button></main>;
+  }
+  if (!snap) return null;
   if (o.draftRevision !== rev) {
     return (
       <main class="signcol">
@@ -251,6 +256,7 @@ export function SignedExtra(p: { orderKey: string }) {
   if (!o) return <div class="main"><TopBar title={t('extra.error')} back="/home" /><main class="content"><p>{t('extra.error')}</p><button onClick={() => location.reload()}>{t('common.tryAgain')}</button></main></div>;
   if (o.status === 'draft') { go(`/card/${o.orderKey}`, true); return null; }
   const cur = o.rates.currency;
+  const blankQuantity = hasBlankQuantity(o.lines);
   const s = o.signature;
   const replacedBy = o.replacedBy ? db.order(o.replacedBy) : undefined;
   const verify = async () => setVerified(await verifyRecord(db.savedRecord(o)!));
@@ -301,13 +307,13 @@ export function SignedExtra(p: { orderKey: string }) {
               </>
             ) : null}
             <LinesReadOnly o={o} />
-            <p class="grand totals">{t('card.total')} {fmtDelta(o.totals.totalCents, cur)}</p>
+            <p class="grand totals">{blankQuantity ? t('card.totalNotReady') : `${t('card.total')} ${fmtDelta(o.totals.totalCents, cur)}`}</p>
             <p>{t('pdf.daysAdded', { n: daysPhrase(o.daysAdded) })}</p>
           </section>
           <section class="stack">
             <div class="card">
               <div class="row between"><h3>{t('card.forClient')}</h3><SourceChip kind={sourceKind(o.note?.introSource)} meta={o._runs?.note} /></div>
-              <p>{o.note?.text}</p>
+              <p>{blankQuantity ? buildNote(o.note?.intro ?? CODE_INTRO, o.totals.totalCents, o.daysAdded, cur, false, o.lines) : o.note?.text}</p>
             </div>
             {s ? <div class="card"><SignatureBox strokes={s.strokes} onChange={() => undefined} readOnly /></div> : null}
             {/* Spec 3.12: the checks strip, second reader and contract, the same chips as the draft (draft.tsx). */}

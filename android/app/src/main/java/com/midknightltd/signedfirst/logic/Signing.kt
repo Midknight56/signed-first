@@ -90,7 +90,7 @@ fun moneySentence(totalCents: Long, currency: Currency, complete: Boolean = true
     return "This change does not change the price."
 }
 
-private fun supplyText(lines: List<Line>, currency: Currency): String {
+private fun supplyText(lines: List<Line>, currency: Currency, showPrices: Boolean): String {
     data class Entry(val name: String, val cents: Long?)
     val labels = listOf("You supply", "We supply", "You no longer supply", "We no longer supply")
     val groups = labels.map { linkedMapOf<String, Entry>() }
@@ -114,7 +114,7 @@ private fun supplyText(lines: List<Line>, currency: Currency): String {
     return groups.mapIndexedNotNull { i, items ->
         if (items.isEmpty()) return@mapIndexedNotNull null
         val entries = items.values.joinToString("; ") { (name, cents) ->
-            if (i % 2 == 0) name else "$name, ${cents?.let { fmtMoney(it, currency) } ?: "price pending"}"
+            if (i % 2 == 0 || !showPrices) name else "$name, ${cents?.let { fmtMoney(it, currency) } ?: "price pending"}"
         }
         "${labels[i]}: $entries."
     }.joinToString(" ")
@@ -129,9 +129,10 @@ fun buildNote(
     lines: List<Line> = emptyList(),
 ): String {
     val work = intro.ifBlank { CODE_INTRO }
-    val price = moneySentence(totalCents, currency, complete)
+    val blankQuantity = lines.hasBlankQuantity()
+    val price = moneySentence(totalCents, currency, complete && !blankQuantity)
     val timing = "Days added: ${daysPhrase(days)}."
-    val supplies = supplyText(lines, currency)
+    val supplies = supplyText(lines, currency, !blankQuantity)
     val full = listOf(work, supplies, price, timing).filter { it.isNotEmpty() }.joinToString(" ")
     // The signed work lines still list every item when the note has no room for the list.
     return if (supplies.isNotEmpty() && full.codePointCount(0, full.length) > 400) {

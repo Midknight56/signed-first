@@ -9,12 +9,19 @@ import com.midknightltd.signedfirst.logic.fmtDelta
 import com.midknightltd.signedfirst.logic.fmtMoney
 import com.midknightltd.signedfirst.logic.recordCode
 import com.midknightltd.signedfirst.logic.workWithUncountedMaterials
+import com.midknightltd.signedfirst.logic.NOT_READY_SENTENCE
+import com.midknightltd.signedfirst.logic.Totals
+import com.midknightltd.signedfirst.logic.hasBlankQuantity
 import java.io.File
 import kotlin.math.abs
 
 // The ledger export (spec 6.9), as web app/ledger.ts makes it. shared/fixtures/ledger.cases.json holds web's output.
 
 private fun dec(c: Long): String = (if (c < 0) "-" else "") + "${abs(c) / 100}." + (abs(c) % 100).toString().padStart(2, '0')
+
+internal fun ledgerPriceCells(t: Totals, blankQuantity: Boolean): List<String> =
+    if (blankQuantity) listOf("", "", "", "", "", NOT_READY_SENTENCE)
+    else listOf(t.labourCents, t.materialsCents, t.markupCents, t.subtotalCents, t.taxCents, t.totalCents).map(::dec)
 
 /** The ledger CSV from a job's orders, oldest first, with a signed total row; CRLF line ends (web ledgerCsvOf). */
 fun ledgerCsvOf(all: List<OrderRecord>): String {
@@ -28,7 +35,7 @@ fun ledgerCsvOf(all: List<OrderRecord>): String {
         listOf(
             o.number.toString(), o.displayLabel, o.orderKey, o.status, o.rates.currency, o.askedOn, o.signature?.signedAtDevice ?: "",
             o.lines.joinToString("; ", transform = ::workWithUncountedMaterials),
-            dec(t.labourCents), dec(t.materialsCents), dec(t.markupCents), dec(t.subtotalCents), dec(t.taxCents), dec(t.totalCents),
+        ) + ledgerPriceCells(t, o.lines.hasBlankQuantity()) + listOf(
             o.daysAdded.toString(), o.signature?.let { recordCode(it.recordHash) } ?: "",
         )
     }
@@ -53,7 +60,12 @@ fun ledgerPdfModel(businessName: String, job: JobRecord, all: List<OrderRecord>)
     out += PdfItem.Row(listOf("Change order", "Status", "Days", "Total"), header = true)
     for (o in orders) {
         val status = if (o.status == "declined") "Client said no" else o.status.replaceFirstChar { it.uppercase() }
-        out += PdfItem.Row(listOf(o.displayLabel, status, o.daysAdded.toString(), if (o.totals.complete) fmtDelta(o.totals.totalCents, cur) else ""))
+        val total = when {
+            o.lines.hasBlankQuantity() -> NOT_READY_SENTENCE
+            o.totals.complete -> fmtDelta(o.totals.totalCents, cur)
+            else -> ""
+        }
+        out += PdfItem.Row(listOf(o.displayLabel, status, o.daysAdded.toString(), total))
         for (line in o.lines) {
             val text = workWithUncountedMaterials(line)
             if (text != line.work) out += PdfItem.Text(text, 10)

@@ -54,6 +54,8 @@ import com.midknightltd.signedfirst.data.unsyncedSigned
 import com.midknightltd.signedfirst.data.Features
 import com.midknightltd.signedfirst.data.savePrefs
 import com.midknightltd.signedfirst.data.waitingCount
+import com.midknightltd.signedfirst.logic.NOT_READY_SENTENCE
+import com.midknightltd.signedfirst.logic.hasBlankQuantity
 import kotlinx.coroutines.launch
 
 // 3.17 Settings
@@ -365,6 +367,7 @@ fun WhatGoesUpScreen(
     onBack: () -> Unit,
 ) {
     LogView(core, "what_goes_up_view")
+    val workspace by core.workspace.collectAsState()
     val jobs by core.env.jobStore.observe().collectAsState(initial = emptyList())
     val fails by androidx.compose.runtime.produceState(initialValue = emptyList<com.midknightltd.hybridkit.ledger.LedgerEntry>(), jobs) {
         value = core.env.ledgerStore.all().filter { !it.ok && it.side == com.midknightltd.hybridkit.core.Side.CLOUD }.takeLast(50).reversed()
@@ -400,6 +403,10 @@ fun WhatGoesUpScreen(
                     }
                     val words = queuedWords(j.payload)
                     Text(words, style = Type.monoSmall)
+                    val order = j.target?.let { workspace.orders[it] }
+                    if (j.kind == Features.SECOND_READER && order?.lines?.hasBlankQuantity() == true) {
+                        Text(NOT_READY_SENTENCE, style = Type.small)
+                    }
                     Text(S("preview.bytes", "n" to words.toByteArray(Charsets.UTF_8).size), style = Type.monoSmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
                         if (j.kind == Features.SCOPE_DRAFT) PaperButton(text = S("preview.edit"), onClick = { editing = j.id to words }, kind = PaperButtonKind.Secondary, tag = "wgu-edit-${j.id}")

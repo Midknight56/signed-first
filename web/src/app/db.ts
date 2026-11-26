@@ -1,8 +1,8 @@
 // The device store: every record lives here first (local first), then syncs. One writer: this class.
 import { signal, computed } from '@preact/signals';
 import type { KeyValueStore } from '../../kit/interfaces';
-import { priceOrder, ratesFromBusiness } from '../domain/pricing';
-import { buildNote, CODE_INTRO, draftLabel, type Stroke } from '../domain/signing';
+import { hasBlankQuantity, priceOrder, ratesFromBusiness } from '../domain/pricing';
+import { buildNote, CODE_INTRO, draftLabel, NOT_READY_SENTENCE, type Stroke } from '../domain/signing';
 import { roundHalfAway, mul, sum } from '../domain/numbers';
 import { canonicalJson, sha256Hex } from '../domain/canonical';
 import { buildSnapshot, localIso, signRecord, type SavedRecord, type Snapshot } from './record';
@@ -600,7 +600,9 @@ export class Db {
   }
 
   async decline(orderKey: string): Promise<Order> {
-    return this.saveOrder({ ...this.draft(orderKey), status: 'declined', declinedAtDevice: this.iso() }, false);
+    const o = this.draft(orderKey);
+    if (hasBlankQuantity(o.lines)) throw new Error(NOT_READY_SENTENCE);
+    return this.saveOrder({ ...o, status: 'declined', declinedAtDevice: this.iso() }, false);
   }
 
   async voidOrder(orderKey: string, reason: string, replacedBy?: string): Promise<Order> {
@@ -619,13 +621,14 @@ export class Db {
     const o = this.order(orderKey);
     const job = o && this.job(o.jobKey);
     const b = this.business();
-    if (!o || !job || !b) return null;
+    if (!o || !job || !b || hasBlankQuantity(o.lines)) return null;
     return buildSnapshot({ job, order: { ...o, noteText: o.note?.text ?? '' }, rates: o.rates, businessName: b.businessName, revisionKey: key20() });
   }
 
   /** Spec 6.8 steps 1 to 6: all on the device. The journal is written before anything else changes. */
   async sign(orderKey: string, snap: Snapshot, s: { signerName: string; strokes: Stroke[]; aspectMilli: number; online: boolean }): Promise<Order> {
     const o = this.draft(orderKey);
+    if (hasBlankQuantity(o.lines) || hasBlankQuantity(snap.lines)) throw new Error(NOT_READY_SENTENCE);
     const offset = this.clock.offsetMinutes();
     const signedAtDevice = localIso(this.clock.now(), offset);
     const r = await signRecord(snap, { signerName: s.signerName, strokes: s.strokes, signedAtDevice, offsetMinutes: offset });

@@ -126,7 +126,7 @@
       "type": "array",
       "maxItems": 12,
       "items": {
-        "$ref": "#/$defs/line"
+        "$ref": "#/$defs/draftLine"
       }
     },
     "rates": {
@@ -497,11 +497,20 @@
           "evidenceVersion",
           "signedCoreJson",
           "note"
-        ],
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": { "enum": ["signed", "declined", "void"] }
+        }
+      },
+      "then": {
         "properties": {
           "lines": {
             "type": "array",
-            "items": { "type": "object", "properties": { "qtyMilli": { "$ref": "#/$defs/qtyMilli" } } }
+            "items": { "$ref": "#/$defs/line" }
           }
         }
       }
@@ -552,6 +561,17 @@
       "maximum": 9999000
     },
     "line": {
+      "$ref": "#/$defs/draftLine",
+      "type": "object",
+      "properties": {
+        "qtyMilli": { "$ref": "#/$defs/qtyMilli" }
+      }
+    },
+    "legacyNeed": {
+      "type": "string",
+      "pattern": "^(hours|trade|confirm|credit|price:[0-7])$"
+    },
+    "draftLine": {
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -713,14 +733,16 @@
           "type": "array",
           "maxItems": 12,
           "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "pattern": "^(qty|hours|trade|confirm|credit|price:[0-7])$"
-          }
+          "items": { "anyOf": [{ "const": "qty" }, { "$ref": "#/$defs/legacyNeed" }] }
         }
       },
       "if": { "properties": { "qtyMilli": { "const": 0 } } },
-      "then": { "properties": { "needs": { "not": { "type": "array", "items": { "not": { "const": "qty" } } } } } }
+      "then": {
+        "properties": { "needs": { "not": { "type": "array", "items": { "not": { "const": "qty" } } } } }
+      },
+      "else": {
+        "properties": { "needs": { "type": "array", "items": { "$ref": "#/$defs/legacyNeed" } } }
+      }
     }
   }
 }

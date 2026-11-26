@@ -1,7 +1,7 @@
 // The can sign gate, the stroke test, titles, the note and ledger cells (spec 6.7, 6.6, 5.3, 6.9).
 import { daysPhrase, fmtMoney, materialName } from './format';
 import { add } from './numbers';
-import { bundledCents, materialCents } from './pricing';
+import { bundledCents, hasBlankQuantity, materialCents } from './pricing';
 import type { Currency, Line } from './types';
 import strings from '../../../shared/strings/en.json';
 
@@ -78,7 +78,7 @@ export function moneySentence(totalCents: number, currency: Currency, complete =
   return 'This change does not change the price.';
 }
 
-function supplyText(lines: readonly Line[], currency: Currency): string {
+function supplyText(lines: readonly Line[], currency: Currency, showPrices: boolean): string {
   const labels = ['You supply', 'We supply', 'You no longer supply', 'We no longer supply'];
   const groups = labels.map(() => new Map<string, { name: string; cents: number | null }>());
   function include(group: number, name: string, cents: number | null) {
@@ -102,15 +102,16 @@ function supplyText(lines: readonly Line[], currency: Currency): string {
   return groups.flatMap((items, i) => {
     if (!items.size) return [];
     const entries = [...items.values()].map(({ name, cents }) =>
-      i % 2 === 0 ? name : `${name}, ${cents === null ? 'price pending' : fmtMoney(cents, currency)}`);
+      i % 2 === 0 || !showPrices ? name : `${name}, ${cents === null ? 'price pending' : fmtMoney(cents, currency)}`);
     return [`${labels[i]}: ${entries.join('; ')}.`];
   }).join(' ');
 }
 
 export function noteParts(intro: string, totalCents: number, days: number, currency: Currency, complete: boolean, lines: readonly Line[]) {
-  const price = moneySentence(totalCents, currency, complete);
+  const blankQuantity = hasBlankQuantity(lines);
+  const price = moneySentence(totalCents, currency, complete && !blankQuantity);
   const timing = `Days added: ${daysPhrase(days)}.`;
-  let supplies = supplyText(lines, currency);
+  let supplies = supplyText(lines, currency, !blankQuantity);
   // The signed work lines still list every item when the note has no room for the list.
   if (supplies && [...`${intro} ${supplies} ${price} ${timing}`].length > 400) {
     supplies = 'See the work lines for who supplies each item.';

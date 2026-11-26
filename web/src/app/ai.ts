@@ -7,7 +7,8 @@ import { scrub } from '../domain/scrub';
 import { schemaGuard } from '../domain/schemas';
 import { workWithUncountedMaterials } from '../domain/format';
 import { checkClauseCards, checkClientFields, checkIntro, checkScopeDraft, checkSecondReader, checkSummaryIntro, buildJobSummary, clientFieldKeys, CODE_SUMMARY_INTRO, type ClientFieldKey, type ClientFields } from '../domain/checks';
-import { CODE_INTRO } from '../domain/signing';
+import { CODE_INTRO, NOT_READY_SENTENCE } from '../domain/signing';
+import { hasBlankQuantity } from '../domain/pricing';
 import { TRADES, type Trade } from '../domain/types';
 import { begin, count, msBucket, type Outcome, type Span } from './track';
 import type { World, FeatureId } from './world';
@@ -346,9 +347,16 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
   }
 
   // ---------- A3 ----------
-  readerPrompt(o: Order, ask?: string): string {
+  private readerRequest(o: Order, ask?: string) {
     const job = this.w.db.job(o.jobKey);
-    return buildPrompt('second_reader', { ask: ask ?? o.askScrubbed ?? this.scrubFor(o.ask, job), lineRows: o.lines.map((l) => ({ work: this.scrubFor(l.work, job), source: l.source })) }).text;
+    const prompt = buildPrompt('second_reader', { ask: ask ?? o.askScrubbed ?? this.scrubFor(o.ask, job), lineRows: o.lines.map((l) => ({ work: this.scrubFor(l.work, job), source: l.source })) });
+    if (!hasBlankQuantity(o.lines)) return prompt;
+    const input = `${prompt.input}${NOT_READY_SENTENCE}\n`;
+    return { ...prompt, input, text: prompt.instructions + input };
+  }
+
+  readerPrompt(o: Order, ask?: string): string {
+    return this.readerRequest(o, ask).text;
   }
 
   /** Queues the second reader after A1 is applied (never while it runs), for this draft revision (R G04). */
@@ -364,7 +372,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     const approved = !this.consent('second_reader');
     if (!this.consent('second_reader')) {
       if (!fromTap) return db.setSecondReader(orderKey, { status: 'off', forRevision: o.draftRevision });
-      const p = buildPrompt('second_reader', { ask: o.askScrubbed ?? o.ask, lineRows: o.lines.map((l) => ({ work: l.work, source: l.source })) });
+      const p = this.readerRequest(o, o.askScrubbed ?? o.ask);
       const env = buildEnvelope(p, this.models('second_reader'), o.draftRevision);
       const a = await this.ui.preview({ feature: 'second_reader', envelope: env, bytes: envelopeBytes(env), words: o.askScrubbed ?? o.ask, deviceReady: false });
       if (a.decision !== 'send') return;

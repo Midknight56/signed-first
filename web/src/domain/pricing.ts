@@ -7,6 +7,14 @@ export const MAX_LINE_MINUTES = 6000;
 const KEPT_NEEDS = new Set(['credit']);
 const NEED_ORDER = ['qty', 'hours', 'trade', 'credit', 'confirm'];
 
+export function needsQuantity(line: Pick<Line, 'needs'>): boolean {
+  return line.needs?.includes('qty') === true;
+}
+
+export function hasBlankQuantity(lines: readonly Line[]): boolean {
+  return lines.some(needsQuantity);
+}
+
 export function ratesFromBusiness(b: {
   currency: Currency;
   taxLabel: string;
@@ -103,7 +111,7 @@ export function priceOrder(
 ): PricedOrder {
   const reprice = opts.reprice !== false;
   const out: Line[] = lines.map((l) => {
-    if (!reprice && l.calc) return { ...l, needs: l.needs ?? [] };
+    if (!reprice && l.calc && l.qtyMilli !== 0 && !needsQuantity(l)) return { ...l, needs: l.needs ?? [] };
     const p = priceLine(l, rates, unconfirmed);
     return { ...l, calc: p.calc, needs: p.needs };
   });

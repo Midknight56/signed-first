@@ -6,7 +6,7 @@ import { ReadModelNotice, app, t, go, TopBar, SourceChip, sourceKind, openSheet,
 import { begin } from '../../app/track';
 import { fmtDelta, fmtMoney, fmtHours, fmtQty, fmtPercent, daysPhrase, fmtDate } from '../../domain/format';
 import { CODE_INTRO, moneySentence, noteParts, signBlocker } from '../../domain/signing';
-import { bundledCents, priceOrder } from '../../domain/pricing';
+import { bundledCents, hasBlankQuantity, needsQuantity, priceOrder } from '../../domain/pricing';
 import { checkClause } from '../../domain/clause';
 import { canonicalJson } from '../../domain/canonical';
 import { parseMaterialQtyMilli, parseQtyMilli } from '../../domain/numbers';
@@ -136,7 +136,7 @@ function needLabel(n: string): string {
 function lineSubText(line: Line): string {
   const hours = line.minutes !== undefined ? fmtHours(line.minutes) : '?';
   const trade = t(`trade.${line.trade}`);
-  return line.qtyMilli === 0 ? `${hours}, ${trade}` : t('card.lineSub', { qty: fmtQty(line.qtyMilli, line.unit), hours, trade });
+  return line.qtyMilli === 0 || needsQuantity(line) ? `${hours}, ${trade}` : t('card.lineSub', { qty: fmtQty(line.qtyMilli, line.unit), hours, trade });
 }
 
 function Seconds(p: { from: number }) {
@@ -236,7 +236,7 @@ async function detailsSheet(o: Order) {
         <div class="card" key={l.id}>
           <strong>{i + 1}. {l.work}</strong>
           <table class="grid small"><tbody>
-            <tr><th>{t('card.details.qty')}</th><td>{fmtQty(l.qtyMilli, l.unit)}</td></tr>
+            <tr><th>{t('card.details.qty')}</th><td>{needsQuantity(l) ? '' : fmtQty(l.qtyMilli, l.unit)}</td></tr>
             <tr><th>{t('card.details.addTake')}</th><td>{l.credit ? t('card.details.take') : t('card.details.add')}</td></tr>
             <tr><th>{t('card.details.hoursFrom')}</th><td>{l.minutes !== undefined ? `${fmtHours(l.minutes)}, ${t(`line.from.${l.minutesFrom ?? 'typed'}`)}` : t('card.needs.hours')}</td></tr>
             {l.materials.map((m) => <tr key={m.name}><th>{m.name}</th><td>{t('card.details.supplies')}: {m.clientSupplies ? t('card.details.client') : t('card.details.contractor')}</td></tr>)}
@@ -265,6 +265,8 @@ export function PriceCard(p: { orderKey: string }) {
   if (o.status !== 'draft') { go(`/extra/${o.orderKey}`, true); return null; }
   const job = db.job(o.jobKey)!;
   const cur = o.rates.currency;
+  const blankQuantity = hasBlankQuantity(o.lines);
+  const priceReady = o.totals.complete && !blankQuantity;
   const d = drafting.value[o.orderKey];
   const running = d?.state === 'running';
   const result = d?.state === 'done' ? d.result : null;
@@ -274,7 +276,7 @@ export function PriceCard(p: { orderKey: string }) {
   const note = noteParts(o.note?.intro ?? CODE_INTRO, o.totals.totalCents, o.daysAdded, cur, o.totals.complete, o.lines);
   const detailsOk = o.detailsApprovedRevision === o.draftRevision && o.lines.length > 0;
   const lineTap = async (l: Line) => {
-    if (l.qtyMilli > 0 && l.needs.includes('confirm')) {
+    if (!needsQuantity(l) && l.needs.includes('confirm')) {
       const ids = [l.taskItemId, ...l.materials.map((m) => m.itemId)].filter((x): x is string => !!x && !db.item(x)?.confirmed);
       const it = ids[0] ? db.item(ids[0]) : undefined;
       if (it) {
@@ -382,10 +384,10 @@ export function PriceCard(p: { orderKey: string }) {
               <span class="work">{l.work}</span>
               <span class="muted small">{lineSubText(l)}</span>
               {l.materials.map((m) => <span class="muted small" key={m.name}>{materialText(m, cur)}</span>)}
-              {l.bundledUnitCents > 0 ? <span class="muted small">{t('card.bundled', { money: fmtMoney(bundledCents(l), cur) })}</span> : null}
+              {l.bundledUnitCents > 0 && !needsQuantity(l) ? <span class="muted small">{t('card.bundled', { money: fmtMoney(bundledCents(l), cur) })}</span> : null}
             </span>
           </button>
-          {l.needs.length ? <button class="chip warn" onClick={() => lineTap(l)}>{needLabel(l.needs[0]!)}</button> : <span class="amt">{l.credit ? fmtDelta(-(Math.abs(l.calc?.lineCents ?? 0)), cur) : fmtMoney(l.calc?.lineCents ?? 0, cur)}</span>}
+          {needsQuantity(l) || l.needs.length ? <button class="chip warn" onClick={() => lineTap(l)}>{needLabel(needsQuantity(l) ? 'qty' : l.needs[0]!)}</button> : <span class="amt">{l.credit ? fmtDelta(-(Math.abs(l.calc?.lineCents ?? 0)), cur) : fmtMoney(l.calc?.lineCents ?? 0, cur)}</span>}
         </div>
       )) : null}
       {!running ? <button class="text addline" disabled={o.lines.length >= 12} onClick={() => go(`/line/${o.orderKey}/new`)}><Ic name="add" />{t('card.addLine')}</button> : null}
@@ -397,16 +399,16 @@ export function PriceCard(p: { orderKey: string }) {
     <section class="stack">
       <div class="page">
         <div class="perf joinperf" aria-hidden="true" />
-        <div class="pricerows">
+        {!blankQuantity ? <div class="pricerows">
           <div class="prow"><span>{t('card.labour')}</span><span class="amt-r">{fmtMoney(o.totals.labourCents, cur)}</span></div>
           <div class="prow"><span>{t('card.materials')}</span><span class="amt-r">{fmtMoney(o.totals.materialsCents, cur)}</span></div>
           <div class="prow"><span>{t('card.markup', { pct: fmtPercent(o.rates.markupBp) })}</span><span class="amt-r">{fmtMoney(o.totals.markupCents, cur)}</span></div>
           <div class="prow"><span>{t('card.subtotal')}</span><span class="amt-r">{fmtMoney(o.totals.subtotalCents, cur)}</span></div>
           <div class="prow"><span>{t('card.taxLine', { label: o.rates.taxLabel, pct: fmtPercent(o.rates.taxBp) })}</span><span class="amt-r">{fmtMoney(o.totals.taxCents, cur)}</span></div>
-        </div>
+        </div> : null}
         <div class="perf" aria-hidden="true" />
-        <p class="grand totalrow" data-testid="total" aria-label={o.totals.complete ? `${t('card.total')} ${moneySentence(o.totals.totalCents, cur)}` : t('card.totalNotReady')}>
-          {o.totals.complete ? <><span>{t('card.total')}</span><span>{fmtDelta(o.totals.totalCents, cur)}</span></> : <span>{t('card.totalNotReady')}</span>}
+        <p class="grand totalrow" data-testid="total" aria-label={priceReady ? `${t('card.total')} ${moneySentence(o.totals.totalCents, cur)}` : t('card.totalNotReady')}>
+          {priceReady ? <><span>{t('card.total')}</span><span>{fmtDelta(o.totals.totalCents, cur)}</span></> : <span>{t('card.totalNotReady')}</span>}
         </p>
         <Stepper label={t('card.days')} value={o.daysAdded} min={0} max={60} onChange={(n) => db.setDays(o.orderKey, n)} />
       </div>
@@ -439,9 +441,9 @@ export function PriceCard(p: { orderKey: string }) {
         <ClauseChip o={o} />
       </div>
       <BottomBar>
-        <button class="primary full" disabled={!!blocker || running} onClick={() => go(`/sign/${o.orderKey}`)}>{t('card.getSigned')}</button>
+        <button class="primary full" disabled={blankQuantity || !!blocker || running} onClick={() => go(`/sign/${o.orderKey}`)}>{t('card.getSigned')}</button>
         {blocker ? <p class="why" aria-live="polite">{blocker}</p> : null}
-        <button class="text" onClick={decline}>{t('card.clientNo')}</button>
+        <button class="text" disabled={blankQuantity} onClick={decline}>{t('card.clientNo')}</button>
       </BottomBar>
     </section>
   );
@@ -466,7 +468,7 @@ export function LineEdit(p: { orderKey: string; lineId: string }) {
   const [credit, setCredit] = useState(existing?.credit ?? false);
   const [trade, setTrade] = useState<Trade>(existing?.trade ?? trades[0] ?? 'carpentry');
   const [task, setTask] = useState(existing?.taskItemId ?? '');
-  const [qty, setQty] = useState(existing ? (existing.qtyMilli === 0 ? '' : String(existing.qtyMilli / 1000)) : '1');
+  const [qty, setQty] = useState(existing ? (existing.qtyMilli === 0 || needsQuantity(existing) ? '' : String(existing.qtyMilli / 1000)) : '1');
   const [unit, setUnit] = useState<Unit>(existing?.unit ?? 'each');
   const [h, setH] = useState(existing?.minutes !== undefined ? Math.floor(existing.minutes / 60) : 0);
   const [m, setM] = useState(existing?.minutes !== undefined ? existing.minutes % 60 : 0);

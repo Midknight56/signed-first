@@ -2,9 +2,9 @@
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import { parseCanonical } from '../domain/canonical';
-import { csvCell } from '../domain/signing';
-import { fmtDate, fmtDelta, fmtHours, fmtMoney, fmtOffset, fmtPercent, fmtQty, fmtTime, recordCode, daysPhrase, materialName } from '../domain/format';
-import { sum } from '../domain/numbers';
+import { buildNote, CODE_INTRO, NOT_READY_SENTENCE } from '../domain/signing';
+import { hasBlankQuantity, needsQuantity } from '../domain/pricing';
+import { fmtDate, fmtDelta, fmtHours, fmtMoney, fmtOffset, fmtPercent, fmtQty, fmtTime, recordCode, materialName } from '../domain/format';
 import type { Currency, Line, Rates, Totals } from '../domain/types';
 import type { Stroke } from '../domain/signing';
 import { APPROVAL_TEXT } from './record';
@@ -50,7 +50,8 @@ export function pdfSource(o: Order): PdfSource {
   const job = db.job(o.jobKey)!;
   return {
     label: o.displayLabel, orderKey: o.orderKey, businessName: db.business()?.businessName ?? '', jobName: job.name, clientName: job.clientName ?? '', siteAddress: job.siteAddress ?? '',
-    currency: o.rates.currency, askedOn: o.askedOn, lines: o.lines, rates: o.rates, totals: o.totals, daysAdded: o.daysAdded, noteText: o.note?.text ?? '',
+    currency: o.rates.currency, askedOn: o.askedOn, lines: o.lines, rates: o.rates, totals: o.totals, daysAdded: o.daysAdded,
+    noteText: hasBlankQuantity(o.lines) ? buildNote(o.note?.intro ?? CODE_INTRO, o.totals.totalCents, o.daysAdded, o.rates.currency, false, o.lines) : o.note?.text ?? '',
     kind: o.status === 'declined' ? 'refused' : 'draft',
     ...(o.declinedAtDevice ? { refusedAt: { iso: o.declinedAtDevice, offset: offsetOf(o.declinedAtDevice) } } : {}),
   };
@@ -72,6 +73,7 @@ export type PdfItem =
 /** The shared layout: a list of items, top to bottom (the parity test compares the text). */
 export function buildPdfModel(s: PdfSource): PdfItem[] {
   const cur = s.currency;
+  const blankQuantity = hasBlankQuantity(s.lines);
   const out: PdfItem[] = [];
   if (s.kind === 'void') out.push({ k: 'banner', text: `VOID: ${s.voidReason ?? ''}` });
   if (s.kind === 'draft') out.push({ k: 'banner', text: 'DRAFT, not signed' });
@@ -80,10 +82,11 @@ export function buildPdfModel(s: PdfSource): PdfItem[] {
   out.push({ k: 'text', text: `Asked ${fmtDate(s.askedOn)}`, size: 10 }, { k: 'rule' });
   out.push({ k: 'row', header: true, cells: ['Work', 'How many', 'Hours', 'Amount'] });
   for (const l of s.lines) {
-    const amt = l.calc ? (l.credit ? fmtDelta(-Math.abs(l.calc.lineCents), cur) : fmtMoney(l.calc.lineCents, cur)) : '';
-    out.push({ k: 'row', cells: [l.work, fmtQty(l.qtyMilli, l.unit), l.minutes !== undefined ? fmtHours(l.minutes) : '', amt] });
+    const blankLine = needsQuantity(l);
+    const amt = !blankLine && l.calc ? (l.credit ? fmtDelta(-Math.abs(l.calc.lineCents), cur) : fmtMoney(l.calc.lineCents, cur)) : '';
+    out.push({ k: 'row', cells: [l.work, blankLine ? '' : fmtQty(l.qtyMilli, l.unit), l.minutes !== undefined ? fmtHours(l.minutes) : '', amt] });
     for (const m of l.materials) {
-      out.push({ k: 'row', indent: true, cells: [m.clientSupplies ? `${materialName(m)}, client supplies` : materialName(m), '', '', m.clientSupplies || m.unitPriceCents === undefined ? '' : fmtMoney(m.unitPriceCents * (m.qtyMilli / 1000), cur)] });
+      out.push({ k: 'row', indent: true, cells: [m.clientSupplies ? `${materialName(m)}, client supplies` : materialName(m), '', '', blankLine || m.clientSupplies || m.unitPriceCents === undefined ? '' : fmtMoney(m.unitPriceCents * (m.qtyMilli / 1000), cur)] });
     }
     if (l.bundledUnitCents > 0) out.push({ k: 'row', indent: true, cells: ['Other materials supplied by contractor', '', '', ''] });
   }
@@ -92,7 +95,8 @@ export function buildPdfModel(s: PdfSource): PdfItem[] {
     ['Labour', s.totals.labourCents], ['Materials', s.totals.materialsCents], [`Markup ${fmtPercent(s.rates.markupBp)}`, s.totals.markupCents],
     ['Subtotal', s.totals.subtotalCents], [`${s.rates.taxLabel} ${fmtPercent(s.rates.taxBp)}`, s.totals.taxCents], ['Total', s.totals.totalCents, true],
   ];
-  for (const [label, cents, big] of tot) out.push({ k: 'text', text: `${label}   ${big ? fmtDelta(cents, cur) : fmtMoney(cents, cur)}`, size: big ? 14 : 10, bold: !!big, align: 'right', keep: 'totals' });
+  if (blankQuantity) out.push({ k: 'text', text: NOT_READY_SENTENCE, size: 14, bold: true, align: 'right', keep: 'totals' });
+  else for (const [label, cents, big] of tot) out.push({ k: 'text', text: `${label}   ${big ? fmtDelta(cents, cur) : fmtMoney(cents, cur)}`, size: big ? 14 : 10, bold: !!big, align: 'right', keep: 'totals' });
   out.push({ k: 'text', text: `Days added: ${s.daysAdded}`, size: 10 }, { k: 'gap', h: 8 });
   out.push({ k: 'text', text: 'For the client', size: 11, bold: true }, { k: 'text', text: s.noteText, size: 11 }, { k: 'gap', h: 8 });
   if (s.kind === 'refused' && s.refusedAt) {

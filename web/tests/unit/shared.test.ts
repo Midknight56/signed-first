@@ -52,6 +52,7 @@ describe('shared folder', () => {
   it('every fixture line passes the order line schema', () => {
     const order = loadShared('schemas/order.schema.json');
     const lineCheck = ajv.compile({ $schema: 'https://json-schema.org/draft/2020-12/schema', $defs: order.$defs, $ref: '#/$defs/line' });
+    const draftLineCheck = ajv.compile({ $schema: 'https://json-schema.org/draft/2020-12/schema', $defs: order.$defs, $ref: '#/$defs/draftLine' });
     const W1 = loadShared('fixtures/workspace.w1.json');
     const A = loadShared('fixtures/asks.json');
     const lines = [...W1.orders.flatMap((o: any) => o.lines), ...A.asks.flatMap((a: any) => a.lines)];
@@ -61,7 +62,9 @@ describe('shared folder', () => {
     expect(lineCheck(withMaterial), JSON.stringify(lineCheck.errors)).toBe(true);
     expect(lineCheck({ ...withMaterial, materials: [{ ...material, clientSupplies: false }] })).toBe(false);
     expect(lineCheck({ ...withMaterial, qtyMilli: 0 })).toBe(false);
-    expect(lineCheck({ ...withMaterial, qtyMilli: 0, needs: ['qty', 'hours'] })).toBe(true);
+    expect(lineCheck({ ...withMaterial, qtyMilli: 0, needs: ['qty', 'hours'] })).toBe(false);
+    expect(draftLineCheck({ ...withMaterial, qtyMilli: 0 })).toBe(false);
+    expect(draftLineCheck({ ...withMaterial, qtyMilli: 0, needs: ['qty', 'hours'] })).toBe(true);
   });
 });
 

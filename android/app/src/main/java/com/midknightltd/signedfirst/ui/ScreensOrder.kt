@@ -61,6 +61,8 @@ import com.midknightltd.signedfirst.data.withDraftNote
 import com.midknightltd.signedfirst.logic.Line
 import com.midknightltd.signedfirst.logic.Material
 import com.midknightltd.signedfirst.logic.MAX_LINE_MINUTES
+import com.midknightltd.signedfirst.logic.hasBlankQuantity
+import com.midknightltd.signedfirst.logic.needsQuantity
 
 // 3.8 Price card
 @Composable
@@ -141,6 +143,7 @@ fun PriceCardScreen(
                 PaperButton(
                     text = S("card.clientNo"),
                     onClick = { askDecline = core.telemetry.begin("decline") },
+                    enabled = !order.lines.hasBlankQuantity(),
                     kind = PaperButtonKind.Text,
                     tag = "card-decline",
                 )
@@ -254,7 +257,7 @@ fun PriceCardScreen(
                             .heightIn(min = Tokens.touch)
                             .clickable(role = Role.Button) {
                                 // A "Check price" line asks about its first unconfirmed price book item; else Line edit.
-                                val unconfirmed = if (line.qtyMilli > 0L && "confirm" in line.needs) {
+                                val unconfirmed = if (!line.needsQuantity() && "confirm" in line.needs) {
                                     (listOfNotNull(line.taskItemId) + line.materials.mapNotNull { it.itemId })
                                         .mapNotNull { workspace.book[it] }.firstOrNull { !it.confirmed }
                                 } else null
@@ -271,13 +274,13 @@ fun PriceCardScreen(
                                     NameText(line.work, style = Type.rowName)
                                     Text(lineSubText(line), style = Type.small)
                                     line.materials.forEach { m2 -> Text(materialText(m2, cur), style = Type.small) }
-                                    if (line.bundledUnitCents > 0L) {
+                                    if (line.bundledUnitCents > 0L && !line.needsQuantity()) {
                                         Text(S("card.bundled", "money" to Fmt.money(com.midknightltd.signedfirst.logic.bundledCents(line), cur)), style = Type.small)
                                     }
                                 }
                             },
                             aside = {
-                                val need = line.needs.firstOrNull()
+                                val need = if (line.needsQuantity()) "qty" else line.needs.firstOrNull()
                                 if (need != null) {
                                     Chip(text = needWords(need), style = ChipStyle.Stamp)
                                 } else {
@@ -558,7 +561,7 @@ fun LineEditScreen(
     var credit by remember { mutableStateOf(existing?.credit ?: false) }
     var trade by remember { mutableStateOf(existing?.trade ?: tradeList.firstOrNull() ?: "carpentry") }
     var task by remember { mutableStateOf(existing?.taskItemId) }
-    var qty by remember { mutableStateOf(existing?.let { if (it.qtyMilli == 0L) "" else qtyText(it.qtyMilli) } ?: "1") }
+    var qty by remember { mutableStateOf(existing?.let { if (it.qtyMilli == 0L || it.needsQuantity()) "" else qtyText(it.qtyMilli) } ?: "1") }
     var unit by remember { mutableStateOf(existing?.unit ?: "each") }
     var h by remember { mutableStateOf(existing?.minutes?.let { it / 60L } ?: 0L) }
     var m by remember { mutableStateOf(existing?.minutes?.let { it % 60L } ?: 0L) }
@@ -708,7 +711,7 @@ fun LineEditScreen(
                         }
                     }
                     val taskItem = task?.let { workspace.book[it] }
-                    val bookMinutes = taskItem?.minutesPerUnit?.takeIf { existing?.qtyMilli == 0L && from != "typed" && from != "stated" }
+                    val bookMinutes = taskItem?.minutesPerUnit?.takeIf { existing?.needsQuantity() == true && from != "typed" && from != "stated" }
                         ?.let { (it * q!! + 500L) / 1000L }
                     val taken = order.lines.map { it.id }.toSet()
                     var n = order.lines.size + 1
@@ -780,7 +783,7 @@ internal fun <T> ChoicePicker(options: List<Pair<T, String>>, selected: T, onPic
 fun lineSubText(line: Line): String {
     val hours = line.minutes?.let { com.midknightltd.signedfirst.logic.fmtHours(it) } ?: "?"
     val trade = tradeWord(line.trade)
-    if (line.qtyMilli == 0L) return "$hours, $trade"
+    if (line.qtyMilli == 0L || line.needsQuantity()) return "$hours, $trade"
     return S("card.lineSub", "qty" to com.midknightltd.signedfirst.logic.fmtQty(line.qtyMilli, line.unit), "hours" to hours, "trade" to trade)
 }
 
@@ -893,7 +896,7 @@ fun DetailsSheet(order: OrderRecord, onRight: () -> Unit, onBack: () -> Unit) {
                 order.lines.forEachIndexed { i, l ->
                     Column {
                         Text("${i + 1}. ${l.work}", style = Type.bodyStrong)
-                        DetailRow(S("card.details.qty"), com.midknightltd.signedfirst.logic.fmtQty(l.qtyMilli, l.unit))
+                        DetailRow(S("card.details.qty"), if (l.needsQuantity()) "" else com.midknightltd.signedfirst.logic.fmtQty(l.qtyMilli, l.unit))
                         DetailRow(S("card.details.addTake"), if (l.credit) S("card.details.take") else S("card.details.add"))
                         DetailRow(
                             S("card.details.hoursFrom"),
@@ -1017,6 +1020,10 @@ fun PriceRows(order: com.midknightltd.signedfirst.data.OrderRecord) {
 @Composable
 fun PriceRowsBody(order: com.midknightltd.signedfirst.data.OrderRecord) {
     val cur = order.rates.currency
+    if (order.lines.hasBlankQuantity()) {
+        TotalRow(S("card.total"), S("card.totalNotReady"))
+        return
+    }
     @Composable fun row(label: String, amount: String) {
         Column(Modifier.fillMaxWidth()) {
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)

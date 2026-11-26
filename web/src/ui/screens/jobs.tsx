@@ -9,6 +9,7 @@ import { fmtDelta, fmtMoney, daysPhrase, fmtTime, fmtDate, workWithUncountedMate
 import { exportLedgerCsv, exportLedgerPdf } from '../../app/files';
 import type { Job, Order } from '../../app/db';
 import { WIDE } from '../../theme/theme';
+import { hasBlankQuantity } from '../../domain/pricing';
 
 export function orderChip(o: Order): { label: string; cls: string; icon: IconName } {
   if (o.status === 'draft') return { label: t('job.status.draft'), cls: 'pill draft', icon: 'edit' };
@@ -252,7 +253,7 @@ export function JobView(p: { jobKey: string; embedded?: boolean }) {
         <div class="listcard">
           {orders.map((o) => (
             <button class="listrow" key={o.orderKey} onClick={() => go(o.status === 'draft' ? `/card/${o.orderKey}` : `/extra/${o.orderKey}`)}>
-              <span class="rowtop"><span class="rowname">{o.displayLabel}</span><span class="amt-r">{o.totals.complete ? fmtDelta(o.totals.totalCents, cur) : ''}</span></span>
+              <span class="rowtop"><span class="rowname">{o.displayLabel}</span><span class="amt-r">{hasBlankQuantity(o.lines) ? t('card.totalNotReady') : o.totals.complete ? fmtDelta(o.totals.totalCents, cur) : ''}</span></span>
               <StatusPill o={o} />
               <span class="muted small">{o.lines[0] ? workWithUncountedMaterials(o.lines[0]) : o.ask}</span>
             </button>

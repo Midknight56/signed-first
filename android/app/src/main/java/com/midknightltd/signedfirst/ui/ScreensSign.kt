@@ -44,7 +44,11 @@ import com.midknightltd.signedfirst.data.jobNowCents
 import com.midknightltd.signedfirst.data.title
 import com.midknightltd.signedfirst.data.verify
 import com.midknightltd.signedfirst.data.voidOrder
+import com.midknightltd.signedfirst.data.withDraftNote
+import com.midknightltd.signedfirst.logic.NOT_READY_SENTENCE
 import com.midknightltd.signedfirst.logic.Stroke
+import com.midknightltd.signedfirst.logic.hasBlankQuantity
+import com.midknightltd.signedfirst.logic.needsQuantity
 import com.midknightltd.signedfirst.logic.signOn
 import com.midknightltd.signedfirst.logic.strokesPass
 import com.midknightltd.signedfirst.logic.strokesValid
@@ -84,7 +88,8 @@ fun SignScreen(
     val cantPrint = (session.cantPrint + nameCant).distinct()
     val canSign = signOn(name = signerName.trim(), declared = declared, strokesOk = strokesOk) && cantPrint.isEmpty() && !once
 
-    val signable = order != null && order.status == "draft" && order.draftRevision == session.draftRevision
+    val blankQuantity = order?.lines?.hasBlankQuantity() == true || snap.lines.hasBlankQuantity()
+    val signable = !blankQuantity && order != null && order.status == "draft" && order.draftRevision == session.draftRevision
     ScreenScaffold(
         title = snap.displayLabel,
         onBack = onBack,
@@ -125,6 +130,10 @@ fun SignScreen(
     ) {
         if (order == null) {
             ErrorLine(S("job.error"))
+            return@ScreenScaffold
+        }
+        if (blankQuantity) {
+            ErrorLine(NOT_READY_SENTENCE)
             return@ScreenScaffold
         }
         if (order.status == "draft" && order.draftRevision != session.draftRevision) {
@@ -369,7 +378,7 @@ fun SignedExtraScreen(
         PriceRows(order)
         Text(S("pdf.daysAdded", "n" to com.midknightltd.signedfirst.logic.daysPhrase(order.daysAdded)), style = Type.body)
 
-        order.note?.let { note ->
+        order.withDraftNote().note?.let { note ->
             PaperCard {
                 // The heading and who wrote it; at a large text size the chip goes under the heading, on one line.
                 TitleAside(
@@ -450,7 +459,7 @@ private fun ReadOnlyLines(lines: List<com.midknightltd.signedfirst.logic.Line>, 
                     Column(mod) {
                         Text(l.work, style = Type.rowName)
                         Text(
-                            S(
+                            if (l.needsQuantity()) S("line.qty") else S(
                                 "card.lineSub",
                                 "qty" to com.midknightltd.signedfirst.logic.fmtQty(l.qtyMilli, l.unit),
                                 "hours" to (l.minutes?.let { com.midknightltd.signedfirst.logic.fmtHours(it) } ?: ""),
@@ -468,7 +477,7 @@ private fun ReadOnlyLines(lines: List<com.midknightltd.signedfirst.logic.Line>, 
                 },
                 aside = {
                     val c = l.calc?.lineCents
-                    if (c != null) Text(if (l.credit) Fmt.delta(-kotlin.math.abs(c), cur) else Fmt.money(c, cur), style = Type.money)
+                    if (!l.needsQuantity() && c != null) Text(if (l.credit) Fmt.delta(-kotlin.math.abs(c), cur) else Fmt.money(c, cur), style = Type.money)
                 },
             )
         }

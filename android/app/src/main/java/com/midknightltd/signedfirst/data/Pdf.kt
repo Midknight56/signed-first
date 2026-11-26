@@ -17,6 +17,9 @@ import com.midknightltd.signedfirst.logic.fmtPercent
 import com.midknightltd.signedfirst.logic.fmtQty
 import com.midknightltd.signedfirst.logic.recordCode
 import com.midknightltd.signedfirst.logic.materialName
+import com.midknightltd.signedfirst.logic.NOT_READY_SENTENCE
+import com.midknightltd.signedfirst.logic.hasBlankQuantity
+import com.midknightltd.signedfirst.logic.needsQuantity
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.abs
@@ -51,11 +54,12 @@ fun buildPdfModel(s: PdfSource): List<PdfItem> {
     out += PdfItem.Rule
     out += PdfItem.Row(listOf("Work", "How many", "Hours", "Amount"), header = true)
     for (l in c.lines) {
-        val amt = l.calc?.let { if (l.credit) fmtDelta(-abs(it.lineCents), cur) else fmtMoney(it.lineCents, cur) } ?: ""
-        out += PdfItem.Row(listOf(l.work, fmtQty(l.qtyMilli, l.unit), l.minutes?.let { fmtHours(it) } ?: "", amt))
+        val blank = l.needsQuantity()
+        val amt = l.calc?.takeUnless { blank }?.let { if (l.credit) fmtDelta(-abs(it.lineCents), cur) else fmtMoney(it.lineCents, cur) } ?: ""
+        out += PdfItem.Row(listOf(l.work, if (blank) "" else fmtQty(l.qtyMilli, l.unit), l.minutes?.let { fmtHours(it) } ?: "", amt))
         for (m in l.materials) {
             val name = materialName(m) + if (m.clientSupplies) ", client supplies" else ""
-            val price = if (m.clientSupplies || m.unitPriceCents == null) "" else fmtMoney((m.unitPriceCents * (m.qtyMilli / 1000.0)).roundToLong(), cur)
+            val price = if (blank || m.clientSupplies || m.unitPriceCents == null) "" else fmtMoney((m.unitPriceCents * (m.qtyMilli / 1000.0)).roundToLong(), cur)
             out += PdfItem.Row(listOf(name, "", "", price), indent = true)
         }
         if (l.bundledUnitCents > 0) out += PdfItem.Row(listOf("Other materials supplied by contractor", "", "", ""), indent = true)
@@ -67,7 +71,9 @@ fun buildPdfModel(s: PdfSource): List<PdfItem> {
         Triple("Markup ${fmtPercent(c.rates.markupBp)}", t.markupCents, false), Triple("Subtotal", t.subtotalCents, false),
         Triple("${c.rates.taxLabel} ${fmtPercent(c.rates.taxBp)}", t.taxCents, false), Triple("Total", t.totalCents, true),
     )
-    for ((label, cents, big) in tot) {
+    if (c.lines.hasBlankQuantity()) {
+        out += PdfItem.Text(NOT_READY_SENTENCE, 14, bold = true, right = true, keep = "totals")
+    } else for ((label, cents, big) in tot) {
         out += PdfItem.Text("$label   ${if (big) fmtDelta(cents, cur) else fmtMoney(cents, cur)}", if (big) 14 else 10, bold = big, right = true, keep = "totals")
     }
     out += PdfItem.Text("Days added: ${c.daysAdded}", 10)
