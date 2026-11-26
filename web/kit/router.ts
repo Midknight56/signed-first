@@ -1,9 +1,10 @@
 // Hybrid router: one model instance per feature, mode and cloud model; reports the side from the SDK answer.
 import { HybridError, classifyError, tooBigForQuota } from './errors';
-import { answerJson } from './answerJson';
+import { answerJson, closeJsonObjects } from './answerJson';
 import type {
   AiBackend,
   AiModel,
+  BackendResponse,
   KitConfig,
   Ledger,
   ModelGate,
@@ -17,6 +18,7 @@ import type { CallInput, CheckedResult, FeatureSpec, Mode, PayloadDescription, R
 
 const DEVICE_TIMEOUT_MS = 90_000;
 const CLOUD_TIMEOUT_MS = 45_000;
+const DEVICE_JSON_BLANK_LIMIT = 200;
 const DEVICE_IMAGE_TYPES = new Set(['image/jpeg', 'image/png']);
 const utf8Bytes = (s: string) => new TextEncoder().encode(s).length;
 
@@ -214,11 +216,46 @@ export function createRouter(o: {
           s.throwIfAborted();
         }
         const inst = instance(f, m, cloudModel, opts.outputLanguage ?? f.outputLanguage ?? 'en');
-        return opts.onText
-          ? inst.stream(input, (chunk) => {
-            if (!s.aborted) { soFar += chunk; opts.onText!(soFar, chunk); }
-          }, s)
-          : inst.generate(input, s);
+        const watchTail = f.output === 'json' && (m === 'ONLY_ON_DEVICE' || (m !== 'ONLY_IN_CLOUD' && startsOnDevice));
+        if (!watchTail) {
+          return opts.onText
+            ? inst.stream(input, (chunk) => {
+              if (!s.aborted) { soFar += chunk; opts.onText!(soFar, chunk); }
+            }, s)
+            : inst.generate(input, s);
+        }
+
+        const stop = new AbortController();
+        const streamSignal = AbortSignal.any([s, stop.signal]);
+        let trailingBlanks = 0;
+        let checkedTail = false;
+        let reportedSource: BackendResponse['source'] | undefined;
+        return new Promise<BackendResponse>((resolve, reject) => {
+          void inst.stream(input, (chunk, source) => {
+            if (streamSignal.aborted) return;
+            soFar += chunk;
+            opts.onText?.(soFar, chunk);
+            if (streamSignal.aborted) return;
+
+            let end = chunk.length;
+            while (end > 0 && ' \t\r\n'.includes(chunk[end - 1]!)) end--;
+            if (end > 0) {
+              trailingBlanks = 0;
+              checkedTail = false;
+            }
+            trailingBlanks += chunk.length - end;
+            reportedSource = source ?? reportedSource;
+            if (reportedSource === 'cloud' || (m !== 'ONLY_ON_DEVICE' && reportedSource !== 'device')) return;
+            if (checkedTail || trailingBlanks < DEVICE_JSON_BLANK_LIMIT) return;
+            checkedTail = true;
+
+            const closed = closeJsonObjects(soFar.slice(0, -trailingBlanks));
+            if (closed === undefined || parse<T>(f, closed).reason) return;
+            // Resolve before aborting, so the SDK's abort rejection cannot replace the checked answer.
+            resolve({ text: closed, source: 'device', sourceReported: reportedSource === 'device' });
+            stop.abort();
+          }, streamSignal).then(resolve, reject);
+        });
       });
       const isCloud = res.source === 'cloud';
       const parsed = parse<T>(f, res.text);

@@ -33,3 +33,34 @@ export function answerJson(text: string, schema?: JsonSchema): unknown {
   const field = Array.isArray(value) ? listField(schema) : null;
   return field ? { [field]: value } : value;
 }
+
+/** Close a stalled JSON answer by appending only the missing object braces. */
+export function closeJsonObjects(head: string): string | undefined {
+  if (!/["}\]\d]$|(?:true|false|null)$/.test(head)) return;
+
+  const open: string[] = [];
+  let inString = false;
+  let escaped = false;
+  for (const char of head) {
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+    } else if (char === '"') {
+      inString = true;
+    } else if (char === '{' || char === '[') {
+      open.push(char);
+    } else if (char === '}' || char === ']') {
+      if (open.pop() !== (char === '}' ? '{' : '[')) return;
+    }
+  }
+  if (inString || open.length === 0 || open.includes('[')) return;
+
+  const closed = head + '}'.repeat(open.length);
+  try {
+    JSON.parse(closed);
+    return closed;
+  } catch {
+    return undefined;
+  }
+}

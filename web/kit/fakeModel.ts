@@ -125,7 +125,10 @@ export function createFakeBackend(): FakeBackend {
       async stream(input, onChunk, abort) {
         const r = await generate(input, abort);
         const parts = r.text.match(/\S+\s*/g) ?? [r.text];
-        for (const part of parts) onChunk(part);
+        for (const part of parts) {
+          if (abort?.aborted) break;
+          onChunk(part, r.sourceReported === false ? undefined : r.source);
+        }
         return r;
       },
     };

@@ -56,13 +56,13 @@ export interface InstanceParams {
 export interface BackendResponse {
   text: string;
   source: 'device' | 'cloud';
-  /** False when the SDK gave no source; `source` is then 'cloud'. Missing means true. */
+  /** False when the SDK gave no source. Missing means true. */
   sourceReported?: boolean;
 }
 
 export interface AiModel {
   generate(input: CallInput, signal?: AbortSignal): Promise<BackendResponse>;
-  stream(input: CallInput, onChunk: (chunk: string) => void, signal?: AbortSignal): Promise<BackendResponse>;
+  stream(input: CallInput, onChunk: (chunk: string, source?: BackendResponse['source']) => void, signal?: AbortSignal): Promise<BackendResponse>;
 }
 
 export interface AiBackend {

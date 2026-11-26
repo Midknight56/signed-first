@@ -92,7 +92,11 @@ export function createFirebaseBackend(ai: AI): AiBackend {
             void r.response.catch(() => {});
             for await (const chunk of r.stream) {
               const t = chunk.text();
-              if (t) onChunk(t);
+              if (t) {
+                const side = sideOf(chunk.inferenceSource);
+                onChunk(t, side.reported ? side.source : undefined);
+              }
+              signal?.throwIfAborted();
             }
             const final = await r.response;
             const s = sideOf(final.inferenceSource);
