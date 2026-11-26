@@ -27,28 +27,57 @@ public enum FailureClassifier {
   public static let backendErrorDomain = "com.google.firebase.firebaseai.BackendError"
 
   public static func classify(_ error: any Error) -> FailureKind {
-    if let hybrid = error as? HybridError { return hybrid.kind }
-    let bridged = error as NSError
-    if bridged.domain == HybridError.errorDomain, let raw = bridged.userInfo[HybridError.kindKey] as? String,
-       let kind = FailureKind(rawValue: raw) {
-      return kind
-    }
-    if error is CancellationError { return .timeout }
-    if let kind = classifyStopped(error) { return kind }
-    if let kind = classifyDevice(error) { return kind }
-    if let url = error as? URLError { return classifyURL(url) }
+    classifyCause(error).kind
+  }
 
+  static func routingError(_ error: any Error) -> HybridError {
+    let (kind, cause) = classifyCause(error)
+    if kind == .guardrail {
+      let ns = cause as NSError
+      if let detail = appleGuardrailDescription(ns) ?? ns.userInfo[NSLocalizedDescriptionKey] as? String
+        ?? (cause as? any LocalizedError)?.errorDescription {
+        return HybridError(kind, detail)
+      }
+    }
+    return HybridError(kind, String(describing: error))
+  }
+
+  private typealias Classification = (kind: FailureKind, cause: any Error)
+
+  private static func classifyCause(_ error: any Error) -> Classification {
+    if let hybrid = error as? HybridError { return (hybrid.kind, error) }
     let ns = error as NSError
-    if ns.domain == backendErrorDomain { return classifyHTTP(ns.code, message: "\(ns.localizedDescription) \(ns.userInfo)") }
-    if ns.domain == NSURLErrorDomain { return classifyURL(URLError(URLError.Code(rawValue: ns.code))) }
-
-    // The SDK wraps the real cause (`internalError(underlying:)`); look one level down, then in NSError's chain.
-    if let inner = underlying(of: error) { return classify(inner) }
-    if let inner = ns.userInfo[NSUnderlyingErrorKey] as? any Error { return classify(inner) }
-    if let list = ns.userInfo[NSMultipleUnderlyingErrorsKey] as? [any Error], let first = list.first {
-      return classify(first)
+    if ns.domain == HybridError.errorDomain, let raw = ns.userInfo[HybridError.kindKey] as? String,
+       let kind = FailureKind(rawValue: raw) {
+      return (kind, error)
     }
-    return .other
+    if error is CancellationError { return (.timeout, error) }
+    if let kind = classifyStopped(error) { return (kind, error) }
+    if let kind = classifyDevice(error, bridged: ns) { return (kind, error) }
+    if let url = error as? URLError { return (classifyURL(url), error) }
+
+    if ns.domain == backendErrorDomain {
+      return (classifyHTTP(ns.code, message: "\(ns.localizedDescription) \(ns.userInfo)"), error)
+    }
+    if ns.domain == NSURLErrorDomain { return (classifyURL(URLError(URLError.Code(rawValue: ns.code))), error) }
+
+    let multiple = ns.userInfo[NSMultipleUnderlyingErrorsKey] as? [any Error] ?? []
+    let inner = underlying(of: error) ?? ns.userInfo[NSUnderlyingErrorKey] as? any Error
+    let innerResult = inner.map(classifyCause)
+    if let innerResult, innerResult.kind == .guardrail { return innerResult }
+    if let refusal = multiple.lazy.map(classifyCause).first(where: { $0.kind == .guardrail }) { return refusal }
+
+    // Apple uses generic device error domains for asset failures. A wrapper in one of those domains can also
+    // carry a refusal, so look for a guardrail cause before falling back to the availability error.
+    if ns.domain.hasPrefix("FoundationModels") || ns.domain.hasPrefix("ModelManagerServices")
+      || ns.domain == "com.apple.UnifiedAssetFramework" {
+      return (.deviceMissing, error)
+    }
+
+    // Firebase can wrap the original error in internalError(underlying:).
+    if let innerResult { return innerResult }
+    if let first = multiple.first { return classifyCause(first) }
+    return (.other, error)
   }
 
   /// The same table as the web kit's `classifyError`. A 401 or 403 is App Check only when the message names it
@@ -123,7 +152,7 @@ public enum FailureClassifier {
     }
   }
 
-  static func classifyDevice(_ error: any Error) -> FailureKind? {
+  private static func classifyDevice(_ error: any Error, bridged: NSError) -> FailureKind? {
     if let generation = error as? LanguageModelSession.GenerationError {
       switch generation {
       case .exceededContextWindowSize: return .contextTooLong
@@ -137,13 +166,50 @@ public enum FailureClassifier {
       @unknown default: return .other
       }
     }
-    // Errors from Apple's model that Firebase passes on carry this domain (seen in the simulator:
-    // "FoundationModels.LanguageModelError Code=-1" over "ModelManagerServices.ModelManagerError Code=1026").
-    let ns = error as NSError
-    if ns.domain.hasPrefix("FoundationModels") || ns.domain.hasPrefix("ModelManagerServices") {
-      return .deviceMissing
+    #if compiler(>=6.4)
+    if #available(iOS 27, macOS 27, visionOS 27, *), let modelError = error as? LanguageModelError {
+      switch modelError {
+      case .guardrailViolation, .refusal, .unsupportedLanguageOrLocale: return .guardrail
+      default: break
+      }
     }
-    if ns.domain == "com.apple.UnifiedAssetFramework" { return .deviceMissing }
+    #endif
+    if let codes = appleGuardrailCodes[bridged.domain], codes.contains(bridged.code) { return .guardrail }
+    if appleGuardrailDescription(bridged) != nil { return .guardrail }
+    return nil
+  }
+
+  // Derive the NSError identifiers from the SDK cases because the code can depend on the runtime.
+  private static let appleGuardrailCodes: [String: Set<Int>] = {
+    typealias GenerationError = LanguageModelSession.GenerationError
+    let context = GenerationError.Context(debugDescription: "")
+    var errors: [any Error] = [
+      GenerationError.guardrailViolation(context),
+      GenerationError.refusal(.init(transcriptEntries: []), context),
+      GenerationError.unsupportedLanguageOrLocale(context),
+    ]
+    #if compiler(>=6.4)
+    if #available(iOS 27, macOS 27, visionOS 27, *) {
+      errors += [
+        LanguageModelError.guardrailViolation(.init(debugDescription: "")),
+        LanguageModelError.refusal(.init(explanation: "", debugDescription: "")),
+      ]
+    }
+    #endif
+    var codes: [String: Set<Int>] = [:]
+    for error in errors {
+      let ns = error as NSError
+      codes[ns.domain, default: []].insert(ns.code)
+    }
+    return codes
+  }()
+
+  private static func appleGuardrailDescription(_ error: NSError) -> String? {
+    guard error.domain.hasPrefix("FoundationModels.") else { return nil }
+    for detail in [error.localizedDescription, error.localizedFailureReason].compactMap({ $0 }) {
+      if detail.trimmingCharacters(in: .whitespacesAndNewlines)
+        .caseInsensitiveCompare("May contain unsafe content") == .orderedSame { return detail }
+    }
     return nil
   }
 

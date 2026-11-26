@@ -9,6 +9,10 @@ public struct SchemaIssue: Sendable, Equatable, CustomStringConvertible {
   public var description: String { "\(path.isEmpty ? "(root)" : path): \(message)" }
 }
 
+public struct DeviceRepairFailure: Error {
+  public let issues: [SchemaIssue]
+}
+
 /// A small JSON Schema 2020-12 checker for the words the shared schemas use. The same files drive the web,
 /// Android and iPhone checks, so a word the checker does not know is an error (see `unknownKeywords`).
 public struct SchemaGuard: Sendable {
@@ -53,6 +57,64 @@ public struct SchemaGuard: Sendable {
   public func isValid(json data: Data) -> Bool {
     guard let value = try? JSONValue(data: data) else { return false }
     return isValid(value)
+  }
+
+  /// Repairs a parsed device answer and validates the result against the full schema.
+  public func salvageDeviceAnswer(_ raw: JSONValue, retype: DeviceValueReader? = nil)
+    -> Result<(value: JSONValue, leftOut: [LeftOut]), DeviceRepairFailure> {
+    let typed = retype.map { retypeStrings(raw, at: "", using: $0) } ?? raw
+    if let repaired = repair([rootNode], value: typed, raw: raw, at: "") {
+      return .success(repaired)
+    }
+    return .failure(DeviceRepairFailure(issues: validate(typed)))
+  }
+
+  /// Reads eligible top-level text fields from lines. Returns nil when no eligible label was found.
+  public func salvageDeviceLines(_ text: String, labels: [String: [String]], retype: DeviceValueReader? = nil)
+    -> Result<(value: JSONValue, leftOut: [LeftOut]), DeviceRepairFailure>? {
+    let fields = lineFields()
+    var names: [String: Set<String>] = [:]
+    func normalized(_ label: String) -> String { label.filter { $0 != " " && $0 != "\t" }.lowercased() }
+    func addLabel(_ label: String, for key: String) {
+      let name = normalized(label)
+      if !name.isEmpty { names[name, default: []].insert(key) }
+    }
+    for (key, field) in fields {
+      addLabel(key, for: key)
+      if field.eligible {
+        for label in labels[key] ?? [] { addLabel(label, for: key) }
+      }
+    }
+
+    var values: [String: [String]] = [:]
+    for line in text.split(whereSeparator: { $0 == "\n" || $0 == "\r" || $0 == "\r\n" }) {
+      guard let colon = line.firstIndex(of: ":"),
+            let keys = names[normalized(String(line[..<colon]))], keys.count == 1,
+            let key = keys.first, fields[key]?.eligible == true else { continue }
+      let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
+      if values[key]?.contains(value) != true { values[key, default: []].append(value) }
+    }
+    guard !values.isEmpty else { return nil }
+
+    var answer: [String: JSONValue] = [:]
+    var conflicts: [String: JSONValue] = [:]
+    for (key, values) in values {
+      let nullable = fields[key]?.nullable == true
+      if values.count == 1, let value = values.first {
+        answer[key] = nullable && value == "null" ? .null : .string(value)
+      } else {
+        answer[key] = nullable ? .null : .string("")
+        conflicts[Self.childPath("", key)] = .array(values.map(JSONValue.string))
+      }
+    }
+    let originals = conflicts
+    let reader: DeviceValueReader? = retype.map { read in
+      { @Sendable path, text in originals[path] == nil ? read(path, text) : nil }
+    }
+    return salvageDeviceAnswer(.object(answer), retype: reader).map { value, leftOut in
+      let entries = originals.sorted(by: { $0.key < $1.key }).map { LeftOut(path: $0.key, raw: $0.value) }
+      return (value, leftOut.filter { originals[$0.path] == nil } + entries)
+    }
   }
 
   /// Checks a typed answer by turning it into plain JSON first.
@@ -100,6 +162,267 @@ public struct SchemaGuard: Sendable {
     return found.sorted()
   }
 
+  // MARK: Device answer repair
+
+  private struct Node: Hashable {
+    let schema: JSONValue
+    let root: JSONValue
+
+    func child(_ schema: JSONValue) -> Node { Node(schema: schema, root: root) }
+  }
+
+  private typealias Repair = (value: JSONValue, leftOut: [LeftOut])
+  private var rootNode: Node { Node(schema: schema, root: schema) }
+
+  private static func childPath(_ path: String, _ key: String) -> String {
+    path + "/" + key.replacingOccurrences(of: "~", with: "~0").replacingOccurrences(of: "/", with: "~1")
+  }
+
+  private func retypeStrings(_ value: JSONValue, at path: String, using read: DeviceValueReader) -> JSONValue {
+    switch value {
+    case let .string(text):
+      switch read(path, text) {
+      case let .string(typed): return .string(typed)
+      case let .number(typed) where typed.isFinite: return .number(typed)
+      default: return value
+      }
+    case let .array(items):
+      return .array(items.enumerated().map { retypeStrings($0.element, at: "\(path)/\($0.offset)", using: read) })
+    case let .object(fields):
+      return .object(Dictionary(uniqueKeysWithValues: fields.map { key, item in
+        (key, key == "quote" ? item : retypeStrings(item, at: Self.childPath(path, key), using: read))
+      }))
+    default:
+      return value
+    }
+  }
+
+  private func fits(_ nodes: [Node], _ value: JSONValue) -> Bool {
+    nodes.allSatisfy { passes(value, $0.schema, $0.root, "") }
+  }
+
+  private func repair(_ nodes: [Node], value: JSONValue, raw: JSONValue, at path: String, field: Bool = false) -> Repair? {
+    if fits(nodes, value) { return (value, []) }
+    var best: Repair?
+    var ambiguous = false
+    if value.objectValue != nil || value.arrayValue != nil {
+      visitShapes(nodes, for: value) { shape in
+        guard let candidate = repairStructure(shape, value: value, raw: raw, at: path),
+              fits(shape, candidate.value) else { return false }
+        if let previous = best, previous.leftOut.count <= candidate.leftOut.count {
+          if previous.leftOut.count == candidate.leftOut.count && previous.value != candidate.value { ambiguous = true }
+        } else {
+          best = candidate
+          ambiguous = false
+        }
+        return false
+      }
+    }
+    if let best, !ambiguous { return best }
+    if field && fits(nodes, .null) { return (.null, [LeftOut(path: path, raw: raw)]) }
+    return nil
+  }
+
+  private func repairStructure(_ nodes: [Node], value: JSONValue, raw: JSONValue, at path: String) -> Repair? {
+    var leftOut: [LeftOut] = []
+    if let items = value.arrayValue, let originals = raw.arrayValue {
+      let itemNodes = nodes.compactMap { node in node.schema["items"].map(node.child) }
+      var kept: [JSONValue] = []
+      for (index, item) in items.enumerated() {
+        let at = "\(path)/\(index)"
+        if let candidate = repair(itemNodes, value: item, raw: originals[index], at: at) {
+          kept.append(candidate.value)
+          leftOut += candidate.leftOut
+        } else {
+          leftOut.append(LeftOut(path: at, raw: originals[index]))
+        }
+      }
+      return (.array(kept), leftOut)
+    }
+
+    guard let fields = value.objectValue, let originals = raw.objectValue else { return nil }
+    let objects = nodes.map { node in
+      (node: node, properties: node.schema["properties"]?.objectValue ?? [:], extra: node.schema["additionalProperties"])
+    }
+    let fact = objects.contains { $0.properties["value"] != nil } && objects.contains { $0.properties["quote"] != nil }
+    var kept: [String: JSONValue] = [:]
+    for (key, item) in fields.sorted(by: { $0.key < $1.key }) {
+      guard let original = originals[key] else { return nil }
+      let at = Self.childPath(path, key)
+      if objects.contains(where: { $0.extra == .bool(false) && $0.properties[key] == nil }) {
+        leftOut.append(LeftOut(path: at, raw: original))
+        continue
+      }
+      // Keep a fact intact so its value and quote are checked together.
+      if fact {
+        kept[key] = item
+        continue
+      }
+      let fieldNodes = objects.compactMap { ($0.properties[key] ?? $0.extra).map($0.node.child) }
+      guard let candidate = repair(fieldNodes, value: item, raw: original, at: at, field: true) else { return nil }
+      kept[key] = candidate.value
+      leftOut += candidate.leftOut
+    }
+    return (.object(kept), leftOut)
+  }
+
+  /// Visits one shape per combination of schema alternatives. The visitor can stop on the first match.
+  @discardableResult
+  private func visitShapes(
+    _ pending: [Node], for value: JSONValue, active: [Node] = [], matchConditions: Bool = true,
+    visit: ([Node]) -> Bool
+  ) -> Bool {
+    guard let node = pending.first else { return visit(active) }
+    var next = Array(pending.dropFirst())
+    guard let fields = node.schema.objectValue else {
+      return node.schema == .bool(true) &&
+        visitShapes(next, for: value, active: active, matchConditions: matchConditions, visit: visit)
+    }
+    if let type = fields["type"], !matches(value, declaredType: type, nullable: fields["nullable"] == .bool(true)) {
+      return false
+    }
+    if let ref = fields["$ref"]?.stringValue {
+      guard let (schema, root) = lookup(ref, root: node.root) else { return false }
+      next.append(Node(schema: schema, root: root))
+    }
+    next += (fields["allOf"]?.arrayValue ?? []).map(node.child)
+    var conditions: [JSONValue] = [.bool(true)]
+    if let condition = fields["if"] {
+      let yes = fields["then"] ?? .bool(true)
+      let no = fields["else"] ?? .bool(true)
+      conditions = matchConditions ? [passes(value, condition, node.root, "") ? yes : no] : [yes, no]
+    }
+    let any = fields["anyOf"]?.arrayValue ?? [.bool(true)]
+    let one = fields["oneOf"]?.arrayValue ?? [.bool(true)]
+    for condition in conditions {
+      for a in any {
+        for o in one {
+          let branches = [condition, a, o].filter { $0 != .bool(true) }.map(node.child)
+          if visitShapes(next + branches, for: value, active: active + [node], matchConditions: matchConditions, visit: visit) {
+            return true
+          }
+        }
+      }
+    }
+    return false
+  }
+
+  private struct LineField {
+    var text = false
+    var other = false
+    var nullable = false
+    var eligible: Bool { text && !other }
+  }
+
+  private func lineFields() -> [String: LineField] {
+    var fields: [String: LineField] = [:]
+    visitShapes([rootNode], for: .object([:]), matchConditions: false) { shape in
+      var properties: [String: [Node]] = [:]
+      for node in shape {
+        for (key, property) in node.schema["properties"]?.objectValue ?? [:] {
+          properties[key, default: []].append(node.child(property))
+        }
+      }
+      for (key, nodes) in properties {
+        func hasShape(_ value: JSONValue) -> Bool {
+          visitShapes(nodes, for: value, matchConditions: false) { _ in true }
+        }
+        var field = fields[key, default: LineField()]
+        field.text = field.text || hasShape(.string(""))
+        field.other = field.other || [.number(0), .bool(false), .array([]), .object([:])].contains(where: hasShape)
+        field.nullable = field.nullable || fits(nodes, .null)
+        fields[key] = field
+      }
+      return false
+    }
+    return fields
+  }
+
+  // MARK: JSON answer parsing
+
+  private static let answerFence = try! NSRegularExpression(pattern: #"```[A-Za-z]*[ \t]*\r?\n?([\s\S]*?)(?:```|$)"#)
+
+  func parseAnswer(_ text: String) -> JSONValue? {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    let value: JSONValue
+    if let parsed = Self.readJSON(trimmed) {
+      value = parsed.value
+    } else {
+      guard let fence = Self.answerFence.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
+            let content = Range(fence.range(at: 1), in: trimmed),
+            let parsed = Self.readJSON(String(trimmed[content])) else { return nil }
+      value = parsed.value
+    }
+    if value.arrayValue != nil, let field = singleListField() { return .object([field: value]) }
+    return value
+  }
+
+  static func isJSONWhitespace(_ byte: UInt8) -> Bool {
+    byte == 32 || byte == 9 || byte == 13 || byte == 10
+  }
+
+  /// Foundation accepts trailing commas. Check those while tracking the delimiters eligible for closure.
+  static func readJSON(_ text: String, closingObjects: Bool = false) -> (text: String, value: JSONValue)? {
+    let object = UInt8(ascii: "{")
+    let list = UInt8(ascii: "[")
+    let comma = UInt8(ascii: ",")
+    let quote = UInt8(ascii: "\"")
+    var open: [UInt8] = []
+    var inString = false
+    var escaped = false
+    var last: UInt8?
+    for byte in text.utf8 {
+      if inString {
+        if escaped { escaped = false }
+        else if byte == UInt8(ascii: "\\") { escaped = true }
+        else if byte == quote { inString = false }
+        continue
+      }
+      if isJSONWhitespace(byte) { continue }
+      switch byte {
+      case quote: inString = true
+      case object, list: open.append(byte)
+      case UInt8(ascii: "}"): guard last != comma, open.popLast() == object else { return nil }
+      case UInt8(ascii: "]"): guard last != comma, open.popLast() == list else { return nil }
+      default: break
+      }
+      last = byte
+    }
+    guard !inString else { return nil }
+    let complete: String
+    if closingObjects {
+      guard let last, last == quote || last == UInt8(ascii: "}") || last == UInt8(ascii: "]")
+        || (48...57).contains(last) || text.hasSuffix("true") || text.hasSuffix("false") || text.hasSuffix("null"),
+        !open.isEmpty, !open.contains(list) else { return nil }
+      complete = text + String(repeating: "}", count: open.count)
+    } else {
+      guard open.isEmpty else { return nil }
+      complete = text
+    }
+    guard let value = try? JSONValue(json: complete) else { return nil }
+    return (complete, value)
+  }
+
+  private func singleListField() -> String? {
+    let rootType = keyword("type", in: rootNode)?.value
+    guard rootType == nil || rootType == .string("object"),
+          let (properties, root) = keyword("properties", in: rootNode), let fields = properties.objectValue else { return nil }
+    let lists = fields.keys.filter { key in
+      guard let field = fields[key] else { return false }
+      return keyword("type", in: Node(schema: field, root: root))?.value == .string("array")
+    }
+    guard lists.count == 1, let list = lists.first else { return nil }
+    let required = keyword("required", in: rootNode)?.value.arrayValue ?? []
+    return required.allSatisfy { $0 == .string(list) } && (required.count == 1 || fields.count == 1) ? list : nil
+  }
+
+  private func keyword(_ key: String, in node: Node, seen: Set<Node> = []) -> (value: JSONValue, root: JSONValue)? {
+    if let value = node.schema[key] { return (value, node.root) }
+    guard !seen.contains(node), let ref = node.schema["$ref"]?.stringValue,
+          let (schema, root) = lookup(ref, root: node.root) else { return nil }
+    return keyword(key, in: Node(schema: schema, root: root), seen: seen.union([node]))
+  }
+
   // MARK: Checking
 
   private func check(_ value: JSONValue, against schema: JSONValue, root: JSONValue, path: String, issues: inout [SchemaIssue]) {
@@ -119,8 +442,7 @@ public struct SchemaGuard: Sendable {
 
     if let type = s["type"] {
       let names = type.arrayValue?.compactMap(\.stringValue) ?? [type.stringValue].compactMap { $0 }
-      let nullable = s["nullable"] == .bool(true) && value == .null
-      if !nullable, !names.contains(where: { matches(value, type: $0) }) {
+      if !matches(value, types: names, nullable: s["nullable"] == .bool(true)) {
         issues.append(SchemaIssue(path: path, message: "expected \(names.joined(separator: " or ")), got \(value.typeName)"))
         return
       }
@@ -224,10 +546,7 @@ public struct SchemaGuard: Sendable {
     let datePattern = #/([0-9]{4})-([0-9]{2})-([0-9]{2})/#
     guard let date = text.prefix(10).wholeMatch(of: datePattern),
           let year = Int(date.1), let month = Int(date.2), let day = Int(date.3),
-          (1...12).contains(month) else { return false }
-    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
-    let days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-    guard (1...days[month - 1]).contains(day) else { return false }
+          isCalendarDate(year: year, month: month, day: day) else { return false }
 
     let suffix = text.dropFirst(10)
     if format == "date" { return suffix.isEmpty }
@@ -239,6 +558,13 @@ public struct SchemaGuard: Sendable {
     guard let offsetHour = time.5.flatMap({ Int($0) }),
           let offsetMinute = time.6.flatMap({ Int($0) }) else { return true } // Z
     return offsetMinute <= 59 && offsetHour * 60 + offsetMinute <= 18 * 60
+  }
+
+  static func isCalendarDate(year: Int, month: Int, day: Int) -> Bool {
+    guard (1...12).contains(month) else { return false }
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+    let days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    return (1...days[month - 1]).contains(day)
   }
 
   private func checkArray(_ items: [JSONValue], _ s: [String: JSONValue], _ root: JSONValue, _ path: String, _ issues: inout [SchemaIssue]) {
@@ -282,6 +608,15 @@ public struct SchemaGuard: Sendable {
     case "number": value.numberValue != nil
     default: value.typeName == type
     }
+  }
+
+  private func matches(_ value: JSONValue, types: [String], nullable: Bool) -> Bool {
+    (nullable && value == .null) || types.contains { matches(value, type: $0) }
+  }
+
+  private func matches(_ value: JSONValue, declaredType: JSONValue, nullable: Bool) -> Bool {
+    let types = declaredType.arrayValue?.compactMap(\.stringValue) ?? [declaredType.stringValue].compactMap { $0 }
+    return matches(value, types: types, nullable: nullable)
   }
 
   /// JSON equality where 1 and 1.0 are the same number.

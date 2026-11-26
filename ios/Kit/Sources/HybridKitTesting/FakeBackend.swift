@@ -11,6 +11,8 @@ public final class FakeBackend: ModelBackend, @unchecked Sendable {
     case answer(String, source: AnswerSource, model: String? = nil)
     /// Throw this kind of failure.
     case fail(FailureKind)
+    /// Throw an SDK error unchanged, including its type and NSError metadata.
+    case error(any Error)
     /// Throw a server error the way the Firebase SDK does (an NSError with the HTTP status as its code).
     case http(Int, String = "")
     /// Call each tool once with these arguments (JSON), then answer.
@@ -111,6 +113,8 @@ public final class FakeBackend: ModelBackend, @unchecked Sendable {
       return RawAnswer(text: text, modelVersion: Self.version(source, model, request.route))
     case let .fail(kind):
       throw HybridError(kind, "planted")
+    case let .error(error):
+      throw error
     case let .http(status, message):
       throw NSError(domain: FailureClassifier.backendErrorDomain, code: status, userInfo: [
         NSLocalizedDescriptionKey: message.isEmpty ? "planted HTTP \(status)" : message,

@@ -1,8 +1,9 @@
 import Foundation
 import FoundationModels
+import Synchronization
 
 /// Picks the device or the cloud for each call, steps down the cloud model list, retries once on a failed check,
-/// and writes one ledger entry per call. The SDK's own `HybridModel` does the device to cloud fallback inside a call.
+/// and writes one ledger entry per call. The backend handles fallback within a combined route.
 public final class HybridRouter: Sendable {
   public let backend: any ModelBackend
   public let gate: ModelGate
@@ -73,17 +74,25 @@ public final class HybridRouter: Sendable {
     return !route.startsOnDevice
   }
 
-  func plan(_ feature: FeatureSpec, modelIndex: Int, pin: Pin?) -> Result<Route, HybridError> {
+  func plan(_ feature: FeatureSpec, modelIndex: Int, pin: Pin?,
+            deviceState: ModelGate.State? = nil) -> Result<Route, HybridError> {
     guard feature.allowedModes.contains(feature.mode) else {
       return .failure(HybridError(.modeForbidden, "\(feature.id) may not use \(feature.mode.rawValue)"))
     }
     let online = signal.isOnline
     let cloudOK = online && cloudSwitch.isCloudOn
     let noCloud = HybridError(online ? .cloudOff : .offline)
-    let deviceReady = gate.isReady
+    let readiness = deviceState ?? gate.state
+    let deviceReady = readiness == .ready
     let cloudName = modelIndex < feature.cloudModels.count ? feature.cloudModels[modelIndex] : nil
     let listSpent = HybridError(.rateLimited, "every cloud model in the list is out of quota")
-    let noDevice = HybridError(.deviceMissing)
+    let noDevice: HybridError
+    switch readiness {
+    case .checkFailed(timedOut: true): noDevice = HybridError(.timeout, "the ready check did not answer")
+    case .checkFailed(timedOut: false), .checking:
+      noDevice = HybridError(.deviceCheckFailed, "the on device model could not be checked")
+    default: noDevice = HybridError(.deviceMissing)
+    }
 
     func cloudRoute() -> Result<Route, HybridError> {
       guard cloudOK else { return .failure(noCloud) }
@@ -137,7 +146,9 @@ public final class HybridRouter: Sendable {
     tools: [any Tool] = [],
     checkWithSource: @escaping @Sendable (String, AnswerSource) -> CheckResult
   ) async -> RunOutcome<String> {
-    await execute(feature, prompt: prompt, files: files, tools: tools, check: checkWithSource) { request in
+    await execute(feature, prompt: prompt, files: files, tools: tools, verify: {
+      Verification($0, check: checkWithSource($0, $1))
+    }) { request in
       let raw = try await self.backend.respond(request)
       return (raw.text, raw)
     }
@@ -152,19 +163,56 @@ public final class HybridRouter: Sendable {
     tools: [any Tool] = [],
     check: @escaping @Sendable (T) -> CheckResult = { _ in .pass }
   ) async -> RunOutcome<T> {
-    await execute(feature, prompt: prompt, files: files, tools: tools, check: { value, _ in check(value) }) { request in
+    await execute(feature, prompt: prompt, files: files, tools: tools, verify: {
+      value, _ in Verification(value, check: check(value))
+    }) { request in
       try await self.backend.respond(request, generating: type)
     }
   }
 
-  private func execute<V>(
+  /// Parses a JSON answer, checks the full schema, then runs the feature's content check.
+  /// Repair and the optional string reader apply only when the SDK reports an on device answer.
+  public func runChecked(
+    _ feature: FeatureSpec,
+    prompt: String,
+    schema: SchemaGuard,
+    files: [FilePart] = [],
+    tools: [any Tool] = [],
+    retype: DeviceValueReader? = nil,
+    check: @escaping @Sendable (JSONValue) -> CheckResult = { _ in .pass }
+  ) async -> RunOutcome<JSONValue> {
+    await execute(feature, prompt: prompt, files: files, tools: tools, verify: {
+      verdict, _ in
+      switch verdict {
+      case let .accepted(value, leftOut): return Verification(value, check: check(value), leftOut: leftOut)
+      case .rejected: return verdict
+      }
+    }) { request in
+      try await self.checkedResponse(request, feature: feature, schema: schema, retype: retype)
+    }
+  }
+
+  private enum Verification<Value> {
+    case accepted(Value, leftOut: [LeftOut]? = nil)
+    case rejected(reason: String, rule: String)
+
+    init(_ value: Value, check: CheckResult, leftOut: [LeftOut]? = nil) {
+      if let rejection = check.rejection {
+        self = .rejected(reason: rejection.reason, rule: rejection.rule)
+      } else {
+        self = .accepted(value, leftOut: leftOut)
+      }
+    }
+  }
+
+  private func execute<V, Output>(
     _ feature: FeatureSpec,
     prompt: String,
     files: [FilePart],
     tools: [any Tool],
-    check: (V, AnswerSource) -> CheckResult,
+    verify: (V, AnswerSource) -> Verification<Output>,
     call: @escaping @Sendable (ModelRequest) async throws -> (V, RawAnswer)
-  ) async -> RunOutcome<V> {
+  ) async -> RunOutcome<Output> {
     let started = clock.now()
     let toolsBefore = toolCounter?.value ?? 0
     var attemptPrompt = prompt
@@ -184,13 +232,16 @@ public final class HybridRouter: Sendable {
           milliseconds: ms, at: clock.now()
         ))
         // A retry that cannot run still leaves only the answer that broke a rule, which is never shown.
-        if let rule = lastRule { return .failed(.badOutput, detail: rule) }
+        if error.kind != .guardrail, let rule = lastRule { return .failed(.badOutput, detail: rule) }
         return .failed(error.kind, detail: error.detail)
 
       case let .success((value, raw)):
         let source = AnswerSource.from(modelVersion: raw.modelVersion)
-        let verdict = check(value, source)
-        guard let rejection = verdict.rejection else {
+        let rejection: (reason: String, rule: String)
+        switch verify(value, source) {
+        case let .rejected(reason, rule):
+          rejection = (reason, rule)
+        case let .accepted(checked, leftOut):
           let bytes = source == .inCloud ? attemptPrompt.utf8.count + files.reduce(0) { $0 + $1.data.count } : 0
           await ledger.record(LedgerEntry(
             feature: feature.id, source: source, ok: true, rejectReason: lastReason,
@@ -198,10 +249,10 @@ public final class HybridRouter: Sendable {
             milliseconds: ms, bytesUp: bytes, at: clock.now()
           ))
           return .answer(Answer(
-            value: value, source: source,
+            value: checked, source: source,
             modelName: source == .inCloud ? raw.modelVersion : nil,
             sourceReported: AnswerSource.isReported(modelVersion: raw.modelVersion),
-            milliseconds: ms, toolCalls: (toolCounter?.value ?? 0) - toolsBefore, retried: retried
+            milliseconds: ms, toolCalls: (toolCounter?.value ?? 0) - toolsBefore, retried: retried, leftOut: leftOut
           ))
         }
         let (reason, rule) = rejection
@@ -230,6 +281,82 @@ public final class HybridRouter: Sendable {
     }
   }
 
+  private struct DeviceTail {
+    var checkedHead: String?
+    var accepted: (RawAnswer, Verification<JSONValue>)?
+  }
+
+  private func checkedResponse(_ request: ModelRequest, feature: FeatureSpec, schema: SchemaGuard,
+                               retype: DeviceValueReader?) async throws -> (Verification<JSONValue>, RawAnswer) {
+    let tail = Mutex(DeviceTail())
+    let raw: RawAnswer
+    if request.route.startsOnDevice {
+      raw = try await backend.respond(request, acceptingDeviceSnapshot: { snapshot in
+        guard let head = Self.stalledDeviceJSON(snapshot) else { return nil }
+        return tail.withLock { tail in
+          if tail.checkedHead == head { return tail.accepted?.0 }
+          tail.checkedHead = head
+          tail.accepted = Self.closeDeviceJSON(head, as: snapshot, feature: feature, schema: schema, retype: retype)
+          return tail.accepted?.0
+        }
+      })
+      if let accepted = tail.withLock({ $0.accepted }), accepted.0 == raw { return (accepted.1, raw) }
+    } else {
+      raw = try await backend.respond(request)
+    }
+    let salvage = feature.deviceSalvage && AnswerSource.from(modelVersion: raw.modelVersion) == .onDevice
+    if let value = schema.parseAnswer(raw.text) {
+      return (Self.verifyJSON(value, schema: schema, salvage: salvage, retype: retype), raw)
+    }
+    if let head = Self.stalledDeviceJSON(raw),
+       let accepted = Self.closeDeviceJSON(head, as: raw, feature: feature, schema: schema, retype: retype) {
+      return (accepted.1, accepted.0)
+    }
+    if salvage, let labels = feature.deviceLineLabels,
+       let repaired = schema.salvageDeviceLines(raw.text, labels: labels, retype: retype) {
+      return (Self.verifyRepair(repaired), raw)
+    }
+    return (.rejected(reason: "not_json", rule: "answer with JSON only"), raw)
+  }
+
+  private static func verifyJSON(_ value: JSONValue, schema: SchemaGuard, salvage: Bool,
+                                 retype: DeviceValueReader?) -> Verification<JSONValue> {
+    if salvage { return verifyRepair(schema.salvageDeviceAnswer(value, retype: retype)) }
+    if let issue = schema.validate(value).first { return schemaRejection(issue) }
+    return .accepted(value)
+  }
+
+  private static func verifyRepair(_ repair: Result<(value: JSONValue, leftOut: [LeftOut]), DeviceRepairFailure>)
+    -> Verification<JSONValue> {
+    switch repair {
+    case let .success(accepted): return .accepted(accepted.value, leftOut: accepted.leftOut)
+    case let .failure(error): return schemaRejection(error.issues.first)
+    }
+  }
+
+  private static func schemaRejection(_ issue: SchemaIssue?) -> Verification<JSONValue> {
+    let rule = issue.map { ($0.path.isEmpty ? "the answer" : $0.path) + " " + $0.message }
+    return .rejected(reason: "schema", rule: rule ?? "answer in the required shape")
+  }
+
+  private static let deviceJSONBlankLimit = 200
+
+  private static func stalledDeviceJSON(_ answer: RawAnswer) -> String? {
+    guard AnswerSource.from(modelVersion: answer.modelVersion) == .onDevice else { return nil }
+    let bytes = answer.text.utf8
+    guard let last = bytes.lastIndex(where: { !SchemaGuard.isJSONWhitespace($0) }),
+          bytes.distance(from: bytes.index(after: last), to: bytes.endIndex) >= deviceJSONBlankLimit else { return nil }
+    return String(decoding: bytes[...last], as: UTF8.self)
+  }
+
+  private static func closeDeviceJSON(_ head: String, as raw: RawAnswer, feature: FeatureSpec, schema: SchemaGuard,
+                                       retype: DeviceValueReader?) -> (RawAnswer, Verification<JSONValue>)? {
+    guard let (closed, value) = SchemaGuard.readJSON(head, closingObjects: true) else { return nil }
+    let verdict = verifyJSON(value, schema: schema, salvage: feature.deviceSalvage, retype: retype)
+    guard case .accepted = verdict else { return nil }
+    return (RawAnswer(text: closed, modelVersion: raw.modelVersion), verdict)
+  }
+
   /// One attempt, with the model list step down, the 503 waits and the one credential refresh inside it.
   private func attempt<V>(
     _ feature: FeatureSpec,
@@ -245,17 +372,16 @@ public final class HybridRouter: Sendable {
     var busyTries = 0
     // One limit over the whole on device read: the ready check (at most its own 5 s), the session and the answer.
     var deviceDeadline: ContinuousClock.Instant?
+    var readiness: ModelGate.State?
     if feature.mode != .onlyInCloud, startPin != .cloud {
       deviceDeadline = .now + feature.deviceTimeout
-      await gate.check(within: feature.deviceTimeout)
-      if gate.lastCheckTimedOut, feature.mode == .onlyOnDevice || startPin == .device {
-        return .failure(HybridError(.timeout, "the ready check did not answer"))
-      }
+      readiness = await gate.check(within: feature.deviceTimeout)
     }
+    let deviceReady = (readiness ?? gate.state) == .ready
 
     while true {
       var route: Route
-      switch plan(feature, modelIndex: index, pin: pin) {
+      switch plan(feature, modelIndex: index, pin: pin, deviceState: readiness) {
       case let .success(r): route = r
       case let .failure(e): return .failure(e)
       }
@@ -273,10 +399,12 @@ public final class HybridRouter: Sendable {
       do {
         return .success(try await Self.withTimeout(limit) { try await call(request) })
       } catch {
+        let failure = FailureClassifier.routingError(error)
+        if failure.kind == .guardrail { return .failure(failure) }
         var kind = FailureClassifier.tooBigForQuota(
-          FailureClassifier.classify(error), limit: FailureClassifier.inputTokenLimit(error),
+          failure.kind, limit: FailureClassifier.inputTokenLimit(error),
           bytes: route.cloudModel != nil ? request.bytesUp : 0)
-        let detail = String(describing: error)
+        let detail = failure.detail
 
         if kind == .serverBusy {
           if busyTries < Self.serverBusyWaits.count {
@@ -295,7 +423,7 @@ public final class HybridRouter: Sendable {
             if let from = route.cloudModel { await onStepDown?(feature.id, from, feature.cloudModels[index]) }
             continue
           }
-          if feature.mode == .preferInCloud, feature.deviceAfterCloud, pin != .cloud, gate.isReady {
+          if feature.mode == .preferInCloud, feature.deviceAfterCloud, pin != .cloud, deviceReady {
             pin = .device
             continue
           }
@@ -336,7 +464,7 @@ public final class HybridRouter: Sendable {
           return .failure(HybridError(kind, detail))
 
         case .offline where feature.mode == .preferInCloud && pin != .cloud && route.cloudModel != nil:
-          if gate.isReady && feature.deviceAfterCloud {
+          if deviceReady && feature.deviceAfterCloud {
             pin = .device
             continue
           }

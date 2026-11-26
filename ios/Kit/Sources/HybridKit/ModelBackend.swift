@@ -7,7 +7,7 @@ public enum Route: Sendable, Equatable {
   case device
   /// One cloud model only.
   case cloud(String)
-  /// The SDK's hybrid model: the device first, then this cloud model.
+  /// The device first, with this cloud model available as a fallback.
   case deviceThenCloud(String)
 
   public var startsOnDevice: Bool {
@@ -31,6 +31,8 @@ public enum DeviceAvailability: Sendable, Equatable {
   case deviceNotEligible
   case appleIntelligenceNotEnabled
   case modelNotReady
+  /// The readiness check could not determine the model's status.
+  case checkFailed
   case unknown(String)
 }
 
@@ -92,6 +94,11 @@ public struct RawAnswer: Sendable, Equatable {
 /// The one seam between the kit and Firebase. The app uses `FirebaseBackend`; tests use `FakeBackend`.
 public extension ModelBackend {
   var knownAvailability: DeviceAvailability? { nil }
+
+  func respond(_ request: ModelRequest, acceptingDeviceSnapshot: @escaping @Sendable (RawAnswer) -> RawAnswer?) async throws
+    -> RawAnswer {
+    try await respond(request)
+  }
 }
 
 public protocol ModelBackend: Sendable {
@@ -100,6 +107,10 @@ public protocol ModelBackend: Sendable {
   /// A state known without waiting, shown before the first check finishes. Nil when only a check can tell.
   var knownAvailability: DeviceAvailability? { get }
   func respond(_ request: ModelRequest) async throws -> RawAnswer
+  /// Offers cumulative text snapshots for early acceptance on a device route. Return the accepted snapshot and
+  /// end the stream when the callback returns one. Backends without streaming can return their completed answer.
+  func respond(_ request: ModelRequest, acceptingDeviceSnapshot: @escaping @Sendable (RawAnswer) -> RawAnswer?) async throws
+    -> RawAnswer
   func respond<T: Generable>(_ request: ModelRequest, generating type: T.Type) async throws -> (T, RawAnswer)
   /// Refreshes the App Check token and the sign in. Called once after a 401 or 403.
   func refreshCredentials() async
