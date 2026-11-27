@@ -99,6 +99,7 @@ interface RawLine {
 const explicitCredit = new RegExp(repairs.explicitCredit, 'iu');
 const negatedCredit = new RegExp(repairs.negatedCredit, 'iu');
 const creditClauseBreak = new RegExp(repairs.creditClauseBreak, 'iu');
+const labourFollowUp = /^[0-9]{1,4}\s*min(?:ute)?s?\s+(?:of\s+)?labou?r\s+for\s+(?:that|this|it)$/iu;
 const creditLabel = new RegExp(repairs.creditLabel, 'iu');
 const creditCancellation = new RegExp(repairs.creditCancellation, 'iu');
 const creditMoney = new RegExp(repairs.creditMoney, 'iu');
@@ -410,10 +411,15 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
     let labourSource = item.source;
     let stated = statedMinutes(labourSource, qtyMilli);
     if (item.unit === 'hour' && stated.kind === 'none') {
-      const quotes = parts.filter((part) => quotePasses(part, item.source));
-      if (quotes.length === 1) {
-        labourSource = quotes[0]!;
+      const quoteIndex = parts.findIndex((part) => quotePasses(part, item.source));
+      if (quoteIndex >= 0 && !parts.slice(quoteIndex + 1).some((part) => quotePasses(part, item.source))) {
+        labourSource = parts[quoteIndex]!;
         stated = statedMinutes(labourSource, qtyMilli);
+        const next = parts[quoteIndex + 1];
+        if (stated.kind === 'none' && next && quotePasses(item.source, labourSource) && labourFollowUp.test(next)) {
+          labourSource = next;
+          stated = statedMinutes(labourSource, qtyMilli);
+        }
       }
     }
     if (item.unit === 'hour' && stated.kind === 'stated' && roundHalfAway(mul(qtyMilli, 60), 1000) !== stated.minutes) {
@@ -552,6 +558,8 @@ const clauseUnitBreak = /[;!?]|\.(?!\d)|\b(?:but|whereas)\b/iu;
 const clauseException = new RegExp(repairs.clauseException, 'iu');
 const clauseOptional = new RegExp(repairs.clauseOptional, 'iu');
 const clauseDiscussion = new RegExp(repairs.clauseDiscussion, 'iu');
+const clauseWords = /[\p{L}\p{M}\p{N}]+(?:['\u2019-][\p{L}\p{M}\p{N}]+)*/gu;
+const bareClauseStatus = /^(?:(?:status|approval)\s*:\s*|(?:the )?(?:change(?: order)?|variation|request|order|work) (?:(?:is|was|has been) )?)?(?:not |already |now |still )?(?:approved|accepted|rejected|declined|pending|signed|unsigned|cancelled|canceled|completed|done|in progress|on hold|awaiting approval|no decision)$/iu;
 
 /** Keep the source's actual spacing and take the first copy if it occurs more than once. */
 function clauseQuote(clause: string, quote: string): RegExpExecArray | null {
@@ -604,6 +612,10 @@ export function checkClauseCards(raw: string, clause: string): { failed: boolean
       continue;
     }
     const key = normQuote(quote).replace(/[.,;:!?]+$/u, '');
+    if ((key.match(clauseWords)?.length ?? 0) < 2 || bareClauseStatus.test(key)) {
+      dropped++;
+      continue;
+    }
     const days = noticeDays(quote, beforeQuote);
     const proposed: ClauseCardOut[] = [];
     if (c.kind === 'notice_within_days') {

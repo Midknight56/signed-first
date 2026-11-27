@@ -3356,5 +3356,1301 @@
       "android": null
     },
     "verdict": "refused"
+  },
+  {
+    "id": "s3-client_line-ramble",
+    "read": "client_line",
+    "input": "Hi, sorry, the note got wet and I’m typing this again. It’s for Lurvi Tessin at 28 Fablefen Rise; the bell sticks, so give it a moment. I’ll send my contact details later.",
+    "raw": [
+      "name: Lurvi Tessin\nsiteAddress: 28 Fablefen Rise\nphone:\nemail:"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "Lurvi Tessin",
+          "siteAddress": "28 Fablefen Rise",
+          "phone": "",
+          "email": ""
+        },
+        "leftOut": [],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-client_line-two-items",
+    "read": "client_line",
+    "input": "Client: Jessa Vellun + email: jessa@vellunpost.invalid",
+    "raw": [
+      "name: Jessa Vellun\nsiteAddress:\nphone:\nemail: jessa@vellunpost.invalid"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "Jessa Vellun",
+          "siteAddress": "",
+          "phone": "",
+          "email": "jessa@vellunpost.invalid"
+        },
+        "leftOut": [],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-client_line-capitals",
+    "read": "client_line",
+    "input": "NAME ORBEL TAVEN; CELL 555-0181",
+    "raw": [
+      "name: ORBEL TAVEN\nsiteAddress:\nphone: 555-0181\nemail:"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "ORBEL TAVEN",
+          "siteAddress": "",
+          "phone": "555-0181",
+          "email": ""
+        },
+        "leftOut": [],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-client_line-emoji",
+    "read": "client_line",
+    "input": "👤 Vexa Dolmere 📍 53 Moonreed Close",
+    "raw": [
+      "name: Vexa Dolmere\nsiteAddress: 53 Moonreed Close\nphone:\nemail:"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "Vexa Dolmere",
+          "siteAddress": "53 Moonreed Close",
+          "phone": "",
+          "email": ""
+        },
+        "leftOut": [],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-client_line-mixed-language",
+    "read": "client_line",
+    "input": "Para la visita, the client is Selvi Quenlock; correo: selvi@quenlockpost.invalid",
+    "raw": [
+      "name: Selvi Quenlock\nsiteAddress:\nphone:\nemail: selvi@quenlockpost.invalid"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "Selvi Quenlock",
+          "siteAddress": "",
+          "phone": "",
+          "email": "selvi@quenlockpost.invalid"
+        },
+        "leftOut": [],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-client_line-number-typos",
+    "read": "client_line",
+    "input": "Tarven Olsik; house no. twentee thre on Cinderbloom Lane; call later",
+    "raw": [
+      "name: Tarven Olsik\nsiteAddress: house no. twentee thre on Cinderbloom Lane\nphone: call later\nemail:"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "Tarven Olsik",
+          "siteAddress": "",
+          "phone": "",
+          "email": ""
+        },
+        "leftOut": [
+          "siteAddress",
+          "phone"
+        ],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-client_line-repeated-field",
+    "read": "client_line",
+    "input": "Novi Dreskel | phone: 555-0183 (invalid) | phone: 555-0184",
+    "raw": [
+      "name: Novi Dreskel\nsiteAddress:\nphone: 555-0183 (invalid)\nemail:\nphone: 555-0184"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "Novi Dreskel",
+          "siteAddress": "",
+          "phone": "",
+          "email": ""
+        },
+        "leftOut": [
+          "phone"
+        ],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "wrong",
+    "known_wrong": "Leaves the valid second phone number blank."
+  },
+  {
+    "id": "s3-client_line-one-word",
+    "read": "client_line",
+    "input": "Velmori",
+    "raw": [
+      "name: Velmori\nsiteAddress: \nphone: \nemail:"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "Velmori",
+          "siteAddress": "",
+          "phone": "",
+          "email": ""
+        },
+        "leftOut": [],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-client_line-paste",
+    "read": "client_line",
+    "input": "Contact card →\nNAME\tPevri Marnok\nEMAIL\tpevri@marnokpost.invalid\nSITE\t—\nCELL\t—",
+    "raw": [
+      "name: Pevri Marnok\nsiteAddress: —\nphone: —\nemail: pevri@marnokpost.invalid"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "Pevri Marnok",
+          "siteAddress": "",
+          "phone": "",
+          "email": "pevri@marnokpost.invalid"
+        },
+        "leftOut": [
+          "siteAddress",
+          "phone"
+        ],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-client_line-shorthand",
+    "read": "client_line",
+    "input": "Rinna Kelvor <rinna@kelvorpost.invalid> (no texts please)",
+    "raw": [
+      "name: Rinna Kelvor\nsiteAddress:\nphone:\nemail: rinna@kelvorpost.invalid"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "Rinna Kelvor",
+          "siteAddress": "",
+          "phone": "",
+          "email": "rinna@kelvorpost.invalid"
+        },
+        "leftOut": [],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-scope_draft-ramble",
+    "read": "scope_draft",
+    "input": "When you go back, could you shim the mudroom bench? It rocks when I sit at the far end, and I keep sliding a bit of cardboard under it, which helps for a while. I only want the bench shimmed. I’m still thinking about the cubbies and will ask later.",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"shim the mudroom bench\",\n      \"source\": \"When you go back, could you shim the mudroom bench? It rocks when I sit at the far end, and I keep sliding a bit of cardboard under it, which helps for a while. I only want the bench shimmed.\",\n      \"trade\": \"carpentry\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "applied",
+        "lines": [
+          {
+            "id": "l1",
+            "work": "shim the mudroom bench",
+            "source": "When you go back, could you shim the mudroom bench? It rocks when I sit at the far end, and I keep sliding a bit of cardboard under it, which helps for a while. I only want the bench shimmed.",
+            "trade": "carpentry",
+            "qtyMilli": 1000,
+            "unit": "each",
+            "credit": false,
+            "bundledUnitCents": 0,
+            "materials": [],
+            "needs": [
+              "hours"
+            ],
+            "calc": {
+              "labourCents": 0,
+              "materialsCents": 0,
+              "markupCents": 0,
+              "lineCents": 0
+            }
+          }
+        ],
+        "daysAdded": 0,
+        "droppedLines": [],
+        "leftOut": []
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-scope_draft-two-items",
+    "read": "scope_draft",
+    "input": "Reset 4 pavers + hang 1 pegboard",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Reset pavers\",\n      \"source\": \"Reset 4 pavers\",\n      \"trade\": \"flooring\",\n      \"qty\": 4,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    },\n    {\n      \"work\": \"Hang pegboard\",\n      \"source\": \"hang 1 pegboard\",\n      \"trade\": \"carpentry\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "applied",
+        "lines": [
+          {
+            "id": "l1",
+            "work": "Reset pavers",
+            "source": "Reset 4 pavers",
+            "trade": "flooring",
+            "qtyMilli": 4000,
+            "unit": "each",
+            "credit": false,
+            "bundledUnitCents": 0,
+            "materials": [],
+            "needs": [
+              "hours"
+            ],
+            "calc": {
+              "labourCents": 0,
+              "materialsCents": 0,
+              "markupCents": 0,
+              "lineCents": 0
+            }
+          },
+          {
+            "id": "l2",
+            "work": "Hang pegboard",
+            "source": "hang 1 pegboard",
+            "trade": "carpentry",
+            "qtyMilli": 1000,
+            "unit": "each",
+            "credit": false,
+            "bundledUnitCents": 0,
+            "materials": [],
+            "needs": [
+              "hours"
+            ],
+            "calc": {
+              "labourCents": 0,
+              "materialsCents": 0,
+              "markupCents": 0,
+              "lineCents": 0
+            }
+          }
+        ],
+        "daysAdded": 0,
+        "droppedLines": [],
+        "leftOut": []
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-scope_draft-capitals",
+    "read": "scope_draft",
+    "input": "REBED ONE SOAP DISH. ADD 3 DAYS.",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"REBED ONE SOAP DISH\",\n      \"source\": \"REBED ONE SOAP DISH.\",\n      \"trade\": \"carpentry\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    },\n    {\n      \"work\": \"ADD 3 DAYS\",\n      \"source\": \"ADD 3 DAYS.\",\n      \"trade\": \"labour\",\n      \"qty\": 3,\n      \"unit\": \"days\",\n      \"credit\": false\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "applied",
+        "lines": [
+          {
+            "id": "l1",
+            "work": "REBED ONE SOAP DISH",
+            "source": "REBED ONE SOAP DISH.",
+            "trade": "carpentry",
+            "qtyMilli": 1000,
+            "unit": "each",
+            "credit": false,
+            "bundledUnitCents": 0,
+            "materials": [],
+            "needs": [
+              "hours"
+            ],
+            "calc": {
+              "labourCents": 0,
+              "materialsCents": 0,
+              "markupCents": 0,
+              "lineCents": 0
+            }
+          }
+        ],
+        "daysAdded": 3,
+        "droppedLines": [],
+        "leftOut": [
+          {
+            "work": "ADD 3 DAYS",
+            "why": "time"
+          }
+        ]
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-scope_draft-emoji",
+    "read": "scope_draft",
+    "input": "🪛 Tighten the stair gate latch 🐾",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Tighten the stair gate latch\",\n      \"source\": \"🪛 Tighten the stair gate latch 🐾\",\n      \"trade\": \"carpentry\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "applied",
+        "lines": [
+          {
+            "id": "l1",
+            "work": "Tighten the stair gate latch",
+            "source": "🪛 Tighten the stair gate latch 🐾",
+            "trade": "carpentry",
+            "qtyMilli": 1000,
+            "unit": "each",
+            "credit": false,
+            "bundledUnitCents": 0,
+            "materials": [],
+            "needs": [
+              "hours"
+            ],
+            "calc": {
+              "labourCents": 0,
+              "materialsCents": 0,
+              "markupCents": 0,
+              "lineCents": 0
+            }
+          }
+        ],
+        "daysAdded": 0,
+        "droppedLines": [],
+        "leftOut": []
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-scope_draft-mixed-language",
+    "read": "scope_draft",
+    "input": "Ajusta la persiana, please — adjust the blind; same blind, just one job.",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Ajusta la persiana\",\n      \"source\": \"Ajusta la persiana, please — adjust the blind; same blind, just one job.\",\n      \"trade\": \"exterior\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "applied",
+        "lines": [
+          {
+            "id": "l1",
+            "work": "Ajusta la persiana",
+            "source": "Ajusta la persiana, please — adjust the blind; same blind, just one job.",
+            "trade": "exterior",
+            "qtyMilli": 1000,
+            "unit": "each",
+            "credit": false,
+            "bundledUnitCents": 0,
+            "materials": [],
+            "needs": [
+              "hours"
+            ],
+            "calc": {
+              "labourCents": 0,
+              "materialsCents": 0,
+              "markupCents": 0,
+              "lineCents": 0
+            }
+          }
+        ],
+        "daysAdded": 0,
+        "droppedLines": [],
+        "leftOut": []
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-scope_draft-number-typos",
+    "read": "scope_draft",
+    "input": "Secure the cooker hood. Extra time: sevn extra days.",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Secure the cooker hood\",\n      \"source\": \"Secure the cooker hood.\",\n      \"trade\": \"electrical\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    },\n    {\n      \"work\": \"Extra time\",\n      \"source\": \"Extra time: sevn extra days.\",\n      \"trade\": \"labour\",\n      \"qty\": 7,\n      \"unit\": \"days\",\n      \"credit\": false\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "failed",
+        "lines": [],
+        "daysAdded": 0,
+        "droppedLines": [],
+        "leftOut": []
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "s3-scope_draft-repeated-field",
+    "read": "scope_draft",
+    "input": "Task: tighten the cellar latch. Added days: 4. Added days: 6. I can’t tell which allowance we agreed.",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"tighten the cellar latch\",\n      \"source\": \"Task: tighten the cellar latch.\",\n      \"trade\": \"carpentry\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    },\n    {\n      \"work\": \"Added days: 4\",\n      \"source\": \"Added days: 4.\",\n      \"trade\": \"labour\",\n      \"qty\": 4,\n      \"unit\": \"days\",\n      \"credit\": false\n    },\n    {\n      \"work\": \"Added days: 6\",\n      \"source\": \"Added days: 6.\",\n      \"trade\": \"labour\",\n      \"qty\": 6,\n      \"unit\": \"days\",\n      \"credit\": false\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "applied",
+        "lines": [
+          {
+            "id": "l1",
+            "work": "tighten the cellar latch",
+            "source": "Task: tighten the cellar latch.",
+            "trade": "carpentry",
+            "qtyMilli": 1000,
+            "unit": "each",
+            "credit": false,
+            "bundledUnitCents": 0,
+            "materials": [],
+            "needs": [
+              "hours"
+            ],
+            "calc": {
+              "labourCents": 0,
+              "materialsCents": 0,
+              "markupCents": 0,
+              "lineCents": 0
+            }
+          }
+        ],
+        "daysAdded": 0,
+        "droppedLines": [],
+        "leftOut": [
+          {
+            "work": "Added days: 4",
+            "why": "time"
+          },
+          {
+            "work": "Added days: 6",
+            "why": "time"
+          }
+        ]
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-scope_draft-one-word",
+    "read": "scope_draft",
+    "input": "Tomorrow",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Tomorrow\",\n      \"source\": \"Tomorrow\",\n      \"trade\": \"n/a\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "failed",
+        "lines": [],
+        "daysAdded": 0,
+        "droppedLines": [],
+        "leftOut": []
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "s3-scope_draft-paste",
+    "read": "scope_draft",
+    "input": "From my checklist:\n[x] Strap loose downpipe\n[ ] Repaint downpipe — idea only, leave out",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Strap loose downpipe\",\n      \"source\": \"Strap loose downpipe\",\n      \"trade\": \"exterior\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "applied",
+        "lines": [
+          {
+            "id": "l1",
+            "work": "Strap loose downpipe",
+            "source": "Strap loose downpipe",
+            "trade": "exterior",
+            "qtyMilli": 1000,
+            "unit": "each",
+            "credit": false,
+            "bundledUnitCents": 0,
+            "materials": [],
+            "needs": [
+              "hours"
+            ],
+            "calc": {
+              "labourCents": 0,
+              "materialsCents": 0,
+              "markupCents": 0,
+              "lineCents": 0
+            }
+          }
+        ],
+        "daysAdded": 0,
+        "droppedLines": [],
+        "leftOut": []
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-scope_draft-shorthand",
+    "read": "scope_draft",
+    "input": "Can u oil the pivot? 20 min labour for that.",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"oil the pivot\",\n      \"source\": \"Can u oil the pivot?\",\n      \"trade\": \"carpentry\",\n      \"qty\": 1,\n      \"unit\": \"hour\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "applied",
+        "lines": [
+          {
+            "id": "l1",
+            "work": "oil the pivot",
+            "source": "Can u oil the pivot?",
+            "trade": "carpentry",
+            "qtyMilli": 0,
+            "unit": "hour",
+            "credit": false,
+            "bundledUnitCents": 0,
+            "materials": [],
+            "needs": [
+              "qty"
+            ],
+            "calc": {
+              "labourCents": 3333,
+              "materialsCents": 0,
+              "markupCents": 0,
+              "lineCents": 3333
+            },
+            "minutes": 20,
+            "minutesFrom": "stated"
+          }
+        ],
+        "daysAdded": 0,
+        "droppedLines": [],
+        "leftOut": []
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-clause_cards-ramble",
+    "read": "clause_cards",
+    "input": "We talked about using a binder at the start and then left that choice to the office. The only rule in this section is that the change order must state the revised completion date. What colour the form is and where the old copies went are background details.",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"time_stated\",\n      \"quote\": \"the change order must state the revised completion date\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [
+          {
+            "kind": "time_stated",
+            "quote": "the change order must state the revised completion date"
+          }
+        ],
+        "dropped": 0
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-clause_cards-two-items",
+    "read": "clause_cards",
+    "input": "Put every variation in writing | obtain approval before starting the varied work.",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"written_order\",\n      \"quote\": \"Put every variation in writing\"\n    },\n    {\n      \"kind\": \"signed_before_work\",\n      \"quote\": \"obtain approval before starting the varied work\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [
+          {
+            "kind": "written_order",
+            "quote": "Put every variation in writing"
+          }
+        ],
+        "dropped": 1
+      }
+    },
+    "verdict": "wrong",
+    "known_wrong": "Omits the approval-before-work requirement."
+  },
+  {
+    "id": "s3-clause_cards-capitals",
+    "read": "clause_cards",
+    "input": "EVERY CHANGE ORDER MUST STATE THE PRICE INCREASE OR CREDIT.",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"price_stated\",\n      \"quote\": \"EVERY CHANGE ORDER MUST STATE THE PRICE INCREASE OR CREDIT.\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [
+          {
+            "kind": "price_stated",
+            "quote": "EVERY CHANGE ORDER MUST STATE THE PRICE INCREASE OR CREDIT."
+          }
+        ],
+        "dropped": 0
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-clause_cards-emoji",
+    "read": "clause_cards",
+    "input": "📬 You must give notice within 12 days of receiving the change request. 🔔",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"notice_within_days\",\n      \"quote\": \"You must give notice within 12 days of receiving the change request.\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [
+          {
+            "kind": "notice_within_days",
+            "quote": "You must give notice within 12 days of receiving the change request.",
+            "days": 12
+          }
+        ],
+        "dropped": 0
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-clause_cards-mixed-language",
+    "read": "clause_cards",
+    "input": "Le chantier has a strict rule: le changement doit être par écrit (the change must be in writing). La signature is optional.",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"written_order\",\n      \"quote\": \"le changement doit être par écrit\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [
+          {
+            "kind": "written_order",
+            "quote": "le changement doit être par écrit"
+          }
+        ],
+        "dropped": 0
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-clause_cards-number-typos",
+    "read": "clause_cards",
+    "input": "Notice must be given within twelvve days of receipt.",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"notice_within_days\",\n      \"quote\": \"Notice must be given within twelvve days of receipt.\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [],
+        "dropped": 1
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "s3-clause_cards-repeated-field",
+    "read": "clause_cards",
+    "input": "Notice period: 8 days (example only). You must give notice within 13 days of delivery.",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"notice_within_days\",\n      \"quote\": \"You must give notice within 13 days of delivery.\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [
+          {
+            "kind": "notice_within_days",
+            "quote": "You must give notice within 13 days of delivery.",
+            "days": 13
+          }
+        ],
+        "dropped": 0
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-clause_cards-one-word",
+    "read": "clause_cards",
+    "input": "Approved",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"written_order\",\n      \"quote\": \"Approved\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [],
+        "dropped": 1
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "s3-clause_cards-paste",
+    "read": "clause_cards",
+    "input": "Copied from the footer >>> CHANGE ORDERS MUST BE FILED WITH THE SITE OFFICE. <<<",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"written_order\",\n      \"quote\": \"CHANGE ORDERS MUST BE FILED WITH THE SITE OFFICE.\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [
+          {
+            "kind": "other",
+            "quote": "CHANGE ORDERS MUST BE FILED WITH THE SITE OFFICE."
+          }
+        ],
+        "dropped": 0
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-clause_cards-shorthand",
+    "read": "clause_cards",
+    "input": "Q: Does it need the cost? A: The change order must show the cost impact.",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"price_stated\",\n      \"quote\": \"The change order must show the cost impact.\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [
+          {
+            "kind": "price_stated",
+            "quote": "The change order must show the cost impact."
+          }
+        ],
+        "dropped": 0
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-client_summary-ramble",
+    "read": "client_summary",
+    "input": "Could you put this nicely? We went back and forth because the top corner kept snagging my sleeve, and I thought the whole cabinet might have to go. The work list is just smooth the sharp cabinet edge. The rest is the story behind it.",
+    "orders": [
+      {
+        "works": [
+          "Smooth the sharp cabinet edge (the corner kept snagging my sleeve every single time I reached for the cupboard)"
+        ]
+      }
+    ],
+    "raw": [
+      "We will smooth the sharp edge."
+    ],
+    "shown": {
+      "web": {
+        "intro": "We will smooth the sharp edge.",
+        "introSource": "ON_DEVICE",
+        "text": "We will smooth the sharp edge. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "wrong",
+    "known_wrong": "Leaves out that the edge is on the cabinet."
+  },
+  {
+    "id": "s3-client_summary-two-items",
+    "read": "client_summary",
+    "input": "Free the seized pulley + wipe the lift track",
+    "orders": [
+      {
+        "works": [
+          "Free the seized pulley",
+          "Wipe the lift track"
+        ]
+      }
+    ],
+    "raw": [
+      "We will free the seized pulley wipe the lift track."
+    ],
+    "shown": {
+      "web": {
+        "intro": "We will free the seized pulley and wipe the lift track.",
+        "introSource": "ON_DEVICE",
+        "text": "We will free the seized pulley and wipe the lift track. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-client_summary-capitals",
+    "read": "client_summary",
+    "input": "FLUSH THE FLOOR DRAIN",
+    "orders": [
+      {
+        "works": [
+          "FLUSH THE FLOOR DRAIN"
+        ]
+      }
+    ],
+    "raw": [
+      "We will flush the floor drain."
+    ],
+    "shown": {
+      "web": {
+        "intro": "We will flush the floor drain.",
+        "introSource": "ON_DEVICE",
+        "text": "We will flush the floor drain. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-client_summary-emoji",
+    "read": "client_summary",
+    "input": "🧽 Wash the splash panel 🫧",
+    "orders": [
+      {
+        "works": [
+          "🧽 Wash the splash panel 🫧"
+        ]
+      }
+    ],
+    "raw": [
+      "We will wash the splash panel."
+    ],
+    "shown": {
+      "web": {
+        "intro": "We will wash the splash panel.",
+        "introSource": "ON_DEVICE",
+        "text": "We will wash the splash panel. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-client_summary-mixed-language",
+    "read": "client_summary",
+    "input": "Passage du soir: oil the casement stay, merci",
+    "orders": [
+      {
+        "works": [
+          "Passage du soir: oil the casement stay, merci"
+        ]
+      }
+    ],
+    "raw": [
+      "We will oil the casement stay, merci."
+    ],
+    "shown": {
+      "web": {
+        "intro": "We will oil the casement stay, merci.",
+        "introSource": "ON_DEVICE",
+        "text": "We will oil the casement stay, merci. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "wrong",
+    "known_wrong": "Includes the thank-you in the work sentence."
+  },
+  {
+    "id": "s3-client_summary-number-typos",
+    "read": "client_summary",
+    "input": "Sand the stool for fivve minutes",
+    "orders": [
+      {
+        "works": [
+          "Sand the stool for fivve minutes"
+        ]
+      }
+    ],
+    "raw": [
+      "We will sand the stool for fivve minutes."
+    ],
+    "shown": {
+      "web": {
+        "intro": "We will sand the stool for fivve minutes.",
+        "introSource": "ON_DEVICE",
+        "text": "We will sand the stool for fivve minutes. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "wrong",
+    "known_wrong": "Includes the misspelled duration in the work sentence."
+  },
+  {
+    "id": "s3-client_summary-repeated-field",
+    "read": "client_summary",
+    "input": "Finish: gloss. Finish: satin. Neither picked. Brush the toe board.",
+    "orders": [
+      {
+        "works": [
+          "Brush the toe board (finish: gloss or satin, still undecided)"
+        ]
+      }
+    ],
+    "raw": [
+      "We will brush the toe board."
+    ],
+    "shown": {
+      "web": {
+        "intro": "We will brush the toe board.",
+        "introSource": "ON_DEVICE",
+        "text": "We will brush the toe board. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-client_summary-one-word",
+    "read": "client_summary",
+    "input": "TBD",
+    "orders": [
+      {
+        "works": [
+          "TBD"
+        ]
+      }
+    ],
+    "raw": [
+      "We will TBD."
+    ],
+    "shown": {
+      "web": {
+        "intro": "The work below is the agreed change.",
+        "introSource": "APP",
+        "text": "The work below is the agreed change. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "s3-client_summary-paste",
+    "read": "client_summary",
+    "input": "Copied list:\n> Clean the louvre\n> Align the sash catch",
+    "orders": [
+      {
+        "works": [
+          "> Clean the louvre",
+          "> Align the sash catch"
+        ]
+      }
+    ],
+    "raw": [
+      "We will clean the louvre align the sash catch."
+    ],
+    "shown": {
+      "web": {
+        "intro": "We will clean the louvre and align the sash catch.",
+        "introSource": "ON_DEVICE",
+        "text": "We will clean the louvre and align the sash catch. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-client_summary-shorthand",
+    "read": "client_summary",
+    "input": "degrease the pulley!!! (pls keep it short)",
+    "orders": [
+      {
+        "works": [
+          "degrease the pulley!!! (pls keep it short)"
+        ]
+      }
+    ],
+    "raw": [
+      "We will degrease the pulley."
+    ],
+    "shown": {
+      "web": {
+        "intro": "We will degrease the pulley.",
+        "introSource": "ON_DEVICE",
+        "text": "We will degrease the pulley. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-job_summary-ramble",
+    "read": "job_summary",
+    "input": "Here’s what happened with the entry: I kept nudging the runner with my foot every time I came inside, so there was talk about pulling it up. The signed change is just flatten the curled runner edge. We never signed the replacement idea.",
+    "orders": [
+      {
+        "works": [
+          "Flatten the curled runner edge where I keep catching it with my foot when I come in and turn toward the bench"
+        ]
+      },
+      {
+        "works": [
+          "Replace the runner"
+        ],
+        "status": "draft"
+      }
+    ],
+    "raw": [
+      "This document outlines adjustments to the original scope of the renovation. It details a specific modification requested by the client. This change focuses on smoothing the edge of the runner where foot contact occurs."
+    ],
+    "shown": {
+      "web": {
+        "text": "This document outlines adjustments to the original scope of the renovation. It details a specific modification requested by the client. This change focuses on smoothing the edge of the runner where foot contact occurs. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Flatten the curled runner edge where I keep catching it with my foot when I come in and turn toward the bench, $0.00.",
+        "source": "ON_DEVICE"
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "s3-job_summary-two-items",
+    "read": "job_summary",
+    "input": "Tape the service opening + cap the unused conduit",
+    "orders": [
+      {
+        "works": [
+          "Tape the service opening",
+          "Cap the unused conduit"
+        ]
+      }
+    ],
+    "raw": [
+      "This document outlines adjustments to the original scope of the renovation. It details specific modifications agreed upon by all parties to the project. These revisions clarify the final agreed-upon elements of the undertaking."
+    ],
+    "shown": {
+      "web": {
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Tape the service opening, Cap the unused conduit, $0.00.",
+        "source": "APP"
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "s3-job_summary-capitals",
+    "read": "job_summary",
+    "input": "SIGNED: POLISH THE STONE SILL. VOID: REPLACE THE SILL.",
+    "orders": [
+      {
+        "works": [
+          "POLISH THE STONE SILL"
+        ]
+      },
+      {
+        "works": [
+          "REPLACE THE SILL"
+        ],
+        "status": "void"
+      }
+    ],
+    "raw": [
+      "This document outlines modifications to the original project scope. It details specific adjustments made to the agreed-upon plan. These revisions reflect a mutual understanding of the updated requirements."
+    ],
+    "shown": {
+      "web": {
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: POLISH THE STONE SILL, $0.00.",
+        "source": "APP"
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "s3-job_summary-emoji",
+    "read": "job_summary",
+    "input": "✅ Level the sloping plinth 🛠️",
+    "orders": [
+      {
+        "works": [
+          "✅ Level the sloping plinth 🛠️"
+        ]
+      }
+    ],
+    "raw": [
+      "This document outlines modifications to the original scope of the project. It details an agreed-upon alteration to the planned work. These revisions reflect a mutual understanding of the final requirements."
+    ],
+    "shown": {
+      "web": {
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: ✅ Level the sloping plinth 🛠️, $0.00.",
+        "source": "APP"
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "s3-job_summary-mixed-language",
+    "read": "job_summary",
+    "input": "Ya firmado: taper the door stop; en borrador: paint the casing.",
+    "orders": [
+      {
+        "works": [
+          "Taper the door stop, por favor"
+        ]
+      },
+      {
+        "works": [
+          "Paint the casing"
+        ],
+        "status": "draft"
+      }
+    ],
+    "raw": [
+      "This document outlines adjustments to the original project scope. It details specific modifications requested by the parties involved. These revisions reflect agreed-upon alterations to the planned work."
+    ],
+    "shown": {
+      "web": {
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Taper the door stop, por favor, $0.00.",
+        "source": "APP"
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "s3-job_summary-number-typos",
+    "read": "job_summary",
+    "input": "Signed: file down sevn burrs on the ramp. Added days: 2 on the signed order.",
+    "orders": [
+      {
+        "works": [
+          "File down sevn burrs on the ramp"
+        ],
+        "days": 2
+      }
+    ],
+    "raw": [
+      "This document outlines adjustments to the original scope of the project. It details specific modifications agreed upon by all parties. These revisions focus on refining the ramp's surface."
+    ],
+    "shown": {
+      "web": {
+        "text": "This document outlines adjustments to the original scope of the project. It details specific modifications agreed upon by all parties. These revisions focus on refining the ramp's surface. 1 signed change adds $0.00 to the price and 2 days to the job. Change order 1: File down sevn burrs on the ramp, $0.00.",
+        "source": "ON_DEVICE"
+      }
+    },
+    "verdict": "wrong",
+    "known_wrong": "Claims all parties agreed to the changes."
+  },
+  {
+    "id": "s3-job_summary-repeated-field",
+    "read": "job_summary",
+    "input": "Added days: 5 on the void version. Added days: 1 on the signed version. Work: pad the pipe saddle.",
+    "orders": [
+      {
+        "works": [
+          "Pad the pipe saddle"
+        ],
+        "status": "void",
+        "days": 5
+      },
+      {
+        "works": [
+          "Pad the pipe saddle"
+        ],
+        "days": 1
+      }
+    ],
+    "raw": [
+      "This document outlines adjustments to the original scope of the renovation. The agreement details a modification to the planned installation. This revision specifically addresses the need to pad the pipe saddle."
+    ],
+    "shown": {
+      "web": {
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 1 day to the job. Change order 2: Pad the pipe saddle, $0.00.",
+        "source": "APP"
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "s3-job_summary-one-word",
+    "read": "job_summary",
+    "input": "Cancelled",
+    "orders": [
+      {
+        "works": [
+          "Lift the pantry plinth"
+        ],
+        "status": "void"
+      }
+    ],
+    "raw": [],
+    "shown": {
+      "web": {
+        "text": "These are the signed changes on this job. 0 signed changes add $0.00 to the price and 0 days to the job.",
+        "source": "APP"
+      },
+      "android": null
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "s3-job_summary-paste",
+    "read": "job_summary",
+    "input": "Copied from chat:\n> Signed: refit the shower screen guide\n> Draft: straighten the towel hook",
+    "orders": [
+      {
+        "works": [
+          "> Refit the shower screen guide"
+        ]
+      },
+      {
+        "works": [
+          "Straighten the towel hook"
+        ],
+        "status": "draft"
+      }
+    ],
+    "raw": [
+      "This document outlines modifications to the original scope of the renovation. It details specific adjustments agreed upon by all parties. These revisions clarify the final agreed-upon aspects of the project."
+    ],
+    "shown": {
+      "web": {
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: > Refit the shower screen guide, $0.00.",
+        "source": "APP"
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "s3-job_summary-shorthand",
+    "read": "job_summary",
+    "input": "just the signed bit pls: pin the loose veneer (customer says it’s already done)",
+    "orders": [
+      {
+        "works": [
+          "Pin the loose veneer"
+        ]
+      }
+    ],
+    "raw": [
+      "This document outlines adjustments to the original scope of the renovation. It details specific modifications agreed upon by all parties. These revisions clarify the final understanding of the project's requirements."
+    ],
+    "shown": {
+      "web": {
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Pin the loose veneer, $0.00.",
+        "source": "APP"
+      }
+    },
+    "verdict": "refused"
   }
 ]

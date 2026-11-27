@@ -459,6 +459,10 @@ private val explicitCredit by lazy { readRepair("explicitCredit") }
 private val negatedCredit by lazy { readRepair("negatedCredit") }
 private val creditWord = Regex("""\bcredit\b""", RegexOption.IGNORE_CASE)
 private val creditClauseBreak by lazy { readRepair("creditClauseBreak") }
+private val labourFollowUp = Regex(
+    """^[0-9]{1,4}\s*min(?:ute)?s?\s+(?:of\s+)?labou?r\s+for\s+(?:that|this|it)$""",
+    RegexOption.IGNORE_CASE,
+)
 private val creditLabel by lazy { readRepair("creditLabel") }
 private val creditCancellation by lazy { readRepair("creditCancellation") }
 private val creditMoney by lazy { readRepair("creditMoney") }
@@ -627,10 +631,15 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
         var labourSource = source
         var stated = statedMinutes(labourSource, qtyMilli)
         if (unit == "hour" && stated.kind == "none") {
-            val quote = parts.singleOrNull { quotePasses(it, source) }
-            if (quote != null) {
-                labourSource = quote
+            val quoteIndex = parts.indices.singleOrNull { quotePasses(parts[it], source) }
+            if (quoteIndex != null) {
+                labourSource = parts[quoteIndex]
                 stated = statedMinutes(labourSource, qtyMilli)
+                val next = parts.getOrNull(quoteIndex + 1)
+                if (stated.kind == "none" && next != null && quotePasses(source, labourSource) && labourFollowUp.matches(next)) {
+                    labourSource = next
+                    stated = statedMinutes(labourSource, qtyMilli)
+                }
             }
         }
         if (unit == "hour" && stated.kind == "stated" && roundHalfAway(mul(qtyMilli, 60L), 1000L) != stated.minutes) {
@@ -786,6 +795,12 @@ private val obligationRule by lazy { readRepair("obligation") }
 private val clauseException by lazy { readRepair("clauseException") }
 private val clauseOptional by lazy { readRepair("clauseOptional") }
 private val clauseDiscussion by lazy { readRepair("clauseDiscussion") }
+private val clauseWords = Regex("""[\p{L}\p{M}\p{N}]+(?:['\u2019-][\p{L}\p{M}\p{N}]+)*""")
+private val bareClauseStatus = Regex(
+    """^(?:(?:status|approval)\s*:\s*|(?:the )?(?:change(?: order)?|variation|request|order|work) (?:(?:is|was|has been) )?)?""" +
+        """(?:not |already |now |still )?(?:approved|accepted|rejected|declined|pending|signed|unsigned|cancelled|canceled|completed|done|in progress|on hold|awaiting approval|no decision)$""",
+    RegexOption.IGNORE_CASE,
+)
 private val clauseUnitBreak = Regex("""[;!?]|\.(?!\p{Nd})|\b(?:but|whereas)\b""", RegexOption.IGNORE_CASE)
 private val clauseEndMarks = charArrayOf(';', '.', '!', '?')
 private val clauseContent = Regex("""[\p{L}\p{N}]""")
@@ -860,6 +875,10 @@ fun checkClauseCards(raw: String, clause: String): ClauseCardsResult {
             continue
         }
         val key = normQuote(quote).trimEnd('.', ',', ';', ':', '!', '?')
+        if (clauseWords.findAll(key).take(2).count() < 2 || bareClauseStatus.matches(key)) {
+            dropped++
+            continue
+        }
         val statedDays = noticeDays(quote, beforeQuote)
         val proposed = mutableListOf<ClauseCardOut>()
         if (kind == "notice_within_days") {
