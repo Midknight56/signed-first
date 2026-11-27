@@ -7,7 +7,7 @@ own price book and rates. The client signs on the glass before the work starts, 
 
 ## Open it
 
-- Web: `https://signed-first-mk.web.app` in Chrome on a computer or a phone. **OWED: the site is not live yet.**
+- Web: `https://signed-first-mk.web.app` in Chrome on a computer or a phone.
   On a phone the cloud drafts each extra.
 - Android: The `signed-first.apk` file is uploaded with the entry. Install it on an Android phone running Android 8 or newer. See **Install on Android** below.
 - iPhone: **OWED: the TestFlight link.** A TestFlight install may ask for an Apple account. That is TestFlight, not
@@ -83,4 +83,4 @@ Elsewhere the app says "Cloud is not offered in your region." and drafts on the 
 - Android: A phone with an on device model drafts with no signal;
   any other phone says "This phone has no on device model. Drafts use the cloud when you have signal."
 - iPhone: **OWED: the TestFlight link.** With Apple Intelligence on, the iPhone drafts on the device. Without it the
-  app says "This iPhone does not have Apple Intelligence. Drafts use the cloud when you have signal."
+  app says "This device does not have Apple Intelligence. Drafts use the cloud when you have signal."
