@@ -815,12 +815,30 @@ export function checkIntro(raw: string, works: readonly string[]): { ok: boolean
 const summaryStatus = new RegExp(repairs.summaryStatus, 'iu');
 const summaryFinal = new RegExp(repairs.summaryFinal, 'iu');
 const summaryAgreement = new RegExp(repairs.summaryAgreement, 'iu');
+const requesterRole = '(homeowner|contractor|customer|client|owner)s?\\b';
+const summaryRequester = new RegExp(
+  String.raw`\b(?:requested\s+by|asked\s+by|at\s+(?:the\s+)?request\s+of|per)\s+(?:(?:the|a|an|our|their|this)\s+)?` + requesterRole +
+  String.raw`|\b` + requesterRole + String.raw`(?:\s+(?:(?:has|had)\s+)?(?:request(?:ed|s)?|ask(?:ed|s))\b|['\u2019]s\s+request\b)`,
+  'giu',
+);
+const summarySentence = /[\s\S]+?(?:[.!?]+["'\u2019\u201D)\]]*(?=\s|$)|$)/gu;
+const uncertainRequest = /\b(?:no|not|never|if|whether)\s+(?:(?:the|a|an|our|their|this)\s+)?$/iu;
 
-export function checkSummaryIntro(raw: string, allSigned = false): { ok: boolean; text: string } {
+export function checkSummaryIntro(raw: string, allSigned = false, signedWorks: readonly string[] = []): { ok: boolean; text: string } {
   const text = raw.trim();
   const n = [...text].length;
   const ok = n >= 1 && n <= 400 && introOk(text.slice(0, 240)) && !/[0-9$£€<>*#_`\r\n]|\[(phone|email|address)\]/.test(text);
-  return { ok: ok && !summaryStatus.test(text) && !summaryFinal.test(text) && (allSigned || !summaryAgreement.test(text)), text };
+  if (!ok || summaryStatus.test(text) || summaryFinal.test(text) || (!allSigned && summaryAgreement.test(text))) {
+    return { ok: false, text };
+  }
+  const supportedRoles = new Set(signedWorks.flatMap((work) => [...work.matchAll(summaryRequester)]
+    .filter((match) => !uncertainRequest.test(work.slice(0, match.index)))
+    .map((match) => (match[1] ?? match[2]!).toLowerCase())));
+  const kept = [...text.matchAll(summarySentence)].map(([sentence]) => sentence)
+    .filter((sentence) => [...sentence.matchAll(summaryRequester)]
+      .every((match) => supportedRoles.has((match[1] ?? match[2]!).toLowerCase())))
+    .join('').trim();
+  return { ok: kept.length > 0, text: kept };
 }
 
 export const CODE_SUMMARY_INTRO = 'These are the signed changes on this job.';

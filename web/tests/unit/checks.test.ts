@@ -137,6 +137,26 @@ describe('A2 and A5 text checks', () => {
     expect(checkIntro('We will pending only.', ['pending only']).ok).toBe(false);
   });
   it.each(G.summaries)('A5 $id', (c) => expect(checkSummaryIntro(raw(c.reply)).ok).toBe(c.ok));
+  it.each([
+    'The trim was requested by the client.',
+    'The trim was asked for at the request of the homeowner.',
+    'The trim was asked by the contractor.',
+    'Client requested trim.',
+    'Owner asked for trim.',
+    'Trim was added per the customer.',
+    'Trim was added at the owner\u2019s request.',
+  ])('drops unsupported request attribution in "%s"', (sentence) => {
+    const first = 'The scope changed.';
+    const last = 'The hall gets new trim.';
+    expect(checkSummaryIntro(`${first} "${sentence}" ${last}`)).toEqual({ ok: true, text: `${first} ${last}` });
+    expect(checkSummaryIntro(sentence)).toEqual({ ok: false, text: '' });
+  });
+  it('keeps request attribution supported by the same role in the signed work', () => {
+    const text = 'The trim was added at the request of the owner.';
+    expect(checkSummaryIntro(text, true, ['OWNER asked for hall trim'])).toEqual({ ok: true, text });
+    expect(checkSummaryIntro(text, true, ['Client asked for hall trim', 'Trim was not requested by the owner']))
+      .toEqual({ ok: false, text: '' });
+  });
   it('A5 full summary: count, money, days, ledger lines, code intro', () => {
     const s = buildJobSummary(CODE_SUMMARY_INTRO, [
       { label: 'Change order 1', works: 'Move the outlet behind the tv wall', totalCents: 12696, days: 0 },

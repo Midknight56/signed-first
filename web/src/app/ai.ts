@@ -585,6 +585,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     const db = this.w.db;
     const job = db.job(jobKey)!;
     const signed = db.ordersFor(jobKey).filter((o) => o.status === 'signed').sort((a, b) => a.number - b.number);
+    const signedWorks = signed.flatMap((o) => o.lines.map((line) => line.work));
     const rows = signed.map((o) => ({ label: o.displayLabel, works: o.lines.map(workWithUncountedMaterials).join(', '), totalCents: o.totals.totalCents, days: o.daysAdded }));
     let prompt = buildPrompt('job_summary', { works: jobSummaryWorks(signed.map((o) => ({ number: o.number, status: o.status, works: this.scrubFor(o.lines.map((l) => l.work).join(', '), job) }))) });
     const at = new Date().toISOString();
@@ -594,7 +595,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
       return 'done' as const;
     };
     const take = async (text: string, src: Stored, model: string | null) => {
-      const c = checkSummaryIntro(text, db.ordersFor(jobKey).every((order) => order.status === 'signed'));
+      const c = checkSummaryIntro(text, db.ordersFor(jobKey).every((order) => order.status === 'signed'), signedWorks);
       if (!c.ok) { await this.leftOut(1); return byApp(); }
       const s = { text: buildJobSummary(c.text, rows, job.currency), source: src, at, ...(model ? { model } : {}) };
       await db.setSummary(jobKey, s);

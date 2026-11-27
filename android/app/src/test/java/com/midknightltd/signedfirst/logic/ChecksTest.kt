@@ -334,6 +334,32 @@ class ChecksTest {
     }
 
     @Test
+    fun dropsUnsupportedSummaryRequestAttribution() {
+        val first = "The scope changed."
+        val last = "The hall gets new trim."
+        for (sentence in listOf(
+            "The trim was requested by the client.",
+            "The trim was asked for at the request of the homeowner.",
+            "The trim was asked by the contractor.",
+            "Client requested trim.",
+            "Owner asked for trim.",
+            "Trim was added per the customer.",
+            "Trim was added at the owner\u2019s request.",
+        )) {
+            assertEquals(IntroCheckResult(true, "$first $last"), checkSummaryIntro("$first \"$sentence\" $last"))
+            assertEquals(IntroCheckResult(false, ""), checkSummaryIntro(sentence))
+        }
+    }
+
+    @Test
+    fun keepsSummaryRequestAttributionSupportedByTheSameRole() {
+        val text = "The trim was added at the request of the owner."
+        assertEquals(IntroCheckResult(true, text), checkSummaryIntro(text, true, listOf("OWNER asked for hall trim")))
+        val otherWork = listOf("Client asked for hall trim", "Trim was not requested by the owner")
+        assertEquals(IntroCheckResult(false, ""), checkSummaryIntro(text, true, otherWork))
+    }
+
+    @Test
     fun testFullJobSummary() {
         val s = buildJobSummary(
             CODE_SUMMARY_INTRO,

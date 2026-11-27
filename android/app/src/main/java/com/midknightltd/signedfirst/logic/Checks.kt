@@ -1038,15 +1038,33 @@ fun checkIntro(raw: String, works: List<String>): IntroCheckResult {
 private val summaryStatus by lazy { readRepair("summaryStatus") }
 private val summaryFinal by lazy { readRepair("summaryFinal") }
 private val summaryAgreement by lazy { readRepair("summaryAgreement") }
+private const val requesterRole = """(homeowner|contractor|customer|client|owner)s?\b"""
+private val summaryRequester = Regex(
+    """\b(?:requested\s+by|asked\s+by|at\s+(?:the\s+)?request\s+of|per)\s+(?:(?:the|a|an|our|their|this)\s+)?""" + requesterRole +
+        """|\b""" + requesterRole + """(?:\s+(?:(?:has|had)\s+)?(?:request(?:ed|s)?|ask(?:ed|s))\b|['\u2019]s\s+request\b)""",
+    RegexOption.IGNORE_CASE,
+)
+private val summarySentence = Regex("""[\s\S]+?(?:[.!?]+["'\u2019\u201D)\]]*(?=\s|$)|$)""")
+private val uncertainRequest = Regex("""\b(?:no|not|never|if|whether)\s+(?:(?:the|a|an|our|their|this)\s+)?$""", RegexOption.IGNORE_CASE)
 
 fun summaryClaimsAllowed(text: String, allSigned: Boolean): Boolean =
     !summaryFinal.containsMatchIn(text) && (allSigned || !summaryAgreement.containsMatchIn(text))
 
-fun checkSummaryIntro(raw: String, allSigned: Boolean = false): IntroCheckResult {
+fun checkSummaryIntro(raw: String, allSigned: Boolean = false, signedWorks: List<String> = emptyList()): IntroCheckResult {
     val text = raw.trim()
     val n = text.codePointCount(0, text.length)
     val ok = n in 1..400 && introOk(text.take(240)) && !SUMMARY_BAD.containsMatchIn(text)
-    return IntroCheckResult(ok = ok && !summaryStatus.containsMatchIn(text) && summaryClaimsAllowed(text, allSigned), text = text)
+    if (!ok || summaryStatus.containsMatchIn(text) || !summaryClaimsAllowed(text, allSigned)) return IntroCheckResult(false, text)
+    val supportedRoles = signedWorks.flatMap { work ->
+        summaryRequester.findAll(work)
+            .filterNot { uncertainRequest.containsMatchIn(work.substring(0, it.range.first)) }
+            .map { (it.groups[1] ?: it.groups[2]!!).value.lowercase() }
+            .toList()
+    }.toSet()
+    val kept = summarySentence.findAll(text).map { it.value }.filter { sentence ->
+        summaryRequester.findAll(sentence).all { (it.groups[1] ?: it.groups[2]!!).value.lowercase() in supportedRoles }
+    }.joinToString("").trim()
+    return IntroCheckResult(ok = kept.isNotEmpty(), text = kept)
 }
 
 fun buildJobSummary(intro: String, orders: List<SummaryOrder>, currency: Currency): String {
