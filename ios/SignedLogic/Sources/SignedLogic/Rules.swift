@@ -31,6 +31,7 @@ public struct Rules: Sendable {
   public let timeWords: Set<String>
   public let timeFiller: Set<String>
   let scopeRepairs: ScopeRepairs?
+  let readRepairs: ReadRepairs
   /// Client words and supply words of `supplies-only.json` (spec 5.2 step 6c).
   public let clientWords: Set<String>
   public let supplyWords: Set<String>
@@ -42,9 +43,10 @@ public struct Rules: Sendable {
     func load(_ path: String) throws -> Any {
       try JSONSerialization.jsonObject(with: Data(contentsOf: shared.appending(path: "rules/\(path)")))
     }
-    let repairs = shared.appending(path: "rules/read-repairs.json")
-    scopeRepairs = FileManager.default.fileExists(atPath: repairs.path)
-      ? try JSONDecoder().decode(ScopeRepairs.self, from: Data(contentsOf: repairs)) : nil
+    let repairFile = shared.appending(path: "rules/read-repairs.json")
+    let repairs = FileManager.default.fileExists(atPath: repairFile.path) ? try Data(contentsOf: repairFile) : nil
+    scopeRepairs = try repairs.map { try JSONDecoder().decode(ScopeRepairs.self, from: $0) }
+    readRepairs = try ReadRepairs(repairs.map { try JSONSerialization.jsonObject(with: $0) as? [String: Any] ?? [:] } ?? [:])
     stopwords = Set(try load("stopwords.json") as! [String])
     let h = try load("hours-words.json") as! [String: Any]
     hours = HoursWords(
