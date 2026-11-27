@@ -72,10 +72,10 @@ public final class ModelGate: @unchecked Sendable {
   public static func defaultSentence(_ state: State) -> String {
     switch state {
     case .ready: "Ready. Works with no signal."
-    case .missing(.deviceNotEligible): "This iPhone cannot run Apple Intelligence."
+    case .missing(.deviceNotEligible): "This device cannot run Apple Intelligence."
     case .missing(.appleIntelligenceOff): "Apple Intelligence is off. Turn it on in Settings."
-    case .missing(.modelDownloading): "The model is still downloading. The iPhone does this by itself."
-    case .missing(.unknown): "No on device model on this iPhone right now."
+    case .missing(.modelDownloading): "The model is still downloading. The device does this by itself."
+    case .missing(.unknown): "No on device model on this device right now."
     }
   }
 }
