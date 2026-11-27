@@ -22,8 +22,13 @@
     },
     {
       "path": "ios/Kit/Sources/HybridKitFirebase/FirebaseBackend.swift",
-      "sha256": "19d99b90d65a2c7ca2b0b6199b4f52d9d241828f504ad4205fdf5e9f15438c0b",
-      "why": "App edit: the cloud config asks for JSON in the answer schema shape."
+      "sha256": "ed9b46c385531b778dfda294f3c037ab34f2e52874e5b65541171ccdfb859e92",
+      "why": "App edit: the cloud config asks for JSON in the answer schema shape. Greedy sampling for device reads (hybrid-kit e8843e6), carried onto this app's older kit copy so the same text gives the same answer every time."
+    },
+    {
+      "path": "ios/Kit/Sources/HybridKit/ModelGate.swift",
+      "sha256": "4bcdbf5427cf12179538e1f0fb3ca8f753099ca7f02921a26deef7ebe3a2766b",
+      "why": "Device neutral model gate sentences for iPad (hybrid-kit dfdf941), carried onto this app's older kit copy."
     }
   ]
 }
