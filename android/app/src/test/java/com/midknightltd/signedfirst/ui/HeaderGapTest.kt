@@ -28,7 +28,7 @@ class HeaderGapTest {
     }
 
     private fun walk() {
-        val full = "Saved on this phone a moment ago"
+        val full = "Saved on this device a moment ago"
         var words by mutableStateOf(full.take(1))
         rule.setContent { TopBar(title = "Jobs", onBack = {}, syncWords = words, onSyncClick = {}) }
         val d = rule.density.density

@@ -309,7 +309,7 @@ class JourneyTest {
         tap("The work has not started.", "B8")
         tap("Sign", "B8")
         // B9. Signed with no signal; the sync chip counts what waits.
-        see("No signal. Saved on this phone.", "B9")
+        see("No signal. Saved on this device.", "B9")
         tap("Back to the job", "B9")
         val waiting = w.core.waitingCount
         assertTrue(waiting > 0, "B9: records wait for signal")

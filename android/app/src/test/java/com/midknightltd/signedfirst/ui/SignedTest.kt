@@ -49,7 +49,7 @@ class SignedTest {
         assertTrue(count("${Fmt.delta(o.totals.totalCents, o.rates.currency)}, ${fmtDaysDelta(o.daysAdded)}") > 0, "total and days")
         assertTrue(count("Signed by Dana Whitfield") > 0)
         assertTrue(count("Record code ${recordCode(s.recordHash)}") > 0, "record code")
-        assertTrue(count("Saved on this phone. Syncing.") > 0 || count("Saved and synced.") > 0, "the save line")
+        assertTrue(count("Saved on this device. Syncing.") > 0 || count("Saved and synced.") > 0, "the save line")
         if (job.contractCents != null) assertTrue(count("Job now ${Fmt.money(w.core.jobNowCents(w.core.workspace.value.jobs[o.jobId]!!), o.rates.currency)}") > 0)
         assertTrue(count("Back to the job") > 0)
         rule.onNodeWithTag("btn:signed-newExtra").performScrollTo().performClick()
@@ -62,7 +62,7 @@ class SignedTest {
         val o = Seed.signed(w.core)
         rule.setContent { SignedApp(w.core, ScreenDest.Signed(o.id)) }
         rule.waitForIdle()
-        assertTrue(count("No signal. Saved on this phone.") > 0)
+        assertTrue(count("No signal. Saved on this device.") > 0)
     }
 
     @Test fun aSyncedRecordSaysSo() {
