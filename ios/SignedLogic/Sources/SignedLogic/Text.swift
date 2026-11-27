@@ -26,6 +26,18 @@ struct Rx: @unchecked Sendable {
     re.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: NSRegularExpression.escapedTemplate(for: to))
   }
 
+  func split(_ s: String) -> [String] {
+    let text = s as NSString
+    var start = 0
+    var parts: [String] = []
+    for match in matches(s) {
+      parts.append(text.substring(with: NSRange(location: start, length: match.range.location - start)))
+      start = NSMaxRange(match.range)
+    }
+    parts.append(text.substring(from: start))
+    return parts
+  }
+
   static func group(_ m: NSTextCheckingResult, _ name: String, in s: String) -> String? {
     let r = m.range(withName: name)
     guard r.location != NSNotFound, let range = Range(r, in: s) else { return nil }

@@ -54,11 +54,11 @@ public struct Matcher: Sendable {
     supplyVerbs = rules.supplyWords.union(["have", "has", "own", "owns", "got"])
   }
 
-  private static let quantityToken = Rx(#"\r?\n|[0-9]+(?:\.[0-9]+)?|[\p{L}\p{M}\p{N}]+|[^\t-\r\uFEFF\p{Z}]"#)
+  static let quantityToken = Rx(#"\r?\n|[0-9]+(?:\.[0-9]+)?|[\p{L}\p{M}\p{N}]+|[^\t-\r\uFEFF\p{Z}]"#)
   private static let quantityPart = Rx(#"[,;!?\r\n]|(?<![0-9])\.|\.(?![0-9])"#)
   private static let afterCount = Set(["and", "or", "for", "from"])
 
-  private static func quantityTokens(_ text: String) -> [String] {
+  static func quantityTokens(_ text: String) -> [String] {
     quantityToken.values(in: text.lowercased())
   }
 
@@ -71,7 +71,7 @@ public struct Matcher: Sendable {
     return (value, index + 1)
   }
 
-  private func count(at index: Int, in words: [String]) -> (qty: Int?, end: Int) {
+  func count(at index: Int, in words: [String]) -> (qty: Int?, end: Int) {
     var (value, end) = smallNumber(at: index, in: words)
     if value == 0 { return (words.indices.contains(index) ? Num.parseQtyMilli(words[index]) : nil, index + 1) }
     var total = 0
@@ -87,7 +87,7 @@ public struct Matcher: Sendable {
     return ((total + value) * 1000, end)
   }
 
-  private static func names(_ name: [String], at index: Int, in words: [String]) -> Bool {
+  static func names(_ name: [String], at index: Int, in words: [String]) -> Bool {
     guard index >= 0, index + name.count <= words.count else { return false }
     return zip(name, words[index..<(index + name.count)]).allSatisfy {
       $0.utf16.elementsEqual(singular($1).utf16)

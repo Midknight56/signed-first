@@ -19,9 +19,10 @@ public struct HourReader: Sendable {
     let hour = "(?:\(alt(w.hourWords)))"
     let minute = "(?:\(alt(w.minuteWords)))"
     let per = "(?:\(alt(w.perUnit)))"
-    let hourAmount = "(?<hd>[0-9]{1,4}(?:\\.[0-9]{1,3})?)|(?<hw>\(alt(Array(w.numberWords.keys))))|(?<half>\(alt(w.half)))"
+    let fraction = #"(?:(?<whole>[0-9]{1,3})\s+)?(?<top>[0-9]{1,3})/(?<bottom>[0-9]{1,3})"#
+    let hourAmount = "\(fraction)|(?<hd>[0-9]{1,4}(?:\\.[0-9]{1,3})?)|(?<hw>\(alt(Array(w.numberWords.keys))))|(?<half>\(alt(w.half)))"
     expr = Rx(
-      "(?<![\\p{L}\\p{N}.])(?:(?:\(hourAmount))\\s*\(hour)(?:\\s+(?<hm>[0-9]{1,4})\\s*\(minute))?|(?<md>[0-9]{1,4})\\s*\(minute))(?![\\p{L}\\p{N}])(?<per>\\s+\(per)(?![\\p{L}\\p{N}]))?",
+      "(?<![\\p{L}\\p{N}./])(?:(?:\(hourAmount))\\s*\(hour)(?:\\s+(?<hm>[0-9]{1,4})\\s*\(minute))?|(?<md>[0-9]{1,4})\\s*\(minute))(?![\\p{L}\\p{N}])(?<per>\\s+\(per)(?![\\p{L}\\p{N}]))?",
       caseBlind: true)
     spokenPoint = Rx("(?<![\\p{L}\\p{N}])(?:[0-9]+|\(alt(Array(w.numberWords.keys))))\\s+point\\s", caseBlind: true)
     credit = Rx("(?<![\\p{L}\\p{N}])(?:\(alt(w.creditPhrases)))(?![\\p{L}\\p{N}])", caseBlind: true)
@@ -46,7 +47,14 @@ public struct HourReader: Sendable {
       if let md = Rx.group(m, "md", in: source) {
         minutes = Int(md)!
       } else {
-        minutes = try Num.roundHalfAway(try Num.mul(hoursMilli(m, in: source), 60), 1000)
+        if let top = Rx.group(m, "top", in: source).flatMap(Int.init),
+           let bottom = Rx.group(m, "bottom", in: source).flatMap(Int.init) {
+          guard bottom > 0, top < bottom else { return .ambiguous }
+          let whole = Rx.group(m, "whole", in: source).flatMap(Int.init) ?? 0
+          minutes = whole * 60 + (try Num.roundHalfAway(top * 60, bottom))
+        } else {
+          minutes = try Num.roundHalfAway(Num.mul(hoursMilli(m, in: source), 60), 1000)
+        }
         if let hm = Rx.group(m, "hm", in: source) { minutes += Int(hm)! }
       }
       if Rx.group(m, "per", in: source) != nil { minutes = try Num.roundHalfAway(try Num.mul(minutes, qtyMilli), 1000) }

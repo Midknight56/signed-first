@@ -292,9 +292,7 @@ final class AIService {
 
   // MARK: A0 client_line
 
-  struct ClientSplit { var fields: Checks.ClientFields; var dropped: Int; var nothingFilled: Bool }
-
-  func splitClientLine(_ line: String) async -> ClientSplit? {
+  func splitClientLine(_ line: String) async -> Checks.ClientResult? {
     let span = app.begin("client_line")
     guard deviceReady else {
       span.end("failed", ["kept": AppModel.count(0), "dropped": AppModel.count(0)])
@@ -305,7 +303,7 @@ final class AIService {
     Demo.script(app, .clientLine, ask: line)
     #endif
     let outcome = await router.run(spec(.clientLine), prompt: built.text, check: { [checks] text in
-      checks.clientFields(text, line: line).nothingFilled && Checks.parse(text) == nil ? .fail(rule: "Answer with only JSON.") : .pass
+      checks.clientFields(text, line: line).failed ? .fail(rule: "Answer with only JSON.") : .pass
     })
     guard let a = outcome.answer else {
       span.end("failed", ["kept": AppModel.count(0), "dropped": AppModel.count(0)])
@@ -313,7 +311,7 @@ final class AIService {
     }
     let r = checks.clientFields(a.value, line: line)
     span.end("success", ["kept": AppModel.count([r.fields.name, r.fields.siteAddress, r.fields.phone, r.fields.email].filter { !$0.isEmpty }.count), "dropped": AppModel.count(r.dropped)])
-    return ClientSplit(fields: r.fields, dropped: r.dropped, nothingFilled: r.nothingFilled)
+    return r
   }
 
   // MARK: A1 scope_draft
@@ -449,7 +447,6 @@ final class AIService {
       // Plain words once, on arrival (web checks.ts plain()): stored, shown, signed and printed text are the same.
       let result = Self.plain(checks.scopeDraft(raw, ctx, allowsUncountedClientMaterials: useToolPath))
       current.droppedLines = result.droppedLines.isEmpty ? nil : Array(result.droppedLines.prefix(6))
-      current.leftOut = result.leftOut.isEmpty ? nil : Array(result.leftOut.prefix(6))
       current.draftSource = DraftSource(rawValue: sourceWord(a.source, reported: a.sourceReported))
       current.draftModel = a.modelName.map { String($0.prefix(60)) }
       app.lastChip[current.id] = ChipFacts(source: a.source, reported: a.sourceReported, model: a.modelName, milliseconds: a.milliseconds, checksPassed: !result.failed, dropped: result.dropped)
@@ -461,6 +458,7 @@ final class AIService {
         app.draftRuns[o.id] = DraftRun(phase: .nothingFound(canAskCloud: a.source == .onDevice && app.cloudOn), revision: revision, startedAt: Date())
         return
       }
+      current.leftOut = result.leftOut.isEmpty ? nil : Array(result.leftOut.prefix(6))
       if appendQuote != nil {
         // "Also asked: Add it" (spec 3.8): the lines for the quote are added to the ones already there.
         var next = current.lines
@@ -748,15 +746,18 @@ final class AIService {
   /// device or code writes it; with no standing yes the What goes up sheet comes first (Send, the device, by hand, cancel).
   func writeJobSummary(_ job: JobRecord) async {
     let signed = app.orders(of: job).filter { $0.status == .signed }.sorted { $0.number < $1.number }
-    guard !signed.isEmpty else { return }
+    guard !signed.isEmpty else {
+      saveSummary(job, orders: [], intro: Checks.codeSummaryIntro, source: .APP, model: nil)
+      return
+    }
     let orders = signed.map { order in
-      let works = order.lines.map(Fmt.workWithUncountedMaterials).joined(separator: "; ")
+      let works = order.lines.map(Fmt.workWithUncountedMaterials).joined(separator: ", ")
       return Checks.SummaryOrder(label: order.displayLabel, works: String(works.prefix(Prompts.jobSummaryWorksChars)),
                                  totalCents: order.totals.totalCents, days: order.daysAdded)
     }
     let span = app.begin("job_summary")
     var works = signed.map {
-      let labels = $0.lines.map(\.work).joined(separator: "; ")
+      let labels = $0.lines.map(\.work).joined(separator: ", ")
       return app.scrubbed(String(labels.prefix(Prompts.jobSummaryWorksChars)), job: job)
     }
     let device = deviceReady
@@ -792,17 +793,26 @@ final class AIService {
     #if DEBUG
     Demo.script(app, .jobSummary, ask: works.joined(separator: "\n"), plan: router.plan(f))
     #endif
-    let checks = self.checks
-    let outcome = await router.run(f, prompt: built.text, check: { checks.summaryIntro($0).ok ? .pass : .fail(rule: "No numbers, prices, dates, hours or days.") })
-    if let a = outcome.answer {
-      if a.source == .inCloud { logSent(.jobSummary, text: built.text, answer: .inCloud, model: a.modelName, failure: nil) }
-      span.end("success", ["source": .word(sourceWord(a.source, reported: a.sourceReported))])
-      saveSummary(job, orders: orders, intro: plainAnswer(checks.summaryIntro(a.value).text), source: SourceTag(rawValue: sourceWord(a.source, reported: a.sourceReported)) ?? .IN_CLOUD, model: a.modelName)
-    } else {
-      if case .failed(let kind, _) = outcome, kind == .rateLimited { app.cloudQuotaSpent = true }
-      span.end("failed", ["source": .word("APP")])
-      saveSummary(job, orders: orders, intro: Checks.codeSummaryIntro, source: .APP, model: nil)
+    let allSigned = app.orders(of: job).allSatisfy { $0.status == .signed }
+    let outcome = await router.run(f, prompt: built.text, check: {
+      self.checks.summaryIntro($0, allSigned: allSigned).ok ? .pass : .fail(rule: "No numbers, prices, dates, hours or days.")
+    })
+    if let answer = outcome.answer {
+      if answer.source == .inCloud {
+        logSent(.jobSummary, text: built.text, answer: .inCloud, model: answer.modelName, failure: nil)
+      }
+      let checked = checks.summaryIntro(answer.value, allSigned: allSigned)
+      if checked.ok {
+        let source = sourceWord(answer.source, reported: answer.sourceReported)
+        span.end("success", ["source": .word(source)])
+        saveSummary(job, orders: orders, intro: plainAnswer(checked.text), source: SourceTag(rawValue: source) ?? .IN_CLOUD,
+                    model: answer.modelName)
+        return
+      }
     }
+    if case .failed(.rateLimited, _) = outcome { app.cloudQuotaSpent = true }
+    span.end("failed", ["source": .word("APP")])
+    saveSummary(job, orders: orders, intro: Checks.codeSummaryIntro, source: .APP, model: nil)
   }
 
   private func saveSummary(_ job: JobRecord, orders: [Checks.SummaryOrder], intro: String, source: SourceTag, model: String?) {

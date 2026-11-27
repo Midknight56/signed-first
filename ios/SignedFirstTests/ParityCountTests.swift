@@ -14,7 +14,7 @@ struct ParityCountTests {
   ]
   // Replayed when the bundle includes the phone sweep fixtures.
   private static let phoneSweepReplays: Set<String> = [
-    "client-scope-phone-replies.json", "scope-clause-intro-phone-sweep.json", "messy-reads.json",
+    "client-scope-phone-replies.json", "scope-clause-intro-phone-sweep.json", "messy-reads.json", PhoneReplayBankTests.path,
   ]
 
   /// What web and Android sync sends, saved by their own tests for the rules replay. The iPhone writes ios.json.
