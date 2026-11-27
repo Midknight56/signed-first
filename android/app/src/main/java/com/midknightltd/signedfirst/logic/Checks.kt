@@ -61,6 +61,25 @@ private val EMAIL_INSIDE = Regex("""[^@\s,;<>()]+@[^@\s,;<>()]+\.[^@\s,;<>()]{2,
 private val PHONE_INSIDE = Regex("""(?<![\p{L}\p{N}])(?:(?:\+?\d{1,3}[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}|\+\d[\d .-]{7,}\d|\d{3}[ .-]\d{4})(?![\p{L}\p{N}])""")
 private val CONTACT_LABEL = Regex("""(?<![\p{L}])(?:phone|tel|telephone|cell|mobile|email|e-mail)\s*[:.]?\s*(?=[,;|/]|$)""", RegexOption.IGNORE_CASE)
 private val ACCESS_NOTE = Regex("""\b(?:(?:back|front|rear|side)\s+(?:door|entrance)|(?:ring|use)\s+the\s+(?:bell|door)|just\s+knock)\b""", RegexOption.IGNORE_CASE)
+private val placeholder by lazy { readRepair("placeholder") }
+private val contactBreak = Regex("""[;|!?\r\n]|\s+/\s+""")
+private val contactDenial by lazy { readRepairs.getValue("contactDenial").jsonPrimitive.content }
+private val deniedBefore by lazy {
+    Regex(
+        """\b(?:$contactDenial\b(?:\s+(?:to|at|a|al|el|la|this|the|old|number|phone|e-?mail|address|inbox|tel|contact|n\u00famero|correo))*|no)\s*[:=(]?\s*$""",
+        RegexOption.IGNORE_CASE,
+    )
+}
+private val deniedAfter by lazy {
+    Regex(
+        """^[\s,:(-]*(?:$contactDenial|invalid)\b(?:\s+(?:this|the|number|phone|e-?mail|address|inbox))*[\s).]*(?=,|$)""",
+        RegexOption.IGNORE_CASE,
+    )
+}
+private val addressBreak = Regex("""[;|!\r\n]|\s+/\s+|,(?=\s*(?:bill(?:ing)?|invoice|job|work site|site address)\b)""",
+    RegexOption.IGNORE_CASE)
+private val billingAddressLabel by lazy { readRepair("billingAddressLabel") }
+private val jobSiteLabel by lazy { readRepair("jobSiteLabel") }
 private val CLIENT_LETTER = Regex("""\p{L}""")
 private val ADDRESS_NUMBER = Regex("""\p{N}""")
 
@@ -70,6 +89,26 @@ private fun addressOnly(address: String): String {
     if (cut == address) return address
     return cut.replace(CONTACT_LABEL, "").split(',', ';', '|')
         .map { it.trim().trim('-', '/', ':').trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+}
+
+private fun checkedSite(address: String, line: String): String {
+    if (!billingAddressLabel.containsMatchIn(line)) return addressOnly(address)
+    val site = line.split(addressBreak).map { it.trim() }
+        .filter { jobSiteLabel.containsMatchIn(it) && !billingAddressLabel.containsMatchIn(it) }
+        .singleOrNull()?.replace(jobSiteLabel, "")?.trim() ?: return ""
+    val proposed = address.split(addressBreak).any {
+        normQuote(it.trim().replace(jobSiteLabel, "")) == normQuote(site)
+    }
+    return if (proposed) addressOnly(site) else ""
+}
+
+private fun deniedContact(line: String, contact: String): Boolean {
+    val value = normQuote(contact)
+    return line.split(contactBreak).any { part ->
+        normQuote(part).split(value).zipWithNext().any { (before, after) ->
+            deniedBefore.containsMatchIn(before) || deniedAfter.containsMatchIn(after)
+        }
+    }
 }
 private val SUMMARY_BAD = Regex("""[0-9$£€<>*#_`\r\n]|\[(phone|email|address)\]""")
 
@@ -500,6 +539,7 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
     val lines = mutableListOf<Line>()
     val parts = ctx.askScrubbed.split(creditClauseBreak).map { it.trim() }.filter { it.isNotEmpty() }
     val credits = scopeCredits(parts)
+    val namedCredits = mutableSetOf<CreditPart>()
     val usedCredits = mutableSetOf<CreditPart>()
 
     for ((index, itemElem) in cleanedLines.withIndex()) {
@@ -521,6 +561,7 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
         val qtyStr = item["qty"]?.jsonPrimitive?.content
 
         val (creditPart, unclear) = if (credits.isEmpty()) CreditMatch() else matchingCredit(work, source, parts, credits)
+        if (creditPart != null) namedCredits.add(creditPart)
         val creditedWork = creditPart?.work?.takeIf { credit && creditLabel.containsMatchIn(work) && creditCancellation.containsMatchIn(it) }
         if (!quoteOk(ctx.askScrubbed, source) || dropsScopeNegation(work, source, creditedWork)) {
             dropped++
@@ -633,6 +674,11 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
         left.add(leftItem)
     }
     val leftOut = left.sortedBy { it.at }.map { LeftOut(it.work, it.why, it.line) }
+    for (credit in credits.values) {
+        if (credit in namedCredits || credit.work in droppedLines) continue
+        droppedLines.add(credit.work)
+        dropped++
+    }
     val finalLines = kept.mapIndexed { i, l -> l.copy(id = "l${i + 1}") }
 
     return ScopeResult(
@@ -692,6 +738,12 @@ private val beforeWorkRule by lazy { readRepair("beforeWork") }
 private val signatureExemption by lazy { readRepair("signatureExemption") }
 private val missingClause by lazy { readRepair("missingClause") }
 private val obligationRule by lazy { readRepair("obligation") }
+private val clauseException by lazy { readRepair("clauseException") }
+private val clauseOptional by lazy { readRepair("clauseOptional") }
+private val clauseDiscussion by lazy { readRepair("clauseDiscussion") }
+private val clauseUnitBreak = Regex("""[;!?]|\.(?!\p{Nd})|\b(?:but|whereas)\b""", RegexOption.IGNORE_CASE)
+private val clauseEndMarks = charArrayOf(';', '.', '!', '?')
+private val clauseContent = Regex("""[\p{L}\p{N}]""")
 private const val clauseWhitespace = """[\u0009-\u000D\u0085\p{Z}]+"""
 private const val clauseWord = """[\p{L}\p{M}\p{Nl}\p{Nd}\p{Pc}\u200C\u200D]"""
 private val noticePeriod = Regex(
@@ -751,8 +803,19 @@ fun checkClauseCards(raw: String, clause: String): ClauseCardsResult {
             continue
         }
         val quote = found.value
+        val beforeQuote = clause.substring(0, found.range.first)
+        val prefix = beforeQuote.split(clauseUnitBreak).last()
+        val suffix = if (quote.last() in clauseEndMarks) "" else clause.substring(found.range.last + 1).split(clauseUnitBreak).first()
+        val unit = prefix + quote + suffix
+        if (clauseException.containsMatchIn(unit) && clauseContent.containsMatchIn(prefix + suffix) ||
+            clauseOptional.containsMatchIn(unit) ||
+            clauseDiscussion.containsMatchIn(unit) && !obligationRule.containsMatchIn(unit)
+        ) {
+            dropped++
+            continue
+        }
         val key = normQuote(quote).trimEnd('.', ',', ';', ':', '!', '?')
-        val statedDays = noticeDays(quote, clause.substring(0, found.range.first))
+        val statedDays = noticeDays(quote, beforeQuote)
         val proposed = mutableListOf<ClauseCardOut>()
         if (kind == "notice_within_days") {
             if (statedDays != null && (days == null || days == statedDays)) proposed.add(ClauseCardOut(kind, quote, statedDays))
@@ -797,8 +860,10 @@ internal fun checkClientFields(parsed: JsonElement?, line: String): ClientFields
     fun keep(key: String, valid: (String) -> Boolean): String {
         val value = parsed.getValue(key).jsonPrimitive.content.trim()
         if (value.isEmpty()) return ""
-        val kept = if (key == "siteAddress") addressOnly(value) else value
-        if (hay.contains(normQuote(value)) && valid(kept)) return kept
+        val kept = if (key == "siteAddress") checkedSite(value, line) else value
+        if (hay.contains(normQuote(value)) && !placeholder.matches(normQuote(kept)) && valid(kept) &&
+            ((key != "phone" && key != "email") || !deniedContact(line, kept))
+        ) return kept
         leftOut.add(key)
         return ""
     }
@@ -819,6 +884,7 @@ private val introEnd = Regex("[.!?]$")
 private val unfinishedIntro = Regex("""(?:,|\b(?:and|or))$""", RegexOption.IGNORE_CASE)
 private val introStart = Regex("""^we\s+will\s+""", RegexOption.IGNORE_CASE)
 private val introItemBreak = Regex("""[,;]|\b(?:and|or|then)\b""", RegexOption.IGNORE_CASE)
+private val introExcluded by lazy { readRepair("introExcluded") }
 private val noteWords by lazy {
     Shared.json("rules/client-note-words.json").mapValues { (_, value) ->
         value.jsonArray.map { it.jsonPrimitive.content }.toSet()
@@ -874,7 +940,10 @@ fun checkIntro(raw: String, works: List<String>): IntroCheckResult {
     val workParts = works.flatMap { it.split(introWorkBreak) }.map(::introWords)
     val text = joinIntroWorks(plain(raw.trim()), workParts)
     val sentence = text.replace(introEnd, "").trimEnd()
+    val proposedWork = sentence.replace(introStart, "")
     if (!introOk(text) || introPunctuation.containsMatchIn(sentence) || unfinishedIntro.containsMatchIn(sentence) ||
+        (introStart.containsMatchIn(sentence) && introExcluded.containsMatchIn(proposedWork)) ||
+        proposedWork.split(introItemBreak).any { placeholder.matches(normQuote(it)) } ||
         dropsNegation(text, works.joinToString("\n")) || repeatsIntroWork(sentence)
     ) {
         return IntroCheckResult(false, text)

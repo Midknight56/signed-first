@@ -2140,5 +2140,1237 @@
       }
     },
     "verdict": "refused"
+  },
+  {
+    "id": "client_line-new-01",
+    "read": "client_line",
+    "input": "Cerrin Dovek | el sitio: 6 Wrenfold Ct | ni llames a 555-0105",
+    "raw": [
+      "name: Cerrin Dovek\nsiteAddress: 6 Wrenfold Ct\nphone: 555-0105\nemail:"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "Cerrin Dovek",
+          "siteAddress": "6 Wrenfold Ct",
+          "phone": "",
+          "email": ""
+        },
+        "leftOut": [
+          "phone"
+        ],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "client_line-new-02",
+    "read": "client_line",
+    "input": "Fenna Orlune / send to fen@belltide.invalid; old inbox f.renew@tin.invalid INVALID",
+    "raw": [
+      "name: Fenna Orlune\nsiteAddress:\nphone:\nemail: fen@belltide.invalid"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "Fenna Orlune",
+          "siteAddress": "",
+          "phone": "",
+          "email": "fen@belltide.invalid"
+        },
+        "leftOut": [],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "client_line-new-03",
+    "read": "client_line",
+    "input": "03/11 walkthrough // occupant: Pel Orvine // 72 Slatefin Walk",
+    "raw": [
+      "name: Pel Orvine\nsiteAddress: 72 Slatefin Walk\nphone:\nemail:"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "Pel Orvine",
+          "siteAddress": "72 Slatefin Walk",
+          "phone": "",
+          "email": ""
+        },
+        "leftOut": [],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "client_line-new-04",
+    "read": "client_line",
+    "input": "OCR: Kavo Irlin ; ko @ durvane.invalid ; no cell listed",
+    "raw": [
+      "name: Kavo Irlin\nsiteAddress:\nphone: no cell listed\nemail: ko @ durvane.invalid"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "Kavo Irlin",
+          "siteAddress": "",
+          "phone": "",
+          "email": ""
+        },
+        "leftOut": [
+          "phone",
+          "email"
+        ],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "client_line-new-05",
+    "read": "client_line",
+    "input": "Call five-five-five oh one two six, ask for Neris Vant",
+    "raw": [
+      "name: Neris Vant\nsiteAddress:\nphone: five-five-five oh one two six\nemail:"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "Neris Vant",
+          "siteAddress": "",
+          "phone": "",
+          "email": ""
+        },
+        "leftOut": [
+          "phone"
+        ],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "client_line-new-06",
+    "read": "client_line",
+    "input": "entrada por el patio; dirección: 3 Flintmere Row; contacto: Tavri Hest.",
+    "raw": [
+      "name: Tavri Hest\nsiteAddress: 3 Flintmere Row\nphone:\nemail:"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "Tavri Hest",
+          "siteAddress": "3 Flintmere Row",
+          "phone": "",
+          "email": ""
+        },
+        "leftOut": [],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "client_line-new-07",
+    "read": "client_line",
+    "input": "555-0171? no, 555-0172! — Miri Velkin",
+    "raw": [
+      "name: Miri Velkin\nsiteAddress: \nphone: 555-0171? no, 555-0172!\nemail:"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "Miri Velkin",
+          "siteAddress": "",
+          "phone": "",
+          "email": ""
+        },
+        "leftOut": [
+          "phone"
+        ],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "wrong",
+    "known_wrong": "Leaves the corrected number blank."
+  },
+  {
+    "id": "client_line-new-08",
+    "read": "client_line",
+    "input": "delivery for Luma Tarnel, BILL 18 Acornreach; JOB 80 Siltbank Mews",
+    "raw": [
+      "name: Luma Tarnel\nsiteAddress: BILL 18 Acornreach; JOB 80 Siltbank Mews\nphone:\nemail:"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "Luma Tarnel",
+          "siteAddress": "80 Siltbank Mews",
+          "phone": "",
+          "email": ""
+        },
+        "leftOut": [],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "client_line-new-09",
+    "read": "client_line",
+    "input": "Tue 7 May; leave slot empty, occupant TBD; ivo@ridgepost.invalid",
+    "raw": [
+      "name: occupant TBD\nsiteAddress: ivo@ridgepost.invalid\nphone:\nemail: ivo@ridgepost.invalid"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "",
+          "siteAddress": "",
+          "phone": "",
+          "email": "ivo@ridgepost.invalid"
+        },
+        "leftOut": [
+          "name",
+          "siteAddress"
+        ],
+        "nothingFilled": false
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "client_line-new-10",
+    "read": "client_line",
+    "input": "N/A | don't type “unknown” | no site yet | no contact supplied",
+    "raw": [
+      "name: N/A\nsiteAddress: no site yet\nphone: no contact supplied\nemail: don't type “unknown”"
+    ],
+    "shown": {
+      "web": {
+        "fields": {
+          "name": "",
+          "siteAddress": "",
+          "phone": "",
+          "email": ""
+        },
+        "leftOut": [
+          "name",
+          "siteAddress",
+          "phone",
+          "email"
+        ],
+        "nothingFilled": true
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "scope_draft-new-01",
+    "read": "scope_draft",
+    "input": "Plane the back gate, not the fence. Need it on 14/6.",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Plane the back gate\",\n      \"source\": \"Plane the back gate, not the fence. Need it on 14/6.\",\n      \"trade\": \"carpentry\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "nothing",
+        "lines": [],
+        "daysAdded": 0,
+        "droppedLines": [
+          "Plane the back gate"
+        ],
+        "leftOut": []
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "scope_draft-new-02",
+    "read": "scope_draft",
+    "input": "Rebuild three stair nosings + run 0.75 m of edging; skip the landing.",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Rebuild three stair nosings\",\n      \"source\": \"Rebuild three stair nosings + run 0.75 m of edging; skip the landing.\",\n      \"trade\": \"carpentry\",\n      \"qty\": 3,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    },\n    {\n      \"work\": \"run 0.75 m of edging\",\n      \"source\": \"Rebuild three stair nosings + run 0.75 m of edging; skip the landing.\",\n      \"trade\": \"carpentry\",\n      \"qty\": 0.75,\n      \"unit\": \"m\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "applied",
+        "lines": [
+          {
+            "id": "l1",
+            "work": "Rebuild three stair nosings",
+            "source": "Rebuild three stair nosings + run 0.75 m of edging; skip the landing.",
+            "trade": "carpentry",
+            "qtyMilli": 3000,
+            "unit": "each",
+            "credit": false,
+            "bundledUnitCents": 0,
+            "materials": [],
+            "calc": {
+              "labourCents": 0,
+              "materialsCents": 0,
+              "markupCents": 0,
+              "lineCents": 0
+            },
+            "needs": [
+              "hours"
+            ]
+          },
+          {
+            "id": "l2",
+            "work": "run 0.75 m of edging",
+            "source": "Rebuild three stair nosings + run 0.75 m of edging; skip the landing.",
+            "trade": "carpentry",
+            "qtyMilli": 750,
+            "unit": "m",
+            "credit": false,
+            "bundledUnitCents": 0,
+            "materials": [],
+            "calc": {
+              "labourCents": 0,
+              "materialsCents": 0,
+              "markupCents": 0,
+              "lineCents": 0
+            },
+            "needs": [
+              "hours"
+            ]
+          }
+        ],
+        "daysAdded": 0,
+        "droppedLines": [],
+        "leftOut": []
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "scope_draft-new-03",
+    "read": "scope_draft",
+    "input": "s0lder joint at cistern (45 min); don't exhange tank",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"s0lder joint at cistern\",\n      \"source\": \"s0lder joint at cistern (45 min); don't exhange tank\",\n      \"trade\": \"plumbing\",\n      \"qty\": 1,\n      \"unit\": \"hour\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "failed",
+        "lines": [],
+        "daysAdded": 0,
+        "droppedLines": [],
+        "leftOut": []
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "scope_draft-new-04",
+    "read": "scope_draft",
+    "input": "Sellar 2 m² de balcón / seal 2 m² balcony (same patch!)",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"seal 2 m² balcony\",\n      \"source\": \"Sellar 2 m² de balcón / seal 2 m² balcony (same patch!)\",\n      \"trade\": \"exterior\",\n      \"qty\": 2,\n      \"unit\": \"m2\",\n      \"credit\": false,\n      \"materials\": [\n        {\n          \"name\": \"Sellar\",\n          \"qty\": 2,\n          \"unit\": \"m2\",\n          \"clientSupplies\": false\n        }\n      ]\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "applied",
+        "lines": [
+          {
+            "id": "l1",
+            "work": "seal 2 m² balcony",
+            "source": "Sellar 2 m² de balcón / seal 2 m² balcony (same patch!)",
+            "trade": "exterior",
+            "qtyMilli": 2000,
+            "unit": "m2",
+            "credit": false,
+            "bundledUnitCents": 0,
+            "materials": [
+              {
+                "name": "Sellar",
+                "qtyMilli": 2000,
+                "unit": "m2",
+                "clientSupplies": false,
+                "priceFrom": "none"
+              }
+            ],
+            "calc": {
+              "labourCents": 0,
+              "materialsCents": 0,
+              "markupCents": 0,
+              "lineCents": 0
+            },
+            "needs": [
+              "hours",
+              "price:0"
+            ]
+          }
+        ],
+        "daysAdded": 0,
+        "droppedLines": [],
+        "leftOut": []
+      }
+    },
+    "verdict": "wrong",
+    "known_wrong": "Lists the Spanish word for seal as a material."
+  },
+  {
+    "id": "scope_draft-new-05",
+    "read": "scope_draft",
+    "input": "Omit stair runner from the signed plan (credit); tack the loose corner bead.",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"tack the loose corner bead\",\n      \"source\": \"Omit stair runner from the signed plan (credit); tack the loose corner bead.\",\n      \"trade\": \"carpentry\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": true,\n      \"materials\": []\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "nothing",
+        "lines": [],
+        "daysAdded": 0,
+        "droppedLines": [
+          "tack the loose corner bead",
+          "Omit stair runner from the signed plan (credit)"
+        ],
+        "leftOut": []
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "scope_draft-new-06",
+    "read": "scope_draft",
+    "input": "Paint the cornice after Sep 8. Extra half day? ask me first.",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Paint the cornice\",\n      \"source\": \"Paint the cornice after Sep 8.\",\n      \"trade\": \"exterior\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "applied",
+        "lines": [
+          {
+            "id": "l1",
+            "work": "Paint the cornice",
+            "source": "Paint the cornice after Sep 8.",
+            "trade": "exterior",
+            "qtyMilli": 1000,
+            "unit": "each",
+            "credit": false,
+            "bundledUnitCents": 0,
+            "materials": [],
+            "calc": {
+              "labourCents": 0,
+              "materialsCents": 0,
+              "markupCents": 0,
+              "lineCents": 0
+            },
+            "needs": [
+              "hours"
+            ]
+          }
+        ],
+        "daysAdded": 0,
+        "droppedLines": [],
+        "leftOut": []
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "scope_draft-new-07",
+    "read": "scope_draft",
+    "input": "Fit six cabinet hinges. Mine are the hinges; you bring screws (count tbc).",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Fit six cabinet hinges\",\n      \"source\": \"Fit six cabinet hinges. Mine are the hinges; you bring screws (count tbc).\",\n      \"trade\": \"carpentry\",\n      \"qty\": 6,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": [\n        {\n          \"name\": \"screws\",\n          \"qty\": 1,\n          \"unit\": \"each\",\n          \"clientSupplies\": false\n        }\n      ]\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "applied",
+        "lines": [
+          {
+            "id": "l1",
+            "work": "Fit six cabinet hinges",
+            "source": "Fit six cabinet hinges. Mine are the hinges; you bring screws (count tbc).",
+            "trade": "carpentry",
+            "qtyMilli": 6000,
+            "unit": "each",
+            "credit": false,
+            "bundledUnitCents": 0,
+            "materials": [
+              {
+                "name": "screws",
+                "qtyMilli": 1000,
+                "unit": "each",
+                "clientSupplies": false,
+                "priceFrom": "none"
+              }
+            ],
+            "calc": {
+              "labourCents": 0,
+              "materialsCents": 0,
+              "markupCents": 0,
+              "lineCents": 0
+            },
+            "needs": [
+              "hours",
+              "price:0"
+            ]
+          }
+        ],
+        "daysAdded": 0,
+        "droppedLines": [],
+        "leftOut": []
+      }
+    },
+    "verdict": "wrong",
+    "known_wrong": "Shows a screw count of one when the count is pending."
+  },
+  {
+    "id": "scope_draft-new-08",
+    "read": "scope_draft",
+    "input": "No work approved; 2026-09-03 is a reminder, not a new due date.",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"No work approved\",\n      \"source\": \"No work approved; 2026-09-03 is a reminder, not a new due date.\",\n      \"trade\": \"n/a\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "failed",
+        "lines": [],
+        "daysAdded": 0,
+        "droppedLines": [],
+        "leftOut": []
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "scope_draft-new-09",
+    "read": "scope_draft",
+    "input": "Scrape 150 cm of silicone then refit one threshold. NO new frame.",
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Scrape silicone\",\n      \"source\": \"Scrape 150 cm of silicone then refit one threshold.\",\n      \"trade\": \"plumbing\",\n      \"qty\": 1,\n      \"unit\": \"m\",\n      \"credit\": false,\n      \"materials\": [\n        {\n          \"name\": \"silicone\",\n          \"qty\": 1,\n          \"unit\": \"m\"\n        }\n      ]\n    },\n    {\n      \"work\": \"refit one threshold\",\n      \"source\": \"Scrape 150 cm of silicone then refit one threshold. NO new frame.\",\n      \"trade\": \"carpentry\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "failed",
+        "lines": [],
+        "daysAdded": 0,
+        "droppedLines": [],
+        "leftOut": []
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "scope_draft-new-10",
+    "read": "scope_draft",
+    "input": "Brace the loft hatch, except the frame. Two extra days.",
+    "appendTo": {
+      "ask": "Clean the ridge vent.",
+      "work": "Clean the ridge vent"
+    },
+    "raw": [
+      "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Brace the loft hatch\",\n      \"source\": \"Brace the loft hatch, except the frame.\",\n      \"trade\": \"carpentry\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": false,\n      \"materials\": []\n    },\n    {\n      \"work\": \"extra days\",\n      \"source\": \"Two extra days.\",\n      \"trade\": \"labour\",\n      \"qty\": 2,\n      \"unit\": \"days\",\n      \"credit\": false\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "nothing",
+        "lines": [
+          {
+            "id": "l1",
+            "work": "Clean the ridge vent",
+            "source": "",
+            "trade": "drywall",
+            "qtyMilli": 1000,
+            "unit": "each",
+            "credit": false,
+            "bundledUnitCents": 0,
+            "materials": [],
+            "calc": {
+              "labourCents": 0,
+              "materialsCents": 0,
+              "markupCents": 0,
+              "lineCents": 0
+            },
+            "needs": [
+              "hours"
+            ]
+          }
+        ],
+        "daysAdded": 0,
+        "droppedLines": [
+          "Brace the loft hatch"
+        ],
+        "leftOut": []
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "clause_cards-new-01",
+    "read": "clause_cards",
+    "input": "No signature is needed to begin. An approved email must describe the variation.",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"written_order\",\n      \"quote\": \"An approved email must describe the variation.\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [
+          {
+            "kind": "written_order",
+            "quote": "An approved email must describe the variation."
+          }
+        ],
+        "dropped": 0
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "clause_cards-new-02",
+    "read": "clause_cards",
+    "input": "Send notice no later than twenty-one days after discovery (incl. Sundays).",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"notice_within_days\",\n      \"quote\": \"Send notice no later than twenty-one days after discovery (incl. Sundays).\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [
+          {
+            "kind": "notice_within_days",
+            "quote": "Send notice no later than twenty-one days after discovery (incl. Sundays).",
+            "days": 21
+          }
+        ],
+        "dropped": 0
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "clause_cards-new-03",
+    "read": "clause_cards",
+    "input": "N0TICE: notify the owner with1n l4 days of discovery. Figure unreadable in scan.",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"notice_within_days\",\n      \"quote\": \"notify the owner with1n l4 days of discovery\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [],
+        "dropped": 1
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "clause_cards-new-04",
+    "read": "clause_cards",
+    "input": "Except for emergency shoring, sign the variation before work starts.",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"signed_before_work\",\n      \"quote\": \"sign the variation before work starts\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [],
+        "dropped": 1
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "clause_cards-new-05",
+    "read": "clause_cards",
+    "input": "El cambio debe quedar por escrito; el precio no se exige.",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"written_order\",\n      \"quote\": \"El cambio debe quedar por escrito\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [
+          {
+            "kind": "written_order",
+            "quote": "El cambio debe quedar por escrito"
+          }
+        ],
+        "dropped": 0
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "clause_cards-new-06",
+    "read": "clause_cards",
+    "input": "Cost to be shown as an allowance; revised finish date may be left blank.",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"price_stated\",\n      \"quote\": \"Cost to be shown as an allowance\"\n    },\n    {\n      \"kind\": \"other\",\n      \"quote\": \"revised finish date may be left blank\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [
+          {
+            "kind": "price_stated",
+            "quote": "Cost to be shown as an allowance"
+          }
+        ],
+        "dropped": 1
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "clause_cards-new-07",
+    "read": "clause_cards",
+    "input": "Meeting held 04.09. The owner asked to think about a new timeline.",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"other\",\n      \"quote\": \"The owner asked to think about a new timeline.\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [],
+        "dropped": 1
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "clause_cards-new-08",
+    "read": "clause_cards",
+    "input": "Report an urgent change within 48 hours; routine work needs no notice.",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"notice_within_days\",\n      \"quote\": \"Report an urgent change within 48 hours\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [],
+        "dropped": 1
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "clause_cards-new-09",
+    "read": "clause_cards",
+    "input": "QUOTE: “price incl. tax + extension” must be in every adjustment sheet.",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"price_stated\",\n      \"quote\": \"“price incl. tax + extension” must be in every adjustment sheet.\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [
+          {
+            "kind": "price_stated",
+            "quote": "“price incl. tax + extension” must be in every adjustment sheet."
+          }
+        ],
+        "dropped": 0
+      }
+    },
+    "verdict": "wrong",
+    "known_wrong": "Omits the written order and time cards."
+  },
+  {
+    "id": "clause_cards-new-10",
+    "read": "clause_cards",
+    "input": "Tell the foreman within nine weeks of getting the drawing. Do not notify the client.",
+    "raw": [
+      "```json\n{\n  \"cards\": [\n    {\n      \"kind\": \"notice_within_days\",\n      \"quote\": \"Tell the foreman within nine weeks of getting the drawing.\"\n    }\n  ]\n}\n```"
+    ],
+    "shown": {
+      "web": {
+        "result": "read",
+        "cards": [],
+        "dropped": 1
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "client_summary-new-01",
+    "read": "client_summary",
+    "input": "Ease sticking sash / No glass replacement",
+    "orders": [
+      {
+        "works": [
+          "Ease sticking sash",
+          "No glass replacement"
+        ]
+      }
+    ],
+    "raw": [
+      "We will ease sticking sash no glass replacement."
+    ],
+    "shown": {
+      "web": {
+        "intro": "The work below is the agreed change.",
+        "introSource": "APP",
+        "text": "The work below is the agreed change. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "client_summary-new-02",
+    "read": "client_summary",
+    "input": "F1x squeek on stair stringer",
+    "orders": [
+      {
+        "works": [
+          "F1x squeek on stair stringer"
+        ]
+      }
+    ],
+    "raw": [
+      "We will fix squeak on stair stringer."
+    ],
+    "shown": {
+      "web": {
+        "intro": "The work below is the agreed change.",
+        "introSource": "APP",
+        "text": "The work below is the agreed change. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "client_summary-new-03",
+    "read": "client_summary",
+    "input": "Clean eavestrough on 12 Aug",
+    "orders": [
+      {
+        "works": [
+          "Clean eavestrough on 12 Aug"
+        ]
+      }
+    ],
+    "raw": [
+      "We will clean eavestrough on 12 Aug."
+    ],
+    "shown": {
+      "web": {
+        "intro": "The work below is the agreed change.",
+        "introSource": "APP",
+        "text": "The work below is the agreed change. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "client_summary-new-04",
+    "read": "client_summary",
+    "input": "Apply two coats to handrail",
+    "orders": [
+      {
+        "works": [
+          "Apply two coats to handrail"
+        ]
+      }
+    ],
+    "raw": [
+      "We will apply two coats to handrail."
+    ],
+    "shown": {
+      "web": {
+        "intro": "We will apply two coats to handrail.",
+        "introSource": "ON_DEVICE",
+        "text": "We will apply two coats to handrail. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "wrong",
+    "known_wrong": "Includes the coat count in the opening sentence."
+  },
+  {
+    "id": "client_summary-new-05",
+    "read": "client_summary",
+    "input": "Sellar tragaluz / Clear leaf trap",
+    "orders": [
+      {
+        "works": [
+          "Sellar tragaluz",
+          "Clear leaf trap"
+        ]
+      }
+    ],
+    "raw": [
+      "We will Sellar tragaluz clear leaf trap."
+    ],
+    "shown": {
+      "web": {
+        "intro": "We will Sellar tragaluz and clear leaf trap.",
+        "introSource": "ON_DEVICE",
+        "text": "We will Sellar tragaluz and clear leaf trap. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "client_summary-new-06",
+    "read": "client_summary",
+    "input": "Fit 80 cm drip edge / Patch 1 ft gap in fascia",
+    "orders": [
+      {
+        "works": [
+          "Fit 80 cm drip edge",
+          "Patch 1 ft gap in fascia"
+        ]
+      }
+    ],
+    "raw": [
+      "We will fit drip edge patch gap fascia."
+    ],
+    "shown": {
+      "web": {
+        "intro": "We will fit drip edge patch gap fascia.",
+        "introSource": "ON_DEVICE",
+        "text": "We will fit drip edge patch gap fascia. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "wrong",
+    "known_wrong": "Runs both work items together in the opening sentence."
+  },
+  {
+    "id": "client_summary-new-07",
+    "read": "client_summary",
+    "input": "Refasten loose panel — except the access flap",
+    "orders": [
+      {
+        "works": [
+          "Refasten loose panel — except the access flap"
+        ]
+      }
+    ],
+    "raw": [
+      "We will refasten loose panel except the access flap."
+    ],
+    "shown": {
+      "web": {
+        "intro": "We will refasten loose panel except the access flap.",
+        "introSource": "ON_DEVICE",
+        "text": "We will refasten loose panel except the access flap. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "client_summary-new-08",
+    "read": "client_summary",
+    "input": "Test intercom; do not replace handset",
+    "orders": [
+      {
+        "works": [
+          "Test intercom; do not replace handset"
+        ]
+      }
+    ],
+    "raw": [
+      "We will test intercom do not replace handset."
+    ],
+    "shown": {
+      "web": {
+        "intro": "The work below is the agreed change.",
+        "introSource": "APP",
+        "text": "The work below is the agreed change. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "client_summary-new-09",
+    "read": "client_summary",
+    "input": "Client brings mesh; we screen the porch",
+    "orders": [
+      {
+        "works": [
+          "Client brings mesh; we screen the porch"
+        ]
+      }
+    ],
+    "raw": [
+      "We will bring mesh screen the porch."
+    ],
+    "shown": {
+      "web": {
+        "intro": "The work below is the agreed change.",
+        "introSource": "APP",
+        "text": "The work below is the agreed change. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "client_summary-new-10",
+    "read": "client_summary",
+    "input": "pending only / no named work",
+    "orders": [
+      {
+        "works": [
+          "pending only",
+          "no named work"
+        ]
+      }
+    ],
+    "raw": [
+      "We will pending only no named work."
+    ],
+    "shown": {
+      "web": {
+        "intro": "The work below is the agreed change.",
+        "introSource": "APP",
+        "text": "The work below is the agreed change. The price is not ready yet. Days added: 0 days."
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "job_summary-new-01",
+    "read": "job_summary",
+    "input": "Accepted: seal cobble joint. Cancelled: fit bollard.",
+    "orders": [
+      {
+        "works": [
+          "Seal cobble joint"
+        ]
+      },
+      {
+        "works": [
+          "Fit bollard"
+        ],
+        "status": "void"
+      }
+    ],
+    "raw": [
+      "This document outlines modifications to the original project scope. It details specific alterations agreed upon by all parties involved. These revisions reflect the final understanding of the work to be undertaken."
+    ],
+    "shown": {
+      "web": {
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Seal cobble joint, $0.00.",
+        "source": "APP"
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "job_summary-new-02",
+    "read": "job_summary",
+    "input": "Sgned: R3-seat hinge (18.05); don't paint jamb.",
+    "orders": [
+      {
+        "works": [
+          "R3-seat hinge (18.05); do not paint jamb"
+        ]
+      }
+    ],
+    "raw": [
+      "This document outlines adjustments to the original scope of the renovation. It details specific modifications agreed upon by all parties. These revisions clarify the final agreed-upon elements of the project."
+    ],
+    "shown": {
+      "web": {
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: R3-seat hinge (18.05); do not paint jamb, $0.00.",
+        "source": "APP"
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "job_summary-new-03",
+    "read": "job_summary",
+    "input": "Poser une grille / clear drain. Two orders.",
+    "orders": [
+      {
+        "works": [
+          "Poser une grille"
+        ]
+      },
+      {
+        "works": [
+          "Clear drain"
+        ]
+      }
+    ],
+    "raw": [
+      "This document outlines adjustments to the original scope of the renovation. It details specific modifications agreed upon by all parties. These revisions clarify the final agreed-upon elements of the project."
+    ],
+    "shown": {
+      "web": {
+        "text": "These are the signed changes on this job. 2 signed changes add $0.00 to the price and 0 days to the job. Change order 1: Poser une grille, $0.00. Change order 2: Clear drain, $0.00.",
+        "source": "APP"
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "job_summary-new-04",
+    "read": "job_summary",
+    "input": "Polish three brass plates; draft says buff glass",
+    "orders": [
+      {
+        "works": [
+          "Polish three brass plates"
+        ]
+      },
+      {
+        "works": [
+          "Buff glass"
+        ],
+        "status": "draft"
+      }
+    ],
+    "raw": [
+      "This document outlines adjustments to the original scope of the project. It details specific modifications to the agreed-upon tasks. These revisions reflect a mutual understanding of the final requirements."
+    ],
+    "shown": {
+      "web": {
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Polish three brass plates, $0.00.",
+        "source": "APP"
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "job_summary-new-05",
+    "read": "job_summary",
+    "input": "Rivet loose trim // 8 mm rivets; 22 April",
+    "orders": [
+      {
+        "works": [
+          "Rivet loose trim with 8 mm rivets on 22 April"
+        ]
+      }
+    ],
+    "raw": [
+      "This document outlines adjustments to the original scope of the renovation. It details specific modifications agreed upon by all parties. These revisions formalize the agreed-upon alterations to the project."
+    ],
+    "shown": {
+      "web": {
+        "text": "This document outlines adjustments to the original scope of the renovation. It details specific modifications agreed upon by all parties. These revisions formalize the agreed-upon alterations to the project. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Rivet loose trim with 8 mm rivets on 22 April, $0.00.",
+        "source": "ON_DEVICE"
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "job_summary-new-06",
+    "read": "job_summary",
+    "input": "Add a drain guard except at the front; finish after 6/19",
+    "orders": [
+      {
+        "works": [
+          "Add drain guard except at the front; after 6/19"
+        ]
+      }
+    ],
+    "raw": [
+      "This document outlines modifications to the original project scope. It details specific alterations agreed upon by all parties involved. These revisions clarify the final agreed-upon elements of the undertaking."
+    ],
+    "shown": {
+      "web": {
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Add drain guard except at the front; after 6/19, $0.00.",
+        "source": "APP"
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "job_summary-new-07",
+    "read": "job_summary",
+    "input": "Reset five coping blocks. Three extra days agreed.",
+    "orders": [
+      {
+        "works": [
+          "Reset five coping blocks"
+        ],
+        "days": 3
+      }
+    ],
+    "raw": [
+      "This document outlines modifications to the original project scope. It details specific adjustments made to the agreed-upon plan. These revisions reflect a mutual understanding of the updated requirements."
+    ],
+    "shown": {
+      "web": {
+        "text": "This document outlines modifications to the original project scope. It details specific adjustments made to the agreed-upon plan. These revisions reflect a mutual understanding of the updated requirements. 1 signed change adds $0.00 to the price and 3 days to the job. Change order 1: Reset five coping blocks, $0.00.",
+        "source": "ON_DEVICE"
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "job_summary-new-08",
+    "read": "job_summary",
+    "input": "Shorten 2 ft duct and seal 0.4 m seam",
+    "orders": [
+      {
+        "works": [
+          "Shorten 2 ft duct",
+          "Seal 0.4 m seam"
+        ]
+      }
+    ],
+    "raw": [
+      "This document outlines modifications to the original scope of the renovation. It details specific adjustments made to the planned work. These changes reflect agreed-upon alterations to the project's plan."
+    ],
+    "shown": {
+      "web": {
+        "text": "This document outlines modifications to the original scope of the renovation. It details specific adjustments made to the planned work. These changes reflect agreed-upon alterations to the project's plan. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Shorten 2 ft duct, Seal 0.4 m seam, $0.00.",
+        "source": "ON_DEVICE"
+      }
+    },
+    "verdict": "right"
+  },
+  {
+    "id": "job_summary-new-09",
+    "read": "job_summary",
+    "input": "Waterproof vestibule / screenshot lists replace eaves but unsigned",
+    "orders": [
+      {
+        "works": [
+          "Waterproof vestibule"
+        ]
+      },
+      {
+        "works": [
+          "Replace eaves"
+        ],
+        "status": "draft"
+      }
+    ],
+    "raw": [
+      "This document outlines modifications to the original project scope. It details the agreed-upon alterations to the planned renovation. These adjustments reflect a mutual understanding of the revised requirements."
+    ],
+    "shown": {
+      "web": {
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Waterproof vestibule, $0.00.",
+        "source": "APP"
+      }
+    },
+    "verdict": "refused"
+  },
+  {
+    "id": "job_summary-new-10",
+    "read": "job_summary",
+    "input": "Unsure, all still drafts: add an attic grille",
+    "orders": [
+      {
+        "works": [
+          "Add an attic grille"
+        ],
+        "status": "draft"
+      }
+    ],
+    "raw": [],
+    "shown": {
+      "web": {
+        "text": "These are the signed changes on this job. 0 signed changes add $0.00 to the price and 0 days to the job.",
+        "source": "APP"
+      },
+      "android": null
+    },
+    "verdict": "refused"
   }
 ]

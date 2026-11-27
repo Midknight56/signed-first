@@ -76,6 +76,16 @@ describe('A4 clause cards check (spec 5.5)', () => {
     }
     expect([out.cards.length, out.dropped]).toEqual([c.kept, c.dropped]);
   });
+  it('keeps a full exception and leaves an optional item out', () => {
+    const quote = 'Sign the change before work unless it is emergency shoring.';
+    const clause = quote + ' The date may be left blank.';
+    const cards = [
+      { kind: 'signed_before_work', quote: 'Sign the change before work' },
+      { kind: 'other', quote: 'The date' },
+      { kind: 'signed_before_work', quote },
+    ];
+    expect(checkClauseCards(JSON.stringify({ cards }), clause)).toEqual({ failed: false, cards: [cards[2]], dropped: 2 });
+  });
 });
 
 describe('A0 client fields check (spec 5.1)', () => {
@@ -102,10 +112,30 @@ describe('A0 client fields check (spec 5.1)', () => {
   it('a reply that is not JSON fills nothing', () => {
     expect(checkClientFields('no', 'Dana, 902 555 0143').nothingFilled).toBe(true);
   });
+  it.each(["Don't call 555-0105", 'Do not call 555-0105', 'No: 555-0105', 'No llame al 555-0105',
+    '555-0105 (do not call), use 555-0106'])('leaves out a denied number in %s', (line) => {
+    const fields = { name: '', siteAddress: '', phone: '555-0105', email: 'mail@sample.invalid' };
+    const input = line + '; use mail@sample.invalid';
+    expect(checkClientFields(JSON.stringify(fields), input)).toEqual({
+      fields: { ...fields, phone: '' }, leftOut: ['phone'], dropped: 1, nothingFilled: false,
+    });
+  });
+  it('names the denied email and the mixed address', () => {
+    const fields = { name: 'occupant:unknown', siteAddress: 'BILL 18 Acornreach JOB 80 Siltbank Mews',
+      phone: '555-0106', email: 'old@sample.invalid' };
+    const input = "occupant:unknown; BILL 18 Acornreach JOB 80 Siltbank Mews; don't use old@sample.invalid; 555-0105? no, 555-0106";
+    expect(checkClientFields(JSON.stringify(fields), input)).toEqual({
+      fields: { name: '', siteAddress: '', phone: fields.phone, email: '' },
+      leftOut: ['name', 'siteAddress', 'email'], dropped: 3, nothingFilled: false,
+    });
+  });
 });
 
 describe('A2 and A5 text checks', () => {
   it.each(G.notes)('A2 $id', (c) => expect(checkIntro(raw(c.reply), ['Install pot lights in the hall']).ok).toBe(c.ok));
+  it('does not present a placeholder alone as work', () => {
+    expect(checkIntro('We will pending only.', ['pending only']).ok).toBe(false);
+  });
   it.each(G.summaries)('A5 $id', (c) => expect(checkSummaryIntro(raw(c.reply)).ok).toBe(c.ok));
   it('A5 full summary: count, money, days, ledger lines, code intro', () => {
     const s = buildJobSummary(CODE_SUMMARY_INTRO, [
