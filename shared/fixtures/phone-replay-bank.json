@@ -2486,15 +2486,7 @@
             "unit": "m2",
             "credit": false,
             "bundledUnitCents": 0,
-            "materials": [
-              {
-                "name": "Sellar",
-                "qtyMilli": 2000,
-                "unit": "m2",
-                "clientSupplies": false,
-                "priceFrom": "none"
-              }
-            ],
+            "materials": [],
             "calc": {
               "labourCents": 0,
               "materialsCents": 0,
@@ -2502,8 +2494,7 @@
               "lineCents": 0
             },
             "needs": [
-              "hours",
-              "price:0"
+              "hours"
             ]
           }
         ],
@@ -2595,15 +2586,7 @@
             "unit": "each",
             "credit": false,
             "bundledUnitCents": 0,
-            "materials": [
-              {
-                "name": "screws",
-                "qtyMilli": 1000,
-                "unit": "each",
-                "clientSupplies": false,
-                "priceFrom": "none"
-              }
-            ],
+            "materials": [],
             "calc": {
               "labourCents": 0,
               "materialsCents": 0,
@@ -2611,13 +2594,14 @@
               "lineCents": 0
             },
             "needs": [
-              "hours",
-              "price:0"
+              "hours"
             ]
           }
         ],
         "daysAdded": 0,
-        "droppedLines": [],
+        "droppedLines": [
+          "screws"
+        ],
         "leftOut": []
       }
     },

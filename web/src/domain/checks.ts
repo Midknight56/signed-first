@@ -125,7 +125,8 @@ const MATERIAL_NUMBERS: ReadonlyMap<string, number> = new Map(Object.entries({
   twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
 }));
 const supplyVerbs = new Set([...SUPPLY_WORDS, 'have', 'has', 'own', 'owns', 'got']);
-const quantityTokens = (s: string) => s.toLowerCase().match(/\r?\n|\d+(?:\.\d+)?|[\p{L}\p{M}\p{N}]+|[^\s]/gu) ?? [];
+const quantityToken = /\r?\n|\d+(?:\.\d+)?|[\p{L}\p{M}\p{N}]+|[^\s]/gu;
+const quantityTokens = (s: string): string[] => s.toLowerCase().match(quantityToken) ?? [];
 
 function smallNumberAt(words: readonly string[], at: number): { value: number; end: number } {
   const n = MATERIAL_NUMBERS.get(words[at] ?? '') ?? 0;
@@ -219,6 +220,35 @@ function creditTradeMatches(credit: CreditPart, trade: Trade, ctx: ScopeContext)
 
 const namesAt = (words: readonly string[], at: number, name: readonly string[]) =>
   name.every((word, i) => words[at + i] !== undefined && singular(words[at + i]!) === word);
+
+const materialActions = new Set(['seal', 'sellar', 'paint', 'fix', 'install', 'fit', 'replace', 'remove', 'reparar', 'pintar', 'instalar']);
+const nounFollowers = new Set(['and', 'or', 'for', 'is', 'are', 'was', 'were', 'will', 'has', 'have', 'with', 'y', 'o', 'para']);
+
+function materialIsAction(name: string, ask: string): boolean {
+  const word = name.trim().toLowerCase();
+  if (!materialActions.has(word)) return false;
+  const mentions = ask.split(/[,;/!?\r\n]|(?<!\d)\.|\.(?!\d)/).map(quantityTokens).filter((part) => part.includes(word));
+  // Keep an ambiguous word when the note also uses it as a thing, as in "Paint the wall with paint".
+  return mentions.length > 0 && mentions.every((part) =>
+    part[0] === word && part.length > 1 && !nounFollowers.has(part[1]!) && !part.slice(1).includes(word));
+}
+
+const unknownCount = /^[ \t]*(?:[:=][ \t]*)?[\[(]?[ \t]*(?:(?:count|qty|quantity)\b[ \t]*[:=]?[ \t]*)?(?:(?:is|are)[ \t]+)?(?:tbc\b|tbd\b|to[ \t]+be[ \t]+confirmed\b|unknown\b|\?)(?=[ \t]*(?:$|[\r\n\]),.;!?/]|(?:and|or)\b))/i;
+const unknownCountBefore = /\b(?:count|qty|quantity)[ \t]*(?:(?:is[ \t]+)|[:=][ \t]*)?(?:tbc\b|tbd\b|to[ \t]+be[ \t]+confirmed\b|unknown\b|\?)[ \t]+(?:(?:for|of)[ \t]+)?$/i;
+
+function materialCountUnknown(name: string, ask: string): boolean {
+  const nameWords = quantityTokens(name).map(singular);
+  if (nameWords.length === 0) return false;
+  const matches = [...ask.matchAll(quantityToken)];
+  const words = matches.map(([word]) => word.toLowerCase());
+  return matches.some((match, at) => {
+    if (!namesAt(words, at, nameWords)) return false;
+    const last = matches[at + nameWords.length - 1]!;
+    const tail = ask.slice(last.index! + last[0].length);
+    // An attached question mark can just end a question about the material.
+    return (!tail.startsWith('?') && unknownCount.test(tail)) || unknownCountBefore.test(ask.slice(0, match.index));
+  });
+}
 
 const workCountStops = new Set(repairs.scopeCountStops);
 const workCountNonItems = new Set([...repairs.scopeCountNonItems, ...TIME_WORDS].map(singular));
@@ -442,6 +472,14 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
     if (namedCredits.has(credit) || droppedLines.includes(credit.work)) continue;
     droppedLines.push(credit.work);
     dropped++;
+  }
+  for (const line of kept) {
+    line.materials = line.materials.filter(({ name }) => {
+      if (materialIsAction(name, ctx.askScrubbed)) return false;
+      if (!materialCountUnknown(name, ctx.askScrubbed)) return true;
+      if (!droppedLines.includes(name)) droppedLines.push(name);
+      return false;
+    });
   }
   return { failed: false, lines: kept, dropped, droppedLines, leftOut, daysAdded: daysInAsk(ctx.askScrubbed) };
 }

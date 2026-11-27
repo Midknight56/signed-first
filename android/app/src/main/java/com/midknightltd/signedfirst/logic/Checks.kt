@@ -333,6 +333,43 @@ private fun countAt(words: List<String>, at: Int): Pair<Long?, Int> {
 private fun namesAt(words: List<String>, at: Int, name: List<String>) =
     name.indices.all { i -> words.getOrNull(at + i)?.let(::singular) == name[i] }
 
+private val materialActions = setOf("seal", "sellar", "paint", "fix", "install", "fit", "replace", "remove", "reparar", "pintar", "instalar")
+private val nounFollowers = setOf("and", "or", "for", "is", "are", "was", "were", "will", "has", "have", "with", "y", "o", "para")
+private val materialClauses = Regex("""[,;/!?\r\n]|(?<!\d)\.|\.(?!\d)""")
+
+private fun materialIsAction(name: String, ask: String): Boolean {
+    val word = name.trim().lowercase()
+    if (word !in materialActions) return false
+    val mentions = ask.split(materialClauses).map(::quantityTokens).filter { word in it }
+    // Keep an ambiguous word when the note also uses it as a thing, as in "Paint the wall with paint".
+    return mentions.isNotEmpty() && mentions.all {
+        it[0] == word && it.size > 1 && it[1] !in nounFollowers && word !in it.drop(1)
+    }
+}
+
+private val unknownCount = Regex(
+    """^[ \t]*(?:[:=][ \t]*)?[\[(]?[ \t]*(?:(?:count|qty|quantity)\b[ \t]*[:=]?[ \t]*)?(?:(?:is|are)[ \t]+)?(?:tbc\b|tbd\b|to[ \t]+be[ \t]+confirmed\b|unknown\b|\?)(?=[ \t]*(?:$|[\r\n\]),.;!?/]|(?:and|or)\b))""",
+    RegexOption.IGNORE_CASE,
+)
+private val unknownCountBefore = Regex(
+    """\b(?:count|qty|quantity)[ \t]*(?:(?:is[ \t]+)|[:=][ \t]*)?(?:tbc\b|tbd\b|to[ \t]+be[ \t]+confirmed\b|unknown\b|\?)[ \t]+(?:(?:for|of)[ \t]+)?$""",
+    RegexOption.IGNORE_CASE,
+)
+
+private fun materialCountUnknown(name: String, ask: String): Boolean {
+    val nameWords = quantityTokens(name).map(::singular)
+    if (nameWords.isEmpty()) return false
+    val matches = quantityToken.findAll(ask).toList()
+    val words = matches.map { it.value.lowercase() }
+    return matches.indices.any { at ->
+        if (!namesAt(words, at, nameWords)) return@any false
+        val tail = ask.substring(matches[at + nameWords.size - 1].range.last + 1)
+        // An attached question mark can just end a question about the material.
+        (!tail.startsWith('?') && unknownCount.containsMatchIn(tail)) ||
+            unknownCountBefore.containsMatchIn(ask.substring(0, matches[at].range.first))
+    }
+}
+
 private val workCountStops by lazy { repairWords("scopeCountStops").toSet() }
 private val workCountNonItems by lazy { (repairWords("scopeCountNonItems") + TIME_WORDS).map(::singular).toSet() }
 private val workCountDateWords by lazy { repairWords("scopeCountDateWords").toSet() }
@@ -679,7 +716,15 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
         droppedLines.add(credit.work)
         dropped++
     }
-    val finalLines = kept.mapIndexed { i, l -> l.copy(id = "l${i + 1}") }
+    val finalLines = kept.mapIndexed { i, line ->
+        val materials = line.materials.filter { (name) ->
+            if (materialIsAction(name, ctx.askScrubbed)) return@filter false
+            if (!materialCountUnknown(name, ctx.askScrubbed)) return@filter true
+            if (name !in droppedLines) droppedLines.add(name)
+            false
+        }
+        line.copy(id = "l${i + 1}", materials = materials)
+    }
 
     return ScopeResult(
         failed = false,
