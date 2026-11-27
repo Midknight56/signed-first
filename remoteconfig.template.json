@@ -2,7 +2,7 @@
   "conditions": [
     {
       "name": "cloud_allow_region",
-      "expression": "device.country in ['us', 'ca', 'au', 'nz', 'jm']",
+      "expression": "device.country in ['us', 'ca', 'au', 'nz', 'jm', 'al', 'dz', 'as', 'ad', 'ao', 'ai', 'aq', 'ag', 'ar', 'am', 'aw', 'az', 'bs', 'bh', 'bd', 'bb', 'bz', 'bj', 'bm', 'bt', 'bo', 'ba', 'bw', 'br', 'io', 'vg', 'bn', 'bf', 'bi', 'cv', 'kh', 'cm', 'bq', 'ky', 'cf', 'td', 'cl', 'cx', 'cc', 'co', 'km', 'ck', 'cr', 'ci', 'cw', 'cd', 'dj', 'dm', 'do', 'ec', 'eg', 'sv', 'gq', 'er', 'sz', 'et', 'fk', 'fo', 'fj', 'ga', 'gm', 'ge', 'gh', 'gi', 'gl', 'gd', 'gu', 'gt', 'gg', 'gn', 'gw', 'gy', 'ht', 'hm', 'hn', 'in', 'id', 'iq', 'im', 'il', 'jp', 'je', 'jo', 'kz', 'ke', 'ki', 'xk', 'kw', 'kg', 'la', 'lb', 'ls', 'lr', 'ly', 'mg', 'mw', 'my', 'mv', 'ml', 'mh', 'mr', 'mu', 'mx', 'fm', 'md', 'mc', 'mn', 'me', 'ms', 'ma', 'mz', 'na', 'nr', 'np', 'nc', 'ni', 'ne', 'ng', 'nu', 'nf', 'mk', 'mp', 'om', 'pk', 'pw', 'ps', 'pa', 'pg', 'py', 'pe', 'ph', 'pn', 'pr', 'qa', 'cg', 'rw', 'bl', 'sh', 'kn', 'lc', 'pm', 'vc', 'ws', 'sm', 'st', 'sa', 'sn', 'rs', 'sc', 'sl', 'sg', 'sb', 'so', 'za', 'gs', 'kr', 'ss', 'lk', 'sd', 'sr', 'sy', 'tw', 'tj', 'tz', 'th', 'tl', 'tg', 'tk', 'to', 'tt', 'tn', 'tr', 'tm', 'tc', 'tv', 'vi', 'ug', 'ua', 'ae', 'um', 'uy', 'uz', 'vu', 'va', 've', 'vn', 'wf', 'eh', 'ye', 'zm', 'zw']",
       "tagColor": "GREEN"
     }
   ],
@@ -16,11 +16,11 @@
           "value": "true"
         }
       },
-      "description": "Cloud model calls. On only in the allow list of shared/rules/cloud-regions.json."
+      "description": "Cloud model calls. Only in supported Gemini API regions outside the EEA, Switzerland and the UK, as listed in shared/rules/cloud-regions.json."
     },
     "cloud_policy_version": {
       "defaultValue": {
-        "value": "1"
+        "value": "2"
       },
       "description": "Raised when the region list or the terms change; the app asks for consent again."
     },

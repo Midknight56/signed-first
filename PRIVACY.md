@@ -31,8 +31,7 @@ The app signs you in with a guest account the first time it opens. You can link 
 - A cloud model receives only the words shown on the **What goes up** sheet, after you say yes. Names, phone numbers,
   email addresses and street addresses are removed where the app can find them. Check the words before sending.
 - Prices, your price book and your client's details are never sent to a model. Code works out every number.
-- The cloud is offered only in the United States, Canada, Australia, New Zealand and Jamaica, and only to people 18
-  or older.
+- The cloud is for people 18 or older in the [196 supported regions](shared/rules/cloud-regions.json).
 
 ## Events
 

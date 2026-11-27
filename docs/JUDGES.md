@@ -68,7 +68,7 @@ Integrity). They do not run on an Android emulator. Everything on the phone itse
 | Second reader | You approve a second cloud check | "No missing work found", "Also asked: ..." with **Add it**, or "Second reader: waiting for signal". |
 | Free limit used up | The day's free cloud requests are gone | "Waiting for the cloud. Today's free limit is used up." The app goes on, on the device or by hand. |
 
-The cloud is offered in the United States, Canada, Australia, New Zealand and Jamaica, for people 18 or older.
+The cloud is for people 18 or older in the [196 supported regions](../shared/rules/cloud-regions.json).
 Elsewhere the app says "Cloud is not offered in your region." and drafts on the device or by hand.
 
 ## More

@@ -17,6 +17,10 @@
     "NOTICE"
   ],
   "publicTextAllow": [],
+  "publicTextIds": [
+    { "text": "Guinea-Bissau", "why": "English country name in the region source" },
+    { "text": "Timor-Leste", "why": "English country name in the region source" }
+  ],
   "publicTextQuoteSource": "tools/gates/contest/judging-criteria.md",
   "receipts": "docs/receipts",
   "releaseScan": ["web/dist"],

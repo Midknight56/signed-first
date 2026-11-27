@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020';
 import addFormats from 'ajv-formats';
@@ -27,14 +27,38 @@ describe('shared folder', () => {
     expect(readShared('prompts/client_line.txt')).toContain('{{LINE}}');
   });
 
-  it('keeps the allow list, model defaults and regions in step', () => {
+  it('keeps the model defaults on the allow list', () => {
     const allow: string[] = loadShared('rules/allow-list.json');
     const d = loadShared('rules/model-defaults.json');
     expect(allow).toContain(d.cloud_model_primary);
     expect(allow).toContain(d.second_reader_model);
     expect(d.second_reader_model).not.toBe(d.cloud_model_primary);
     for (const m of d.cloud_model_list) expect(allow).toContain(m);
-    expect(loadShared('rules/cloud-regions.json').codes).toEqual(['us', 'ca', 'au', 'nz', 'jm']);
+  });
+
+  it('keeps all 196 cloud regions named and in sync with Remote Config', () => {
+    const { codes } = loadShared<{ codes: string[] }>('rules/cloud-regions.json');
+    const strings = loadShared<Record<string, string>>('strings/en.json');
+    const template = JSON.parse(readFileSync(join(sharedDir, '..', 'remoteconfig.template.json'), 'utf8'));
+    const excluded = [
+      'at', 'be', 'bg', 'hr', 'cy', 'cz', 'dk', 'ee', 'fi', 'fr', 'de', 'gr', 'hu', 'ie',
+      'it', 'lv', 'lt', 'lu', 'mt', 'nl', 'pl', 'pt', 'ro', 'sk', 'si', 'es', 'se',
+      'is', 'li', 'no', 'ch', 'gb', 'gf', 're', 'ax',
+    ];
+
+    expect(codes).toHaveLength(196);
+    expect(new Set(codes).size).toBe(196);
+    expect(codes.slice(0, 5)).toEqual(['us', 'ca', 'au', 'nz', 'jm']);
+    expect(codes).toEqual(expect.arrayContaining(['in', 'jp', 'br', 'ng', 'kr']));
+    expect(codes.filter((code) => excluded.includes(code))).toEqual([]);
+    for (const code of codes) {
+      expect(code).toMatch(/^[a-z]{2}$/);
+      expect(strings[`country.${code}`], code).toMatch(/\S/);
+    }
+    expect(template.conditions).toContainEqual(expect.objectContaining({
+      name: 'cloud_allow_region',
+      expression: `device.country in [${codes.map((code) => `'${code}'`).join(', ')}]`,
+    }));
   });
 
   it('W1 business and price book pass their schemas', () => {
@@ -80,8 +104,12 @@ describe('strings and events', () => {
   const S = loadShared<Record<string, string>>('strings/en.json');
   const E = loadShared<Record<string, Record<string, unknown>>>('tables/events.json');
   it('has no dash between words and no banned words', () => {
+    const namesWithHyphens: Record<string, string> = {
+      'country.gw': 'Guinea-Bissau',
+      'country.tl': 'Timor-Leste',
+    };
     for (const [k, v] of Object.entries(S)) {
-      expect(v, k).not.toMatch(/[\u2013\u2014]|\p{L}-\p{L}/u);
+      if (v !== namesWithHyphens[k]) expect(v, k).not.toMatch(/[\u2013\u2014]|\p{L}-\p{L}/u);
       expect(v, k).not.toMatch(/\b(sandbox|fake|sample|simulated|for this demo|on-device)\b/i);
       expect(v, k).not.toMatch(/\d+ of \d+/);
     }
