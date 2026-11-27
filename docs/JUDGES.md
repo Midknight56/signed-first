@@ -1,7 +1,5 @@
 # Testing Signed First
 
-DRAFT, 17 Nov 2026. Lines marked **OWED** are not true yet. Every other line was read from the code on `main`.
-
 Signed First is for renovation contractors. The client asks for an extra. You type it. The app prices it from your
 own price book and rates. The client signs on the glass before the work starts, even with no signal.
 
@@ -10,8 +8,7 @@ own price book and rates. The client signs on the glass before the work starts, 
 - Web: `https://signed-first-mk.web.app` in Chrome on a computer or a phone.
   On a phone the cloud drafts each extra.
 - Android: The `signed-first.apk` file is uploaded with the entry. Install it on an Android phone running Android 8 or newer. See **Install on Android** below.
-- iPhone: **OWED: the TestFlight link.** A TestFlight install may ask for an Apple account. That is TestFlight, not
-  this app.
+- iPhone: there is no TestFlight link. Build the app from this repo on a Mac with Xcode, as **iPhone** in README.md.
 
 ## Logins
 
@@ -82,5 +79,5 @@ Elsewhere the app says "Cloud is not offered in your region." and drafts on the 
 
 - Android: A phone with an on device model drafts with no signal;
   any other phone says "This phone has no on device model. Drafts use the cloud when you have signal."
-- iPhone: **OWED: the TestFlight link.** With Apple Intelligence on, the iPhone drafts on the device. Without it the
+- iPhone: there is no TestFlight link. Build the app from this repo on a Mac with Xcode, as **iPhone** in README.md. With Apple Intelligence on, the iPhone drafts on the device. Without it the
   app says "This device does not have Apple Intelligence. Drafts use the cloud when you have signal."
