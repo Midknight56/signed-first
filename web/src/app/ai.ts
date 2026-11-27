@@ -39,7 +39,7 @@ export interface Ui {
   askAdult(): Promise<boolean>;
 }
 
-export type CloudBlock = 'none' | 'noSignal' | 'offByUser' | 'region' | 'access' | 'quota' | 'notFetched';
+export type CloudBlock = 'none' | 'noSignal' | 'offByUser' | 'region' | 'access' | 'app_check' | 'quota' | 'notFetched';
 
 
 type Stored = 'ON_DEVICE' | 'IN_CLOUD' | 'UNKNOWN';
@@ -85,6 +85,7 @@ export class Ai {
     if (!w.config.userCloudSwitch() || w.db.prefs().adult === false) return 'offByUser';
     if (w.configFetchedAt.value === null) return 'notFetched';
     if (!w.config.cloudEnabled()) return 'region';
+    if (w.cloudAccess.value === 'app_check') return 'app_check';
     if (w.cloudAccess.value === 'failed') return 'access';
     if (w.quotaOut.value) return 'quota';
     return 'none';
@@ -250,7 +251,8 @@ export class Ai {
       if (opts.signal?.aborted) throw e;
       const err = e instanceof HybridError ? e : classifyError(e, { online: this.w.signal.online() });
       if (err.kind === 'rate_limited') { this.w.quotaOut.value = true; return 'quota'; }
-      if (err.kind === 'app_check' || err.kind === 'unauthenticated') this.w.cloudAccess.value = 'failed';
+      if (err.kind === 'app_check') this.w.cloudAccess.value = 'app_check';
+      if (err.kind === 'unauthenticated') this.w.cloudAccess.value = 'failed';
       return 'failed';
     } finally {
       off();

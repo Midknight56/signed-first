@@ -120,6 +120,7 @@ export function cloudWords(block: string): string {
   if (block === 'offByUser') return t('cloud.offByUser');
   if (block === 'region' || block === 'notFetched') return t('cloud.region');
   if (block === 'access') return t('cloud.access');
+  if (block === 'app_check') return t('cloud.access_web');
   return t('sync.noSignal');
 }
 

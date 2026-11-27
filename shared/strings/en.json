@@ -181,6 +181,7 @@
   "clause.title": "Contract clause",
   "clauseChip": "Requirements found: {n}",
   "cloud.access": "Cloud access could not be checked.",
+  "cloud.access_web": "The cloud check did not pass in this browser. Try another browser.",
   "cloud.offByUser": "The cloud is off in your settings.",
   "cloud.quota": "Waiting for the cloud. Today's free limit is used up.",
   "cloud.region": "Cloud is not offered in your region.",

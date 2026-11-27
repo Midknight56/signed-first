@@ -82,7 +82,7 @@ export interface World {
   events: Array<{ name: string; params: Record<string, string | number> }>;
   backend: AiBackend;
   auth: { kind: 'anon' | 'google' | 'none'; email?: string; ready: Promise<'signed_in' | 'needs_signal'>; linkGoogle(): Promise<'linked' | 'in_use' | 'blocked' | 'cancelled' | 'other'>; signOut(): Promise<void> };
-  cloudAccess: Signal<'ok' | 'failed'>;
+  cloudAccess: Signal<'ok' | 'failed' | 'app_check'>;
   quotaOut: Signal<boolean>;
   /** The second reader's model has used up its free daily limit; its job waits. Drafts are not blocked by it. */
   readerQuotaOut: Signal<boolean>;
@@ -205,7 +205,7 @@ export async function makeWorld(opts: { store?: KeyValueStore } = {}): Promise<W
   const telemetry = guardCounts(base, fake);
 
   const configFetchedAt = signal<number | null>(null);
-  const cloudAccess = signal<'ok' | 'failed'>('ok');
+  const cloudAccess = signal<World['cloudAccess']['value']>('ok');
   const quotaOut = signal(false);
   const handlers: World['handlers'] = {};
   const onJobDone = new Set<World['onJobDone'] extends Set<infer T> ? T : never>();
