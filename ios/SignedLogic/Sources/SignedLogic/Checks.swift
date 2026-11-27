@@ -736,7 +736,21 @@ public struct Checks: Sendable {
   private static let contactBreak = Rx(#"[;|!?\r\n]|\s+/\s+"#)
   private static let addressBreak = Rx(#"[;|!\r\n]|\s+/\s+|,(?=\s*(?:bill(?:ing)?|invoice|job|work site|site address)\b)"#, caseBlind: true)
   private static let accessNote = Rx(#"\b(?:(?:back|front|rear|side)\s+(?:door|entrance)|(?:ring|use)\s+the\s+(?:bell|door)|just\s+knock)\b"#, caseBlind: true)
+  private static let bracketedAddressPart = Rx(#"(?:[,;][\#(addressWhitespace)]*|[\#(addressWhitespace)]*)(?:\([^()]*\)|\[[^\[\]]*\])"#)
+  private static let delimitedAddressPart = Rx(#"[,;][^,;]*"#)
   private static let clientKeys = ["name", "siteAddress", "phone", "email"]
+
+  private static func withoutAccessNote(_ address: String) -> String {
+    let unbracketed = NSMutableString(string: address)
+    for part in bracketedAddressPart.matches(address).reversed()
+    where accessNote.test(unbracketed.substring(with: part.range)) {
+      unbracketed.deleteCharacters(in: part.range)
+    }
+    let note = delimitedAddressPart.matches(unbracketed as String).first {
+      accessNote.test(unbracketed.substring(with: $0.range))
+    }
+    return Text.trim(unbracketed.substring(to: note?.range.location ?? unbracketed.length))
+  }
 
   private func checkedSite(_ address: String, line: String) -> String {
     guard repairs[.billingAddressLabel].test(line) else { return Self.addressOnly(address) }
@@ -745,7 +759,7 @@ public struct Checks: Sendable {
       label.test($0) && !repairs[.billingAddressLabel].test($0)
     }
     guard sites.count == 1 else { return "" }
-    let site = Text.trim(label.replace(sites[0], with: ""))
+    let site = Self.withoutAccessNote(label.replace(sites[0], with: ""))
     let proposed = Self.addressBreak.split(address).contains {
       Scrub.normQuote(label.replace(Text.trim($0), with: "")) == Scrub.normQuote(site)
     }
@@ -815,8 +829,11 @@ public struct Checks: Sendable {
       if labeled?.conflicts.contains(key) == true { leftOut.append(key); continue }
       let value = Text.trim(object[key] ?? "")
       if value.isEmpty { continue }
-      let kept = key == "siteAddress" ? checkedSite(value, line: line) : value
-      guard Text.containsExact(hay, Scrub.normQuote(value)),
+      let stated = key == "siteAddress" ? Self.withoutAccessNote(value) : value
+      let found = Text.containsExact(hay, Scrub.normQuote(value))
+        || (stated != value && Text.containsExact(hay, Scrub.normQuote(stated)))
+      let kept = key == "siteAddress" ? checkedSite(stated, line: line) : value
+      guard found,
             !repairs[.placeholder].test(Scrub.normQuote(kept)), Self.validClientField(key, kept),
             (key != "phone" && key != "email") || !deniedContact(kept, in: line) else {
         leftOut.append(key)

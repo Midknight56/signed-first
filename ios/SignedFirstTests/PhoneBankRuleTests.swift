@@ -11,6 +11,24 @@ struct PhoneBankRuleTests {
     setup.checks.scopeDraft(raw, .init(askScrubbed: input, tradesWithRate: Trade.allCases, book: [], currency: .CAD))
   }
 
+  @Test(arguments: [
+    ["drop at 17 Yarrow Ln (rear door); for Oona Fen", "17 Yarrow Ln (rear door)", "17 Yarrow Ln"],
+    ["17 Yarrow Ln [use the bell], Dartmouth", "17 Yarrow Ln [use the bell], Dartmouth", "17 Yarrow Ln, Dartmouth"],
+    ["17 Yarrow Ln, Dartmouth, use the side entrance", "17 Yarrow Ln, Dartmouth, use the side entrance", "17 Yarrow Ln, Dartmouth"],
+    ["17 Yarrow Ln; just knock", "17 Yarrow Ln; just knock", "17 Yarrow Ln"],
+    ["17 Yarrow Ln", "17 Yarrow Ln (rear door)", "17 Yarrow Ln"],
+    ["18 Yarrow Ln (rear door)", "17 Yarrow Ln (rear door)", ""],
+    ["rear door 2", "rear door 2", ""],
+    ["Yarrow Ln, rear door 2", "Yarrow Ln, rear door 2", ""],
+  ])
+  func siteAddressKeepsOnlyTheStatedStreet(_ sample: [String]) {
+    let (line, address, expected) = (sample[0], sample[1], sample[2])
+    let reply = #"{"name":"","siteAddress":"\#(address)","phone":"","email":""}"#
+    let result = setup.checks.clientFields(reply, line: line)
+    #expect(result.fields.siteAddress == expected)
+    #expect(result.leftOut == (expected.isEmpty ? ["siteAddress"] : []))
+  }
+
   // client_line-new-01
   @Test func deniedPhoneStaysBlank() {
     let input = #"Cerrin Dovek | el sitio: 6 Wrenfold Ct | ni llames a 555-0105"#
