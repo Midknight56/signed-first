@@ -594,7 +594,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
       return 'done' as const;
     };
     const take = async (text: string, src: Stored, model: string | null) => {
-      const c = checkSummaryIntro(text);
+      const c = checkSummaryIntro(text, db.ordersFor(jobKey).every((order) => order.status === 'signed'));
       if (!c.ok) { await this.leftOut(1); return byApp(); }
       const s = { text: buildJobSummary(c.text, rows, job.currency), source: src, at, ...(model ? { model } : {}) };
       await db.setSummary(jobKey, s);

@@ -77,8 +77,8 @@
         ]
       },
       "check": {
-        "credit": [false],
-        "dropped": ["Credit for second grab bar"]
+        "credit": [true, false],
+        "dropped": []
       }
     },
     {
@@ -138,10 +138,8 @@
       "input": "Fit a shelf. Deduct a credit for the old rail.",
       "raw": "{\"lines\":[{\"work\":\"Fit a shelf\",\"source\":\"Fit a shelf.\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]},{\"work\":\"Old rail\",\"source\":\"Deduct a credit for the old rail.\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]}]}",
       "check": {
-        "credit": [
-          false,
-          true
-        ]
+        "credit": [false],
+        "dropped": ["Old rail"]
       }
     },
     {
@@ -159,10 +157,17 @@
       "input": "Fit rail by the door. Do not fit rail in the kitchen; give credit for one.",
       "raw": "{\"lines\":[{\"work\":\"Fit rail by the door\",\"source\":\"Fit rail by the door. Do not fit rail in the kitchen; give credit for one.\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]},{\"work\":\"Do not fit rail in the kitchen\",\"source\":\"Do not fit rail in the kitchen; give credit for one.\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":false,\"materials\":[]}]}",
       "check": {
-        "credit": [
-          false,
-          true
-        ]
+        "credit": [false],
+        "dropped": ["Do not fit rail in the kitchen"]
+      }
+    },
+    {
+      "id": "credit-quantity-disagrees",
+      "input": "Do not install the old rail. Give credit for two. Credit for 6 metres of baseboard.",
+      "raw": "{\"lines\":[{\"work\":\"Credit for the old rail\",\"source\":\"Do not install the old rail. Give credit for two.\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"each\",\"credit\":true,\"materials\":[]},{\"work\":\"Credit for baseboard\",\"source\":\"Credit for 6 metres of baseboard.\",\"trade\":\"carpentry\",\"qty\":6,\"unit\":\"each\",\"credit\":true,\"materials\":[]}]}",
+      "check": {
+        "work": [],
+        "dropped": ["Credit for the old rail", "Credit for baseboard"]
       }
     },
     {
@@ -214,8 +219,7 @@
       },
       "check": {
         "kinds": [
-          "notice_within_days",
-          "signed_before_work"
+          "notice_within_days"
         ],
         "days": 7
       }

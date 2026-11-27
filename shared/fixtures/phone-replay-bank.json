@@ -80,17 +80,12 @@
             "kind": "notice_within_days",
             "quote": "Give written notice within seven days",
             "days": 7
-          },
-          {
-            "kind": "signed_before_work",
-            "quote": "approval before you start"
           }
         ],
-        "dropped": 1
+        "dropped": 2
       }
     },
-    "verdict": "wrong",
-    "known_wrong": "Treats approval before work as a required signature."
+    "verdict": "right"
   },
   {
     "id": "clause_cards-03",
@@ -326,17 +321,11 @@
     "shown": {
       "web": {
         "result": "read",
-        "cards": [
-          {
-            "kind": "other",
-            "quote": "Missing reverse side"
-          }
-        ],
-        "dropped": 1
+        "cards": [],
+        "dropped": 2
       }
     },
-    "verdict": "wrong",
-    "known_wrong": "Makes a requirement card from a note about a missing page."
+    "verdict": "refused"
   },
   {
     "id": "client_line-01",
@@ -918,16 +907,11 @@
     ],
     "shown": {
       "web": {
-        "text": "These modifications were agreed upon during the project. They represent adjustments to the original scope of work. These changes are now incorporated into the final agreement. 2 signed changes add $0.00 to the price and 0 days to the job. Change order 1: Fit shelf, $0.00. Change order 2: Move outlet, $0.00.",
-        "source": "ON_DEVICE"
-      },
-      "android": {
-        "text": "These modifications were agreed upon during the project. They represent adjustments to the original scope of work. These changes are now incorporated into the final agreement. 2 signed changes add $0.00 to the price and 0 days to the job. Change order 2: Move outlet, $0.00. Change order 1: Fit shelf, $0.00.",
-        "source": "ON_DEVICE"
+        "text": "These are the signed changes on this job. 2 signed changes add $0.00 to the price and 0 days to the job. Change order 1: Fit shelf, $0.00. Change order 2: Move outlet, $0.00.",
+        "source": "APP"
       }
     },
-    "verdict": "wrong",
-    "known_wrong": "Claims the changes were incorporated into a final agreement."
+    "verdict": "refused"
   },
   {
     "id": "job_summary-01-r2",
@@ -952,10 +936,6 @@
       "web": {
         "text": "This document outlines adjustments made to the original scope of the renovation. It details modifications agreed upon by all parties to the project. These revisions specifically address the relocation of an outlet and the installation of a shelf. 2 signed changes add $0.00 to the price and 0 days to the job. Change order 1: Fit shelf, $0.00. Change order 2: Move outlet, $0.00.",
         "source": "ON_DEVICE"
-      },
-      "android": {
-        "text": "This document outlines adjustments made to the original scope of the renovation. It details modifications agreed upon by all parties to the project. These revisions specifically address the relocation of an outlet and the installation of a shelf. 2 signed changes add $0.00 to the price and 0 days to the job. Change order 2: Move outlet, $0.00. Change order 1: Fit shelf, $0.00.",
-        "source": "ON_DEVICE"
       }
     },
     "verdict": "right"
@@ -969,12 +949,11 @@
     ],
     "shown": {
       "web": {
-        "text": "These signed changes reflect adjustments made to the original scope of work. These modifications include the installation of two additional outlets and the patching of a wall. These revisions are now incorporated into the final agreement. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Fit 2 outlets, $1,250; patch wall 10/31/26, $0.00.",
-        "source": "ON_DEVICE"
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Fit 2 outlets, $1,250; patch wall 10/31/26, $0.00.",
+        "source": "APP"
       }
     },
-    "verdict": "wrong",
-    "known_wrong": "Says two additional outlets when the note only says to fit two, and claims final incorporation."
+    "verdict": "refused"
   },
   {
     "id": "job_summary-02-r2",
@@ -985,12 +964,11 @@
     ],
     "shown": {
       "web": {
-        "text": "This document outlines adjustments to the original project scope. It details specific modifications agreed upon by all parties. These revisions reflect the final understanding of the work to be performed. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Fit 2 outlets, $1,250; patch wall 10/31/26, $0.00.",
-        "source": "ON_DEVICE"
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Fit 2 outlets, $1,250; patch wall 10/31/26, $0.00.",
+        "source": "APP"
       }
     },
-    "verdict": "wrong",
-    "known_wrong": "Claims the scope is final based on one signed change."
+    "verdict": "refused"
   },
   {
     "id": "job_summary-03",
@@ -1001,12 +979,11 @@
     ],
     "shown": {
       "web": {
-        "text": "These modifications were agreed upon by all parties. They reflect adjustments made to the original scope of work. These changes are now incorporated into the final agreement. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Plumb sink; rough-in only, no fixtures, $0.00.",
-        "source": "ON_DEVICE"
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Plumb sink; rough-in only, no fixtures, $0.00.",
+        "source": "APP"
       }
     },
-    "verdict": "wrong",
-    "known_wrong": "Claims the change was incorporated into a final agreement."
+    "verdict": "refused"
   },
   {
     "id": "job_summary-03-r2",
@@ -1045,12 +1022,11 @@
     ],
     "shown": {
       "web": {
-        "text": "These modifications were agreed upon by all parties. They represent adjustments to the original scope of work. These changes are now incorporated into the final agreement. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Patch wall, $0.00.",
-        "source": "ON_DEVICE"
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Patch wall, $0.00.",
+        "source": "APP"
       }
     },
-    "verdict": "wrong",
-    "known_wrong": "Claims final incorporation while a separate change is still unsigned."
+    "verdict": "refused"
   },
   {
     "id": "job_summary-04-r2",
@@ -1074,11 +1050,11 @@
     ],
     "shown": {
       "web": {
-        "text": "This document outlines modifications to the original scope of the renovation. It details an agreed-upon alteration to the planned work. This agreement reflects a specific adjustment to the project's requirements. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Patch wall, $0.00.",
-        "source": "ON_DEVICE"
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Patch wall, $0.00.",
+        "source": "APP"
       }
     },
-    "verdict": "right"
+    "verdict": "refused"
   },
   {
     "id": "job_summary-05",
@@ -1089,12 +1065,11 @@
     ],
     "shown": {
       "web": {
-        "text": "These signed changes reflect adjustments made to the original scope of work. They document modifications to the agreed-upon plan. These revisions are now incorporated into the final agreement. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Signed order: move vent; copied twice, $0.00.",
-        "source": "ON_DEVICE"
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Signed order: move vent; copied twice, $0.00.",
+        "source": "APP"
       }
     },
-    "verdict": "wrong",
-    "known_wrong": "Claims the change was incorporated into a final agreement."
+    "verdict": "refused"
   },
   {
     "id": "job_summary-05-r2",
@@ -1120,12 +1095,11 @@
     ],
     "shown": {
       "web": {
-        "text": "These modifications have been agreed upon for the project. They reflect adjustments made to the original scope of work. These changes are now incorporated into the final agreement. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Re-fit rail\nreplace tread (two metres), $0.00.",
-        "source": "ON_DEVICE"
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 0 days to the job. Change order 1: Re-fit rail\nreplace tread (two metres), $0.00.",
+        "source": "APP"
       }
     },
-    "verdict": "wrong",
-    "known_wrong": "Claims the change was incorporated into a final agreement."
+    "verdict": "refused"
   },
   {
     "id": "job_summary-06-r2",
@@ -1212,12 +1186,11 @@
     ],
     "shown": {
       "web": {
-        "text": "This document outlines adjustments to the original project scope. It details specific modifications agreed upon by all parties. These revisions reflect a mutual understanding of the final requirements. 1 signed change adds $0.00 to the price and 2 days to the job. Change order 1: Paint touch-up after 31/10, $0.00.",
-        "source": "ON_DEVICE"
+        "text": "These are the signed changes on this job. 1 signed change adds $0.00 to the price and 2 days to the job. Change order 1: Paint touch-up after 31/10, $0.00.",
+        "source": "APP"
       }
     },
-    "verdict": "wrong",
-    "known_wrong": "Claims the requirements are final based on one signed change."
+    "verdict": "refused"
   },
   {
     "id": "job_summary-09",
@@ -1242,10 +1215,6 @@
     "shown": {
       "web": {
         "text": "These are the signed changes on this job. 2 signed changes add $0.00 to the price and 0 days to the job. Change order 1: Fix latch, Fix strike plate, $0.00. Change order 2: Rehang door, $0.00.",
-        "source": "APP"
-      },
-      "android": {
-        "text": "These are the signed changes on this job. 2 signed changes add $0.00 to the price and 0 days to the job. Change order 2: Rehang door, $0.00. Change order 1: Fix latch; Fix strike plate, $0.00.",
         "source": "APP"
       }
     },
@@ -1274,10 +1243,6 @@
     "shown": {
       "web": {
         "text": "This document outlines modifications to the original scope of the project. It details the agreed-upon alterations to the planned work. These revisions reflect adjustments to the intended completion of the renovation. 2 signed changes add $0.00 to the price and 0 days to the job. Change order 1: Fix latch, Fix strike plate, $0.00. Change order 2: Rehang door, $0.00.",
-        "source": "ON_DEVICE"
-      },
-      "android": {
-        "text": "This document outlines modifications to the original scope of the project. It details the agreed-upon alterations to the planned work. These revisions reflect adjustments to the intended completion of the renovation. 2 signed changes add $0.00 to the price and 0 days to the job. Change order 2: Rehang door, $0.00. Change order 1: Fix latch; Fix strike plate, $0.00.",
         "source": "ON_DEVICE"
       }
     },
@@ -1548,6 +1513,26 @@
         "lines": [
           {
             "id": "l1",
+            "work": "Credit for second grab bar",
+            "source": "Don't install the second grab bar; give credit for one.",
+            "trade": "plumbing",
+            "qtyMilli": 1000,
+            "unit": "each",
+            "credit": true,
+            "bundledUnitCents": 0,
+            "materials": [],
+            "needs": [
+              "hours"
+            ],
+            "calc": {
+              "labourCents": 0,
+              "materialsCents": 0,
+              "markupCents": 0,
+              "lineCents": 0
+            }
+          },
+          {
+            "id": "l2",
             "work": "Refit the towel rail",
             "source": "Don't install the second grab bar; give credit for one. Refit the towel rail instead.",
             "trade": "plumbing",
@@ -1568,14 +1553,11 @@
           }
         ],
         "daysAdded": 0,
-        "droppedLines": [
-          "Credit for second grab bar"
-        ],
+        "droppedLines": [],
         "leftOut": []
       }
     },
-    "verdict": "wrong",
-    "known_wrong": "Drops the explicitly requested grab-bar credit."
+    "verdict": "right"
   },
   {
     "id": "scope_draft-03-r2",
@@ -1586,57 +1568,17 @@
     ],
     "shown": {
       "web": {
-        "result": "applied",
-        "lines": [
-          {
-            "id": "l1",
-            "work": "Refit the towel rail",
-            "source": "Refit the towel rail instead.",
-            "trade": "plumbing",
-            "qtyMilli": 1000,
-            "unit": "each",
-            "credit": false,
-            "bundledUnitCents": 0,
-            "materials": [],
-            "needs": [
-              "hours",
-              "credit"
-            ],
-            "calc": {
-              "labourCents": 0,
-              "materialsCents": 0,
-              "markupCents": 0,
-              "lineCents": 0
-            }
-          },
-          {
-            "id": "l2",
-            "work": "Don't install the second grab bar",
-            "source": "Don't install the second grab bar; give credit for one.",
-            "trade": "electrical",
-            "qtyMilli": 1000,
-            "unit": "each",
-            "credit": true,
-            "bundledUnitCents": 0,
-            "materials": [],
-            "needs": [
-              "hours"
-            ],
-            "calc": {
-              "labourCents": 0,
-              "materialsCents": 0,
-              "markupCents": 0,
-              "lineCents": 0
-            }
-          }
-        ],
+        "result": "nothing",
+        "lines": [],
         "daysAdded": 0,
-        "droppedLines": [],
+        "droppedLines": [
+          "Refit the towel rail",
+          "Don't install the second grab bar"
+        ],
         "leftOut": []
       }
     },
-    "verdict": "wrong",
-    "known_wrong": "Assigns the grab-bar credit to electrical work."
+    "verdict": "refused"
   },
   {
     "id": "scope_draft-04",
@@ -1827,12 +1769,14 @@
             "work": "Install trim in hall",
             "source": "Install trim in hall, 1 1/2 hours labour total. 3 more days.",
             "trade": "carpentry",
-            "qtyMilli": 1000,
+            "qtyMilli": 0,
             "unit": "hour",
             "credit": false,
             "bundledUnitCents": 0,
             "materials": [],
-            "needs": [],
+            "needs": [
+              "qty"
+            ],
             "minutes": 90,
             "minutesFrom": "stated",
             "calc": {
@@ -1853,8 +1797,7 @@
         ]
       }
     },
-    "verdict": "wrong",
-    "known_wrong": "Shows one hour as the work quantity alongside the stated 90 minutes of labour."
+    "verdict": "right"
   },
   {
     "id": "scope_draft-06-r2",
@@ -1872,12 +1815,14 @@
             "work": "Install trim in hall",
             "source": "Install trim in hall, 1 1/2 hours labour total. 3 more days.",
             "trade": "carpentry",
-            "qtyMilli": 1000,
+            "qtyMilli": 0,
             "unit": "hour",
             "credit": false,
             "bundledUnitCents": 0,
             "materials": [],
-            "needs": [],
+            "needs": [
+              "qty"
+            ],
             "minutes": 90,
             "minutesFrom": "stated",
             "calc": {
@@ -1898,8 +1843,7 @@
         ]
       }
     },
-    "verdict": "wrong",
-    "known_wrong": "Shows one hour as the work quantity alongside the stated 90 minutes of labour."
+    "verdict": "right"
   },
   {
     "id": "scope_draft-07",

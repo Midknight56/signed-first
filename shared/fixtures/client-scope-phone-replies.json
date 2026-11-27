@@ -51,20 +51,14 @@
       "input": "Don't install the second grab bar; give credit for one. Refit the towel rail instead.",
       "raw": "```json\n{\n  \"lines\": [\n    {\n      \"work\": \"Refit the towel rail\",\n      \"source\": \"Refit the towel rail instead.\",\n      \"trade\": \"plumbing\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": true,\n      \"materials\": []\n    },\n    {\n      \"work\": \"Don't install the second grab bar\",\n      \"source\": \"Don't install the second grab bar; give credit for one.\",\n      \"trade\": \"electrical\",\n      \"qty\": 1,\n      \"unit\": \"each\",\n      \"credit\": true,\n      \"materials\": []\n    }\n  ]\n}\n```",
       "check": {
-        "work": [
+        "work": [],
+        "qty": [],
+        "credit": [],
+        "days": 0,
+        "dropped": [
           "Refit the towel rail",
           "Don't install the second grab bar"
         ],
-        "qty": [
-          1000,
-          1000
-        ],
-        "credit": [
-          false,
-          true
-        ],
-        "days": 0,
-        "dropped": [],
         "left": []
       }
     },
@@ -115,7 +109,7 @@
           "Install trim in hall"
         ],
         "qty": [
-          1000
+          0
         ],
         "credit": [
           false
@@ -126,6 +120,16 @@
         "left": [
           "3 more days"
         ]
+      }
+    },
+    {
+      "id": "short-hour-quote",
+      "input": "Install trim in hall, 1 1/2 hours labour total. Fit shelf, two hours labour total.",
+      "raw": "{\"lines\":[{\"work\":\"Install trim in hall\",\"source\":\"Install trim in hall\",\"trade\":\"carpentry\",\"qty\":1,\"unit\":\"hour\",\"credit\":false,\"materials\":[]},{\"work\":\"Fit shelf\",\"source\":\"Fit shelf\",\"trade\":\"carpentry\",\"qty\":2,\"unit\":\"hour\",\"credit\":false,\"materials\":[]}]}",
+      "check": {
+        "work": ["Install trim in hall", "Fit shelf"],
+        "qty": [0, 2000],
+        "minutes": 90
       }
     },
     {

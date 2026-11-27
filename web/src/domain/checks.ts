@@ -13,6 +13,7 @@ import repairs from '../../../shared/rules/read-repairs.json';
 import { TIME_FILLER, TIME_WORDS, timeOnlyRow } from './scopeTime';
 export { isTimeOnly } from './scopeTime';
 import type { Currency, Line, Material, PriceItem, Trade, Unit } from './types';
+import { TRADES } from './types';
 import { plainAnswer } from '../../kit/plainAnswer';
 import { answerJson } from '../../kit/answerJson';
 
@@ -97,35 +98,25 @@ interface RawLine {
 
 const explicitCredit = new RegExp(repairs.explicitCredit, 'iu');
 const negatedCredit = new RegExp(repairs.negatedCredit, 'iu');
-const creditInstruction = /^\s*(?:(?:and|then)\s+)?(?:give|apply|issue|allow|deduct|take)\s/i;
-const creditReference = /\b(?:one|it|that)\b/i;
+const creditClauseBreak = new RegExp(repairs.creditClauseBreak, 'iu');
+const creditLabel = new RegExp(repairs.creditLabel, 'iu');
+const creditCancellation = new RegExp(repairs.creditCancellation, 'iu');
+const creditMoney = new RegExp(repairs.creditMoney, 'iu');
+const creditUnits = new Map(Object.entries(repairs.creditUnits));
+const creditTradeWords = Object.entries(repairs.creditTradeWords).map(([trade, words]) => [trade, new RegExp(words, 'iu')] as const);
 const scopeClauses = /;|[.!?](?!\d)|[\r\n]+/;
 const scopeExclusion = new RegExp(repairs.scopeExclusion, 'iu');
 
-function dropsScopeNegation(work: string, source: string): boolean {
+function dropsScopeNegation(work: string, source: string, creditedWork?: string): boolean {
   const names = [...thingWords(work)];
-  const parts = source.split(scopeClauses);
+  const parts = source.split(creditedWork ? creditClauseBreak : scopeClauses);
   const matches = parts.filter((part) => {
     const terms = thingWords(part);
     return names.every((name) => terms.has(name));
   });
   // A broad quote can contain other work or a separate note about price.
   const relevant = matches.length ? parts.filter((part) => matches.includes(part) || scopeExclusion.test(part)) : parts;
-  return dropsNegation(work, relevant.join('\n'));
-}
-
-function creditsWork(work: string, source: string): boolean {
-  const names = thingWords(work.replace(/\bcredit\b/gi, ''));
-  const parts = source.split(scopeClauses);
-  const matches = parts.map((part) => [...thingWords(part.replace(/\bcredit\b/gi, ''))].filter((word) => names.has(word)).length);
-  const best = Math.max(...matches);
-  const at = matches.indexOf(best);
-  // A broad quote can name two similar pieces of work. Require one clear match.
-  if (best === 0 || at !== matches.lastIndexOf(best)) return false;
-  const part = parts[at]!;
-  const next = parts[at + 1] ?? '';
-  return explicitCredit.test(part) && !negatedCredit.test(part) ||
-    explicitCredit.test(next) && !negatedCredit.test(next) && creditInstruction.test(next) && creditReference.test(next);
+  return dropsNegation(work, relevant.filter((part) => !creditedWork || normQuote(part) !== normQuote(creditedWork)).join('\n'));
 }
 
 const NUMBER_WORDS = words.numberWords as Record<string, number>;
@@ -159,6 +150,71 @@ function countAt(words: readonly string[], at: number): { qty: number | null; en
     ({ value, end } = next);
   }
   return { qty: (total + value) * 1000, end };
+}
+
+interface CreditPart {
+  work: string;
+  wording: string;
+}
+
+function scopeCredits(parts: readonly string[]): Map<number, CreditPart> {
+  const credits = new Map<number, CreditPart>();
+  for (const [index, part] of parts.entries()) {
+    const match = explicitCredit.exec(part);
+    if (!match || negatedCredit.test(part)) continue;
+    const tail = part.slice(match.index + match[0].length).trim();
+    const ref = quantityTokens(tail.replace(/^for\s+/i, '').replace(/ of them$/i, ''));
+    const { qty, end } = countAt(ref, 0);
+    // A count or pronoun on its own refers to the work just before it.
+    const pronoun = ref.length === 1 && ['it', 'that', 'them'].includes(ref[0]!);
+    const refersBack = match.index === 0 && (pronoun || end === ref.length && qty !== null);
+    const at = refersBack && index > 0 ? index - 1 : index;
+    credits.set(at, { work: parts[at]!, wording: part });
+  }
+  return credits;
+}
+
+function matchingCredit(work: string, source: string, parts: readonly string[], credits: ReadonlyMap<number, CreditPart>) {
+  const names = thingWords(work.replace(/\bcredit\b/gi, ''));
+  const matches = parts.map((part) => [...thingWords(part)].filter((word) => names.has(word)).length);
+  const best = Math.max(...matches);
+  const plausible = best > 0 && [...credits.keys()].some((at) => matches[at] === best);
+  const quoted = parts.flatMap((part, at) => matches[at] === best && quotePasses(source, part) ? [at] : []);
+  const credit = quoted.length === 1 && best === names.size ? credits.get(quoted[0]!) : undefined;
+  if (quoted.length === 1 && !credits.has(quoted[0]!)) return { credit: undefined, unclear: false };
+  return { credit, unclear: plausible && !credit };
+}
+
+function creditAmounts(text: string): Set<string> {
+  const terms = quantityTokens(text);
+  const amounts = new Set<string>();
+  for (let at = 0; at < terms.length; at++) {
+    const { qty: count, end } = countAt(terms, at);
+    const amount = count ?? (/^(?:zero|0(?:\.0+)?)$/.test(terms[at]!) ? 0 : null);
+    if (amount === null) continue;
+    const next = terms[end] ?? '';
+    const squareMetres = next === 'square' && creditUnits.get(terms[end + 1] ?? '') === 'm';
+    const statedUnit = squareMetres ? 'm2' : creditUnits.get(next) ?? 'each';
+    amounts.add(`${amount}:${statedUnit}`);
+    at = end - 1;
+  }
+  return amounts;
+}
+
+function creditAmountMatches(credit: CreditPart, qty: number, unit: Unit): boolean {
+  if (creditMoney.test(credit.wording) || creditMoney.test(credit.work)) return false;
+  const stated = creditAmounts(credit.wording);
+  const amounts = stated.size || credit.work === credit.wording ? stated : creditAmounts(credit.work);
+  return amounts.size === 0 || amounts.size === 1 && amounts.has(`${qty}:${unit}`);
+}
+
+function creditTradeMatches(credit: CreditPart, trade: Trade, ctx: ScopeContext): boolean {
+  const named = TRADES.filter((candidate) => tokens(credit.work).includes(candidate));
+  if (named.length) return named.length === 1 && named[0] === trade;
+  const booked = matchItem(credit.work, ctx.book, { kind: 'task', currency: ctx.currency, lookup: true }).item?.trade;
+  if (booked) return booked === trade;
+  const hints = creditTradeWords.filter(([, pattern]) => pattern.test(credit.work));
+  return hints.length === 0 || hints.length === 1 && hints[0]![0] === trade;
 }
 
 const namesAt = (words: readonly string[], at: number, name: readonly string[]) =>
@@ -280,6 +336,9 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
   const at: number[] = [];
   const seen = new Set<string>();
   const lines: Line[] = [];
+  const parts = ctx.askScrubbed.split(creditClauseBreak).map((part) => part.trim()).filter(Boolean);
+  const credits = scopeCredits(parts);
+  const usedCredits = new Set<CreditPart>();
 
   for (const [index, given] of obj.lines.entries()) {
     if (timeOnlyRow(given)) {
@@ -292,7 +351,9 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
     // The model's own words come in as plain text (a phone model writes markdown); the client's quoted words stay.
     const row = given as RawLine;
     const item: RawLine = { ...row, work: plain(row.work), materials: row.materials.map((m) => ({ ...m, name: plain(m.name) })) };
-    if (!quoteOk(ctx.askScrubbed, item.source) || dropsScopeNegation(item.work, item.source)) {
+    const { credit, unclear } = credits.size ? matchingCredit(item.work, item.source, parts, credits) : { credit: undefined, unclear: false };
+    const creditedWork = credit && item.credit && creditLabel.test(item.work) && creditCancellation.test(credit.work) ? credit.work : undefined;
+    if (!quoteOk(ctx.askScrubbed, item.source) || dropsScopeNegation(item.work, item.source, creditedWork)) {
       dropped++;
       droppedLines.push(item.work);
       continue;
@@ -306,12 +367,27 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
     }
     const proposedQty = parseQtyMilli(item.qty);
     const materials = item.materials.map((m) => buildMaterial(m, item, ctx));
-    if (proposedQty === null || materials.some((m) => m === null)) {
+    if (proposedQty === null || materials.some((m) => m === null) || unclear ||
+        (credit ? !item.credit || usedCredits.has(credit) || !creditAmountMatches(credit, proposedQty, item.unit) ||
+          !creditTradeMatches(credit, item.trade, ctx) : credits.size > 0 && item.credit)) {
       dropped++;
       droppedLines.push(item.work);
       continue;
     }
-    const qtyMilli = scopeQuantity(item.work, item.source, proposedQty);
+    let qtyMilli = credit ? proposedQty : scopeQuantity(item.work, item.source, proposedQty);
+    let labourSource = item.source;
+    let stated = statedMinutes(labourSource, qtyMilli);
+    if (item.unit === 'hour' && stated.kind === 'none') {
+      const quotes = parts.filter((part) => quotePasses(part, item.source));
+      if (quotes.length === 1) {
+        labourSource = quotes[0]!;
+        stated = statedMinutes(labourSource, qtyMilli);
+      }
+    }
+    if (item.unit === 'hour' && stated.kind === 'stated' && roundHalfAway(mul(qtyMilli, 60), 1000) !== stated.minutes) {
+      qtyMilli = 0;
+      stated = statedMinutes(labourSource, qtyMilli);
+    }
     const line: Line = {
       id: `l${lines.length + 1}`,
       work: item.work,
@@ -319,8 +395,7 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
       trade: item.trade,
       qtyMilli,
       unit: item.unit,
-      credit: creditsWork(item.work, item.source) ||
-        (item.credit && !negatedCredit.test(item.source) && hasCreditPhrase(item.source)),
+      credit: credit !== undefined || (item.credit && !negatedCredit.test(item.source) && hasCreditPhrase(item.source)),
       bundledUnitCents: 0,
       materials: materials as Material[],
       needs: qtyMilli === 0 ? ['qty'] : [],
@@ -331,7 +406,6 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
       line.taskItemId = task.id;
       line.bundledUnitCents = task.unitPriceCents;
     }
-    const stated = statedMinutes(item.source, qtyMilli);
     if (stated.kind === 'stated') {
       line.minutes = stated.minutes;
       line.minutesFrom = 'stated';
@@ -339,6 +413,7 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
       line.minutes = roundHalfAway(mul(task.minutesPerUnit, qtyMilli), 1000);
       line.minutesFrom = 'book';
     }
+    if (credit) usedCredits.add(credit);
     lines.push(line);
     at.push(index);
   }
@@ -421,6 +496,11 @@ const clauseRule = {
   time: new RegExp(repairs.time, 'iu'),
   filing: new RegExp(repairs.filing, 'iu'),
   bareAmount: new RegExp(repairs.bareAmount, 'iu'),
+  signature: new RegExp(repairs.signature, 'iu'),
+  beforeWork: new RegExp(repairs.beforeWork, 'iu'),
+  signatureExemption: new RegExp(repairs.signatureExemption, 'iu'),
+  missing: new RegExp(repairs.missingClause, 'iu'),
+  obligation: new RegExp(repairs.obligation, 'iu'),
 };
 const noticePeriod = /\b(?:within|no later than|not later than|at most|no more than)\s+(\d{1,3}|[a-z]+(?:[ -][a-z]+){0,3}?)\s+(?:calendar\s+)?days?\b/gi;
 
@@ -472,7 +552,7 @@ export function checkClauseCards(raw: string, clause: string): { failed: boolean
       if (days !== undefined && (c.days === undefined || c.days === days)) proposed.push({ kind: c.kind, quote, days });
     } else if (days !== undefined && c.kind === 'written_order' && !clauseRule.writtenOrder.test(quote)) {
       proposed.push({ kind: 'notice_within_days', quote, days });
-    } else if (!clauseRule.bareAmount.test(key)) {
+    } else if (!clauseRule.bareAmount.test(key) && (!clauseRule.missing.test(key) || clauseRule.obligation.test(key))) {
       if (clauseRule.required.test(quote)) {
         if (clauseRule.price.test(quote)) proposed.push({ kind: 'price_stated', quote });
         if (clauseRule.time.test(quote)) proposed.push({ kind: 'time_stated', quote });
@@ -482,7 +562,9 @@ export function checkClauseCards(raw: string, clause: string): { failed: boolean
         (clauseRule.notice.test(quote) || proposed.length > 0);
       const wrongImpact = c.kind === 'price_stated' && proposed.some((card) => card.kind === 'time_stated') && !clauseRule.price.test(quote) ||
         c.kind === 'time_stated' && proposed.some((card) => card.kind === 'price_stated') && !clauseRule.time.test(quote);
-      if (!wrongWriting && !wrongImpact && !(c.kind === 'other' && proposed.length > 0)) proposed.push({ kind: c.kind, quote });
+      const wrongSignature = c.kind === 'signed_before_work' &&
+        (!clauseRule.signature.test(quote) || !clauseRule.beforeWork.test(quote) || clauseRule.signatureExemption.test(quote));
+      if (!wrongWriting && !wrongImpact && !wrongSignature && !(c.kind === 'other' && proposed.length > 0)) proposed.push({ kind: c.kind, quote });
     }
     const before = cards.length;
     for (const card of proposed) {
@@ -625,12 +707,14 @@ export function checkIntro(raw: string, works: readonly string[]): { ok: boolean
 }
 
 const summaryStatus = new RegExp(repairs.summaryStatus, 'iu');
+const summaryFinal = new RegExp(repairs.summaryFinal, 'iu');
+const summaryAgreement = new RegExp(repairs.summaryAgreement, 'iu');
 
-export function checkSummaryIntro(raw: string): { ok: boolean; text: string } {
+export function checkSummaryIntro(raw: string, allSigned = false): { ok: boolean; text: string } {
   const text = raw.trim();
   const n = [...text].length;
   const ok = n >= 1 && n <= 400 && introOk(text.slice(0, 240)) && !/[0-9$£€<>*#_`\r\n]|\[(phone|email|address)\]/.test(text);
-  return { ok: ok && !summaryStatus.test(text), text };
+  return { ok: ok && !summaryStatus.test(text) && !summaryFinal.test(text) && (allSigned || !summaryAgreement.test(text)), text };
 }
 
 export const CODE_SUMMARY_INTRO = 'These are the signed changes on this job.';

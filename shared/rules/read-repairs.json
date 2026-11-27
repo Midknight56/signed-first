@@ -1,6 +1,21 @@
 {
   "explicitCredit": "(?:\\(\\s*credit\\s*\\)|\\bcredit\\s*(?::|\\bfor\\b)|\\b(?:give|apply|issue|allow|deduct|take|as)\\s+(?:a\\s+|the\\s+)?credit\\b(?!\\s+card\\b))",
   "negatedCredit": "\\b(?:no|not|without)\\s+(?:a\\s+)?credit\\b|\\b(?:do not|don['’]t|never)\\s+(?:give|apply|issue|allow|deduct|take)\\s+(?:a\\s+|the\\s+)?credit\\b",
+  "creditClauseBreak": "[;\\r\\n]+|[.!?](?!\\d)|(?:,\\s*|\\s+(?:and|then|but|plus)\\s+)(?=(?:credit|fit|refit|install|replace|move|add|give|apply|issue|allow|deduct|do not|don['\\u2019]t)\\b)",
+  "creditLabel": "^credit\\s*(?::|\\bfor\\b)",
+  "creditCancellation": "^\\s*(?:do not|don['\\u2019]t)\\s+(?:fit|refit|install|replace|move|add)\\b",
+  "creditMoney": "[$\\u00A3\\u20AC]|\\b(?:cad|usd|gbp|aud|nzd|eur|dollars?|euros?|pounds?)\\b",
+  "creditUnits": {
+    "m": "m", "metre": "m", "metres": "m", "meter": "m", "meters": "m",
+    "m2": "m2", "m\u00b2": "m2", "sqm": "m2",
+    "hour": "hour", "hours": "hour", "hr": "hour", "hrs": "hour",
+    "lot": "lot", "lots": "lot"
+  },
+  "creditTradeWords": {
+    "plumbing": "\\b(?:grab bars?|towel rails?|sinks?|toilets?|faucets?|taps?|water pipes?)\\b",
+    "electrical": "\\b(?:outlets?|sockets?|light switches?|pot lights?|wiring)\\b",
+    "hvac": "\\b(?:vents?|ducts?|thermostats?)\\b"
+  },
   "negation": "(?<![\\p{L}\\p{M}\\p{N}])(?:do[\\s\\p{Z}]+not|don['’]t|not|no|except)(?![\\p{L}\\p{M}\\p{N}])",
   "scopeExclusion": "^[\\s\\p{Z}]*(?:not|except|no(?![\\s\\p{Z}]+(?:price|cost|charge|credit|time|days?|extra[\\s\\p{Z}]+days?)\\b))\\b",
   "scopeCountStops": ["and", "or", "plus", "then", "with", "using", "for", "from", "in", "into", "at", "on", "by", "to", "of", "behind", "beside", "under", "over", "above", "below", "near", "around", "between", "inside", "outside", "through", "next", "up", "down", "back", "away", "after", "before", "again", "instead", "please", "only"],
@@ -12,8 +27,15 @@
   "price": "\\b(?:(?:cost|price) impact|(?:change|difference) in (?:the )?(?:contract )?(?:price|cost)|(?:price|cost) (?:change|difference)|(?:revised|amended) (?:price|cost)|(?:shown|stated|listed) as an amount)\\b",
   "time": "\\b(?:(?:time|schedule) impact|(?:effect|impact) on (?:the )?(?:completion|schedule)|completion date|(?:change|difference) in (?:the )?(?:contract )?(?:time|schedule)|(?:time|schedule) (?:change|difference))\\b",
   "filing": "\\b(?:then be|must be|shall be|is to be)\\s+(?:lodged|filed|submitted)\\b",
+  "signature": "\\b(?:sign(?:s|ed|ing)?|signatures?)\\b",
+  "beforeWork": "\\b(?:before|prior to|until|in advance)\\b",
+  "signatureExemption": "\\b(?:no signatures? (?:is |are )?(?:needed|required)|signatures? (?:isn['\\u2019]t|(?:is |are )?not) (?:needed|required)|need not sign|no need to sign|without (?:a |any )?signatures?)\\b",
+  "missingClause": "^(?:missing\\s+[^,;.!?]+|[^,;.!?]+\\s+(?:(?:is|are|was|were)\\s+)?missing)$",
+  "obligation": "\\b(?:must|shall|should|required|needs? to)\\b",
   "bareAmount": "^(?:the )?(?:(?:total|amount|price|cost)\\s*:?\\s*)?(?:[$£€]\\s*)?\\d[\\d,.]*(?:\\s+(?:cad|usd|gbp|eur))?$",
   "summaryStatus": "\\b(?:invoices?|billing|bills?|already|work (?:is |was )?(?:done|complete[d]?)|completed work)\\b|\\b(?:has|have|had)\\s+been\\s+(?!(?:agreed|approved|signed|recorded|documented|incorporated|accepted|authori[sz]ed)\\b)|\\b(?:is|are|was|were|we|the contractor|the crew)\\s+(?:now\\s+)?(?:complete[d]?|done|finished|installed|removed|repaired|replaced|painted|fixed|built|fitted|moved|rehung|patched|sealed)\\b",
+  "summaryFinal": "\\bfinal(?:s|ly|ity|i[sz](?:e[ds]?|ing|ations?|ers?))?\\b",
+  "summaryAgreement": "\\b(?:agree(?:[ds]|ing|ments?)?|approv(?:e[ds]?|ing|als?)|accept(?:s|ed|ing|ances?|able)?|authori[sz](?:e[ds]?|ing|ations?))\\b",
   "actionSpelling": {
     "rplce": "replace",
     "rplc": "replace",
