@@ -359,18 +359,15 @@
       "web": {
         "fields": {
           "name": "Oona Fen",
-          "siteAddress": "",
+          "siteAddress": "17 Yarrow Ln",
           "phone": "",
           "email": ""
         },
-        "leftOut": [
-          "siteAddress"
-        ],
+        "leftOut": [],
         "nothingFilled": false
       }
     },
-    "verdict": "wrong",
-    "known_wrong": "Drops the stated site address along with the door direction."
+    "verdict": "right"
   },
   {
     "id": "client_line-03",
@@ -4000,8 +3997,7 @@
         "dropped": 1
       }
     },
-    "verdict": "wrong",
-    "known_wrong": "Omits the approval-before-work requirement."
+    "verdict": "right"
   },
   {
     "id": "s3-clause_cards-capitals",

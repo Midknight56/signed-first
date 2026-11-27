@@ -315,6 +315,25 @@ class ChecksTest {
     }
 
     @Test
+    fun keepsOnlyAValidAddressStatedInTheLine() {
+        listOf(
+            Triple("drop at 17 Yarrow Ln (rear door); for Oona Fen", "17 Yarrow Ln (rear door)", "17 Yarrow Ln"),
+            Triple("17 Yarrow Ln [use the bell], Dartmouth", "17 Yarrow Ln [use the bell], Dartmouth", "17 Yarrow Ln, Dartmouth"),
+            Triple("17 Yarrow Ln, Dartmouth, use the side entrance", "17 Yarrow Ln, Dartmouth, use the side entrance", "17 Yarrow Ln, Dartmouth"),
+            Triple("17 Yarrow Ln; just knock", "17 Yarrow Ln; just knock", "17 Yarrow Ln"),
+            Triple("17 Yarrow Ln", "17 Yarrow Ln (rear door)", "17 Yarrow Ln"),
+            Triple("18 Yarrow Ln (rear door)", "17 Yarrow Ln (rear door)", ""),
+            Triple("rear door 2", "rear door 2", ""),
+            Triple("Yarrow Ln, rear door 2", "Yarrow Ln, rear door 2", ""),
+        ).forEach { (line, address, kept) ->
+            val reply = """{"name":"","siteAddress":"$address","phone":"","email":""}"""
+            val out = checkClientFields(reply, line)
+            assertEquals(kept, out.fields.siteAddress, line)
+            assertEquals(if (kept.isEmpty()) listOf("siteAddress") else emptyList(), out.leftOut, line)
+        }
+    }
+
+    @Test
     fun testIntroAndSummaryIntro() {
         val notesCases = TestShared.cases(fixtureGuard, "notes")
         for (c in notesCases) {

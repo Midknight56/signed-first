@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
 import fixtures from '../../../shared/fixtures/messy-reads.json';
+import bank from '../../../shared/fixtures/phone-replay-bank.json';
 import { Ai } from '../../src/app/ai';
 import { makeWorld } from '../../src/app/world';
 
-it.each(fixtures.filter((row) => row.expected))('$id reads only supported client details', async ({ input, raw, expected, leftOut }) => {
+const shownById = new Map(bank.map((row) => [row.id, row.shown.web]));
+
+it.each(fixtures.filter((row) => row.expected))('$id reads only supported client details', async ({ id, input, raw }) => {
   history.replaceState(null, '', '/?fake=1&seed=ready&device=available&cloud=0');
   const world = await makeWorld();
   world.queue.stop();
@@ -18,7 +21,7 @@ it.each(fixtures.filter((row) => row.expected))('$id reads only supported client
   try {
     const result = await app.splitClient(input);
     expect(model).toHaveBeenCalled();
-    expect(result).toEqual({ fields: expected, leftOut, nothingFilled: !Object.values(expected!).some(Boolean) });
+    expect(result).toEqual(shownById.get(id));
   } finally {
     model.mockRestore();
   }

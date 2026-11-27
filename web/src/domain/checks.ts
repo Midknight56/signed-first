@@ -668,6 +668,8 @@ const EMAIL_INSIDE = /[^@\s,;<>()]+@[^@\s,;<>()]+\.[^@\s,;<>()]{2,}/g;
 const PHONE_INSIDE = /(?<![\p{L}\p{N}])(?:(?:\+?\d{1,3}[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}|\+\d[\d .-]{7,}\d|\d{3}[ .-]\d{4})(?![\p{L}\p{N}])/gu;
 const CONTACT_LABEL = /(?<![\p{L}])(?:phone|tel|telephone|cell|mobile|email|e-mail)\s*[:.]?\s*(?=[,;|/]|$)/giu;
 const ACCESS_NOTE = /\b(?:(?:back|front|rear|side)\s+(?:door|entrance)|(?:ring|use)\s+the\s+(?:bell|door)|just\s+knock)\b/iu;
+const BRACKETED_ADDRESS_PART = /(?:[,;]\s*|\s*)(?:\([^()]*\)|\[[^\[\]]*\])/gu;
+const DELIMITED_ADDRESS_PART = /[,;][^,;]*/gu;
 const placeholder = new RegExp(repairs.placeholder, 'iu');
 const contactBreak = /[;|!?\r\n]|\s+\/\s+/u;
 const deniedBefore = new RegExp('\\b(?:' + repairs.contactDenial + '\\b' +
@@ -684,6 +686,14 @@ const clientFieldChecks: Record<ClientFieldKey, (value: string) => boolean> = {
   email: (value) => EMAIL.test(value),
 };
 
+function withoutAccessNote(address: string): string {
+  const unbracketed = address.replace(BRACKETED_ADDRESS_PART, (part) => ACCESS_NOTE.test(part) ? '' : part);
+  for (const part of unbracketed.matchAll(DELIMITED_ADDRESS_PART)) {
+    if (ACCESS_NOTE.test(part[0])) return unbracketed.slice(0, part.index).trim();
+  }
+  return unbracketed.trim();
+}
+
 /** An address with every phone number and email taken out, and the marks and labels they leave behind. */
 function addressOnly(address: string): string {
   const cut = address.replace(EMAIL_INSIDE, '').replace(PHONE_INSIDE, '');
@@ -696,7 +706,7 @@ function checkedSite(address: string, line: string): string {
   if (!billingAddressLabel.test(line)) return addressOnly(address);
   const sites = line.split(addressBreak).map((part) => part.trim())
     .filter((part) => jobSiteLabel.test(part) && !billingAddressLabel.test(part))
-    .map((part) => part.replace(jobSiteLabel, '').trim());
+    .map((part) => withoutAccessNote(part.replace(jobSiteLabel, '')));
   if (sites.length !== 1) return '';
   const site = sites[0]!;
   const proposed = address.split(addressBreak).some((part) =>
@@ -725,8 +735,9 @@ export function checkClientFields(raw: string, line: string): { fields: ClientFi
       f[k] = '';
       continue;
     }
-    const found = hay.includes(normQuote(v));
-    const kept = k === 'siteAddress' ? checkedSite(v, line) : v;
+    const stated = k === 'siteAddress' ? withoutAccessNote(v) : v;
+    const found = hay.includes(normQuote(v)) || (stated !== v && hay.includes(normQuote(stated)));
+    const kept = k === 'siteAddress' ? checkedSite(stated, line) : v;
     if (found && !placeholder.test(normQuote(kept)) && clientFieldChecks[k](kept) &&
         ((k !== 'phone' && k !== 'email') || !deniedContact(line, kept))) f[k] = kept;
     else {

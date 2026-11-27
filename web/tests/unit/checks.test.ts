@@ -109,6 +109,20 @@ describe('A0 client fields check (spec 5.1)', () => {
     const out = checkClientFields(JSON.stringify({ name: 'Dana', siteAddress: address, phone: '', email: '' }), line);
     expect(out.fields.siteAddress).toBe(kept);
   });
+  it.each([
+    ['drop at 17 Yarrow Ln (rear door); for Oona Fen', '17 Yarrow Ln (rear door)', '17 Yarrow Ln'],
+    ['17 Yarrow Ln [use the bell], Dartmouth', '17 Yarrow Ln [use the bell], Dartmouth', '17 Yarrow Ln, Dartmouth'],
+    ['17 Yarrow Ln, Dartmouth, use the side entrance', '17 Yarrow Ln, Dartmouth, use the side entrance', '17 Yarrow Ln, Dartmouth'],
+    ['17 Yarrow Ln; just knock', '17 Yarrow Ln; just knock', '17 Yarrow Ln'],
+    ['17 Yarrow Ln', '17 Yarrow Ln (rear door)', '17 Yarrow Ln'],
+    ['18 Yarrow Ln (rear door)', '17 Yarrow Ln (rear door)', ''],
+    ['rear door 2', 'rear door 2', ''],
+    ['Yarrow Ln, rear door 2', 'Yarrow Ln, rear door 2', ''],
+  ])('keeps only a valid address stated in the line: %s', (line, address, kept) => {
+    const out = checkClientFields(JSON.stringify({ name: '', siteAddress: address, phone: '', email: '' }), line);
+    expect(out.fields.siteAddress).toBe(kept);
+    expect(out.leftOut).toEqual(kept ? [] : ['siteAddress']);
+  });
   it('a reply that is not JSON fills nothing', () => {
     expect(checkClientFields('no', 'Dana, 902 555 0143').nothingFilled).toBe(true);
   });

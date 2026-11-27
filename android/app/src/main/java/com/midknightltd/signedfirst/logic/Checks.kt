@@ -61,6 +61,8 @@ private val EMAIL_INSIDE = Regex("""[^@\s,;<>()]+@[^@\s,;<>()]+\.[^@\s,;<>()]{2,
 private val PHONE_INSIDE = Regex("""(?<![\p{L}\p{N}])(?:(?:\+?\d{1,3}[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}|\+\d[\d .-]{7,}\d|\d{3}[ .-]\d{4})(?![\p{L}\p{N}])""")
 private val CONTACT_LABEL = Regex("""(?<![\p{L}])(?:phone|tel|telephone|cell|mobile|email|e-mail)\s*[:.]?\s*(?=[,;|/]|$)""", RegexOption.IGNORE_CASE)
 private val ACCESS_NOTE = Regex("""\b(?:(?:back|front|rear|side)\s+(?:door|entrance)|(?:ring|use)\s+the\s+(?:bell|door)|just\s+knock)\b""", RegexOption.IGNORE_CASE)
+private val BRACKETED_ADDRESS_PART = Regex("""(?:[,;]\s*|\s*)(?:\([^()]*\)|\[[^\[\]]*\])""")
+private val DELIMITED_ADDRESS_PART = Regex("""[,;][^,;]*""")
 private val placeholder by lazy { readRepair("placeholder") }
 private val contactBreak = Regex("""[;|!?\r\n]|\s+/\s+""")
 private val contactDenial by lazy { readRepairs.getValue("contactDenial").jsonPrimitive.content }
@@ -83,6 +85,14 @@ private val jobSiteLabel by lazy { readRepair("jobSiteLabel") }
 private val CLIENT_LETTER = Regex("""\p{L}""")
 private val ADDRESS_NUMBER = Regex("""\p{N}""")
 
+private fun withoutAccessNote(address: String): String {
+    val unbracketed = BRACKETED_ADDRESS_PART.replace(address) {
+        if (ACCESS_NOTE.containsMatchIn(it.value)) "" else it.value
+    }
+    val note = DELIMITED_ADDRESS_PART.findAll(unbracketed).firstOrNull { ACCESS_NOTE.containsMatchIn(it.value) }
+    return unbracketed.substring(0, note?.range?.first ?: unbracketed.length).trim()
+}
+
 /** An address with every phone number and email taken out, and the marks and labels they leave behind. */
 private fun addressOnly(address: String): String {
     val cut = address.replace(EMAIL_INSIDE, "").replace(PHONE_INSIDE, "")
@@ -95,11 +105,12 @@ private fun checkedSite(address: String, line: String): String {
     if (!billingAddressLabel.containsMatchIn(line)) return addressOnly(address)
     val site = line.split(addressBreak).map { it.trim() }
         .filter { jobSiteLabel.containsMatchIn(it) && !billingAddressLabel.containsMatchIn(it) }
-        .singleOrNull()?.replace(jobSiteLabel, "")?.trim() ?: return ""
+        .singleOrNull()?.replace(jobSiteLabel, "") ?: return ""
+    val statedSite = withoutAccessNote(site)
     val proposed = address.split(addressBreak).any {
-        normQuote(it.trim().replace(jobSiteLabel, "")) == normQuote(site)
+        normQuote(it.trim().replace(jobSiteLabel, "")) == normQuote(statedSite)
     }
-    return if (proposed) addressOnly(site) else ""
+    return if (proposed) addressOnly(statedSite) else ""
 }
 
 private fun deniedContact(line: String, contact: String): Boolean {
@@ -924,8 +935,10 @@ internal fun checkClientFields(parsed: JsonElement?, line: String): ClientFields
     fun keep(key: String, valid: (String) -> Boolean): String {
         val value = parsed.getValue(key).jsonPrimitive.content.trim()
         if (value.isEmpty()) return ""
-        val kept = if (key == "siteAddress") checkedSite(value, line) else value
-        if (hay.contains(normQuote(value)) && !placeholder.matches(normQuote(kept)) && valid(kept) &&
+        val stated = if (key == "siteAddress") withoutAccessNote(value) else value
+        val found = hay.contains(normQuote(value)) || (stated != value && hay.contains(normQuote(stated)))
+        val kept = if (key == "siteAddress") checkedSite(stated, line) else value
+        if (found && !placeholder.matches(normQuote(kept)) && valid(kept) &&
             ((key != "phone" && key != "email") || !deniedContact(line, kept))
         ) return kept
         leftOut.add(key)
