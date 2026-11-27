@@ -238,6 +238,44 @@ class ChecksTest {
         checkClauseCards("""{"cards":[{"kind":"notice_within_days","quote":"$quote"}]}""", clause)
 
     @Test
+    fun keepsFullExceptionAndLeavesOptionalItemOut() {
+        val quote = "Sign the change before work unless it is emergency shoring."
+        val clause = "$quote The date may be left blank."
+        val raw = """{"cards":[{"kind":"signed_before_work","quote":"Sign the change before work"},
+            {"kind":"other","quote":"The date"},{"kind":"signed_before_work","quote":"$quote"}]}"""
+        assertEquals(listOf(ClauseCardOut("signed_before_work", quote)), checkClauseCards(raw, clause).cards)
+        assertEquals(2, checkClauseCards(raw, clause).dropped)
+    }
+
+    @Test
+    fun leavesOutDeniedNumberAndKeepsOtherContact() {
+        val raw = """{"name":"","siteAddress":"","phone":"555-0105","email":"mail@sample.invalid"}"""
+        val notes = listOf("Don't call 555-0105", "Do not call 555-0105", "No: 555-0105", "No llame al 555-0105",
+            "555-0105 (do not call), use 555-0106")
+        for (line in notes) {
+            val checked = checkClientFields(raw, "$line; use mail@sample.invalid")
+            assertEquals(ClientFields(email = "mail@sample.invalid"), checked.fields, line)
+            assertEquals(listOf("phone"), checked.leftOut, line)
+        }
+    }
+
+    @Test
+    fun namesDeniedEmailAndMixedAddress() {
+        val checked = checkClientFields(
+            """{"name":"occupant:unknown","siteAddress":"BILL 18 Acornreach JOB 80 Siltbank Mews",
+                "phone":"555-0106","email":"old@sample.invalid"}""",
+            "occupant:unknown; BILL 18 Acornreach JOB 80 Siltbank Mews; don't use old@sample.invalid; 555-0105? no, 555-0106",
+        )
+        assertEquals(ClientFields(phone = "555-0106"), checked.fields)
+        assertEquals(listOf("name", "siteAddress", "email"), checked.leftOut)
+    }
+
+    @Test
+    fun rejectsPlaceholderAsWork() {
+        assertFalse(checkIntro("We will pending only.", listOf("pending only")).ok)
+    }
+
+    @Test
     fun testClientFieldsCases() {
         val clientCases = TestShared.cases(fixtureGuard, "client")
         for (c in clientCases) {

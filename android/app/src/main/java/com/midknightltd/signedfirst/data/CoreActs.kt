@@ -1613,10 +1613,10 @@ private fun Core.applyClauseAnswer(text: String, reply: ModelReply<String>, span
 }
 
 private fun List<OrderRecord>.summaryOrders(): List<SummaryOrder> =
-    map {
+    sortedBy { it.number }.map {
         SummaryOrder(
             label = it.displayLabel,
-            works = it.lines.joinToString("; ", transform = ::workWithUncountedMaterials),
+            works = it.lines.joinToString(", ", transform = ::workWithUncountedMaterials),
             totalCents = it.totals.totalCents,
             days = it.daysAdded,
         )
@@ -1654,7 +1654,8 @@ suspend fun Core.runJobSummary(jobId: String): String? {
     var source = "APP"
     var model: String? = null
     if (res is RunResult.Ok) {
-        val checked = checkSummaryIntro(res.reply.text)
+        val allSigned = workspace.value.ordersOf(jobId).all { it.status == "signed" }
+        val checked = checkSummaryIntro(res.reply.text, allSigned)
         if (checked.ok) {
             intro = checked.text
             source = if (res.reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD"
@@ -1684,7 +1685,9 @@ suspend fun Core.runJobSummary(jobId: String): String? {
 fun Core.typeJobSummaryIntro(jobId: String, intro: String): Boolean {
     val job = workspace.value.jobs[jobId] ?: return false
     if (!com.midknightltd.signedfirst.logic.introOk(intro.trim())) return false
-    val signedOrders = workspace.value.ordersOf(jobId).filter { it.status == "signed" }
+    val orders = workspace.value.ordersOf(jobId)
+    if (!com.midknightltd.signedfirst.logic.summaryClaimsAllowed(intro, orders.all { it.status == "signed" })) return false
+    val signedOrders = orders.filter { it.status == "signed" }
     if (signedOrders.isEmpty()) return false
     val text = buildJobSummary(intro, signedOrders.summaryOrders(), job.currency)
     return saveJob(job.copy(summary = JobSummaryRecord(text = text, source = "APP", at = now())))

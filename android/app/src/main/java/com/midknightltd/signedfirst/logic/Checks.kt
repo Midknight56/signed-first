@@ -61,6 +61,25 @@ private val EMAIL_INSIDE = Regex("""[^@\s,;<>()]+@[^@\s,;<>()]+\.[^@\s,;<>()]{2,
 private val PHONE_INSIDE = Regex("""(?<![\p{L}\p{N}])(?:(?:\+?\d{1,3}[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}|\+\d[\d .-]{7,}\d|\d{3}[ .-]\d{4})(?![\p{L}\p{N}])""")
 private val CONTACT_LABEL = Regex("""(?<![\p{L}])(?:phone|tel|telephone|cell|mobile|email|e-mail)\s*[:.]?\s*(?=[,;|/]|$)""", RegexOption.IGNORE_CASE)
 private val ACCESS_NOTE = Regex("""\b(?:(?:back|front|rear|side)\s+(?:door|entrance)|(?:ring|use)\s+the\s+(?:bell|door)|just\s+knock)\b""", RegexOption.IGNORE_CASE)
+private val placeholder by lazy { readRepair("placeholder") }
+private val contactBreak = Regex("""[;|!?\r\n]|\s+/\s+""")
+private val contactDenial by lazy { readRepairs.getValue("contactDenial").jsonPrimitive.content }
+private val deniedBefore by lazy {
+    Regex(
+        """\b(?:$contactDenial\b(?:\s+(?:to|at|a|al|el|la|this|the|old|number|phone|e-?mail|address|inbox|tel|contact|n\u00famero|correo))*|no)\s*[:=(]?\s*$""",
+        RegexOption.IGNORE_CASE,
+    )
+}
+private val deniedAfter by lazy {
+    Regex(
+        """^[\s,:(-]*(?:$contactDenial|invalid)\b(?:\s+(?:this|the|number|phone|e-?mail|address|inbox))*[\s).]*(?=,|$)""",
+        RegexOption.IGNORE_CASE,
+    )
+}
+private val addressBreak = Regex("""[;|!\r\n]|\s+/\s+|,(?=\s*(?:bill(?:ing)?|invoice|job|work site|site address)\b)""",
+    RegexOption.IGNORE_CASE)
+private val billingAddressLabel by lazy { readRepair("billingAddressLabel") }
+private val jobSiteLabel by lazy { readRepair("jobSiteLabel") }
 private val CLIENT_LETTER = Regex("""\p{L}""")
 private val ADDRESS_NUMBER = Regex("""\p{N}""")
 
@@ -70,6 +89,26 @@ private fun addressOnly(address: String): String {
     if (cut == address) return address
     return cut.replace(CONTACT_LABEL, "").split(',', ';', '|')
         .map { it.trim().trim('-', '/', ':').trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+}
+
+private fun checkedSite(address: String, line: String): String {
+    if (!billingAddressLabel.containsMatchIn(line)) return addressOnly(address)
+    val site = line.split(addressBreak).map { it.trim() }
+        .filter { jobSiteLabel.containsMatchIn(it) && !billingAddressLabel.containsMatchIn(it) }
+        .singleOrNull()?.replace(jobSiteLabel, "")?.trim() ?: return ""
+    val proposed = address.split(addressBreak).any {
+        normQuote(it.trim().replace(jobSiteLabel, "")) == normQuote(site)
+    }
+    return if (proposed) addressOnly(site) else ""
+}
+
+private fun deniedContact(line: String, contact: String): Boolean {
+    val value = normQuote(contact)
+    return line.split(contactBreak).any { part ->
+        normQuote(part).split(value).zipWithNext().any { (before, after) ->
+            deniedBefore.containsMatchIn(before) || deniedAfter.containsMatchIn(after)
+        }
+    }
 }
 private val SUMMARY_BAD = Regex("""[0-9$£€<>*#_`\r\n]|\[(phone|email|address)\]""")
 
@@ -294,6 +333,43 @@ private fun countAt(words: List<String>, at: Int): Pair<Long?, Int> {
 private fun namesAt(words: List<String>, at: Int, name: List<String>) =
     name.indices.all { i -> words.getOrNull(at + i)?.let(::singular) == name[i] }
 
+private val materialActions = setOf("seal", "sellar", "paint", "fix", "install", "fit", "replace", "remove", "reparar", "pintar", "instalar")
+private val nounFollowers = setOf("and", "or", "for", "is", "are", "was", "were", "will", "has", "have", "with", "y", "o", "para")
+private val materialClauses = Regex("""[,;/!?\r\n]|(?<!\d)\.|\.(?!\d)""")
+
+private fun materialIsAction(name: String, ask: String): Boolean {
+    val word = name.trim().lowercase()
+    if (word !in materialActions) return false
+    val mentions = ask.split(materialClauses).map(::quantityTokens).filter { word in it }
+    // Keep an ambiguous word when the note also uses it as a thing, as in "Paint the wall with paint".
+    return mentions.isNotEmpty() && mentions.all {
+        it[0] == word && it.size > 1 && it[1] !in nounFollowers && word !in it.drop(1)
+    }
+}
+
+private val unknownCount = Regex(
+    """^[ \t]*(?:[:=][ \t]*)?[\[(]?[ \t]*(?:(?:count|qty|quantity)\b[ \t]*[:=]?[ \t]*)?(?:(?:is|are)[ \t]+)?(?:tbc\b|tbd\b|to[ \t]+be[ \t]+confirmed\b|unknown\b|\?)(?=[ \t]*(?:$|[\r\n\]),.;!?/]|(?:and|or)\b))""",
+    RegexOption.IGNORE_CASE,
+)
+private val unknownCountBefore = Regex(
+    """\b(?:count|qty|quantity)[ \t]*(?:(?:is[ \t]+)|[:=][ \t]*)?(?:tbc\b|tbd\b|to[ \t]+be[ \t]+confirmed\b|unknown\b|\?)[ \t]+(?:(?:for|of)[ \t]+)?$""",
+    RegexOption.IGNORE_CASE,
+)
+
+private fun materialCountUnknown(name: String, ask: String): Boolean {
+    val nameWords = quantityTokens(name).map(::singular)
+    if (nameWords.isEmpty()) return false
+    val matches = quantityToken.findAll(ask).toList()
+    val words = matches.map { it.value.lowercase() }
+    return matches.indices.any { at ->
+        if (!namesAt(words, at, nameWords)) return@any false
+        val tail = ask.substring(matches[at + nameWords.size - 1].range.last + 1)
+        // An attached question mark can just end a question about the material.
+        (!tail.startsWith('?') && unknownCount.containsMatchIn(tail)) ||
+            unknownCountBefore.containsMatchIn(ask.substring(0, matches[at].range.first))
+    }
+}
+
 private val workCountStops by lazy { repairWords("scopeCountStops").toSet() }
 private val workCountNonItems by lazy { (repairWords("scopeCountNonItems") + TIME_WORDS).map(::singular).toSet() }
 private val workCountDateWords by lazy { repairWords("scopeCountDateWords").toSet() }
@@ -382,33 +458,94 @@ fun isSuppliesStatement(source: String): Boolean {
 private val explicitCredit by lazy { readRepair("explicitCredit") }
 private val negatedCredit by lazy { readRepair("negatedCredit") }
 private val creditWord = Regex("""\bcredit\b""", RegexOption.IGNORE_CASE)
+private val creditClauseBreak by lazy { readRepair("creditClauseBreak") }
+private val creditLabel by lazy { readRepair("creditLabel") }
+private val creditCancellation by lazy { readRepair("creditCancellation") }
+private val creditMoney by lazy { readRepair("creditMoney") }
+private val creditUnits by lazy {
+    readRepairs.getValue("creditUnits").jsonObject.mapValues { (_, value) -> value.jsonPrimitive.content }
+}
+private val creditTradeWords by lazy {
+    readRepairs.getValue("creditTradeWords").jsonObject.mapValues { (_, value) ->
+        Regex(value.jsonPrimitive.content, RegexOption.IGNORE_CASE)
+    }
+}
 private val scopeClauses = Regex(""";|[.!?](?!\d)|[\r\n]+""")
 private val scopeExclusion by lazy { readRepair("scopeExclusion") }
-private val creditInstruction = Regex("""^\s*(?:(?:and|then)\s+)?(?:give|apply|issue|allow|deduct|take)\s""", RegexOption.IGNORE_CASE)
-private val creditReference = Regex("""\b(?:one|it|that)\b""", RegexOption.IGNORE_CASE)
 
-private fun dropsScopeNegation(work: String, source: String): Boolean {
+private fun dropsScopeNegation(work: String, source: String, creditedWork: String?): Boolean {
     val names = thingWords(work)
-    val parts = source.split(scopeClauses)
+    val parts = source.split(if (creditedWork != null) creditClauseBreak else scopeClauses)
     val matches = parts.filter { thingWords(it).containsAll(names) }
     // A broad quote can contain other work or a separate note about price.
     val relevant = if (matches.isEmpty()) parts else parts.filter { it in matches || scopeExclusion.containsMatchIn(it) }
-    return dropsNegation(work, relevant.joinToString("\n"))
+    return dropsNegation(work, relevant.filterNot { creditedWork != null && normQuote(it) == normQuote(creditedWork) }.joinToString("\n"))
 }
 
-private fun creditsWork(work: String, source: String): Boolean {
+private data class CreditPart(val work: String, val wording: String)
+
+private fun scopeCredits(parts: List<String>): Map<Int, CreditPart> = buildMap {
+    for ((index, part) in parts.withIndex()) {
+        val match = explicitCredit.find(part) ?: continue
+        if (negatedCredit.containsMatchIn(part)) continue
+        val tail = part.substring(match.range.last + 1).trim()
+        val ref = quantityTokens(tail.lowercase().replace(Regex("""^for\s+"""), "").removeSuffix(" of them"))
+        val (qty, end) = countAt(ref, 0)
+        // A count or pronoun on its own refers to the work just before it.
+        val pronoun = ref.singleOrNull() in listOf("it", "that", "them")
+        val refersBack = match.range.first == 0 && (pronoun || end == ref.size && qty != null)
+        val at = if (refersBack && index > 0) index - 1 else index
+        put(at, CreditPart(parts[at], part))
+    }
+}
+
+private data class CreditMatch(val credit: CreditPart? = null, val unclear: Boolean = false)
+
+private fun matchingCredit(work: String, source: String, parts: List<String>, credits: Map<Int, CreditPart>): CreditMatch {
     val names = thingWords(work.replace(creditWord, ""))
-    val parts = source.split(scopeClauses)
-    val matches = parts.map { part -> thingWords(part.replace(creditWord, "")).count { it in names } }
+    val matches = parts.map { part -> thingWords(part).count { it in names } }
     val best = matches.max()
-    val at = matches.indexOf(best)
-    // A broad quote can name two similar pieces of work. Require one clear match.
-    if (best == 0 || at != matches.lastIndexOf(best)) return false
-    val part = parts[at]
-    val next = parts.getOrElse(at + 1) { "" }
-    return explicitCredit.containsMatchIn(part) && !negatedCredit.containsMatchIn(part) ||
-        explicitCredit.containsMatchIn(next) && !negatedCredit.containsMatchIn(next) &&
-            creditInstruction.containsMatchIn(next) && creditReference.containsMatchIn(next)
+    val plausible = best > 0 && credits.keys.any { matches[it] == best }
+    val quoted = parts.indices.singleOrNull { matches[it] == best && quotePasses(source, parts[it]) }
+    if (quoted != null && quoted !in credits) return CreditMatch()
+    val credit = if (quoted != null && best == names.size) credits[quoted] else null
+    return CreditMatch(credit, unclear = plausible && credit == null)
+}
+
+private val zeroCredit = Regex("""(?:zero|0(?:\.0+)?)""")
+
+private fun creditAmounts(text: String): Set<Pair<Long, Unit>> {
+    val terms = quantityTokens(text)
+    val amounts = mutableSetOf<Pair<Long, Unit>>()
+    var at = 0
+    while (at < terms.size) {
+        val (count, end) = countAt(terms, at)
+        val amount = count ?: 0L.takeIf { zeroCredit.matches(terms[at]) }
+        at = end
+        if (amount == null) continue
+        val next = terms.getOrNull(end)
+        val squareMetres = next == "square" && creditUnits[terms.getOrNull(end + 1)] == "m"
+        val statedUnit = if (squareMetres) "m2" else creditUnits[next] ?: "each"
+        amounts.add(amount to statedUnit)
+    }
+    return amounts
+}
+
+private fun creditAmountMatches(credit: CreditPart, qty: Long, unit: Unit): Boolean {
+    if (creditMoney.containsMatchIn(credit.wording) || creditMoney.containsMatchIn(credit.work)) return false
+    val stated = creditAmounts(credit.wording)
+    val amounts = if (stated.isNotEmpty() || credit.work == credit.wording) stated else creditAmounts(credit.work)
+    return amounts.isEmpty() || amounts.singleOrNull() == (qty to unit)
+}
+
+private fun creditTradeMatches(credit: CreditPart, trade: Trade, ctx: ScopeContext): Boolean {
+    val names = splitTokens(credit.work)
+    val named = TRADES.filter { it in names }
+    if (named.isNotEmpty()) return named.singleOrNull() == trade
+    val booked = matchItem(credit.work, ctx.book, MatchQuery(kind = "task", currency = ctx.currency, lookup = true)).item?.trade
+    if (booked != null) return booked == trade
+    val hints = creditTradeWords.filterValues { it.containsMatchIn(credit.work) }.keys
+    return hints.isEmpty() || hints.singleOrNull() == trade
 }
 
 fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
@@ -437,6 +574,10 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
     val atIndices = mutableListOf<Int>()
     val seen = mutableSetOf<String>()
     val lines = mutableListOf<Line>()
+    val parts = ctx.askScrubbed.split(creditClauseBreak).map { it.trim() }.filter { it.isNotEmpty() }
+    val credits = scopeCredits(parts)
+    val namedCredits = mutableSetOf<CreditPart>()
+    val usedCredits = mutableSetOf<CreditPart>()
 
     for ((index, itemElem) in cleanedLines.withIndex()) {
         val item = itemElem as? JsonObject ?: continue
@@ -456,7 +597,10 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
         val credit = item["credit"]?.jsonPrimitive?.booleanOrNull ?: false
         val qtyStr = item["qty"]?.jsonPrimitive?.content
 
-        if (!quoteOk(ctx.askScrubbed, source) || dropsScopeNegation(work, source)) {
+        val (creditPart, unclear) = if (credits.isEmpty()) CreditMatch() else matchingCredit(work, source, parts, credits)
+        if (creditPart != null) namedCredits.add(creditPart)
+        val creditedWork = creditPart?.work?.takeIf { credit && creditLabel.containsMatchIn(work) && creditCancellation.containsMatchIn(it) }
+        if (!quoteOk(ctx.askScrubbed, source) || dropsScopeNegation(work, source, creditedWork)) {
             dropped++
             droppedLines.add(work)
             continue
@@ -470,14 +614,31 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
         val proposedQty = if (qtyStr != null) parseQtyMilli(qtyStr) else null
         val matArray = item["materials"] as? JsonArray ?: JsonArray(emptyList())
         val materials = matArray.map { buildMaterial(it as JsonObject, source, proposedQty, ctx) }
-        if (proposedQty == null || materials.any { it == null }) {
+        val wrongCredit = if (creditPart == null) credits.isNotEmpty() && credit else {
+            !credit || creditPart in usedCredits || proposedQty == null ||
+                !creditAmountMatches(creditPart, proposedQty, unit) || !creditTradeMatches(creditPart, trade, ctx)
+        }
+        if (proposedQty == null || materials.any { it == null } || unclear || wrongCredit) {
             dropped++
             droppedLines.add(work)
             continue
         }
-        val qtyMilli = scopeQuantity(work, source, proposedQty)
+        var qtyMilli = if (creditPart == null) scopeQuantity(work, source, proposedQty) else proposedQty
+        var labourSource = source
+        var stated = statedMinutes(labourSource, qtyMilli)
+        if (unit == "hour" && stated.kind == "none") {
+            val quote = parts.singleOrNull { quotePasses(it, source) }
+            if (quote != null) {
+                labourSource = quote
+                stated = statedMinutes(labourSource, qtyMilli)
+            }
+        }
+        if (unit == "hour" && stated.kind == "stated" && roundHalfAway(mul(qtyMilli, 60L), 1000L) != stated.minutes) {
+            qtyMilli = 0L
+            stated = statedMinutes(labourSource, qtyMilli)
+        }
 
-        val lineCredit = creditsWork(work, source) ||
+        val lineCredit = creditPart != null ||
             (credit && !negatedCredit.containsMatchIn(source) && hasCreditPhrase(source))
         val lineNeeds = mutableListOf<String>()
         if (qtyMilli == 0L) lineNeeds.add("qty")
@@ -493,7 +654,6 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
 
         var minutes: Long? = null
         var minutesFrom: String? = null
-        val stated = statedMinutes(source, qtyMilli)
         if (stated.kind == "stated") {
             minutes = stated.minutes
             minutesFrom = "stated"
@@ -501,6 +661,7 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
             minutes = roundHalfAway(mul(task.minutesPerUnit, qtyMilli), 1000L)
             minutesFrom = "book"
         }
+        if (creditPart != null) usedCredits.add(creditPart)
 
         lines.add(
             Line(
@@ -550,7 +711,20 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
         left.add(leftItem)
     }
     val leftOut = left.sortedBy { it.at }.map { LeftOut(it.work, it.why, it.line) }
-    val finalLines = kept.mapIndexed { i, l -> l.copy(id = "l${i + 1}") }
+    for (credit in credits.values) {
+        if (credit in namedCredits || credit.work in droppedLines) continue
+        droppedLines.add(credit.work)
+        dropped++
+    }
+    val finalLines = kept.mapIndexed { i, line ->
+        val materials = line.materials.filter { (name) ->
+            if (materialIsAction(name, ctx.askScrubbed)) return@filter false
+            if (!materialCountUnknown(name, ctx.askScrubbed)) return@filter true
+            if (name !in droppedLines) droppedLines.add(name)
+            false
+        }
+        line.copy(id = "l${i + 1}", materials = materials)
+    }
 
     return ScopeResult(
         failed = false,
@@ -604,6 +778,17 @@ private val clausePriceRule by lazy { readRepair("price") }
 private val clauseTimeRule by lazy { readRepair("time") }
 private val filingRule by lazy { readRepair("filing") }
 private val bareAmountRule by lazy { readRepair("bareAmount") }
+private val signatureRule by lazy { readRepair("signature") }
+private val beforeWorkRule by lazy { readRepair("beforeWork") }
+private val signatureExemption by lazy { readRepair("signatureExemption") }
+private val missingClause by lazy { readRepair("missingClause") }
+private val obligationRule by lazy { readRepair("obligation") }
+private val clauseException by lazy { readRepair("clauseException") }
+private val clauseOptional by lazy { readRepair("clauseOptional") }
+private val clauseDiscussion by lazy { readRepair("clauseDiscussion") }
+private val clauseUnitBreak = Regex("""[;!?]|\.(?!\p{Nd})|\b(?:but|whereas)\b""", RegexOption.IGNORE_CASE)
+private val clauseEndMarks = charArrayOf(';', '.', '!', '?')
+private val clauseContent = Regex("""[\p{L}\p{N}]""")
 private const val clauseWhitespace = """[\u0009-\u000D\u0085\p{Z}]+"""
 private const val clauseWord = """[\p{L}\p{M}\p{Nl}\p{Nd}\p{Pc}\u200C\u200D]"""
 private val noticePeriod = Regex(
@@ -663,14 +848,25 @@ fun checkClauseCards(raw: String, clause: String): ClauseCardsResult {
             continue
         }
         val quote = found.value
+        val beforeQuote = clause.substring(0, found.range.first)
+        val prefix = beforeQuote.split(clauseUnitBreak).last()
+        val suffix = if (quote.last() in clauseEndMarks) "" else clause.substring(found.range.last + 1).split(clauseUnitBreak).first()
+        val unit = prefix + quote + suffix
+        if (clauseException.containsMatchIn(unit) && clauseContent.containsMatchIn(prefix + suffix) ||
+            clauseOptional.containsMatchIn(unit) ||
+            clauseDiscussion.containsMatchIn(unit) && !obligationRule.containsMatchIn(unit)
+        ) {
+            dropped++
+            continue
+        }
         val key = normQuote(quote).trimEnd('.', ',', ';', ':', '!', '?')
-        val statedDays = noticeDays(quote, clause.substring(0, found.range.first))
+        val statedDays = noticeDays(quote, beforeQuote)
         val proposed = mutableListOf<ClauseCardOut>()
         if (kind == "notice_within_days") {
             if (statedDays != null && (days == null || days == statedDays)) proposed.add(ClauseCardOut(kind, quote, statedDays))
         } else if (statedDays != null && kind == "written_order" && !writtenOrderRule.containsMatchIn(quote)) {
             proposed.add(ClauseCardOut("notice_within_days", quote, statedDays))
-        } else if (!bareAmountRule.matches(key)) {
+        } else if (!bareAmountRule.matches(key) && (!missingClause.matches(key) || obligationRule.containsMatchIn(key))) {
             if (requiredClauseRule.containsMatchIn(quote)) {
                 if (clausePriceRule.containsMatchIn(quote)) proposed.add(ClauseCardOut("price_stated", quote))
                 if (clauseTimeRule.containsMatchIn(quote)) proposed.add(ClauseCardOut("time_stated", quote))
@@ -680,7 +876,9 @@ fun checkClauseCards(raw: String, clause: String): ClauseCardsResult {
                 (noticeRule.containsMatchIn(quote) || proposed.isNotEmpty())
             val wrongImpact = kind == "price_stated" && proposed.any { it.kind == "time_stated" } && !clausePriceRule.containsMatchIn(quote) ||
                 kind == "time_stated" && proposed.any { it.kind == "price_stated" } && !clauseTimeRule.containsMatchIn(quote)
-            if (!wrongWriting && !wrongImpact && !(kind == "other" && proposed.isNotEmpty())) proposed.add(ClauseCardOut(kind, quote))
+            val wrongSignature = kind == "signed_before_work" &&
+                (!signatureRule.containsMatchIn(quote) || !beforeWorkRule.containsMatchIn(quote) || signatureExemption.containsMatchIn(quote))
+            if (!wrongWriting && !wrongImpact && !wrongSignature && !(kind == "other" && proposed.isNotEmpty())) proposed.add(ClauseCardOut(kind, quote))
         }
         val before = cards.size
         for (card in proposed) {
@@ -707,8 +905,10 @@ internal fun checkClientFields(parsed: JsonElement?, line: String): ClientFields
     fun keep(key: String, valid: (String) -> Boolean): String {
         val value = parsed.getValue(key).jsonPrimitive.content.trim()
         if (value.isEmpty()) return ""
-        val kept = if (key == "siteAddress") addressOnly(value) else value
-        if (hay.contains(normQuote(value)) && valid(kept)) return kept
+        val kept = if (key == "siteAddress") checkedSite(value, line) else value
+        if (hay.contains(normQuote(value)) && !placeholder.matches(normQuote(kept)) && valid(kept) &&
+            ((key != "phone" && key != "email") || !deniedContact(line, kept))
+        ) return kept
         leftOut.add(key)
         return ""
     }
@@ -729,6 +929,7 @@ private val introEnd = Regex("[.!?]$")
 private val unfinishedIntro = Regex("""(?:,|\b(?:and|or))$""", RegexOption.IGNORE_CASE)
 private val introStart = Regex("""^we\s+will\s+""", RegexOption.IGNORE_CASE)
 private val introItemBreak = Regex("""[,;]|\b(?:and|or|then)\b""", RegexOption.IGNORE_CASE)
+private val introExcluded by lazy { readRepair("introExcluded") }
 private val noteWords by lazy {
     Shared.json("rules/client-note-words.json").mapValues { (_, value) ->
         value.jsonArray.map { it.jsonPrimitive.content }.toSet()
@@ -784,7 +985,10 @@ fun checkIntro(raw: String, works: List<String>): IntroCheckResult {
     val workParts = works.flatMap { it.split(introWorkBreak) }.map(::introWords)
     val text = joinIntroWorks(plain(raw.trim()), workParts)
     val sentence = text.replace(introEnd, "").trimEnd()
+    val proposedWork = sentence.replace(introStart, "")
     if (!introOk(text) || introPunctuation.containsMatchIn(sentence) || unfinishedIntro.containsMatchIn(sentence) ||
+        (introStart.containsMatchIn(sentence) && introExcluded.containsMatchIn(proposedWork)) ||
+        proposedWork.split(introItemBreak).any { placeholder.matches(normQuote(it)) } ||
         dropsNegation(text, works.joinToString("\n")) || repeatsIntroWork(sentence)
     ) {
         return IntroCheckResult(false, text)
@@ -813,12 +1017,17 @@ fun checkIntro(raw: String, works: List<String>): IntroCheckResult {
 }
 
 private val summaryStatus by lazy { readRepair("summaryStatus") }
+private val summaryFinal by lazy { readRepair("summaryFinal") }
+private val summaryAgreement by lazy { readRepair("summaryAgreement") }
 
-fun checkSummaryIntro(raw: String): IntroCheckResult {
+fun summaryClaimsAllowed(text: String, allSigned: Boolean): Boolean =
+    !summaryFinal.containsMatchIn(text) && (allSigned || !summaryAgreement.containsMatchIn(text))
+
+fun checkSummaryIntro(raw: String, allSigned: Boolean = false): IntroCheckResult {
     val text = raw.trim()
     val n = text.codePointCount(0, text.length)
     val ok = n in 1..400 && introOk(text.take(240)) && !SUMMARY_BAD.containsMatchIn(text)
-    return IntroCheckResult(ok = ok && !summaryStatus.containsMatchIn(text), text = text)
+    return IntroCheckResult(ok = ok && !summaryStatus.containsMatchIn(text) && summaryClaimsAllowed(text, allSigned), text = text)
 }
 
 fun buildJobSummary(intro: String, orders: List<SummaryOrder>, currency: Currency): String {

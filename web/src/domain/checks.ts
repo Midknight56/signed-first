@@ -13,6 +13,7 @@ import repairs from '../../../shared/rules/read-repairs.json';
 import { TIME_FILLER, TIME_WORDS, timeOnlyRow } from './scopeTime';
 export { isTimeOnly } from './scopeTime';
 import type { Currency, Line, Material, PriceItem, Trade, Unit } from './types';
+import { TRADES } from './types';
 import { plainAnswer } from '../../kit/plainAnswer';
 import { answerJson } from '../../kit/answerJson';
 
@@ -97,35 +98,25 @@ interface RawLine {
 
 const explicitCredit = new RegExp(repairs.explicitCredit, 'iu');
 const negatedCredit = new RegExp(repairs.negatedCredit, 'iu');
-const creditInstruction = /^\s*(?:(?:and|then)\s+)?(?:give|apply|issue|allow|deduct|take)\s/i;
-const creditReference = /\b(?:one|it|that)\b/i;
+const creditClauseBreak = new RegExp(repairs.creditClauseBreak, 'iu');
+const creditLabel = new RegExp(repairs.creditLabel, 'iu');
+const creditCancellation = new RegExp(repairs.creditCancellation, 'iu');
+const creditMoney = new RegExp(repairs.creditMoney, 'iu');
+const creditUnits = new Map(Object.entries(repairs.creditUnits));
+const creditTradeWords = Object.entries(repairs.creditTradeWords).map(([trade, words]) => [trade, new RegExp(words, 'iu')] as const);
 const scopeClauses = /;|[.!?](?!\d)|[\r\n]+/;
 const scopeExclusion = new RegExp(repairs.scopeExclusion, 'iu');
 
-function dropsScopeNegation(work: string, source: string): boolean {
+function dropsScopeNegation(work: string, source: string, creditedWork?: string): boolean {
   const names = [...thingWords(work)];
-  const parts = source.split(scopeClauses);
+  const parts = source.split(creditedWork ? creditClauseBreak : scopeClauses);
   const matches = parts.filter((part) => {
     const terms = thingWords(part);
     return names.every((name) => terms.has(name));
   });
   // A broad quote can contain other work or a separate note about price.
   const relevant = matches.length ? parts.filter((part) => matches.includes(part) || scopeExclusion.test(part)) : parts;
-  return dropsNegation(work, relevant.join('\n'));
-}
-
-function creditsWork(work: string, source: string): boolean {
-  const names = thingWords(work.replace(/\bcredit\b/gi, ''));
-  const parts = source.split(scopeClauses);
-  const matches = parts.map((part) => [...thingWords(part.replace(/\bcredit\b/gi, ''))].filter((word) => names.has(word)).length);
-  const best = Math.max(...matches);
-  const at = matches.indexOf(best);
-  // A broad quote can name two similar pieces of work. Require one clear match.
-  if (best === 0 || at !== matches.lastIndexOf(best)) return false;
-  const part = parts[at]!;
-  const next = parts[at + 1] ?? '';
-  return explicitCredit.test(part) && !negatedCredit.test(part) ||
-    explicitCredit.test(next) && !negatedCredit.test(next) && creditInstruction.test(next) && creditReference.test(next);
+  return dropsNegation(work, relevant.filter((part) => !creditedWork || normQuote(part) !== normQuote(creditedWork)).join('\n'));
 }
 
 const NUMBER_WORDS = words.numberWords as Record<string, number>;
@@ -134,7 +125,8 @@ const MATERIAL_NUMBERS: ReadonlyMap<string, number> = new Map(Object.entries({
   twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
 }));
 const supplyVerbs = new Set([...SUPPLY_WORDS, 'have', 'has', 'own', 'owns', 'got']);
-const quantityTokens = (s: string) => s.toLowerCase().match(/\r?\n|\d+(?:\.\d+)?|[\p{L}\p{M}\p{N}]+|[^\s]/gu) ?? [];
+const quantityToken = /\r?\n|\d+(?:\.\d+)?|[\p{L}\p{M}\p{N}]+|[^\s]/gu;
+const quantityTokens = (s: string): string[] => s.toLowerCase().match(quantityToken) ?? [];
 
 function smallNumberAt(words: readonly string[], at: number): { value: number; end: number } {
   const n = MATERIAL_NUMBERS.get(words[at] ?? '') ?? 0;
@@ -161,8 +153,102 @@ function countAt(words: readonly string[], at: number): { qty: number | null; en
   return { qty: (total + value) * 1000, end };
 }
 
+interface CreditPart {
+  work: string;
+  wording: string;
+}
+
+function scopeCredits(parts: readonly string[]): Map<number, CreditPart> {
+  const credits = new Map<number, CreditPart>();
+  for (const [index, part] of parts.entries()) {
+    const match = explicitCredit.exec(part);
+    if (!match || negatedCredit.test(part)) continue;
+    const tail = part.slice(match.index + match[0].length).trim();
+    const ref = quantityTokens(tail.replace(/^for\s+/i, '').replace(/ of them$/i, ''));
+    const { qty, end } = countAt(ref, 0);
+    // A count or pronoun on its own refers to the work just before it.
+    const pronoun = ref.length === 1 && ['it', 'that', 'them'].includes(ref[0]!);
+    const refersBack = match.index === 0 && (pronoun || end === ref.length && qty !== null);
+    const at = refersBack && index > 0 ? index - 1 : index;
+    credits.set(at, { work: parts[at]!, wording: part });
+  }
+  return credits;
+}
+
+function matchingCredit(work: string, source: string, parts: readonly string[], credits: ReadonlyMap<number, CreditPart>) {
+  const names = thingWords(work.replace(/\bcredit\b/gi, ''));
+  const matches = parts.map((part) => [...thingWords(part)].filter((word) => names.has(word)).length);
+  const best = Math.max(...matches);
+  const plausible = best > 0 && [...credits.keys()].some((at) => matches[at] === best);
+  const quoted = parts.flatMap((part, at) => matches[at] === best && quotePasses(source, part) ? [at] : []);
+  const credit = quoted.length === 1 && best === names.size ? credits.get(quoted[0]!) : undefined;
+  if (quoted.length === 1 && !credits.has(quoted[0]!)) return { credit: undefined, unclear: false };
+  return { credit, unclear: plausible && !credit };
+}
+
+function creditAmounts(text: string): Set<string> {
+  const terms = quantityTokens(text);
+  const amounts = new Set<string>();
+  for (let at = 0; at < terms.length; at++) {
+    const { qty: count, end } = countAt(terms, at);
+    const amount = count ?? (/^(?:zero|0(?:\.0+)?)$/.test(terms[at]!) ? 0 : null);
+    if (amount === null) continue;
+    const next = terms[end] ?? '';
+    const squareMetres = next === 'square' && creditUnits.get(terms[end + 1] ?? '') === 'm';
+    const statedUnit = squareMetres ? 'm2' : creditUnits.get(next) ?? 'each';
+    amounts.add(`${amount}:${statedUnit}`);
+    at = end - 1;
+  }
+  return amounts;
+}
+
+function creditAmountMatches(credit: CreditPart, qty: number, unit: Unit): boolean {
+  if (creditMoney.test(credit.wording) || creditMoney.test(credit.work)) return false;
+  const stated = creditAmounts(credit.wording);
+  const amounts = stated.size || credit.work === credit.wording ? stated : creditAmounts(credit.work);
+  return amounts.size === 0 || amounts.size === 1 && amounts.has(`${qty}:${unit}`);
+}
+
+function creditTradeMatches(credit: CreditPart, trade: Trade, ctx: ScopeContext): boolean {
+  const named = TRADES.filter((candidate) => tokens(credit.work).includes(candidate));
+  if (named.length) return named.length === 1 && named[0] === trade;
+  const booked = matchItem(credit.work, ctx.book, { kind: 'task', currency: ctx.currency, lookup: true }).item?.trade;
+  if (booked) return booked === trade;
+  const hints = creditTradeWords.filter(([, pattern]) => pattern.test(credit.work));
+  return hints.length === 0 || hints.length === 1 && hints[0]![0] === trade;
+}
+
 const namesAt = (words: readonly string[], at: number, name: readonly string[]) =>
   name.every((word, i) => words[at + i] !== undefined && singular(words[at + i]!) === word);
+
+const materialActions = new Set(['seal', 'sellar', 'paint', 'fix', 'install', 'fit', 'replace', 'remove', 'reparar', 'pintar', 'instalar']);
+const nounFollowers = new Set(['and', 'or', 'for', 'is', 'are', 'was', 'were', 'will', 'has', 'have', 'with', 'y', 'o', 'para']);
+
+function materialIsAction(name: string, ask: string): boolean {
+  const word = name.trim().toLowerCase();
+  if (!materialActions.has(word)) return false;
+  const mentions = ask.split(/[,;/!?\r\n]|(?<!\d)\.|\.(?!\d)/).map(quantityTokens).filter((part) => part.includes(word));
+  // Keep an ambiguous word when the note also uses it as a thing, as in "Paint the wall with paint".
+  return mentions.length > 0 && mentions.every((part) =>
+    part[0] === word && part.length > 1 && !nounFollowers.has(part[1]!) && !part.slice(1).includes(word));
+}
+
+const unknownCount = /^[ \t]*(?:[:=][ \t]*)?[\[(]?[ \t]*(?:(?:count|qty|quantity)\b[ \t]*[:=]?[ \t]*)?(?:(?:is|are)[ \t]+)?(?:tbc\b|tbd\b|to[ \t]+be[ \t]+confirmed\b|unknown\b|\?)(?=[ \t]*(?:$|[\r\n\]),.;!?/]|(?:and|or)\b))/i;
+const unknownCountBefore = /\b(?:count|qty|quantity)[ \t]*(?:(?:is[ \t]+)|[:=][ \t]*)?(?:tbc\b|tbd\b|to[ \t]+be[ \t]+confirmed\b|unknown\b|\?)[ \t]+(?:(?:for|of)[ \t]+)?$/i;
+
+function materialCountUnknown(name: string, ask: string): boolean {
+  const nameWords = quantityTokens(name).map(singular);
+  if (nameWords.length === 0) return false;
+  const matches = [...ask.matchAll(quantityToken)];
+  const words = matches.map(([word]) => word.toLowerCase());
+  return matches.some((match, at) => {
+    if (!namesAt(words, at, nameWords)) return false;
+    const last = matches[at + nameWords.length - 1]!;
+    const tail = ask.slice(last.index! + last[0].length);
+    // An attached question mark can just end a question about the material.
+    return (!tail.startsWith('?') && unknownCount.test(tail)) || unknownCountBefore.test(ask.slice(0, match.index));
+  });
+}
 
 const workCountStops = new Set(repairs.scopeCountStops);
 const workCountNonItems = new Set([...repairs.scopeCountNonItems, ...TIME_WORDS].map(singular));
@@ -280,6 +366,10 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
   const at: number[] = [];
   const seen = new Set<string>();
   const lines: Line[] = [];
+  const parts = ctx.askScrubbed.split(creditClauseBreak).map((part) => part.trim()).filter(Boolean);
+  const credits = scopeCredits(parts);
+  const namedCredits = new Set<CreditPart>();
+  const usedCredits = new Set<CreditPart>();
 
   for (const [index, given] of obj.lines.entries()) {
     if (timeOnlyRow(given)) {
@@ -292,7 +382,10 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
     // The model's own words come in as plain text (a phone model writes markdown); the client's quoted words stay.
     const row = given as RawLine;
     const item: RawLine = { ...row, work: plain(row.work), materials: row.materials.map((m) => ({ ...m, name: plain(m.name) })) };
-    if (!quoteOk(ctx.askScrubbed, item.source) || dropsScopeNegation(item.work, item.source)) {
+    const { credit, unclear } = credits.size ? matchingCredit(item.work, item.source, parts, credits) : { credit: undefined, unclear: false };
+    if (credit) namedCredits.add(credit);
+    const creditedWork = credit && item.credit && creditLabel.test(item.work) && creditCancellation.test(credit.work) ? credit.work : undefined;
+    if (!quoteOk(ctx.askScrubbed, item.source) || dropsScopeNegation(item.work, item.source, creditedWork)) {
       dropped++;
       droppedLines.push(item.work);
       continue;
@@ -306,12 +399,27 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
     }
     const proposedQty = parseQtyMilli(item.qty);
     const materials = item.materials.map((m) => buildMaterial(m, item, ctx));
-    if (proposedQty === null || materials.some((m) => m === null)) {
+    if (proposedQty === null || materials.some((m) => m === null) || unclear ||
+        (credit ? !item.credit || usedCredits.has(credit) || !creditAmountMatches(credit, proposedQty, item.unit) ||
+          !creditTradeMatches(credit, item.trade, ctx) : credits.size > 0 && item.credit)) {
       dropped++;
       droppedLines.push(item.work);
       continue;
     }
-    const qtyMilli = scopeQuantity(item.work, item.source, proposedQty);
+    let qtyMilli = credit ? proposedQty : scopeQuantity(item.work, item.source, proposedQty);
+    let labourSource = item.source;
+    let stated = statedMinutes(labourSource, qtyMilli);
+    if (item.unit === 'hour' && stated.kind === 'none') {
+      const quotes = parts.filter((part) => quotePasses(part, item.source));
+      if (quotes.length === 1) {
+        labourSource = quotes[0]!;
+        stated = statedMinutes(labourSource, qtyMilli);
+      }
+    }
+    if (item.unit === 'hour' && stated.kind === 'stated' && roundHalfAway(mul(qtyMilli, 60), 1000) !== stated.minutes) {
+      qtyMilli = 0;
+      stated = statedMinutes(labourSource, qtyMilli);
+    }
     const line: Line = {
       id: `l${lines.length + 1}`,
       work: item.work,
@@ -319,8 +427,7 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
       trade: item.trade,
       qtyMilli,
       unit: item.unit,
-      credit: creditsWork(item.work, item.source) ||
-        (item.credit && !negatedCredit.test(item.source) && hasCreditPhrase(item.source)),
+      credit: credit !== undefined || (item.credit && !negatedCredit.test(item.source) && hasCreditPhrase(item.source)),
       bundledUnitCents: 0,
       materials: materials as Material[],
       needs: qtyMilli === 0 ? ['qty'] : [],
@@ -331,7 +438,6 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
       line.taskItemId = task.id;
       line.bundledUnitCents = task.unitPriceCents;
     }
-    const stated = statedMinutes(item.source, qtyMilli);
     if (stated.kind === 'stated') {
       line.minutes = stated.minutes;
       line.minutesFrom = 'stated';
@@ -339,6 +445,7 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
       line.minutes = roundHalfAway(mul(task.minutesPerUnit, qtyMilli), 1000);
       line.minutesFrom = 'book';
     }
+    if (credit) usedCredits.add(credit);
     lines.push(line);
     at.push(index);
   }
@@ -361,6 +468,19 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
   }
   kept.forEach((l, i) => (l.id = `l${i + 1}`));
   const leftOut = left.sort((a, b) => a.at - b.at).map(({ at: _at, ...x }) => x);
+  for (const credit of credits.values()) {
+    if (namedCredits.has(credit) || droppedLines.includes(credit.work)) continue;
+    droppedLines.push(credit.work);
+    dropped++;
+  }
+  for (const line of kept) {
+    line.materials = line.materials.filter(({ name }) => {
+      if (materialIsAction(name, ctx.askScrubbed)) return false;
+      if (!materialCountUnknown(name, ctx.askScrubbed)) return true;
+      if (!droppedLines.includes(name)) droppedLines.push(name);
+      return false;
+    });
+  }
   return { failed: false, lines: kept, dropped, droppedLines, leftOut, daysAdded: daysInAsk(ctx.askScrubbed) };
 }
 
@@ -421,15 +541,24 @@ const clauseRule = {
   time: new RegExp(repairs.time, 'iu'),
   filing: new RegExp(repairs.filing, 'iu'),
   bareAmount: new RegExp(repairs.bareAmount, 'iu'),
+  signature: new RegExp(repairs.signature, 'iu'),
+  beforeWork: new RegExp(repairs.beforeWork, 'iu'),
+  signatureExemption: new RegExp(repairs.signatureExemption, 'iu'),
+  missing: new RegExp(repairs.missingClause, 'iu'),
+  obligation: new RegExp(repairs.obligation, 'iu'),
 };
 const noticePeriod = /\b(?:within|no later than|not later than|at most|no more than)\s+(\d{1,3}|[a-z]+(?:[ -][a-z]+){0,3}?)\s+(?:calendar\s+)?days?\b/gi;
+const clauseUnitBreak = /[;!?]|\.(?!\d)|\b(?:but|whereas)\b/iu;
+const clauseException = new RegExp(repairs.clauseException, 'iu');
+const clauseOptional = new RegExp(repairs.clauseOptional, 'iu');
+const clauseDiscussion = new RegExp(repairs.clauseDiscussion, 'iu');
 
 /** Keep the source's actual spacing and take the first copy if it occurs more than once. */
 function clauseQuote(clause: string, quote: string): RegExpExecArray | null {
   if (!quoteOk(clause, quote)) return null;
   for (const text of [quote.trim(), quote.trim().replace(/^[.,;:!?"'\s]+|[.,;:!?"'\s]+$/g, '')]) {
     if (text.length < 3) continue;
-    const literal = text.split(/\s+/u).map(escapeRegExp).join('\\s+');
+    const literal = text.split(/\s+/u).map((part) => escapeRegExp(part).replace(/\\-/g, '-')).join('\\s+');
     const found = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${literal}(?![\\p{L}\\p{M}\\p{N}])`, 'iu').exec(clause);
     if (found && quoteOk(clause, found[0])) return found;
   }
@@ -465,14 +594,23 @@ export function checkClauseCards(raw: string, clause: string): { failed: boolean
       continue;
     }
     const quote = found[0];
+    const beforeQuote = clause.slice(0, found.index);
+    const prefix = beforeQuote.split(clauseUnitBreak).at(-1)!;
+    const suffix = /[;.!?]$/u.test(quote) ? '' : clause.slice(found.index + quote.length).split(clauseUnitBreak)[0]!;
+    const unit = prefix + quote + suffix;
+    if (clauseException.test(unit) && /[\p{L}\p{N}]/u.test(prefix + suffix) ||
+        clauseOptional.test(unit) || clauseDiscussion.test(unit) && !clauseRule.obligation.test(unit)) {
+      dropped++;
+      continue;
+    }
     const key = normQuote(quote).replace(/[.,;:!?]+$/u, '');
-    const days = noticeDays(quote, clause.slice(0, found.index));
+    const days = noticeDays(quote, beforeQuote);
     const proposed: ClauseCardOut[] = [];
     if (c.kind === 'notice_within_days') {
       if (days !== undefined && (c.days === undefined || c.days === days)) proposed.push({ kind: c.kind, quote, days });
     } else if (days !== undefined && c.kind === 'written_order' && !clauseRule.writtenOrder.test(quote)) {
       proposed.push({ kind: 'notice_within_days', quote, days });
-    } else if (!clauseRule.bareAmount.test(key)) {
+    } else if (!clauseRule.bareAmount.test(key) && (!clauseRule.missing.test(key) || clauseRule.obligation.test(key))) {
       if (clauseRule.required.test(quote)) {
         if (clauseRule.price.test(quote)) proposed.push({ kind: 'price_stated', quote });
         if (clauseRule.time.test(quote)) proposed.push({ kind: 'time_stated', quote });
@@ -482,7 +620,9 @@ export function checkClauseCards(raw: string, clause: string): { failed: boolean
         (clauseRule.notice.test(quote) || proposed.length > 0);
       const wrongImpact = c.kind === 'price_stated' && proposed.some((card) => card.kind === 'time_stated') && !clauseRule.price.test(quote) ||
         c.kind === 'time_stated' && proposed.some((card) => card.kind === 'price_stated') && !clauseRule.time.test(quote);
-      if (!wrongWriting && !wrongImpact && !(c.kind === 'other' && proposed.length > 0)) proposed.push({ kind: c.kind, quote });
+      const wrongSignature = c.kind === 'signed_before_work' &&
+        (!clauseRule.signature.test(quote) || !clauseRule.beforeWork.test(quote) || clauseRule.signatureExemption.test(quote));
+      if (!wrongWriting && !wrongImpact && !wrongSignature && !(c.kind === 'other' && proposed.length > 0)) proposed.push({ kind: c.kind, quote });
     }
     const before = cards.length;
     for (const card of proposed) {
@@ -516,6 +656,15 @@ const EMAIL_INSIDE = /[^@\s,;<>()]+@[^@\s,;<>()]+\.[^@\s,;<>()]{2,}/g;
 const PHONE_INSIDE = /(?<![\p{L}\p{N}])(?:(?:\+?\d{1,3}[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}|\+\d[\d .-]{7,}\d|\d{3}[ .-]\d{4})(?![\p{L}\p{N}])/gu;
 const CONTACT_LABEL = /(?<![\p{L}])(?:phone|tel|telephone|cell|mobile|email|e-mail)\s*[:.]?\s*(?=[,;|/]|$)/giu;
 const ACCESS_NOTE = /\b(?:(?:back|front|rear|side)\s+(?:door|entrance)|(?:ring|use)\s+the\s+(?:bell|door)|just\s+knock)\b/iu;
+const placeholder = new RegExp(repairs.placeholder, 'iu');
+const contactBreak = /[;|!?\r\n]|\s+\/\s+/u;
+const deniedBefore = new RegExp('\\b(?:' + repairs.contactDenial + '\\b' +
+  '(?:\\s+(?:to|at|a|al|el|la|this|the|old|number|phone|e-?mail|address|inbox|tel|contact|n\\u00famero|correo))*|no)\\s*[:=(]?\\s*$', 'iu');
+const deniedAfter = new RegExp('^[\\s,:(-]*(?:' + repairs.contactDenial +
+  '|invalid)\\b(?:\\s+(?:this|the|number|phone|e-?mail|address|inbox))*[\\s).]*(?=,|$)', 'iu');
+const addressBreak = /[;|!\r\n]|\s+\/\s+|,(?=\s*(?:bill(?:ing)?|invoice|job|work site|site address)\b)/iu;
+const billingAddressLabel = new RegExp(repairs.billingAddressLabel, 'iu');
+const jobSiteLabel = new RegExp(repairs.jobSiteLabel, 'iu');
 const clientFieldChecks: Record<ClientFieldKey, (value: string) => boolean> = {
   name: (value) => /\p{L}/u.test(value) && !value.includes('@') && value.replace(PHONE_INSIDE, '') === value,
   siteAddress: (value) => /\p{L}/u.test(value) && /\p{N}/u.test(value) && !value.includes('@') && !ACCESS_NOTE.test(value),
@@ -529,6 +678,26 @@ function addressOnly(address: string): string {
   if (cut === address) return address;
   return cut.replace(CONTACT_LABEL, '').split(/[,;|]/).map((part) => part.trim().replace(/^[-/:]+|[-/:]+$/g, '').trim())
     .filter(Boolean).join(', ');
+}
+
+function checkedSite(address: string, line: string): string {
+  if (!billingAddressLabel.test(line)) return addressOnly(address);
+  const sites = line.split(addressBreak).map((part) => part.trim())
+    .filter((part) => jobSiteLabel.test(part) && !billingAddressLabel.test(part))
+    .map((part) => part.replace(jobSiteLabel, '').trim());
+  if (sites.length !== 1) return '';
+  const site = sites[0]!;
+  const proposed = address.split(addressBreak).some((part) =>
+    normQuote(part.trim().replace(jobSiteLabel, '')) === normQuote(site));
+  return proposed ? addressOnly(site) : '';
+}
+
+function deniedContact(line: string, contact: string): boolean {
+  const value = normQuote(contact);
+  return line.split(contactBreak).some((part) => {
+    const pieces = normQuote(part).split(value);
+    return pieces.slice(1).some((after, at) => deniedBefore.test(pieces[at]!) || deniedAfter.test(after));
+  });
 }
 
 export function checkClientFields(raw: string, line: string): { fields: ClientFields; dropped: number; leftOut: ClientFieldKey[]; nothingFilled: boolean } {
@@ -545,8 +714,9 @@ export function checkClientFields(raw: string, line: string): { fields: ClientFi
       continue;
     }
     const found = hay.includes(normQuote(v));
-    const kept = k === 'siteAddress' ? addressOnly(v) : v;
-    if (found && clientFieldChecks[k](kept)) f[k] = kept;
+    const kept = k === 'siteAddress' ? checkedSite(v, line) : v;
+    if (found && !placeholder.test(normQuote(kept)) && clientFieldChecks[k](kept) &&
+        ((k !== 'phone' && k !== 'email') || !deniedContact(line, kept))) f[k] = kept;
     else {
       f[k] = '';
       leftOut.push(k);
@@ -564,6 +734,9 @@ const noteInstall = new Set(noteWords.installationWords);
 const introWords = (value: string) => value.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 const actionSpelling: Readonly<Record<string, string>> = repairs.actionSpelling;
 const actionPosition = (words: readonly string[], i: number) => i === 0 || ['and', 'then'].includes(words[i - 1]!);
+const introStart = /^we\s+will\s+/iu;
+const introItemBreak = /[,;]|\b(?:and|or|then)\b/iu;
+const introExcluded = new RegExp(repairs.introExcluded, 'iu');
 
 function joinIntroWorks(text: string, work: readonly string[][]): string {
   if (work.length < 2 || work.some((words) => words.length === 0)) return text;
@@ -587,7 +760,7 @@ function joinIntroWorks(text: string, work: readonly string[][]): string {
 
 function repeatsIntroWork(text: string): boolean {
   const seen = new Set<string>();
-  for (const part of text.replace(/^we\s+will\s+/iu, '').split(/[,;]|\b(?:and|or|then)\b/iu)) {
+  for (const part of text.replace(introStart, '').split(introItemBreak)) {
     const words = introWords(part).filter((word) => !['a', 'an', 'the'].includes(word))
       .map((word) => noteInstall.has(word) ? 'install' : stem(word));
     if (!words.length) continue;
@@ -607,7 +780,10 @@ export function checkIntro(raw: string, works: readonly string[]): { ok: boolean
   const workParts = works.flatMap((work) => work.split(/\s+\/\s+|\r?\n/u)).map(introWords);
   const text = joinIntroWorks(plain(raw.trim()), workParts);
   const sentence = text.replace(/[.!?]$/, '').trimEnd();
+  const proposedWork = sentence.replace(introStart, '');
   if (!introOk(text) || /[.!?]/.test(sentence) || /(?:,|\b(?:and|or))$/iu.test(sentence) ||
+      (introStart.test(sentence) && introExcluded.test(proposedWork)) ||
+      proposedWork.split(introItemBreak).some((part) => placeholder.test(normQuote(part))) ||
       dropsNegation(text, works.join('\n')) || repeatsIntroWork(sentence)) return { ok: false, text };
   const words = introWords(text);
   const work = new Set(workParts.flat().map(stem));
@@ -625,12 +801,14 @@ export function checkIntro(raw: string, works: readonly string[]): { ok: boolean
 }
 
 const summaryStatus = new RegExp(repairs.summaryStatus, 'iu');
+const summaryFinal = new RegExp(repairs.summaryFinal, 'iu');
+const summaryAgreement = new RegExp(repairs.summaryAgreement, 'iu');
 
-export function checkSummaryIntro(raw: string): { ok: boolean; text: string } {
+export function checkSummaryIntro(raw: string, allSigned = false): { ok: boolean; text: string } {
   const text = raw.trim();
   const n = [...text].length;
   const ok = n >= 1 && n <= 400 && introOk(text.slice(0, 240)) && !/[0-9$£€<>*#_`\r\n]|\[(phone|email|address)\]/.test(text);
-  return { ok: ok && !summaryStatus.test(text), text };
+  return { ok: ok && !summaryStatus.test(text) && !summaryFinal.test(text) && (allSigned || !summaryAgreement.test(text)), text };
 }
 
 export const CODE_SUMMARY_INTRO = 'These are the signed changes on this job.';
