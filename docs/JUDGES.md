@@ -51,8 +51,11 @@ Integrity). They do not run on an Android emulator. Everything on the phone itse
    On web and Android, **For the client** says who supplies each item. Look for
    `You supply: Pot light fixture. We supply: other materials, $30.00.`
    The device writes about the work. The app adds the supplies, the price and the days to the note you sign.
-6. To try the second reader when cloud access is on, press **Second reader is off** on the price card. If the app
-   asks your age, press **Yes**. Review the words and press **Send these words**. Wait for the result before you sign.
+6. Before you sign, run the second reader (a second cloud model that checks the note for missing work). It needs
+   its own yes, so a fresh price card says **Second reader is off**. Press **Second reader is off**. If the app asks
+   your age, press **Yes**. Read the words and press **Send these words**. Wait for the result on the price card:
+   **No missing work found**, or one line for each thing the note asked for that the price leaves out, such as
+   **Also asked: ...** with **Add it**.
 7. Press **Check the details**, read the sheet, and press **These details are right**. Press **Get it signed**.
 8. Tick **The work has not started.** Sign with the mouse, or a finger on a phone. Press **Sign**. Then press **Share the PDF**. On a
    computer the PDF downloads. On a phone the share menu opens.

@@ -205,17 +205,52 @@ try {
     if (days !== '1') m.push(`Days added reads ${days}, the text says 1`);
     return { happened: `Total ${total}; Days added ${days}; chip ${chip}; ${where}`, missing: m };
   });
-  await step(6, 'Press Check the details, read the sheet, and press These details are right. Press Get it signed.', async () => {
+  await step(6, 'On the price card, press Second reader is off. Press Yes if the age question shows. In Words for the cloud, press Send these words. Wait for No missing work found, or each Also asked line with Add it.', async () => {
+    const m = [];
+    await need(m, 'Second reader is off');
+    const age = page.getByRole('dialog').filter({ hasText: 'Are you 18 or older?' });
+    if (await age.waitFor({ state: 'visible', timeout: 4000 }).then(() => true).catch(() => false)) {
+      const yes = age.getByRole('button', { name: 'Yes', exact: true });
+      if (await yes.count()) await yes.click().catch(() => undefined);
+      else m.push('the age question showed without a Yes button');
+    }
+    const box = page.getByRole('dialog', { name: 'Words for the cloud' });
+    if (await box.waitFor({ state: 'visible', timeout: 8000 }).then(() => true).catch(() => false)) await need(m, 'Send these words', 3000);
+    else m.push('the text names a Words for the cloud box, and none showed');
+
+    let result = '';
+    const end = Date.now() + 90000;
+    while (Date.now() < end) {
+      const txt = await mainText();
+      if (txt.includes('Second reader unavailable')) { result = 'Second reader unavailable'; m.push(result); break; }
+      if (txt.includes('Some checks could not be verified.')) { result = 'Some checks could not be verified.'; m.push(result); break; }
+      if (txt.includes('No missing work found')) { result = 'No missing work found'; break; }
+      const asked = [...txt.matchAll(/Also asked:\s*[^.\n]+/g)].map((x) => x[0].trim());
+      if (asked.length) { result = asked.join(' | '); break; }
+      await page.waitForTimeout(500);
+    }
+    if (!result) m.push('no second reader result appeared in 90 s');
+    if (result && !/Second reader unavailable|Some checks could not be verified\./.test(result) && result !== 'No missing work found') {
+      let index = 0;
+      while (await tap('Add it', 1000)) {
+        index++;
+        if (index >= 20) break;
+      }
+      if (index < (result.match(/Also asked:/g) ?? []).length) m.push(`pressed Add it ${index} times for ${result.match(/Also asked:/g).length} missed items`);
+    }
+    return { happened: `result: ${result || 'none'}`, missing: m };
+  });
+  await step(7, 'Press Check the details, read the sheet, and press These details are right. Press Get it signed.', async () => {
     const m = [];
     await need(m, 'Check the details');
-    await page.screenshot({ path: join(OUT, 'sf-step-6-sheet.png'), fullPage: true });
+    await page.screenshot({ path: join(OUT, 'sf-step-7-sheet.png'), fullPage: true });
     await need(m, 'These details are right');
     await boxes(m, ['Check the details']);
     await need(m, 'Get it signed');
     await boxes(m);
     return { happened: `screen: "${(await mainText()).slice(0, 200)}"`, missing: m };
   });
-  await step(7, 'Tick The work has not started. Sign with the mouse. Press Sign. Then press Share the PDF.', async () => {
+  await step(8, 'Tick The work has not started. Sign with the mouse. Press Sign. Then press Share the PDF.', async () => {
     const m = [];
     const tick = page.getByRole('checkbox', { name: 'The work has not started.' });
     if (await tick.count()) await tick.check().catch(() => tick.click());
