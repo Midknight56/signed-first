@@ -121,10 +121,14 @@ public enum FirebaseBase {
   static let oneSignIn = OneSignIn(currentUid: { Auth.auth().currentUser?.uid },
                                    signIn: { try await Auth.auth().signInAnonymously().user.uid })
 
-  /// Fetch and activate Remote Config (least interval 3,600 s). True when the fetch worked; then call
-  /// `KitConfig.markFetched()`.
-  public static func fetchRemoteConfig() async -> Bool {
-    guard let status = try? await RemoteConfig.remoteConfig().fetchAndActivate() else { return false }
+  /// Fetch and activate Remote Config. A manual check bypasses the usual 3,600 s cache interval.
+  public static func fetchRemoteConfig(force: Bool = false) async -> Bool {
+    let config = RemoteConfig.remoteConfig()
+    if force {
+      guard (try? await config.fetch(withExpirationDuration: 0)) == .success else { return false }
+      return (try? await config.activate()) != nil
+    }
+    guard let status = try? await config.fetchAndActivate() else { return false }
     return status != .error
   }
 }

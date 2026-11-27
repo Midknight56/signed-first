@@ -102,10 +102,9 @@ enum PdfRenderer {
     func drawFooter() {
       let f = font(7)
       // A page with no footer block (the ledger) says only "Page n of N".
-      if case .footer(let label, let key, let code, let hash)? = footer {
-        let line1 = "\(label)   \(key)   \(code)"
+      if case .footer(let label, let code)? = footer {
+        let line1 = "\(label)   \(code)"
         (line1 as NSString).draw(in: CGRect(x: margin, y: ph - margin - 24, width: w, height: Tokens.pdf.footerLine), withAttributes: attrs(f))
-        (hash as NSString).draw(in: CGRect(x: margin, y: ph - margin - 14, width: w * 0.8, height: Tokens.pdf.footerLine), withAttributes: attrs(f))
       }
       let pageText = T("pdf.page", ["n": page, "total": total == 0 ? page : total])
       (pageText as NSString).draw(in: CGRect(x: margin, y: ph - margin - 14, width: w, height: Tokens.pdf.footerLine), withAttributes: attrs(f, .right))

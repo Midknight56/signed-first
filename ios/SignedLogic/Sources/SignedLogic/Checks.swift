@@ -145,16 +145,21 @@ public struct Checks: Sendable {
 
   private static let timeLabourTotal = Rx(#"\s+(?:labou?r\s+total|total\s+labou?r)$"#, caseBlind: true)
   private static let scopeClause = Rx(#";|[.!?](?![0-9])|[\r\n]+"#)
+  private static let scheduleClause = Rx(#";|[,.!?](?![0-9])|[\r\n]+"#)
 
   private func plainWork(_ raw: String) -> String {
     let work = Text.trim(plainModelText(raw))
     return work.isEmpty ? raw : work
   }
 
-  private func timeOnlyWork(_ row: Any) -> String? {
-    guard let raw = (row as? [String: Any])?["work"] as? String else { return nil }
+  private func timeOnlyWork(_ row: Any, schedule: [String]) -> String? {
+    guard let fields = row as? [String: Any], let raw = fields["work"] as? String else { return nil }
     let work = plainWork(raw)
-    return isTimeOnly(Self.timeLabourTotal.replace(work, with: "")) ? work : nil
+    if isTimeOnly(Self.timeLabourTotal.replace(work, with: "")) { return work }
+    // A row quoting only added days has no work to price, even when its label invents a trade.
+    if let source = fields["source"] as? String, dayStatement.test(source),
+       schedule.contains(where: { Self.quoteOk($0, source) }) { return source }
+    return nil
   }
 
   private func dropsNegation(_ text: String, source: String) -> Bool {
@@ -344,7 +349,8 @@ public struct Checks: Sendable {
     let fail = ScopeResult(failed: true, rule: nil, lines: [], dropped: 0, droppedLines: [], leftOut: [], daysAdded: 0)
     guard let obj = Self.parse(raw, list: "lines"), let rawLines = obj["lines"] as? [Any] else { return fail }
     // The model's hours are never used as given (step 7), so a bad value there cannot cost the line.
-    let workRows = rawLines.count <= Self.maxLinesKept ? rawLines.filter { timeOnlyWork($0) == nil } : rawLines
+    let schedule = Self.scheduleClause.split(ctx.askScrubbed).filter { dayStatement.test($0) && isTimeOnly($0) }
+    let workRows = rawLines.count <= Self.maxLinesKept ? rawLines.filter { timeOnlyWork($0, schedule: schedule) == nil } : rawLines
     let cleaned: [String: Any] = ["lines": workRows.map { l -> Any in
       guard var d = l as? [String: Any] else { return l }
       d.removeValue(forKey: "hours")
@@ -379,7 +385,7 @@ public struct Checks: Sendable {
 
     for (index, any) in rawLines.enumerated() {
       guard let item = any as? [String: Any] else { continue }
-      if let work = timeOnlyWork(item) {
+      if let work = timeOnlyWork(item, schedule: schedule) {
         dropped += 1
         if let source = item["source"] as? String, Self.quoteOk(ctx.askScrubbed, source) {
           if !left.contains(where: { $0.out.work == work }) { left.append((LeftOut(work: work, why: .time), index)) }

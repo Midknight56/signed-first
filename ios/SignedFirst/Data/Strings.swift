@@ -5,7 +5,12 @@ import SignedLogic
 /// typo is plain to see and the key check catches it.
 enum Words {
   static let table: [String: String] = {
-    let local = ["block.qty": "Enter a quantity on line {n}."]
+    let local = [
+      "block.qty": "Enter a quantity on line {n}.",
+      "ledger.featureEmpty": "No calls for this feature yet.",
+      "models.checkFailed": "Could not check for new settings. Try again.",
+      "wgu.editUnavailable": "This request changed while you were editing. Close this sheet to see its current status.",
+    ]
     guard let url = Bundle.main.url(forResource: "shared", withExtension: nil)?.appending(path: "strings/en.json"),
           let data = try? Data(contentsOf: url),
           let object = try? JSONSerialization.jsonObject(with: data) as? [String: String] else { return local }

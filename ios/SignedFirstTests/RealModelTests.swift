@@ -29,7 +29,8 @@ struct RealModelTests {
     app.ai.draft(orderId: o.id)
     for _ in 0..<60 where app.draftRuns[o.id]?.phase == .running(onDevice: true) { try? await Task.sleep(for: .milliseconds(50)) }
     let phase = app.draftRuns[o.id]?.phase
-    #expect(phase == .noSignalNoModel || phase == .failed)
+    #expect(phase == (app.online ? .cloudOff : .noSignalNoModel))
+    #expect(app.cloudOffKey == "cloud.access")
     #expect(app.order(o.id)?.lines.isEmpty == true)
   }
 

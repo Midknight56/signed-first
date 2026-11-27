@@ -29,6 +29,11 @@
       "path": "ios/Kit/Sources/HybridKit/ModelGate.swift",
       "sha256": "4bcdbf5427cf12179538e1f0fb3ca8f753099ca7f02921a26deef7ebe3a2766b",
       "why": "Device neutral model gate sentences for iPad (hybrid-kit dfdf941), carried onto this app's older kit copy."
+    },
+    {
+      "path": "ios/Kit/Sources/HybridKitFirebase/FirebaseBase.swift",
+      "sha256": "1f0182eeb8da3ca5670d7ff03ec56b1d5f00cd0d4ddadffe7a00ffaf9fbf33fc",
+      "why": "App edit: the Models screen can explicitly fetch and activate fresh Remote Config."
     }
   ]
 }

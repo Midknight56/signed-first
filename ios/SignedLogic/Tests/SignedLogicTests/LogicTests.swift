@@ -322,7 +322,7 @@ struct ExportTests {
     }
     #expect(t.contains { $0.hasPrefix("Pot light fixture x 2, client supplies") })
     #expect(PdfModel.build(PdfSource(kind: .void(reason: "Replaced by Change order 4"), core: SignedCoreLike(core), strokes: [], signedAtText: "", recordHash: "00")).texts.first == "VOID: Replaced by Change order 4")
-    #expect(PdfModel.fileName(number: 3, orderKey: "33333333333333333333") == "change-order-3-33333333333333333333.pdf")
+    #expect(PdfModel.fileName(number: 3) == "Change order 3.pdf")
   }
 
   @Test func thePdfTableMatchesTheSharedFixture() throws {

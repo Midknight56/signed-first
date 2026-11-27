@@ -386,9 +386,11 @@ extension AppModel {
   func orderPdf(_ o: OrderRecord) -> URL? {
     let span = begin("pdf")
     guard let src = pdfSource(o) else { span.end("failed"); return nil }
-    let url = shareFile(PdfModel.fileName(number: o.number, orderKey: o.orderKey))
+    let folder = shareFolder.appending(path: o.id)
+    let url = folder.appending(path: PdfModel.fileName(number: o.number))
     do {
-      try PdfRenderer.render(PdfModel.build(src), strokes: src.strokes).write(to: url)
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try PdfRenderer.render(PdfModel.build(src), strokes: src.strokes).write(to: url, options: .atomic)
       span.end("success")
       return url
     } catch {
@@ -445,7 +447,7 @@ extension AppModel {
       return PdfSource(kind: o.status == .void ? .void(reason: o.voidReason ?? "") : .signed, core: SignedCoreLike(core),
                        strokes: sig.strokes, signedAtText: at, recordHash: sig.recordHash)
     }
-    let like = SignedCoreLike(displayLabel: o.displayLabel, orderKey: o.orderKey, businessName: business?.businessName ?? "", jobName: job.name,
+    let like = SignedCoreLike(displayLabel: o.displayLabel, businessName: business?.businessName ?? "", jobName: job.name,
                               clientName: job.clientName ?? "", siteAddress: job.siteAddress ?? "", currency: job.currency, askedOn: o.askedOn,
                               lines: o.lines, rates: o.rates, totals: o.totals, daysAdded: o.daysAdded, noteText: o.note?.text ?? "")
     if o.status == .declined, let at = o.declinedAtDevice {

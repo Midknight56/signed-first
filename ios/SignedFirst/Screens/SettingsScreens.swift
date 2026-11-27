@@ -69,6 +69,7 @@ struct SettingsScreen: View {
 struct ModelsScreen: View {
   @Environment(AppModel.self) private var app
   @State private var asking = false
+  @State private var checking = false
   @State private var notice: String?
 
   var body: some View {
@@ -97,8 +98,15 @@ struct ModelsScreen: View {
       if !app.cloudFetched { Hint(T("models.builtIn")) }
       standingSection
       if let at = app.prefs.lastRemoteConfigFetch { Hint(T("models.fetched", ["time": Fmt.time(at, offsetMinutes: TimeZone.current.secondsFromGMT() / 60)])) }
-      Button(T("models.checkNow")) { notice = app.online ? T("models.builtIn") : T("models.checkNoSignal") }.buttonStyle(.paper(.secondary, full: true))
-      if let notice { Hint(notice) }
+      Button(T("models.checkNow")) {
+        checking = true
+        notice = nil
+        Task {
+          notice = await app.checkModels()
+          checking = false
+        }
+      }.buttonStyle(.paper(.secondary, full: true)).disabled(checking)
+      if let notice { Hint(T(notice)) }
     }
     .navigationTitle(T("settings.models"))
     .navigationBarTitleDisplayMode(.inline)
@@ -242,6 +250,8 @@ struct WhatGoesUpScreen: View {
   @State private var tab = 0
   @State private var open: SentRequest?
   @State private var editing: QueuedRequest?
+  @State private var editedWords = ""
+  @State private var editFailed = false
 
   var body: some View {
     Screen {
@@ -264,6 +274,22 @@ struct WhatGoesUpScreen: View {
         }.padding(Tokens.edge).frame(maxWidth: .infinity, alignment: .leading)
       }.background(Tokens.paper)
     }
+    .sheet(item: $editing) { request in
+      NavigationStack {
+        Screen {
+          Field(label: T("preview.words"), text: $editedWords,
+                limit: request.envelope.feature == .clause_cards ? 6000 : 700, axis: .vertical)
+          if editFailed { ErrorLine(T("wgu.editUnavailable")) }
+          Button(T("common.save")) {
+            if app.ai.editQueued(request.id, words: editedWords) { editing = nil }
+            else { editFailed = true }
+          }.buttonStyle(.paper(.primary, full: true)).disabled(clean(editedWords).isEmpty || editFailed)
+          Button(T("common.cancel")) { editing = nil }.buttonStyle(.paper(.secondary, full: true))
+        }
+        .navigationTitle(T("preview.edit"))
+        .navigationBarTitleDisplayMode(.inline)
+      }
+    }
   }
 
   private func featureName(_ id: String) -> String {
@@ -278,7 +304,7 @@ struct WhatGoesUpScreen: View {
   }
 
   @ViewBuilder private var requests: some View {
-    let waiting = app.queued.filter { $0.state != .done }
+    let waiting = app.queued.filter { $0.state != .done && $0.state != .removed }
     if waiting.isEmpty && app.sent.isEmpty { Text(T("wgu.empty")).font(Tokens.body).foregroundStyle(Tokens.inkSoft) }
     if !waiting.isEmpty {
       SectionTitle(T("wgu.waiting"))
@@ -288,7 +314,13 @@ struct WhatGoesUpScreen: View {
           Text(q.envelope.instructions + q.envelope.input).font(.system(.caption, design: .monospaced)).foregroundStyle(Tokens.inkSoft).lineLimit(6)
           Text(T("preview.bytes", ["n": q.envelope.bytes])).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
           FlowRow {
-            Button(T("preview.edit")) {}.buttonStyle(.paper(.secondary))
+            if let words = app.ai.queuedWords(q) {
+              Button(T("preview.edit")) {
+                editedWords = words
+                editFailed = false
+                editing = q
+              }.buttonStyle(.paper(.secondary))
+            }
             Button(T("common.remove")) { app.removeQueued(q.id) }.buttonStyle(.paper(.secondary))
           }
           Hint(T("wgu.openApp"))
@@ -404,6 +436,7 @@ struct LedgerScreen: View {
       let list = Array(entries.filter { $0.feature == k.id }.suffix(20).reversed())
       ScrollView {
         VStack(alignment: .leading, spacing: Tokens.pad) {
+          if list.isEmpty { Hint(T("ledger.featureEmpty")) }
           ForEach(Array(list.enumerated()), id: \.offset) { _, e in
             PaperCard {
               Text("\(e.at.formatted(date: .omitted, time: .standard)), \(sourceWords(e.source)), \(e.modelName ?? "-")").font(Tokens.small).foregroundStyle(Tokens.ink)

@@ -94,7 +94,6 @@ public struct PdfSource: Sendable {
 /// The fields of a core that a PDF needs; a draft fills them from the order, a signed order from its core.
 public struct SignedCoreLike: Sendable {
   public var displayLabel: String
-  public var orderKey: String
   public var businessName: String
   public var jobName: String
   public var clientName: String
@@ -110,7 +109,6 @@ public struct SignedCoreLike: Sendable {
 
   public init(_ c: SignedCore) {
     displayLabel = c.displayLabel
-    orderKey = c.orderKey
     businessName = c.businessName
     jobName = c.jobName
     clientName = c.clientName
@@ -125,11 +123,10 @@ public struct SignedCoreLike: Sendable {
     signerName = c.signerName
   }
 
-  public init(displayLabel: String, orderKey: String, businessName: String, jobName: String, clientName: String, siteAddress: String,
+  public init(displayLabel: String, businessName: String, jobName: String, clientName: String, siteAddress: String,
               currency: Currency, askedOn: String, lines: [Line], rates: Rates, totals: Totals, daysAdded: Int, noteText: String,
               signerName: String = "") {
     self.displayLabel = displayLabel
-    self.orderKey = orderKey
     self.businessName = businessName
     self.jobName = jobName
     self.clientName = clientName
@@ -158,7 +155,7 @@ public enum PdfBlock: Equatable, Sendable {
   case body(String)
   case heading(String)
   case signature
-  case footer(label: String, key: String, code: String, hash: String)
+  case footer(label: String, code: String)
   /// One line of text in its own size, bold or not, at the left or the right.
   case text(String, size: Double, bold: Bool, right: Bool)
   case gap(Double)
@@ -184,7 +181,7 @@ public struct PdfModel: Equatable, Sendable {
       case .tableHeader(let c): c
       case .row(let w, let q, let h, let a, _): [w, q, h, a]
       case .total(let l, let a, _): [l, a]
-      case .footer(let l, let k, let c, let h): [l, k, c, h]
+      case .footer(let l, let c): [l, c]
       case .text(let t, _, _, _): [t]
       case .rule, .signature, .gap: []
       }
@@ -248,13 +245,14 @@ public struct PdfModel: Equatable, Sendable {
       b.append(.body("Signed by \(c.signerName)"))
       b.append(.body(s.signedAtText))
     }
-    b.append(.footer(label: c.displayLabel, key: c.orderKey, code: "Record code \(Fmt.recordCode(s.recordHash))", hash: s.recordHash))
+    if !s.recordHash.isEmpty {
+      b.append(.footer(label: c.displayLabel, code: "Record code \(Fmt.recordCode(s.recordHash))"))
+    }
     let size = letter(c.currency) ? (612.0, 792.0) : (595.0, 842.0)
     return PdfModel(pageSize: size, blocks: b)
   }
 
-  /// `change-order-{number}-{orderKey}.pdf`. The job name is not used in the path.
-  public static func fileName(number: Int, orderKey: String) -> String { "change-order-\(number)-\(orderKey).pdf" }
+  public static func fileName(number: Int) -> String { "Change order \(number).pdf" }
 }
 
 /// The ledger PDF (spec 6.9), the same text as web ledgerPdfModel and Android Ledger.kt.

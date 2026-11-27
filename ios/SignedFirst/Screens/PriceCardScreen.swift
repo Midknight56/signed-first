@@ -195,10 +195,17 @@ struct PriceCardScreen: View {
           Button(T("ask.byHand")) { app.draftRuns[o.id] = nil; nav.home.append(.line(orderId: o.id, lineId: nil)) }.buttonStyle(.paper(.secondary))
         }
       }
-    case .noAccess:
+    case .noAccess, .cloudOff:
+      let key = run.phase == .noAccess ? "cloud.access" : app.cloudOffKey
       PaperCard(wash: true) {
-        ErrorLine(T("cloud.access"))
+        ErrorLine(T(key))
         FlowRow {
+          if key != "cloud.region" {
+            Button(T("settings.models")) {
+              nav.settings = [.models]
+              nav.tab = .settings
+            }.buttonStyle(.paper(.secondary))
+          }
           Button(T("ask.byHand")) { app.draftRuns[o.id] = nil; nav.home.append(.line(orderId: o.id, lineId: nil)) }.buttonStyle(.paper(.secondary))
         }
       }
@@ -809,7 +816,6 @@ struct PreviewSheet: View {
         } else {
           group(T("preview.words"), envelope.input)
         }
-        group(T("preview.shape"), envelope.outputSchemaId)
         Text(T("preview.bytes", ["n": envelope.bytes])).font(Tokens.small).foregroundStyle(Tokens.inkSoft)
         Toggle(T("preview.always"), isOn: $always).tint(Tokens.pencil).frame(minHeight: Tokens.touch)
         if feature == .scopeDraft {

@@ -184,10 +184,7 @@ final class AppModel {
       Task { [weak self] in
         await self?.retryInstallationDelete()
         guard await HybridStart.connect() else { return }
-        self?.config.markFetched()
-        self?.cloudFetched = true
-        self?.prefs.lastRemoteConfigFetch = Dates.stamp()
-        self?.savePrefs()
+        self?.markCloudFetched()
         // A second reader that waited for the cloud to come on starts now.
         await self?.ai.runQueue()
         await self?.syncNow()
@@ -240,10 +237,33 @@ final class AppModel {
 
   func refreshGate() async { gateState = await gate.check() }
 
+  /// The Models button reads the device again and asks for new cloud settings when there is signal.
+  func checkModels() async -> String? {
+    await refreshGate()
+    guard online else { return "models.checkNoSignal" }
+    guard backend is FirebaseBackend else { return cloudFetched ? nil : "models.builtIn" }
+    guard await FirebaseBase.fetchRemoteConfig(force: true) else { return "models.checkFailed" }
+    markCloudFetched()
+    await ai.runQueue()
+    return nil
+  }
+
+  private func markCloudFetched() {
+    config.markFetched()
+    cloudFetched = true
+    prefs.lastRemoteConfigFetch = Dates.stamp()
+    savePrefs()
+  }
+
   var firstRunDone: Bool { business != nil }
 
   /// A No to 18 or older keeps the cloud off (spec B 4.7 "Cloud off").
   var cloudOn: Bool { config.isCloudOn && online && prefs.adultConfirmed != false }
+
+  var cloudOffKey: String {
+    if prefs.adultConfirmed == false || !config.userCloudSwitch { return "cloud.offByUser" }
+    return cloudFetched ? "cloud.region" : "cloud.access"
+  }
 
   // MARK: 18 or older
 

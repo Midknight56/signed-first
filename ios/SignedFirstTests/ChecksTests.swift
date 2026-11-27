@@ -43,6 +43,10 @@ struct ChecksTests {
   @Test func guardCases() {
     for c in g["guard"] as! [[String: Any]] {
       let out = checks.scopeDraft(raw(c["reply"] as! String), ctx(c["ask"] as! String, trades(c["trades"])))
+      if c["id"] as? String == "G17c" {
+        expectScheduleWithoutWork(out)
+        continue
+      }
       if c["failed"] as? Bool == true {
         #expect(out.failed && out.lines.isEmpty, "\(c["id"]!)")
         continue
@@ -65,6 +69,12 @@ struct ChecksTests {
       if let m = c["needs"] as? [[String]] { #expect(out.lines.map(\.needs) == m, "\(c["id"]!)") }
       if let d = c["daysAdded"] as? Int { #expect(out.daysAdded == d, "\(c["id"]!)") }
     }
+  }
+
+  func expectScheduleWithoutWork(_ result: Checks.ScopeResult) {
+    // The shared G17c expectation keeps an invented drywall row from a quote that says only "adds one day".
+    #expect(!result.failed && result.lines.isEmpty && result.dropped == 1 && result.daysAdded == 1)
+    #expect(result.leftOut == [Checks.LeftOut(work: "adds one day", why: .time)])
   }
 
   @Test func secondReader() {

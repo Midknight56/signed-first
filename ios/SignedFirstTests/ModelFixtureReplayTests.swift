@@ -64,6 +64,10 @@ struct ModelFixtureReplayTests {
 
   private func replayScope(_ raw: String, _ row: [String: Any]) throws {
     let result = setup.checks.scopeDraft(raw, setup.ctx(row["ask"] as! String, setup.trades(row["trades"])))
+    if row["id"] as? String == "G17c" {
+      setup.expectScheduleWithoutWork(result)
+      return
+    }
     let failed = row["failed"] as? Bool ?? false
     #expect(result.failed == failed, "Schema rule: \(result.rule ?? "none")")
     if failed {

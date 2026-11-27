@@ -80,6 +80,7 @@ struct QueuedRequest: Identifiable, Equatable, Codable {
   var createdAt: Date
   /// The person said Send on the sheet for this one job (a later send has no one there to ask).
   var approved = false
+  var editedWords: String?
 }
 
 /// One attempt that went to a cloud model, kept for "What goes up" (the last 50).
@@ -320,8 +321,8 @@ final class AIService {
     Trade.allCases.filter { (o.rates.tradeRates[$0.rawValue] ?? 0) > 0 }
   }
 
-  func scopeEnvelope(_ o: OrderRecord) -> RequestEnvelope? {
-    let facts = PromptFacts(ask: o.askScrubbed ?? o.ask, trades: tradesWithRate(o).map(\.rawValue))
+  func scopeEnvelope(_ o: OrderRecord, ask: String? = nil) -> RequestEnvelope? {
+    let facts = PromptFacts(ask: ask ?? o.askScrubbed ?? o.ask, trades: tradesWithRate(o).map(\.rawValue))
     return try? app.prompts.envelope(app.prompts.build(.scope_draft, facts), models: spec(.scopeDraft).cloudModels, targetRevision: o.draftRevision)
   }
 
@@ -343,25 +344,28 @@ final class AIService {
     let cloudAvailable = app.cloudOn
 
     // With no standing consent nothing may fall back to the cloud unseen (spec 3.7): device only when it is ready.
-    if !cloudOnce && !deviceReady && !standing {
+    if !cloudOnce && !deviceReady {
       if app.prefs.adultConfirmed == false {
         app.draftRuns[orderId] = DraftRun(phase: .cloudOff, revision: revision, startedAt: Date())
         return
       }
-      if !online || !cloudAvailable {
-        app.draftRuns[orderId] = DraftRun(phase: app.cloudQuotaSpent ? .quota : .noSignalNoModel, revision: revision, startedAt: Date())
+      if !online || !cloudAvailable || app.cloudQuotaSpent {
+        let phase: DraftRun.Phase = !online ? .noSignalNoModel : !cloudAvailable ? .cloudOff : .quota
+        app.draftRuns[orderId] = DraftRun(phase: phase, revision: revision, startedAt: Date())
         return
       }
-      // The 18 or older question comes before the preview sheet (spec B 3.18).
-      if app.prefs.adultConfirmed == nil {
-        Task { [weak self] in
-          _ = await self?.app.adult()
-          self?.draft(orderId: orderId)
+      if !standing {
+        // The 18 or older question comes before the preview sheet (spec B 3.18).
+        if app.prefs.adultConfirmed == nil {
+          Task { [weak self] in
+            _ = await self?.app.adult()
+            self?.draft(orderId: orderId)
+          }
+          return
         }
+        app.draftRuns[orderId] = DraftRun(phase: .needsPreview, revision: revision, startedAt: Date())
         return
       }
-      app.draftRuns[orderId] = DraftRun(phase: .needsPreview, revision: revision, startedAt: Date())
-      return
     }
     let mode: InferenceMode = cloudOnce ? .onlyInCloud : (deviceReady ? (standing ? .preferOnDevice : .onlyOnDevice) : .preferOnDevice)
     let willBeDevice = mode == .onlyOnDevice || (mode == .preferOnDevice && deviceReady)
@@ -435,6 +439,8 @@ final class AIService {
       } else if kind == .appCheck || kind == .unauthenticated {
         // The router has already refreshed the token once (web ai.ts cloudAccess "failed").
         app.draftRuns[o.id] = DraftRun(phase: .noAccess, revision: revision, startedAt: Date())
+      } else if kind == .cloudOff {
+        app.draftRuns[o.id] = DraftRun(phase: .cloudOff, revision: revision, startedAt: Date())
       } else if mode == .onlyOnDevice, app.cloudOn, current.lines.isEmpty, !hasStandingConsent(.scopeDraft) {
         // A device draft that failed is followed, with consent, by a cloud request (spec 5.2).
         app.draftRuns[o.id] = DraftRun(phase: .needsPreview, revision: revision, startedAt: Date())
@@ -871,7 +877,51 @@ final class AIService {
     c.status = .waiting
     app.saveClause(c)
     enqueue(feature: .clauseCards, envelope: env, orderId: nil, jobId: nil, state: .signal)
-    if let i = app.queued.indices.last { app.queued[i].approved = true }
+    if let i = app.queued.indices.last {
+      app.queued[i].approved = true
+      app.queued[i].editedWords = words
+    }
+  }
+
+  /// Drafts and clauses have editable words. A second reader request is built from the order and its saved lines.
+  func queuedWords(_ item: QueuedRequest) -> String? {
+    guard item.state == .signal || item.state == .cloud else { return nil }
+    switch item.envelope.feature {
+    case .scope_draft:
+      guard let id = item.orderId, let order = app.order(id), order.status == .draft,
+            order.draftRevision == item.envelope.targetRevision else { return nil }
+      return item.editedWords ?? order.askScrubbed ?? order.ask
+    case .clause_cards:
+      guard let clause = app.clause, clause.draftRevision == item.envelope.targetRevision else { return nil }
+      return item.editedWords ?? clause.text
+    default:
+      return nil
+    }
+  }
+
+  /// Save the new preview and the words that rebuild it together, without starting a model call.
+  func editQueued(_ id: String, words: String) -> Bool {
+    guard let i = app.queued.firstIndex(where: { $0.id == id }), queuedWords(app.queued[i]) != nil else { return false }
+    var item = app.queued[i]
+    let text = clean(words)
+    guard !text.isEmpty else { return false }
+    switch item.envelope.feature {
+    case .scope_draft:
+      guard let id = item.orderId, let order = app.order(id), let job = app.job(order.jobId) else { return false }
+      let ask = String(app.scrubbed(text, job: job).prefix(700))
+      guard let envelope = scopeEnvelope(order, ask: ask) else { return false }
+      item.editedWords = ask
+      item.envelope = envelope
+    case .clause_cards:
+      let clause = String(text.prefix(6000))
+      guard let envelope = clauseEnvelope(text: clause) else { return false }
+      item.editedWords = clause
+      item.envelope = envelope
+    default:
+      return false
+    }
+    app.queued[i] = item
+    return true
   }
 
   /// A draft for this order waits in the queue for signal: the card says "Waiting for signal" (spec 3.7, 3.8).
@@ -888,8 +938,14 @@ final class AIService {
     // Nobody is there to ask: a queued job sends only after a Yes to 18 or older.
     guard app.online, app.cloudOn, app.prefs.adultConfirmed == true else { return }
     for item in app.queued where item.state == .signal || item.state == .cloud {
+      if item.editedWords != nil && queuedWords(item) == nil {
+        app.removeQueued(item.id)
+        continue
+      }
       if let i = app.queued.firstIndex(where: { $0.id == item.id }) { app.queued[i].state = .running }
-      if item.feature == Feature.scopeDraft.rawValue, let id = item.orderId { draft(orderId: id, cloudOnce: true) }
+      if item.feature == Feature.scopeDraft.rawValue, let id = item.orderId {
+        draft(orderId: id, cloudOnce: true, editedAsk: item.editedWords)
+      }
       // A queued read sends only with the yes given when it was queued, or a standing yes.
       if item.feature == Feature.clauseCards.rawValue, item.approved || hasStandingConsent(.clauseCards), let text = app.clause?.text {
         readClause(text: text, deviceOnly: false, queued: item.envelope) { _ in }
