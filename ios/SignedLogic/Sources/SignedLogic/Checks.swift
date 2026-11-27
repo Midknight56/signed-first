@@ -80,6 +80,8 @@ public struct Checks: Sendable {
 
   // MARK: A1
 
+  private static let labourFollowUp = Rx(#"^[0-9]{1,4}\s*min(?:ute)?s?\s+(?:of\s+)?labou?r\s+for\s+(?:that|this|it)$"#, caseBlind: true)
+
   public struct ScopeContext: Sendable {
     public var askScrubbed: String
     public var tradesWithRate: [Trade]
@@ -426,10 +428,16 @@ public struct Checks: Sendable {
       var labourSource = source
       var stated = hours.stated(labourSource, qtyMilli: qtyMilli)
       if unit == .hour, stated == .none {
-        let quotes = parts.filter { Scrub.quotePasses($0, source) }
-        if quotes.count == 1 {
-          labourSource = quotes[0]
+        let quoteIndices = parts.indices.filter { Scrub.quotePasses(parts[$0], source) }
+        if quoteIndices.count == 1, let quoteIndex = quoteIndices.first {
+          labourSource = parts[quoteIndex]
           stated = hours.stated(labourSource, qtyMilli: qtyMilli)
+          let nextIndex = quoteIndex + 1
+          if stated == .none, parts.indices.contains(nextIndex),
+             Scrub.quotePasses(source, labourSource), Self.labourFollowUp.test(parts[nextIndex]) {
+            labourSource = parts[nextIndex]
+            stated = hours.stated(labourSource, qtyMilli: qtyMilli)
+          }
         }
       }
       if unit == .hour, case .stated(let minutes) = stated,
@@ -577,6 +585,12 @@ public struct Checks: Sendable {
   private static let clauseContent = Rx(#"[\p{L}\p{N}]"#)
   private static let clauseEnd = Rx(#"[;.!?]$"#)
   private static let clauseKeyEnd = Rx(#"[.,;:!?]+$"#)
+  private static let clauseWords = Rx(#"[\p{L}\p{M}\p{N}]+(?:['\u2019-][\p{L}\p{M}\p{N}]+)*"#)
+  private static let bareClauseStatus = Rx(
+    #"^(?:(?:status|approval)\s*:\s*|(?:the )?(?:change(?: order)?|variation|request|order|work) (?:(?:is|was|has been) )?)?"# +
+    #"(?:not |already |now |still )?(?:approved|accepted|rejected|declined|pending|signed|unsigned|cancelled|canceled|completed|done|in progress|on hold|awaiting approval|no decision)$"#,
+    caseBlind: true
+  )
   private static let spaces = Rx(#"\s+"#)
   private static let noticePeriod = Rx(#"\b(?:within|no later than|not later than|at most|no more than)\s+([0-9]{1,3}|[a-z]+(?:[ -][a-z]+){0,3}?)\s+(?:calendar\s+)?days?\b"#, caseBlind: true)
   private static let noticeContextBreak = Rx(#"[!?,;]|\.(?![0-9])|\b(?:and|then)\s+(?=(?:start|begin|finish|complete|perform|proceed|carry out)\b)"#, caseBlind: true)
@@ -658,6 +672,10 @@ public struct Checks: Sendable {
         continue
       }
       let key = Self.clauseKeyEnd.replace(Scrub.normQuote(quote), with: "")
+      guard Self.clauseWords.matches(key).count >= 2, !Self.bareClauseStatus.test(key) else {
+        dropped += 1
+        continue
+      }
       let proposed: [ClauseCard]
       let days = noticeDays(quote, before: before)
       if kind == .notice_within_days {
@@ -899,13 +917,40 @@ public struct Checks: Sendable {
   }
 
   private static let summaryBad = Rx(#"[0-9$£€<>*#_`\r\n]|\[(phone|email|address)\]"#)
+  private static let requesterRole = #"(homeowner|contractor|customer|client|owner)s?\b"#
+  private static let summaryRequester = Rx(
+    #"\b(?:requested\s+by|asked\s+by|at\s+(?:the\s+)?request\s+of|per)\s+(?:(?:the|a|an|our|their|this)\s+)?\#(requesterRole)"# +
+    #"|\b\#(requesterRole)(?:\s+(?:(?:has|had)\s+)?(?:request(?:ed|s)?|ask(?:ed|s))\b|['\u2019]s\s+request\b)"#,
+    caseBlind: true
+  )
+  private static let summarySentence = Rx(#"[\s\S]+?(?:[.!?]+["'\u2019\u201D)\]]*(?=\s|$)|$)"#)
+  private static let uncertainRequest = Rx(#"\b(?:no|not|never|if|whether)\s+(?:(?:the|a|an|our|their|this)\s+)?$"#, caseBlind: true)
 
-  public func summaryIntro(_ raw: String, allSigned: Bool = false) -> (ok: Bool, text: String) {
+  private static func summaryRequesters(in text: String) -> [(role: String, start: Int)] {
+    let source = text as NSString
+    return summaryRequester.matches(text).map { match in
+      let firstRole = match.range(at: 1)
+      let role = firstRole.location == NSNotFound ? match.range(at: 2) : firstRole
+      return (source.substring(with: role).lowercased(), match.range.location)
+    }
+  }
+
+  public func summaryIntro(_ raw: String, allSigned: Bool = false, signedWorks: [String] = []) -> (ok: Bool, text: String) {
     let text = Text.trim(raw)
     let n = Text.count(text)
     let ok = n >= 1 && n <= 400 && Signing.introOk(String(text.unicodeScalars.prefix(240))) && !Self.summaryBad.test(text)
-    return (ok && !repairs[.summaryStatus].test(text) && !repairs[.summaryFinal].test(text)
-              && (allSigned || !repairs[.summaryAgreement].test(text)), text)
+    guard ok, !repairs[.summaryStatus].test(text), !repairs[.summaryFinal].test(text),
+          allSigned || !repairs[.summaryAgreement].test(text) else { return (false, text) }
+    let supportedRoles = Set(signedWorks.flatMap { work in
+      let source = work as NSString
+      return Self.summaryRequesters(in: work)
+        .filter { !Self.uncertainRequest.test(source.substring(to: $0.start)) }
+        .map(\.role)
+    })
+    let kept = Text.trim(Self.summarySentence.values(in: text).filter { sentence in
+      Self.summaryRequesters(in: sentence).allSatisfy { supportedRoles.contains($0.role) }
+    }.joined())
+    return (!kept.isEmpty, kept)
   }
 
   public struct SummaryOrder: Sendable {
