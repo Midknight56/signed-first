@@ -68,12 +68,12 @@ public final class FirebaseBackend: ModelBackend {
   /// schema of ours: the SDK sends the `@Generable` one. A route with neither keeps the models' own limits.
   private func options(_ request: ModelRequest, text: Bool) throws -> any GenerationOptionsRepresentable {
     let gemini = text ? try Self.cloudConfig(request) : nil
-    let device = request.deviceAnswerTokens.map { FirebaseAI.GenerationOptions(maximumResponseTokens: $0) }
+    // Device reads use greedy sampling so the same text gives the same answer every time.
+    let device = FirebaseAI.GenerationOptions(sampling: .greedy, maximumResponseTokens: request.deviceAnswerTokens)
     switch request.route {
-    case .device: return device ?? ResponseGenerationOptions.default
+    case .device: return device
     case .deviceThenCloud:
-      if gemini == nil, device == nil { return ResponseGenerationOptions.default }
-      return ResponseGenerationOptions.hybrid(gemini: gemini ?? GenerationConfig(), foundationModels: device ?? FirebaseAI.GenerationOptions())
+      return ResponseGenerationOptions.hybrid(gemini: gemini ?? GenerationConfig(), foundationModels: device)
     case .cloud: return gemini.map { ResponseGenerationOptions.gemini($0) } ?? ResponseGenerationOptions.default
     }
   }
