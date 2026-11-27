@@ -750,6 +750,7 @@ final class AIService {
       saveSummary(job, orders: [], intro: Checks.codeSummaryIntro, source: .APP, model: nil)
       return
     }
+    let signedWorks = signed.flatMap { $0.lines.map(\.work) }
     let orders = signed.map { order in
       let works = order.lines.map(Fmt.workWithUncountedMaterials).joined(separator: ", ")
       return Checks.SummaryOrder(label: order.displayLabel, works: String(works.prefix(Prompts.jobSummaryWorksChars)),
@@ -795,13 +796,14 @@ final class AIService {
     #endif
     let allSigned = app.orders(of: job).allSatisfy { $0.status == .signed }
     let outcome = await router.run(f, prompt: built.text, check: {
-      self.checks.summaryIntro($0, allSigned: allSigned).ok ? .pass : .fail(rule: "No numbers, prices, dates, hours or days.")
+      self.checks.summaryIntro($0, allSigned: allSigned, signedWorks: signedWorks).ok
+        ? .pass : .fail(rule: "No numbers, prices, dates, hours or days.")
     })
     if let answer = outcome.answer {
       if answer.source == .inCloud {
         logSent(.jobSummary, text: built.text, answer: .inCloud, model: answer.modelName, failure: nil)
       }
-      let checked = checks.summaryIntro(answer.value, allSigned: allSigned)
+      let checked = checks.summaryIntro(answer.value, allSigned: allSigned, signedWorks: signedWorks)
       if checked.ok {
         let source = sourceWord(answer.source, reported: answer.sourceReported)
         span.end("success", ["source": .word(source)])

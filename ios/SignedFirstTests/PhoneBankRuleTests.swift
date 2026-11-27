@@ -83,6 +83,17 @@ struct PhoneBankRuleTests {
     #expect(line?.minutes == 90)
   }
 
+  // s3-scope_draft-shorthand
+  @Test func adjacentLabourMinutesLeaveConflictingHourQuantityBlank() {
+    let input = "Can u oil the pivot? 20 min labour for that."
+    let reply = #"{"lines":[{"work":"oil the pivot","source":"Can u oil the pivot?","trade":"carpentry","qty":1,"unit":"hour","credit":false,"materials":[]}]}"#
+    let line = scope(reply, input).lines.first
+    #expect(line?.qtyMilli == 0)
+    #expect(line?.needs == ["qty"])
+    #expect(line?.minutes == 20)
+    #expect(line?.minutesFrom == .stated)
+  }
+
   // scope_draft-new-04
   @Test func actionWordIsNotAMaterial() {
     let input = #"Sellar 2 m² de balcón / seal 2 m² balcony (same patch!)"#
@@ -104,6 +115,16 @@ struct PhoneBankRuleTests {
     let input = #"Oct 1 / Oct 31, 2026. Amount 1,250. Missing reverse side."#
     let reply = #"{"cards":[{"kind":"price_stated","quote":"Amount 1,250"}]}"#
     #expect(setup.checks.clauseCards(reply, clause: input).cards.isEmpty)
+  }
+
+  // s3-clause_cards-one-word
+  @Test(arguments: ["Approved", "The change order is approved", "Status: awaiting approval"])
+  func bareApprovalStatusIsNotAClauseCard(_ quote: String) {
+    let reply = #"{"cards":[{"kind":"written_order","quote":"\#(quote)"}]}"#
+    let result = setup.checks.clauseCards(reply, clause: quote)
+    #expect(!result.failed)
+    #expect(result.cards.isEmpty)
+    #expect(result.dropped == 1)
   }
 
   // clause_cards-new-04
@@ -182,6 +203,24 @@ struct PhoneBankRuleTests {
     #expect(!setup.checks.intro("We will re-fit backsplash and", works: ["Re-fit backsplash (Oct 31, 2026)"]).ok)
   }
 
+  @Test(arguments: [
+    "The trim was requested by the client.",
+    "The trim was asked for at the request of the homeowner.",
+    "The trim was asked by the contractor.",
+    "Client requested trim.",
+    "Owner asked for trim.",
+    "Trim was added per the customer.",
+    "Trim was added at the owner’s request.",
+  ])
+  func summaryDropsSentencesWithUnsupportedRequesters(_ sentence: String) {
+    let result = setup.checks.summaryIntro("The scope changed. \"\(sentence)\" The hall gets new trim.")
+    #expect(result.ok)
+    #expect(result.text == "The scope changed. The hall gets new trim.")
+    let onlyRequest = setup.checks.summaryIntro(sentence)
+    #expect(!onlyRequest.ok)
+    #expect(onlyRequest.text.isEmpty)
+  }
+
   // job_summary-09-r2
   @Test func jobSummaryKeepsChangeAndWorkOrder() async throws {
     let app = readyModel()
@@ -204,5 +243,28 @@ struct PhoneBankRuleTests {
     let first = try #require(text.range(of: "Fix strike plate"))
     let second = try #require(text.range(of: "Rehang door"))
     #expect(first.lowerBound < second.lowerBound)
+  }
+
+  @Test(arguments: [true, false])
+  func summaryChecksSignedRequesterBeforeRetrying(_ supported: Bool) async throws {
+    let app = readyModel()
+    let job = try #require(app.jobs.first)
+    let signedIndex = try #require(app.orders.firstIndex { $0.status == .signed })
+    let draftIndex = try #require(app.orders.firstIndex { $0.status == .declined })
+    app.orders[signedIndex].lines[0].work = supported
+      ? "OWNER asked for hall trim" : "Trim was not requested by the owner. Client asked for hall trim."
+    app.orders[draftIndex].lines = app.orders[signedIndex].lines
+    app.orders[draftIndex].lines[0].work = "Owner asked for hall trim"
+    app.orders[draftIndex].status = .draft
+    let attribution = "The trim was added at the request of the owner."
+    let retry = "The hall gets new trim."
+    let fake = try #require(app.fake)
+    fake.push(.answer(attribution, source: .onDevice))
+    fake.push(.answer(retry, source: .onDevice))
+    await app.ai.writeJobSummary(job)
+    let summary = try #require(app.job(job.id)?.summary)
+    #expect(summary.source == .ON_DEVICE)
+    #expect(summary.text.hasPrefix(supported ? attribution : retry))
+    #expect(fake.requests.count == (supported ? 1 : 2))
   }
 }
