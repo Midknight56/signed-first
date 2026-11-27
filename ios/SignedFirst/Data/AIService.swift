@@ -793,12 +793,14 @@ final class AIService {
     #if DEBUG
     Demo.script(app, .jobSummary, ask: works.joined(separator: "\n"), plan: router.plan(f))
     #endif
-    let outcome = await router.run(f, prompt: built.text)
+    let allSigned = app.orders(of: job).allSatisfy { $0.status == .signed }
+    let outcome = await router.run(f, prompt: built.text, check: {
+      self.checks.summaryIntro($0, allSigned: allSigned).ok ? .pass : .fail(rule: "No numbers, prices, dates, hours or days.")
+    })
     if let answer = outcome.answer {
       if answer.source == .inCloud {
         logSent(.jobSummary, text: built.text, answer: .inCloud, model: answer.modelName, failure: nil)
       }
-      let allSigned = app.orders(of: job).allSatisfy { $0.status == .signed }
       let checked = checks.summaryIntro(answer.value, allSigned: allSigned)
       if checked.ok {
         let source = sourceWord(answer.source, reported: answer.sourceReported)
