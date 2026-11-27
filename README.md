@@ -6,13 +6,14 @@ Price a change on a renovation job, get it signed on the glass before the work s
 
 Signed First is a hybrid AI app for renovation contractors, built with Firebase AI Logic. Gemini Nano drafts on the
 device in Chrome and on Android, Apple Foundation Models draft on iPhone, and Gemini models in the cloud draft when the
-device has no model and check every draft a second time.
+device has no model. A second cloud model checks the draft after you approve the check.
 
 **Technological Implementation:** "How well is the project built, and how effectively does it use Firebase AI Logic hybrid inference as part of the solution?"
 Signed First turns a client's spoken extra into a priced, signed change order on the job site. Every model call goes
 through Firebase AI Logic, and each feature has its own mode and reason, the same on web, Android and iPhone.
 The draft of the extra runs PREFER_ON_DEVICE, because it has to work in a basement. The client's contact line and the
-client note run ONLY_ON_DEVICE: the details must not leave the phone. The second reader runs ONLY_IN_CLOUD, because it
+client note run ONLY_ON_DEVICE. Saved client contact details can sync with the job to your cloud account.
+The second reader runs ONLY_IN_CLOUD, because it
 is a different model checking the first one. The contract clause cards and the job summary run PREFER_IN_CLOUD. On
 iPhone the device model calls our own `price_line` function once for each piece of work, and code prices it. Each
 answer shows which side wrote it, read from the SDK's own `inferenceSource` on web and Android and `modelVersion` on

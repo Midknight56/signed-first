@@ -406,12 +406,11 @@ fun Core.loadReadyWorkspace(): Boolean {
             ask = ask,
             askScrubbed = ask,
             askedOn = askedOn,
-            // As web (db.ts loadReadyWorkspace): revision 1, approved, the second reader agreed. The rules create a
-            // signed order only on its approved revision, so -1 here was refused by the account.
+            // A signed example needs an approved revision. It has no second reader result.
             draftSource = "ON_DEVICE",
             draftRevision = 1,
             detailsApprovedRevision = 1,
-            secondReader = SecondReaderRecord(status = "agrees", forRevision = 1),
+            secondReader = SecondReaderRecord(status = "off", forRevision = 1),
             lines = lines,
             rates = b.rates,
             totals = totals,
@@ -1822,10 +1821,18 @@ suspend fun Core.signOut(removeLocal: Boolean) {
 }
 
 /** What goes up "Edit words" on a queued draft: the new words wait in the same job. */
-suspend fun Core.editQueuedWords(jobId: String, words: String) {
-    val job = env.jobStore.all().firstOrNull { it.id == jobId } ?: return
-    val q = readQueued(job.payload) ?: return
-    env.jobStore.put(job.copy(payload = queued(q.revision, words.take(600))))
+suspend fun Core.editQueuedWords(jobId: String, words: String): Boolean {
+    val job = env.jobStore.all().firstOrNull { it.id == jobId } ?: return false
+    if (job.kind != Features.SCOPE_DRAFT || (job.status != JobStatus.WAITING && job.status != JobStatus.WAITING_QUOTA)) return false
+    val q = readQueued(job.payload) ?: return false
+    val ws = workspace.value
+    val order = ws.orders[job.target] ?: return false
+    if (order.status != "draft" || order.draftRevision != q.revision) return false
+    val clientJob = ws.jobs[order.jobId] ?: return false
+    val edited = scrubbed(words.trim().take(600), clientJob)
+    if (edited.isBlank()) return false
+    env.jobStore.put(job.copy(payload = queued(q.revision, edited)))
+    return true
 }
 
 /** The words a queued job will send ("" when it holds none). */

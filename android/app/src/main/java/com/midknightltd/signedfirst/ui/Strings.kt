@@ -33,3 +33,8 @@ object S {
 
     val keys: Set<String> get() = table.keys
 }
+
+internal fun callFailureWords(failure: String?, rejected: String?): String {
+    val key = "ledger.failure." + (failure ?: if (rejected != null) "bad_output" else "other")
+    return S(if (S.has(key)) key else "ledger.failure.other")
+}

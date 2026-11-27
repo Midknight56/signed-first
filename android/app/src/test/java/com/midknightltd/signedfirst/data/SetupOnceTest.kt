@@ -13,6 +13,21 @@ import kotlin.test.assertTrue
 class SetupOnceTest {
     @BeforeTest fun setUp() = TestShared.install()
 
+    @Test fun readyOrdersHaveNoReaderResult() = runTest {
+        val core = DebugWorld(backgroundScope).core
+        assertTrue(core.loadReadyWorkspace())
+        val orders = core.workspace.value.orders.values
+        assertTrue(orders.isNotEmpty())
+        assertTrue(orders.all { it.secondReader?.status == "off" })
+    }
+
+    @Test fun checkNowReportsAnOnlineFetchFailure() = runTest {
+        val core = DebugWorld(backgroundScope, refreshConfig = { false }).core
+        assertTrue(core.online)
+        assertFalse(core.checkConfigNow())
+        assertEquals(null, core.configFetchedAt.value)
+    }
+
     @Test fun theReadyWorkspaceTwiceKeepsOneJob() = runTest {
         val core = DebugWorld(backgroundScope).core
         assertTrue(core.loadReadyWorkspace())

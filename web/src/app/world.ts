@@ -65,6 +65,7 @@ export interface World {
   gateState: Signal<GateState>;
   config: KitConfig;
   configFetchedAt: Signal<number | null>;
+  checkConfig(): Promise<boolean>;
   router: Router;
   ledger: Ledger;
   /** Calls back with the feature each time a cloud model answers 429 and the router may try the next (spec 3.8). */
@@ -81,7 +82,7 @@ export interface World {
   /** Counts only: no time, no id, no free text (spec 4.9, PRIVACY.md). */
   events: Array<{ name: string; params: Record<string, string | number> }>;
   backend: AiBackend;
-  auth: { kind: 'anon' | 'google' | 'none'; email?: string; ready: Promise<'signed_in' | 'needs_signal'>; linkGoogle(): Promise<'linked' | 'in_use' | 'blocked' | 'cancelled' | 'other'>; signOut(): Promise<void> };
+  auth: { kind: 'anon' | 'google' | 'none'; email?: string; ready: Promise<'signed_in' | 'needs_signal'>; signIn(): Promise<'signed_in' | 'needs_signal'>; linkGoogle(): Promise<'linked' | 'in_use' | 'blocked' | 'cancelled' | 'other'>; signOut(): Promise<void> };
   cloudAccess: Signal<'ok' | 'failed' | 'app_check'>;
   quotaOut: Signal<boolean>;
   /** The second reader's model has used up its free daily limit; its job waits. Drafts are not blocked by it. */
@@ -125,6 +126,7 @@ export async function makeWorld(opts: { store?: KeyValueStore } = {}): Promise<W
 
   let backend: AiBackend;
   let source: RemoteSource;
+  let withFreshConfig = (fetch: () => Promise<boolean>) => fetch();
   let languageModel: { availability(o?: unknown): Promise<string> } | undefined;
   let auth: World['auth'];
   let localCache: LocalCache | undefined;
@@ -139,8 +141,14 @@ export async function makeWorld(opts: { store?: KeyValueStore } = {}): Promise<W
     // Test mode: auth=google starts with a linked Google account, so Sign out can be reached (SF-PARITY W4). Sign out
     // reloads the page, so the fake notes it in sessionStorage for the test to read.
     const google = q.get('auth') === 'google';
+    let signInFails = q.get('auth') === 'retry';
     auth = {
-      kind: google ? 'google' : 'anon', ...(google ? { email: 'owner@example.com' } : {}), ready: Promise.resolve('signed_in'),
+      kind: google ? 'google' : 'anon', ...(google ? { email: 'owner@example.com' } : {}), ready: Promise.resolve(q.get('auth') === 'retry' ? 'needs_signal' : 'signed_in'),
+      signIn: async () => {
+        if (!signInFails) return 'signed_in';
+        signInFails = false;
+        return 'needs_signal';
+      },
       // Test mode: link=blocked answers as a pop-up blocker would; the default is a closed Google window.
       linkGoogle: async () => (q.get('link') === 'blocked' ? 'blocked' : 'cancelled'),
       signOut: async () => { try { sessionStorage.setItem('fake.signedOut', '1'); } catch { /* no storage */ } },
@@ -150,6 +158,7 @@ export async function makeWorld(opts: { store?: KeyValueStore } = {}): Promise<W
     const made = await r.makeReal(DEFAULTS, sig.online);
     backend = made.backend;
     source = made.source;
+    withFreshConfig = made.withFreshConfig;
     languageModel = (globalThis as { LanguageModel?: typeof languageModel }).LanguageModel;
     auth = made.auth;
     refreshAuth = made.refreshAuth;
@@ -165,7 +174,7 @@ export async function makeWorld(opts: { store?: KeyValueStore } = {}): Promise<W
       flush: () => sync.flushJournal(),
       pending: () => sync.pendingChanges(),
     };
-    startSyncWhenSignedIn({ ready: made.auth.ready, signIn: made.signInOnce, signal: sig, sync });
+    auth.signIn = startSyncWhenSignedIn({ ready: auth.ready, signIn: made.signInOnce, signal: sig, sync });
   }
 
   const config = createKitConfig({ defaults: DEFAULTS, allowList: allowList as string[], modelListKeys: ['cloud_model_list', 'second_reader_model'], source });
@@ -247,7 +256,7 @@ export async function makeWorld(opts: { store?: KeyValueStore } = {}): Promise<W
     await deleteDeviceData({ stores: [kv], ledger: ledgerStore, jobs: jobStore, ...(localCache ? { cache: localCache } : {}) });
     await db.wipe();
   };
-  const w: World = { fake, db, kv, wipeDevice, signal: sig, online, gate, gateState, config, configFetchedAt, router, ledger, onCloudStep, queue, jobStore, readerQuotaOut, sentLog, telemetry, ...(cloud ? { cloud } : {}), events: evts, backend, auth, cloudAccess, quotaOut, handlers, onJobDone };
+  const w: World = { fake, db, kv, wipeDevice, signal: sig, online, gate, gateState, config, configFetchedAt, checkConfig: () => withFreshConfig(() => fetchConfig(w)), router, ledger, onCloudStep, queue, jobStore, readerQuotaOut, sentLog, telemetry, ...(cloud ? { cloud } : {}), events: evts, backend, auth, cloudAccess, quotaOut, handlers, onJobDone };
   void fetchConfig(w);
   queue.start();
   return w;
@@ -257,7 +266,7 @@ export async function fetchConfig(w: World): Promise<boolean> {
   if (!w.signal.online()) return false;
   try {
     const ok = await w.config.fetch();
-    w.configFetchedAt.value = Date.now();
+    if (ok) w.configFetchedAt.value = Date.now();
     return ok;
   } catch {
     return false;
@@ -314,18 +323,24 @@ export function recordAnswers(r: Router): Router {
 
 /** Sync starts after the first sign in. A page opened with no signal never signed in at load: when the signal is back
  *  it signs in (one sign in at a time) and starts sync, once. Each return of the signal also sends the journal. */
-export function startSyncWhenSignedIn(o: {
+export function startSyncWhenSignedIn<Result extends string>(o: {
   ready: Promise<string>;
-  signIn: () => Promise<string>;
+  signIn: () => Promise<Result>;
   signal: { subscribe(cb: (on: boolean) => void): unknown };
   sync: { start(): Promise<void>; flushJournal(): Promise<void> };
 }) {
   let started = false;
   const go = (r: string) => { if (r === 'signed_in' && !started) { started = true; void o.sync.start(); } };
+  const signIn = async () => {
+    const result = await o.signIn();
+    go(result);
+    return result;
+  };
   void o.ready.then(go);
   o.signal.subscribe((on) => {
     if (!on) return;
-    if (!started) void o.signIn().then(go);
+    if (!started) void signIn();
     void o.sync.flushJournal();
   });
+  return signIn;
 }

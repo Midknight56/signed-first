@@ -141,6 +141,14 @@ class SettingsParityTest {
         )) assertTrue(count(s) > 0, s)
     }
 
+    @Test fun anUnusedFeatureExplainsItsEmptyCallHistory() {
+        val w = world()
+        rule.setContent { SignedApp(w.core, ScreenDest.LedgerScreen) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Second reader").performScrollTo().performClick()
+        rule.onNodeWithText("No calls for this feature yet.").assertExists()
+    }
+
     @Test fun deleteAsksTwiceAndNeedsSignal() {
         val off = world(online = false, start = false)
         rule.setContent { SignedApp(off.core, ScreenDest.DeleteMyDataScreen) }
@@ -167,6 +175,7 @@ class SettingsParityTest {
         rule.waitForIdle()
         assertTrue(count("What this app counts") > 0)
         assertTrue(count("Events kept on this device:") > 0)
-        assertTrue(count("setup_done") > 0)
+        assertTrue(count("The app counts when you open it") > 0)
+        assertEquals(0, count("setup_done"))
     }
 }

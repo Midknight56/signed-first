@@ -64,6 +64,7 @@ class DebugWorld(
     val store: MemoryStore = MemoryStore(),
     refreshAuth: (suspend () -> Unit)? = null,
     fontBytes: () -> ByteArray? = { null },
+    refreshConfig: (suspend () -> Boolean)? = null,
 ) {
     val engine = FakeEngine(world, answers)
     val signal = FixedSignal(online)
@@ -79,7 +80,7 @@ class DebugWorld(
         prefs = MemoryKeyValueStore(),
         signal = signal,
         configValue = { config[it] },
-        refreshConfig = { signal.online.value },
+        refreshConfig = refreshConfig ?: { signal.online.value },
         ledgerStore = MemoryLedgerStore(),
         jobStore = MemoryJobStore(),
         clock = clock,

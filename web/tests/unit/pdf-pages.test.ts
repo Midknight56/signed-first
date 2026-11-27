@@ -2,6 +2,7 @@
 // V55 (spec 9.8 line 3313, Pages line 2427): 12 lines, 8 materials each, every text at its longest. A multi page PDF,
 // no row running past a page foot, the table header repeated, the totals and the signer block each on one page.
 // Android: PdfPagesTest, same order.
+import { PDFPage } from 'pdf-lib';
 import { readFileSync } from 'node:fs';
 import { it, expect, vi, beforeAll, afterAll } from 'vitest';
 import hash from '../../../shared/fixtures/hash.cases.json';
@@ -41,7 +42,15 @@ it('V55: a 12 line order with 8 materials a line breaks onto pages and no row ru
   expect(items.filter((i) => i.k === 'row' && !i.header).length).toBe(12 * 10); // work, 8 materials, "Other materials supplied by contractor"
 
   const trace: PdfPlaced[] = [];
-  await renderPdfRun(items, { label: c.displayLabel, orderKey: c.orderKey, hash: e1.recordHash }, c.currency, 'V55', trace);
+  const drawText = vi.spyOn(PDFPage.prototype, 'drawText');
+  try {
+    await renderPdfRun(items, { label: c.displayLabel, orderKey: c.orderKey, hash: e1.recordHash }, c.currency, 'V55', trace);
+    const footers = drawText.mock.calls.map(([words]) => words).filter(words => words.includes('Record code') && words.includes('Page'));
+    expect(footers.length).toBeGreaterThan(0);
+    expect(footers.every(words => !words.includes(c.orderKey))).toBe(true);
+  } finally {
+    drawText.mockRestore();
+  }
   const pages = Math.max(...trace.map((t) => t.page));
   expect(pages).toBeGreaterThanOrEqual(2);
 

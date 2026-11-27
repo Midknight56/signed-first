@@ -60,6 +60,17 @@ class MainActivity : ComponentActivity() {
                     fontBytes = { applicationContext.assets.open("fonts/Barlow-Regular.ttf").use { it.readBytes() } },
                     configValue = { kit.configValue(it) },
                     refreshConfig = { kit.refreshConfig() },
+                    forceRefreshConfig = {
+                        try {
+                            kit.remoteConfig.fetch(0L).await()
+                            kit.remoteConfig.activate().await()
+                            true
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            false
+                        }
+                    },
                     ledgerStore = FileLedgerStore(File(local, "local/ledger.json")),
                     jobStore = FileJobStore(File(local, "local/jobs.json")),
                     clock = Clock.SYSTEM,

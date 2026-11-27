@@ -263,7 +263,7 @@ export async function renderPdfRun(items: PdfItem[], footer: { label: string; or
     draw(it);
   }
   pages.forEach((p, i) => {
-    const parts = footer ? [footer.label, footer.orderKey, footer.hash ? `Record code ${recordCode(footer.hash)}` : '', `Page ${i + 1} of ${pages.length}`].filter(Boolean).join('   ') : `Page ${i + 1} of ${pages.length}`;
+    const parts = footer ? [footer.label, footer.hash ? `Record code ${recordCode(footer.hash)}` : '', `Page ${i + 1} of ${pages.length}`].filter(Boolean).join('   ') : `Page ${i + 1} of ${pages.length}`;
     p.drawText(parts, { x: M, y: M - 6, size: 10, font: f.regular, color: ink });
     if (footer?.hash) p.drawText(footer.hash, { x: M, y: M - 18, size: 7, font: f.regular, color: ink });
   });
@@ -294,7 +294,9 @@ export async function orderPdf(o: Order): Promise<Uint8Array> {
 }
 
 export async function shareOrderPdf(o: Order): Promise<void> {
-  await deliver(await orderPdf(o), `change-order-${o.number}-${o.orderKey}.pdf`, 'application/pdf');
+  const hash = o.signature?.recordHash;
+  const suffix = hash ? ' ' + recordCode(hash) : '';
+  await deliver(await orderPdf(o), 'Change order ' + o.number + suffix + '.pdf', 'application/pdf');
 }
 
 

@@ -22,6 +22,11 @@ export function t(key: string, vars: Record<string, string | number> = {}): stri
   return fill(s, vars);
 }
 
+export function callFailureWords(failure?: string | null, rejected?: string | null): string {
+  const key = 'ledger.failure.' + (failure ?? (rejected ? 'bad_output' : 'other'));
+  return t(Object.hasOwn(S, key) ? key : 'ledger.failure.other');
+}
+
 // ---------- app handles (set once at start) ----------
 export const app = {} as { w: World; ai: Ai };
 

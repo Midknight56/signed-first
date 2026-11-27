@@ -25,6 +25,12 @@ describe('setup runs once', () => {
     await expect(db.loadReadyWorkspace()).rejects.toBeInstanceOf(BusinessExistsError);
     expect(db.jobs()).toHaveLength(0);
   });
+  it('does not give example orders a reader result', async () => {
+    await db.loadReadyWorkspace();
+    const orders = Object.values(db.state.value.orders);
+    expect(orders.length).toBeGreaterThan(0);
+    expect(orders.every(o => o.secondReader?.status === 'off')).toBe(true);
+  });
   it('the ready workspace twice is refused the second time and keeps one job', async () => {
     await db.loadReadyWorkspace();
     await expect(db.loadReadyWorkspace()).rejects.toBeInstanceOf(BusinessExistsError);

@@ -148,7 +148,8 @@ function Seconds(p: { from: number }) {
 
 export function ReaderChip(p: { o: Order }) {
   const w = app.w;
-  const sr = p.o.secondReader ?? { status: 'off' };
+  const saved = p.o.secondReader;
+  const sr: NonNullable<Order['secondReader']> = !saved || (saved.status === 'agrees' && !saved.missed && !saved.at) ? { status: 'off' } : saved;
   const stale = sr.forRevision !== undefined && sr.forRevision !== p.o.draftRevision && sr.status !== 'waiting';
   if (sr.status === 'missed' && !stale && sr.missed?.length) {
     return (

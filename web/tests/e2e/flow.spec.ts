@@ -123,6 +123,33 @@ test.describe('bad path', () => {
     await context.setOffline(false);
   });
 
+  test('editing a waiting draft updates its words and removes contact details', async ({ page, context }) => {
+    await readyWorkspace(page, 'device=unavailable&consent=scope_draft');
+    await context.setOffline(true);
+    await draft(page, 'move the outlet by the door');
+    await page.getByRole('button', { name: 'Draft when signal is back' }).click();
+    await page.evaluate(() => { location.hash = '/wgu'; });
+    await page.getByRole('button', { name: 'Edit words' }).click();
+    await page.getByRole('textbox').fill('Add a light. Call 416-555-0142.');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Add a light. Call [phone].', { exact: true })).toBeVisible();
+    await expect(page.getByText(/416-555-0142/)).toHaveCount(0);
+  });
+
+  test('Check now confirms that the settings were checked', async ({ page }) => {
+    await readyWorkspace(page);
+    await page.evaluate(() => { location.hash = '/models'; });
+    await page.getByRole('button', { name: 'Check now' }).click();
+    await expect(page.getByText('Settings checked.', { exact: true })).toBeVisible();
+  });
+
+  test('unused call history explains why it is empty', async ({ page }) => {
+    await readyWorkspace(page);
+    await page.evaluate(() => { location.hash = '/ledger'; });
+    await page.getByRole('button', { name: 'Second reader' }).click();
+    await expect(page.getByText('No calls for this feature yet.')).toBeVisible({ timeout: 3000 });
+  });
+
   test('no device model and no consent: the preview sheet shows the exact words before any send', async ({ page }) => {
     await readyWorkspace(page, 'device=unavailable');
     await draft(page, 'move the outlet by the door');
@@ -130,6 +157,7 @@ test.describe('bad path', () => {
     await page.getByRole('button', { name: 'Yes', exact: true }).click();
     await expect(page.getByText('Words for the cloud')).toBeVisible();
     await expect(page.getByText(/\d+ bytes/)).toBeVisible();
+    await expect(page.getByText('scope-draft.schema.json', { exact: false })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Send these words' })).toBeVisible();
     await page.getByRole('button', { name: 'Do it by hand' }).click();
     await expect(page.getByText('No lines yet.')).toBeVisible();

@@ -7,6 +7,9 @@ import type { AiBackend, InstanceParams } from '../../kit/interfaces';
 
 const s = { user: null as null | { uid: string; isAnonymous: boolean }, signIns: 0, online: true, userAtCall: [] as boolean[], onUser: () => {} };
 
+const settings = { minimumFetchIntervalMillis: 3600000 };
+const fetchAndActivate = vi.fn(async () => false);
+
 vi.mock('firebase/auth', () => ({ signOut: async () => {} }));
 vi.mock('../../kit/firebaseBase', () => ({
   initKit: () => ({
@@ -21,7 +24,8 @@ vi.mock('../../kit/firebaseBase', () => ({
       s.onUser();
       return 'signed_in';
     },
-    remoteSource: () => ({}),
+    remoteConfig: { settings },
+    remoteSource: () => ({ fetchAndActivate }),
     refreshAuth: async () => {},
     linkGoogle: async () => ({ linked: false, reason: 'other' }),
   }),
@@ -42,6 +46,22 @@ const call = (backend: AiBackend, mode: InstanceParams['mode'] = 'ONLY_IN_CLOUD'
 }).generate({ prompt: 'x' });
 
 beforeEach(() => { s.user = null; s.signIns = 0; s.online = true; s.userAtCall = []; vi.resetModules(); });
+
+it('Check now fetches fresh values and succeeds when settings did not change', async () => {
+  const { makeReal } = await import('../../src/app/realWorld');
+  const r = await makeReal({}, isOnline);
+  await r.auth.ready;
+  fetchAndActivate.mockImplementationOnce(async () => {
+    expect(settings.minimumFetchIntervalMillis).toBe(0);
+    return false;
+  });
+  expect(await r.withFreshConfig(r.source.fetchAndActivate)).toBe(true);
+  expect(settings.minimumFetchIntervalMillis).toBe(3600000);
+
+  fetchAndActivate.mockRejectedValueOnce(new Error('Settings unavailable'));
+  await expect(r.withFreshConfig(r.source.fetchAndActivate)).rejects.toThrow('Settings unavailable');
+  expect(settings.minimumFetchIntervalMillis).toBe(3600000);
+});
 
 describe('a Firebase user before a cloud call', () => {
   it('two cloud calls during the load sign in both wait for it, and no second sign up starts', async () => {

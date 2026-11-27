@@ -47,6 +47,7 @@ import com.midknightltd.signedfirst.data.deleteMyData
 import com.midknightltd.signedfirst.data.exportLedgerCsv
 import com.midknightltd.signedfirst.data.queuedWords
 import com.midknightltd.signedfirst.data.removeWaiting
+import com.midknightltd.hybridkit.queue.JobStatus
 import com.midknightltd.signedfirst.data.editQueuedWords
 import com.midknightltd.signedfirst.data.exportSaved
 import com.midknightltd.signedfirst.data.signOut
@@ -130,6 +131,7 @@ fun ModelsScreen(
     val fetched by core.configFetchedAt.collectAsState()
     val quota by core.cloudQuotaSpent.collectAsState()
     var checkMsg by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
 
     ScreenScaffold(
         title = S("settings.models"),
@@ -201,10 +203,22 @@ fun ModelsScreen(
             )
             Hint(fetched?.let { S("models.fetched", "time" to Fmt.timeText(java.time.Instant.ofEpochMilli(it).toString())) } ?: S("models.builtIn"))
             PaperButton(
-                text = S("models.checkNow"),
+                text = S(if (checking) "models.checking" else "models.checkNow"),
+                enabled = !checking,
                 onClick = {
                     checkMsg = null
-                    core.env.scope.launch { if (!core.checkConfigNow()) checkMsg = S("models.checkNoSignal") }
+                    checking = true
+                    core.env.scope.launch {
+                        try {
+                            checkMsg = S(when {
+                                core.checkConfigNow() -> "models.checked"
+                                core.online -> "models.checkFailed"
+                                else -> "models.checkNoSignal"
+                            })
+                        } finally {
+                            checking = false
+                        }
+                    }
                 },
                 kind = PaperButtonKind.Secondary,
                 tag = "models-check",
@@ -216,7 +230,7 @@ fun ModelsScreen(
         if (yeses.isNotEmpty()) PaperCard {
             Text(S("models.standing"), style = Type.bodyStrong)
             for (f in yeses) {
-                SwitchRow(label = S(FEATURE_TITLE[f] ?: "feature.draft"), checked = true, onCheckedChange = { core.takeBackConsent(f) }, tag = "consent-$f")
+                SwitchRow(label = S(FEATURE_TITLE[f] ?: "feature.request"), checked = true, onCheckedChange = { core.takeBackConsent(f) }, tag = "consent-$f")
             }
         }
     }
@@ -374,6 +388,7 @@ fun WhatGoesUpScreen(
     }
     var tab by remember { mutableStateOf("req") }
     var showText by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var editError by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Pair<String, String>?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -393,12 +408,13 @@ fun WhatGoesUpScreen(
             val waiting = jobs.filter { it.status != com.midknightltd.hybridkit.queue.JobStatus.DONE }
             val sent = core.whatGoesUp.log.entries().takeLast(50).reversed()
             SectionTitle(S("wgu.waiting"))
+            if (editError) Text(S("wgu.editFailed"), style = Type.body)
             if (waiting.isEmpty() && sent.isEmpty() && fails.isEmpty()) Text(S("wgu.empty"), style = Type.body)
             if (!core.online && waiting.isNotEmpty()) Hint(S("wgu.openApp"))
             waiting.forEach { j ->
                 PaperCard(wash = true) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap), verticalAlignment = Alignment.CenterVertically) {
-                        Text(S(FEATURE_NAME[j.kind] ?: "feature.draft"), style = Type.bodyStrong, modifier = Modifier.weight(1f))
+                        Text(S(FEATURE_NAME[j.kind] ?: "feature.request"), style = Type.bodyStrong, modifier = Modifier.weight(1f))
                         Chip(text = jobState(j, core.online, core.env.clock.nowMs()), style = ChipStyle.Copy, tag = "wgu-state-${j.id}")
                     }
                     val words = queuedWords(j.payload)
@@ -409,16 +425,16 @@ fun WhatGoesUpScreen(
                     }
                     Text(S("preview.bytes", "n" to words.toByteArray(Charsets.UTF_8).size), style = Type.monoSmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
-                        if (j.kind == Features.SCOPE_DRAFT) PaperButton(text = S("preview.edit"), onClick = { editing = j.id to words }, kind = PaperButtonKind.Secondary, tag = "wgu-edit-${j.id}")
+                        if (j.kind == Features.SCOPE_DRAFT && (j.status == JobStatus.WAITING || j.status == JobStatus.WAITING_QUOTA)) PaperButton(text = S("preview.edit"), onClick = { editError = false; editing = j.id to words }, kind = PaperButtonKind.Secondary, tag = "wgu-edit-${j.id}")
                         PaperButton(text = S("common.remove"), onClick = { scope.launch { core.removeWaiting(j) } }, kind = PaperButtonKind.Danger, tag = "wgu-remove-${j.id}")
                     }
                 }
             }
             SectionTitle(S("wgu.sent"))
             sent.forEachIndexed { i, d ->
-                PaperCard(onClick = { showText = S(FEATURE_NAME[d.feature] ?: "feature.draft") to d.text }) {
+                PaperCard(onClick = { showText = S(FEATURE_NAME[d.feature] ?: "feature.request") to d.text }) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
-                        Text(S(FEATURE_NAME[d.feature] ?: "feature.draft"), style = Type.bodyStrong, modifier = Modifier.weight(1f))
+                        Text(S(FEATURE_NAME[d.feature] ?: "feature.request"), style = Type.bodyStrong, modifier = Modifier.weight(1f))
                         Text(S("preview.bytes", "n" to d.bytes), style = Type.small)
                     }
                     Text(Fmt.timeText(java.time.Instant.ofEpochMilli(d.at).toString()), style = Type.small, modifier = Modifier.testTag("wgu-sent-$i"))
@@ -427,15 +443,16 @@ fun WhatGoesUpScreen(
             fails.forEach { f ->
                 PaperCard {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.gap)) {
-                        Text(S(FEATURE_NAME[f.feature] ?: "feature.draft"), style = Type.bodyStrong, modifier = Modifier.weight(1f))
+                        Text(S(FEATURE_NAME[f.feature] ?: "feature.request"), style = Type.bodyStrong, modifier = Modifier.weight(1f))
                         Chip(text = S("wgu.state.failed"), style = ChipStyle.Stamp)
                     }
-                    Text(listOfNotNull(Fmt.timeText(java.time.Instant.ofEpochMilli(f.at).toString()), f.cloudModel, f.failure).joinToString(" "), style = Type.small)
+                    Text(listOfNotNull(Fmt.timeText(java.time.Instant.ofEpochMilli(f.at).toString()), f.cloudModel, callFailureWords(f.failure, f.rejectReason)).joinToString(" "), style = Type.small)
                 }
             }
         } else {
             PaperCard {
                 listOf("wgu.sync.jobs", "wgu.sync.client", "wgu.sync.signed", "wgu.sync.book").forEach { Text("\u2022 " + S(it), style = Type.body) }
+                Text(S("wgu.sync.contactNote"), style = Type.body)
                 Text(if (core.unsyncedSigned > 0) S("wgu.sync.pending") else S("wgu.sync.local"), style = Type.bodyStrong)
             }
         }
@@ -454,7 +471,7 @@ fun WhatGoesUpScreen(
                 onDismissRequest = { editing = null },
                 title = { Text(S("preview.edit"), style = Type.title) },
                 text = { SFField(label = S("preview.edit"), value = words, onValueChange = { words = it.take(600) }, limit = 600, singleLine = false, tag = "wguWords") },
-                confirmButton = { PaperButton(text = S("common.save"), onClick = { editing = null; scope.launch { core.editQueuedWords(id, words) } }, tag = "wgu-editSave") },
+                confirmButton = { PaperButton(text = S("common.save"), onClick = { editing = null; scope.launch { editError = !core.editQueuedWords(id, words) } }, tag = "wgu-editSave") },
                 dismissButton = { PaperButton(text = S("common.cancel"), onClick = { editing = null }, kind = PaperButtonKind.Secondary, tag = "wgu-editCancel") },
                 containerColor = Tokens.paper,
             )
@@ -533,7 +550,9 @@ fun LedgerScreen(
                 title = { Text(S(FEATURE_NAME.getValue(f)), style = Type.title) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(Tokens.pad)) {
-                        all.orEmpty().filter { it.feature == f }.takeLast(20).reversed().forEach { r ->
+                        val calls = all.orEmpty().filter { it.feature == f }.takeLast(20).reversed()
+                        if (calls.isEmpty()) Text(S("ledger.emptyFeature"), style = Type.body)
+                        calls.forEach { r ->
                             val src = when (r.side) {
                                 com.midknightltd.hybridkit.core.Side.DEVICE -> S("chip.onDevice")
                                 com.midknightltd.hybridkit.core.Side.CLOUD -> S("chip.inCloud")
@@ -543,7 +562,7 @@ fun LedgerScreen(
                                 listOfNotNull(
                                     Fmt.timeText(java.time.Instant.ofEpochMilli(r.at).toString()), src, r.cloudModel,
                                     String.format(java.util.Locale.ROOT, "%.1f s", r.ms / 1000.0),
-                                    if (r.ok) "\u2713" else (r.failure ?: r.rejectReason ?: ""),
+                                    if (r.ok) "\u2713" else callFailureWords(r.failure, r.rejectReason),
                                 ).joinToString(", "),
                                 style = Type.small,
                             )
@@ -644,9 +663,7 @@ fun AboutScreen(
         SectionTitle(S("about.counts"))
         PaperCard {
             Hint(S("about.eventCount", "n" to events.size))
-            // At a large text size one event name to a line, each whole.
-            if (bigText()) core.telemetry.table.keys.forEach { FitText(it, Type.small, Modifier.fillMaxWidth()) }
-            else Text(core.telemetry.table.keys.joinToString(", "), style = Type.small)
+            Text(S("about.eventKinds"), style = Type.small)
         }
 
         SectionTitle(S("about.licences"))

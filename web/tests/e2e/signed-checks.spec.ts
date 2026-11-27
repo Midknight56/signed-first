@@ -19,7 +19,8 @@ test('the signed extra shows the reader chip and the contract chip, and the chip
   await page.getByText('Whitfield basement').first().click();
   await page.getByText('Change order 1').first().click();
   await expect(page.getByRole('button', { name: 'Verify' })).toBeVisible();
-  await expect(page.getByText(/^(No missing work found|Second reader is off|Second reader: seen|Second reader: waiting for signal|Also asked)/).first()).toBeVisible();
+  await expect(page.getByText('Second reader is off', { exact: true })).toBeVisible();
+  await expect(page.getByText('No missing work found', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Requirements found: 5' }).click();
   await expect(page.getByRole('heading', { name: 'Requirements found: 5' })).toBeVisible();
   await expect(page.locator('.sheet .card, [role="dialog"] .card').first()).toBeVisible();

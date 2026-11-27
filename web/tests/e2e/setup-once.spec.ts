@@ -1,7 +1,7 @@
 // An old Setup link never runs Setup again (20 Nov: the Highwater preview did, and made a
 // second list). Link Google that the person closes says so instead of showing nothing.
 import { expect, test } from '@playwright/test';
-import { open, readyWorkspace } from './helpers';
+import { leaveTour, open, readyWorkspace } from './helpers';
 
 // Back is not a path here: every first run step replaces its history entry, so Back leaves the page. A link is.
 test('a Setup or Tour link after the ready workspace goes home and keeps one job', async ({ page }) => {
@@ -29,4 +29,14 @@ test('a Google window the browser blocked says to allow popups', async ({ page }
   await page.getByRole('button', { name: 'Link Google' }).click();
   await expect(page.getByText('Your browser closed the Google window. Allow popups for this site, then try again.')).toBeVisible();
   await expect(page.getByText('Google sign in did not finish. Try again.')).toHaveCount(0);
+});
+
+test('the ready workspace can retry after the first guest sign in fails', async ({ page }) => {
+  await open(page, 'device=available&auth=retry');
+  await leaveTour(page);
+  await page.getByRole('button', { name: 'Use a ready workspace' }).click();
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 3000 });
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText('Whitfield basement').first()).toBeVisible();
 });

@@ -61,7 +61,7 @@ export function Setup() {
   const [tax, setTax] = useState('0');
   const [starter, setStarter] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<{ ready: boolean; message: string } | null>(null);
   const online = w.online.value;
   const tradeRates: Partial<Record<Trade, number>> = {};
   let badRate = false;
@@ -78,10 +78,13 @@ export function Setup() {
 
   const finish = async (ready: boolean) => {
     setBusy(true);
-    setError(false);
+    setError(null);
     try {
-      const signed = await w.auth.ready;
-      if (signed !== 'signed_in') { setBusy(false); return; }
+      const signed = await w.auth.signIn();
+      if (signed !== 'signed_in') {
+        setError({ ready, message: t('setup.signInFailed') });
+        return;
+      }
       if (ready) await w.db.loadReadyWorkspace();
       else await w.db.setup({ businessName: name.trim(), currency, tradeRates, markupBp: mk!, taxLabel: taxName.trim() || 'Tax', taxBp: tx! }, starter);
       span?.end('success', { ready_workspace: String(ready) });
@@ -89,17 +92,18 @@ export function Setup() {
     } catch (e) {
       // Already set up (Back, an old link or a second tab): nothing was written; the saved business stays.
       if (e instanceof BusinessExistsError) { span?.end('cancelled'); go('/home', true); return; }
-      setError(true);
+      setError({ ready, message: t('setup.error') });
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   };
   const needsSignal = !online && w.auth.kind === 'none';
   return (
     <div class="main">
       <TopBar title={t('setup.title')} noSync />
       <main class="content">
-        {needsSignal ? <div class="banner bad"><p>{t('setup.noSignal')}</p><button onClick={() => location.reload()}>{t('common.tryAgain')}</button></div> : null}
-        {error ? <div class="banner bad"><p>{t('setup.error')}</p><button onClick={() => finish(false)}>{t('common.tryAgain')}</button></div> : null}
+        {needsSignal ? <div class="banner bad"><p>{t('setup.noSignal')}</p></div> : null}
+        {error ? <div class="banner bad"><p>{error.message}</p><button disabled={busy || needsSignal} onClick={() => finish(error.ready)}>{t('common.tryAgain')}</button></div> : null}
         <div class="cols">
           <section class="card">
             <Field label={t('setup.businessName')} value={name} onInput={setName} max={80} />

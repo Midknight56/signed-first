@@ -212,12 +212,12 @@ class JourneyTest {
         see("+\$372.60, +1 day", "H10"); see("Job now \$48,999.56", "H10"); see("Saved and synced.", "H10")
         val code = Regex("[0-9A-F]{4} [0-9A-F]{4}")
         assertTrue(texts().any { code.containsMatchIn(it) }, "H10: a record code")
-        // H11. Share the PDF: change-order-3-<orderKey>.pdf over 5 KB.
+        // H11. Share the PDF using the order number and record code.
         see("Share the PDF", "H11")
         rule.onNodeWithTag("btn:signed-sharePdf").performScrollTo().performClick()
         rule.waitForIdle()
         val order = w.core.workspace.value.orders.values.single { it.number == 3L }
-        val pdf = pdfs().firstOrNull { it.name == "change-order-3-${order.orderKey}.pdf" }
+        val pdf = pdfs().firstOrNull { it.name == com.midknightltd.signedfirst.data.pdfFileName(order) }
         assertTrue(pdf != null, "H11: ${pdfs().map { it.name }} Seen: ${texts().distinct().takeLast(12)}")
         // The stand in holds the PDF's own text items, so the file carries this order. The real file's size (over 5 KB)
         // is proved on the emulator (androidTest PdfRenderTest).

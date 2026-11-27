@@ -305,6 +305,20 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
     return 'queued';
   }
 
+  async editQueuedDraft(id: string, payload: Json, edited: string): Promise<boolean> {
+    const job = await this.w.jobStore.get(id);
+    if (job?.feature !== 'scope_draft' || (job.status !== 'waiting' && job.status !== 'waiting_quota')) return false;
+    const p = payload as { orderKey?: string; revision?: number } | null;
+    const order = p?.orderKey ? this.w.db.order(p.orderKey) : undefined;
+    if (!order || order.status !== 'draft' || order.draftRevision !== p?.revision) return false;
+    const words = this.scrubFor(edited.trim().slice(0, 600), this.w.db.job(order.jobKey));
+    if (!words.trim()) return false;
+    const prompt = buildPrompt('scope_draft', { ask: words, trades: this.trades() });
+    const env = buildEnvelope(prompt, this.models('scope_draft'), order.draftRevision);
+    await this.w.queue.edit(id, { ...p, words, prompt: prompt.text }, envelopeBytes(env));
+    return true;
+  }
+
   // ---------- A2 ----------
   async writeIntro(orderKey: string): Promise<void> {
     const first = this.w.db.order(orderKey);
@@ -475,7 +489,7 @@ ${prompt}` }, { ...o, mode: side, consentGiven: true });
       await this.leftOut(c.dropped);
       const meta: RunMeta = { source: 'cloud', model: res.model, ms: res.ms, kept: c.missed.length, dropped: c.dropped };
       if (c.failed) return db.setSecondReader(o.orderKey, { status: 'failed', forRevision: o.draftRevision }, meta);
-      await db.setSecondReader(o.orderKey, { status: c.missed.length ? 'missed' : c.dropped ? 'failed' : 'agrees', forRevision: o.draftRevision, missed: c.missed }, meta);
+      await db.setSecondReader(o.orderKey, { status: c.missed.length ? 'missed' : c.dropped ? 'failed' : 'agrees', forRevision: o.draftRevision, missed: c.missed, at: new Date().toISOString() }, meta);
     }
     if (feature === 'scope_draft' && p.orderKey) {
       if (res.stale) return this.endDraftWait(p.orderKey);

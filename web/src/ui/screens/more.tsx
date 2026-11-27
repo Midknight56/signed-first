@@ -1,14 +1,12 @@
 // 3.16 Contract clause, 3.17 Settings, 3.18 Models, 3.19 Account, 3.20 What goes up, 3.21 Ledger, 3.22 Delete my data, 3.23 About.
 import { useEffect, useState } from 'preact/hooks';
-import { ReadModelNotice, app, t, go, TopBar, confirmSheet, openSheet, SourceChip, sourceKind, waitingCount, useView } from '../core';
+import { ReadModelNotice, app, t, callFailureWords, go, TopBar, confirmSheet, openSheet, SourceChip, sourceKind, waitingCount, useView } from '../core';
 import { signOutAsk } from '../../domain/account';
 import { begin } from '../../app/track';
 import { fmtTime } from '../../domain/format';
-import { fetchConfig } from '../../app/world';
 import { cloudWords } from './draft';
 import { waitMessageKey } from '../waitMessage';
 import type { Job as QJob, LedgerEntry, PayloadDescription } from '../../../kit/types';
-import events from '../../../../shared/tables/events.json';
 
 const FEATURE_NAME: Record<string, string> = {
   client_line: 'feature.client_line', scope_draft: 'feature.draft', client_summary: 'feature.client_note',
@@ -115,6 +113,7 @@ export function Models() {
   const db = w.db;
   const [, bump] = useState(0);
   const [checkMsg, setCheckMsg] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
   const s = w.gateState.value;
   const checkFailed = s.kind === 'error' && s.reason === 'check_failed';
   const state = checkFailed ? t('gate.check_failed') : s.kind === 'available' ? t('models.state.ready') : s.kind === 'downloading' ? t('models.state.downloading') : s.kind === 'downloadable' ? t('gate.download') : t('models.state.missing');
@@ -137,8 +136,14 @@ export function Models() {
   const check = async () => {
     if (!w.online.value) return setCheckMsg(t('models.checkNoSignal'));
     setCheckMsg(null);
-    await fetchConfig(w);
-    bump((x) => x + 1);
+    setChecking(true);
+    try {
+      const checked = await w.checkConfig();
+      setCheckMsg(t(checked ? 'models.checked' : w.online.value ? 'models.checkFailed' : 'models.checkNoSignal'));
+      bump((x) => x + 1);
+    } finally {
+      setChecking(false);
+    }
   };
   return (
     <div class="main">
@@ -155,14 +160,14 @@ export function Models() {
           {block !== 'none' && block !== 'notFetched' ? <p class="hint">{cloudWords(block)}</p> : null}
           <label class="check"><input type="checkbox" role="switch" checked={userOn} onChange={(e) => toggle((e.target as HTMLInputElement).checked)} />{t('models.switch')}</label>
           <p class="hint">{fetched ? t('models.fetched', { time: fmtTime(new Date(fetched).toISOString(), -new Date().getTimezoneOffset()) }) : t('models.builtIn')}</p>
-          <button onClick={check}>{t('models.checkNow')}</button>
-          {checkMsg ? <p class="why">{checkMsg}</p> : null}
+          <button disabled={checking} onClick={check}>{t(checking ? 'models.checking' : 'models.checkNow')}</button>
+          {checkMsg ? <p class="why" role="status">{checkMsg}</p> : null}
         </section>
         {app.ai.standingYeses().length ? (
           <section class="card">
             <h2>{t('models.standing')}</h2>
             {app.ai.standingYeses().map((f) => (
-              <label class="check" key={f}><input type="checkbox" role="switch" checked onChange={() => void app.ai.takeBackConsent(f).then(() => bump((x) => x + 1))} />{t(FEATURE_NAME[f] ?? 'feature.draft')}</label>
+              <label class="check" key={f}><input type="checkbox" role="switch" checked onChange={() => void app.ai.takeBackConsent(f).then(() => bump((x) => x + 1))} />{t(FEATURE_NAME[f] ?? 'feature.request')}</label>
             ))}
           </section>
         ) : null}
@@ -268,6 +273,7 @@ export function WhatGoesUp() {
   const [tab, setTab] = useState<'req' | 'sync'>('req');
   useView('what_goes_up_view');
   const [jobs, setJobs] = useState<QJob[]>([]);
+  const [editError, setEditError] = useState(false);
   const [fails, setFails] = useState<LedgerEntry[]>([]);
   useEffect(() => {
     void w.jobStore.list().then(setJobs);
@@ -280,20 +286,23 @@ export function WhatGoesUp() {
   const editWords = async (j: QJob) => {
     const p = j.payload as { prompt: string; words?: string } | null;
     if (!p) return;
+    setEditError(false);
     let words = p.words ?? '';
     const span = begin(w.telemetry, 'payload_edit');
     const ok = await openSheet<boolean>((close) => (
       <div class="stack">
         <h2 id="sheet-title">{t('preview.edit')}</h2>
-        <textarea maxLength={600} value={words} onInput={(e) => (words = (e.target as HTMLTextAreaElement).value)} />
+        <textarea aria-label={t('preview.words')} maxLength={600} value={words} onInput={(e) => (words = (e.target as HTMLTextAreaElement).value)} />
         <div class="row end"><button onClick={() => close(false)}>{t('common.cancel')}</button><button class="primary" onClick={() => close(true)}>{t('common.save')}</button></div>
       </div>
     ));
-    span.end(ok ? 'success' : 'cancelled', { feature: j.feature === 'scope_draft' ? 'draft' : j.feature === 'clause_cards' ? 'clause' : j.feature === 'job_summary' ? 'job_summary' : 'second_reader' });
-    if (ok && p.words !== undefined) {
-      const prompt = p.prompt.replace(`"""${p.words}"""`, `"""${words}"""`);
-      await w.queue.edit(j.id, { ...(j.payload as object), prompt, words } as never, new TextEncoder().encode(prompt).length);
+    if (!ok) {
+      span.end('cancelled', { feature: 'draft' });
+      return;
     }
+    const saved = await app.ai.editQueuedDraft(j.id, j.payload, words);
+    span.end(saved ? 'success' : 'failed', { feature: 'draft' });
+    setEditError(!saved);
   };
   return (
     <div class="main">
@@ -307,15 +316,17 @@ export function WhatGoesUp() {
         {tab === 'req' ? (
           <>
             <h2>{t('wgu.waiting')}</h2>
+            {editError ? <p role="status">{t('wgu.editFailed')}</p> : null}
             {waiting.length === 0 && sent.length === 0 && fails.length === 0 ? <p class="muted">{t('wgu.empty')}</p> : null}
             {!w.online.value && waiting.length ? <p class="hint">{t('wgu.openApp')}</p> : null}
             {waiting.map((j) => (
               <div class="card" key={j.id}>
-                <div class="row between"><strong>{t(FEATURE_NAME[j.feature] ?? 'feature.draft')}</strong><span class="chip">{jobState(j, w.online.value, w.auth.kind !== 'none')}</span></div>
-                <pre>{(j.payload as { prompt?: string } | null)?.prompt ?? ''}</pre>
+                <div class="row between"><strong>{t(FEATURE_NAME[j.feature] ?? 'feature.request')}</strong><span class="chip">{jobState(j, w.online.value, w.auth.kind !== 'none')}</span></div>
+                {(j.payload as { words?: string } | null)?.words ? <pre>{(j.payload as { words: string }).words}</pre> : null}
+                {(j.payload as { prompt?: string } | null)?.prompt ? <details><summary>{t('preview.instructions')}</summary><pre>{(j.payload as { prompt: string }).prompt}</pre></details> : null}
                 <p class="hint">{t('preview.bytes', { n: j.bytes })}</p>
                 <div class="row">
-                  {j.feature === 'scope_draft' ? <button onClick={() => editWords(j)}>{t('preview.edit')}</button> : null}
+                  {j.feature === 'scope_draft' && (j.status === 'waiting' || j.status === 'waiting_quota') ? <button onClick={() => editWords(j)}>{t('preview.edit')}</button> : null}
                   <button class="danger" onClick={() => app.ai.removeWaiting(j)}>{t('common.remove')}</button>
                 </div>
               </div>
@@ -323,15 +334,15 @@ export function WhatGoesUp() {
             <h2>{t('wgu.sent')}</h2>
             <div class="list">
               {sent.map((d, i) => (
-                <button class="rowcard" key={i} onClick={() => show(t(FEATURE_NAME[d.feature] ?? 'feature.draft'), d.text)}>
-                  <span class="top"><span>{t(FEATURE_NAME[d.feature] ?? 'feature.draft')}</span><span class="small">{t('preview.bytes', { n: d.bytes })}</span></span>
+                <button class="rowcard" key={i} onClick={() => show(t(FEATURE_NAME[d.feature] ?? 'feature.request'), d.text)}>
+                  <span class="top"><span>{t(FEATURE_NAME[d.feature] ?? 'feature.request')}</span><span class="small">{t('preview.bytes', { n: d.bytes })}</span></span>
                   <span class="muted small">{d.modelName ?? ''}</span>
                 </button>
               ))}
               {fails.map((f) => (
                 <div class="rowcard" key={f.id}>
-                  <span class="top"><span>{t(FEATURE_NAME[f.feature] ?? 'feature.draft')}</span><span class="chip">{t('wgu.state.failed')}</span></span>
-                  <span class="muted small">{fmtTime(new Date(f.at).toISOString(), -new Date().getTimezoneOffset())} {f.modelName ?? ''} {f.failure ?? ''}</span>
+                  <span class="top"><span>{t(FEATURE_NAME[f.feature] ?? 'feature.request')}</span><span class="chip">{t('wgu.state.failed')}</span></span>
+                  <span class="muted small">{fmtTime(new Date(f.at).toISOString(), -new Date().getTimezoneOffset())} {f.modelName ?? ''} {callFailureWords(f.failure, f.rejectReason)}</span>
                 </div>
               ))}
             </div>
@@ -341,6 +352,7 @@ export function WhatGoesUp() {
             <ul>
               <li>{t('wgu.sync.jobs')}</li><li>{t('wgu.sync.client')}</li><li>{t('wgu.sync.signed')}</li><li>{t('wgu.sync.book')}</li>
             </ul>
+            <p>{t('wgu.sync.contactNote')}</p>
             <p>{db.unsyncedSigned() ? t('wgu.sync.pending') : t('wgu.sync.local')}</p>
           </section>
         )}
@@ -368,17 +380,21 @@ export function LedgerScreen() {
         : f === 'clause_cards' ? (db.clause().status === 'waiting' ? 1 : 0) : 0;
   const count = (f: string, src: string) => (rows ?? []).filter((r) => r.feature === f && r.ok && r.source === src).length;
   const failed = (rows ?? []).filter((r) => !r.ok).length;
-  const runs = (f: string) => openSheet((close) => (
+  const runs = (f: string) => {
+    if (rows === null) return;
+    const calls = rows.filter((r) => r.feature === f).slice(0, 20);
+    return openSheet((close) => (
     <div class="stack">
       <h2 id="sheet-title">{t(FEATURE_NAME[f]!)}</h2>
-      <table class="grid small"><tbody>
-        {(rows ?? []).filter((r) => r.feature === f).slice(0, 20).map((r) => (
-          <tr key={r.id}><td>{fmtTime(new Date(r.at).toISOString(), -new Date().getTimezoneOffset())}</td><td>{r.source === 'device' ? t('chip.onDevice') : r.source === 'cloud' ? t('chip.inCloud') : t('chip.byApp')}</td><td>{r.modelName ?? ''}</td><td>{(r.ms / 1000).toFixed(1)} s</td><td>{r.ok ? '✓' : r.failure ?? r.rejectReason ?? ''}</td></tr>
+      {calls.length === 0 ? <p>{t('ledger.emptyFeature')}</p> : <table class="grid small"><tbody>
+        {calls.map((r) => (
+          <tr key={r.id}><td>{fmtTime(new Date(r.at).toISOString(), -new Date().getTimezoneOffset())}</td><td>{r.source === 'device' ? t('chip.onDevice') : r.source === 'cloud' ? t('chip.inCloud') : t('chip.byApp')}</td><td>{r.modelName ?? ''}</td><td>{(r.ms / 1000).toFixed(1)} s</td><td>{r.ok ? '✓' : callFailureWords(r.failure, r.rejectReason)}</td></tr>
         ))}
-      </tbody></table>
+      </tbody></table>}
       <div class="row end"><button class="primary" onClick={() => close()}>{t('common.ok')}</button></div>
     </div>
-  ));
+    ));
+  };
   return (
     <div class="main">
       <TopBar title={t('ledger.title')} />
@@ -449,7 +465,6 @@ export function DeleteData() {
 
 // ---------- 3.23 ----------
 export function About() {
-  const names = Object.keys(events as Record<string, unknown>);
   return (
     <div class="main">
       <TopBar title={t('about.title')} back="/settings" />
@@ -462,7 +477,7 @@ export function About() {
         <section class="card">
           <h2>{t('about.counts')}</h2>
           <p class="hint">{t('about.eventCount', { n: app.w.events.length })}</p>
-          <p class="small scrollx">{names.join(', ')}</p>
+          <p class="small">{t('about.eventKinds')}</p>
         </section>
         <section class="card">
           <h2>{t('about.licences')}</h2>

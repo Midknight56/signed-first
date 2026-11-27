@@ -52,6 +52,7 @@ export async function makeReal(defaults: Record<string, string>, isOnline: () =>
       return kit.currentUser()?.email ?? undefined;
     },
     ready,
+    signIn: signInOnce,
     async linkGoogle() {
       const r = await kit.linkGoogle();
       kind.value = accountKind();
@@ -61,6 +62,18 @@ export async function makeReal(defaults: Record<string, string>, isOnline: () =>
       await signOut(kit.auth);
     },
   } as World['auth'];
+  const source = kit.remoteSource(defaults);
+  let configCheck: Promise<boolean> | null = null;
+  async function fetchFreshConfig(fetch: () => Promise<boolean>) {
+    const settings = kit.remoteConfig.settings;
+    const interval = settings.minimumFetchIntervalMillis;
+    settings.minimumFetchIntervalMillis = 0;
+    try {
+      return await fetch();
+    } finally {
+      settings.minimumFetchIntervalMillis = interval;
+    }
+  }
   return {
     kit,
     backend: signedInFirst(createFirebaseBackend(kit.ai), {
@@ -72,7 +85,15 @@ export async function makeReal(defaults: Record<string, string>, isOnline: () =>
     }),
     signInOnce,
     stopSignIn: () => { signInStopped = true; },
-    source: kit.remoteSource(defaults),
+    source: {
+      ...source,
+      async fetchAndActivate() {
+        await source.fetchAndActivate();
+        return true;
+      },
+    },
+    withFreshConfig: (fetch: () => Promise<boolean>) =>
+      (configCheck ??= fetchFreshConfig(fetch).finally(() => { configCheck = null; })),
     auth,
     refreshAuth: () => kit.refreshAuth(),
   };

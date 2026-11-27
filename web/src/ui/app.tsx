@@ -36,7 +36,7 @@ function PreviewBody(p: { ask: PreviewAsk; close: (v?: unknown) => void }) {
     <div class="sheetsplit">
       <div class="sbody">
         <h2 id="sheet-title">{t('preview.title')}</h2>
-        <p class="muted">{t(FEATURE_TITLE[p.ask.feature] ?? 'feature.draft')}</p>
+        <p class="muted">{t(FEATURE_TITLE[p.ask.feature] ?? 'feature.request')}</p>
         {p.ask.words ? (
           <>
             <h3>{t('preview.words')}</h3>
@@ -50,7 +50,7 @@ function PreviewBody(p: { ask: PreviewAsk; close: (v?: unknown) => void }) {
           <pre>{p.ask.envelope.instructions}</pre>
           <pre>{input}</pre>
         </details>
-        <p class="hint">{t('preview.shape')}: {p.ask.envelope.outputSchemaId}. {t('preview.bytes', { n: bytes })}</p>
+        <p class="hint">{t('preview.bytes', { n: bytes })}</p>
       </div>
       <div class="sfoot">
         {/* Only a feature that may be remembered has the standing yes (spec 16 C2, lines 1683-1686, 3803, 3981). */}

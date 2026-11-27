@@ -60,6 +60,7 @@ export interface Note {
 export interface SecondReader {
   status: 'off' | 'waiting' | 'agrees' | 'missed' | 'seen' | 'failed' | 'unavailable';
   forRevision?: number;
+  at?: string;
   missed?: Array<{ item: string; quote: string }>;
 }
 
@@ -367,7 +368,7 @@ export class Db {
         ask: src.ask, askScrubbed: src.ask, askedOn: src.askedOn, draftSource: 'ON_DEVICE', draftRevision: 1, detailsApprovedRevision: 1,
         lines: priced.lines, rates, totals: priced.totals, daysAdded: src.daysAdded ?? 0,
         note: { intro, introSource: 'APP', text: buildNote(intro, priced.totals.totalCents, src.daysAdded ?? 0, 'CAD', priced.totals.complete) },
-        secondReader: { status: 'agrees', forRevision: 1 },
+        secondReader: { status: 'off', forRevision: 1 },
         createdAt: at, updatedAt: at,
       };
       if (src.status === 'declined') o.declinedAtDevice = src.declinedAtDevice;

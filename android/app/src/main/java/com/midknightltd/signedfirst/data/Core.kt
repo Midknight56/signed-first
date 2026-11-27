@@ -67,6 +67,7 @@ class Env(
     val refreshAuth: (suspend () -> Unit)? = null,
     /** The embedded Barlow Regular (assets/fonts), for the V57 glyph check before signing; null skips the font part. */
     val fontBytes: () -> ByteArray? = { null },
+    val forceRefreshConfig: suspend () -> Boolean = refreshConfig,
 )
 
 /**
@@ -354,10 +355,9 @@ class Core(val env: Env) {
     // The wall clock, not env.clock: a display time must not move the clock the records are stamped with.
     private fun markConfigFresh() { config.markFresh(); configFetchedAt.value = System.currentTimeMillis() }
 
-    /** Spec 3.18 "Check now": false with no signal ("No signal. Using the last settings."). */
     suspend fun checkConfigNow(): Boolean {
-        if (!online) return false
-        if (env.refreshConfig()) markConfigFresh()
+        if (!online || !env.forceRefreshConfig()) return false
+        markConfigFresh()
         return true
     }
 

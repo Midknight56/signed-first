@@ -106,7 +106,7 @@ fun PreviewBody(core: Core, req: SheetRequest) {
             Text(ask.instructions, style = Type.monoSmall)
             Text(input, style = Type.monoSmall)
         }
-        Hint("${S("preview.shape")}: ${ask.schemaId}. ${S("preview.bytes", "n" to bytes)}")
+        Hint(S("preview.bytes", "n" to bytes))
         // Only a feature that may be remembered has the standing yes (spec 16 C2, lines 1683-1686, 3803, 3981).
         if (core.whatGoesUp.canRemember(ask.feature)) SwitchRow(label = S("preview.always"), checked = always, onCheckedChange = { always = it }, tag = "previewAlways")
         PaperButton(

@@ -13,6 +13,7 @@ import com.midknightltd.signedfirst.data.PdfItem
 import com.midknightltd.signedfirst.data.buildPdfModel
 import com.midknightltd.signedfirst.data.countPdfPages
 import com.midknightltd.signedfirst.data.pdfRenderer
+import com.midknightltd.signedfirst.logic.recordCode
 import com.midknightltd.signedfirst.data.pdfUri
 import com.midknightltd.signedfirst.data.pdfSource
 import com.midknightltd.signedfirst.data.pdfTexts
@@ -38,7 +39,7 @@ import kotlin.test.assertTrue
 
 /**
  * The PDF of an order and its share sheet (spec 6.9, web app/files.ts): the layout text as web writes it, a real PDF
- * file named change-order-{number}-{orderKey}.pdf, and the share sheet through FileProvider with a read grant. The
+ * file name uses the order number and record code, and the share sheet through FileProvider grants read access. The
  * events pdf (start and done) and pdf_share ("share opened") are logged.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -99,12 +100,12 @@ class PdfShareTest {
         assertTrue(refused.last().startsWith("Refused by the client, "), refused.last())
     }
 
-    @Test fun thePdfIsARealFileWithTheSpecName() {
+    @Test fun thePdfIsARealFileWithAPlainName() {
         val w = world()
         val s = Seed.signed(w.core)
         val file = w.core.writeOrderPdf(ApplicationProvider.getApplicationContext(), s)
         assertNotNull(file)
-        assertEquals("change-order-${s.number}-${s.orderKey}.pdf", file.name)
+        assertEquals("Change order ${s.number} ${recordCode(s.signature!!.recordHash)}.pdf", file.name)
         val bytes = file.readBytes()
         assertTrue(bytes.size > 1000, "${bytes.size} bytes")
         assertEquals("%PDF", String(bytes.copyOfRange(0, 4)))
@@ -130,7 +131,7 @@ class PdfShareTest {
         val uri = send.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
         assertEquals("content", uri.scheme)
         assertEquals("com.midknightltd.signedfirst.files", uri.authority)
-        assertTrue(uri.path!!.endsWith("/change-order-${s.number}-${s.orderKey}.pdf"), uri.toString())
+        assertTrue(uri.path!!.endsWith("/Change order ${s.number} ${recordCode(s.signature!!.recordHash)}.pdf"), uri.toString())
         assertTrue(send.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
         assertTrue("pdf_share" in names(w))
         assertTrue("pdf_done" in names(w))

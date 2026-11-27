@@ -104,7 +104,7 @@ fun pdfTexts(items: List<PdfItem>): List<String> = items.flatMap {
     }
 }
 
-/** The page footer: the label, the order key, the record code and the full hash (a signed order), and "Page n of N". */
+/** The page footer: the label, the record code and the full hash (a signed order), and "Page n of N". */
 data class PdfFooter(val label: String, val orderKey: String, val hash: String?)
 
 /**
@@ -201,7 +201,7 @@ internal class PdfLayout(
     private fun finishPage() {
         val c = canvas ?: return
         // A ledger has no footer: only "Page n of N" (web renderPdf with footer null).
-        val parts = listOfNotNull(footer?.label, footer?.orderKey, footer?.hash?.let { "Record code ${recordCode(it)}" }, "Page $pageNo of $total")
+        val parts = listOfNotNull(footer?.label, footer?.hash?.let { "Record code ${recordCode(it)}" }, "Page $pageNo of $total")
         c.drawText(parts.joinToString("   "), m, h - m + 6, font(false, 10))
         footer?.hash?.let { c.drawText(it, m, h - m + 18, font(false, 7)) }
         doc?.finishPage(page)
@@ -296,8 +296,10 @@ internal class PdfLayout(
     }
 }
 
-/** The file name (spec 6.9): change-order-{number}-{orderKey}.pdf; the job name is not in the path. */
-fun pdfFileName(o: OrderRecord): String = "change-order-${o.number}-${o.orderKey}.pdf"
+fun pdfFileName(o: OrderRecord): String {
+    val suffix = o.signature?.recordHash?.let { " " + recordCode(it) }.orEmpty()
+    return "Change order " + o.number + suffix + ".pdf"
+}
 
 /** Builds the order's PDF and writes it to the shared cache folder (the one FileProvider serves). */
 fun Core.writeOrderPdf(context: Context, o: OrderRecord): File? {

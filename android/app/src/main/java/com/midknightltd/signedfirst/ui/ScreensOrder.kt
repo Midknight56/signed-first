@@ -856,7 +856,9 @@ fun ChecksStrip(
                 Chip(text = S("card.checkDetails"), onClick = if (order.lines.isNotEmpty()) onDetails else null, icon = "fact_check", tag = "details-chip")
             }
         }
-        val sr = order.secondReader ?: com.midknightltd.signedfirst.data.SecondReaderRecord(status = "off")
+        val sr = order.secondReader
+            ?.takeUnless { it.status == "agrees" && it.at == null && it.missed == null }
+            ?: com.midknightltd.signedfirst.data.SecondReaderRecord(status = "off")
         val stale = sr.forRevision != null && sr.forRevision != order.draftRevision && sr.status != "waiting"
         val missed = sr.missed.orEmpty()
         if (sr.status == "missed" && !stale && missed.isNotEmpty()) {

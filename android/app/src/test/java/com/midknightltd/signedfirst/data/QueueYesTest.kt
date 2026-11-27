@@ -83,6 +83,20 @@ class QueueYesTest {
         scope.cancel()
     }
 
+    @Test fun waitingDraftEditsKeepWorkAndRemoveContactDetails() = runTest {
+        val w = DebugWorld(backgroundScope, online = false)
+        val core = w.core
+        assertTrue(core.loadReadyWorkspace())
+        val job = core.workspace.value.jobs.values.single()
+        val order = core.makeDraft(job, "Move the outlet")!!
+        w.env.jobStore.put(CloudJob(id = "edit", kind = Features.SCOPE_DRAFT, target = order.id,
+            payload = """{"revision":0,"words":"Move the outlet"}"""))
+        core.editQueuedWords("edit", "Add a light. Call 416-555-0142.")
+        val words = queuedWords(w.env.jobStore.all().single().payload)
+        assertTrue(words.contains("Add a light"))
+        assertFalse(words.contains("416-555-0142"))
+    }
+
     @Test fun fileJobStoreKeepsApprovedAcrossARestart() = runTest {
         val f = File.createTempFile("jobs", ".json").also { it.delete() }
         FileJobStore(f).put(CloudJob(id = "j1", kind = "clause_cards", payload = "p", approved = true))
