@@ -1655,7 +1655,8 @@ suspend fun Core.runJobSummary(jobId: String): String? {
     var model: String? = null
     if (res is RunResult.Ok) {
         val allSigned = workspace.value.ordersOf(jobId).all { it.status == "signed" }
-        val checked = checkSummaryIntro(res.reply.text, allSigned)
+        val signedWorks = signedOrders.flatMap { order -> order.lines.map { it.work } }
+        val checked = checkSummaryIntro(res.reply.text, allSigned, signedWorks)
         if (checked.ok) {
             intro = checked.text
             source = if (res.reply.side == Side.DEVICE) "ON_DEVICE" else "IN_CLOUD"

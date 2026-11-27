@@ -109,6 +109,20 @@ describe('A0 client fields check (spec 5.1)', () => {
     const out = checkClientFields(JSON.stringify({ name: 'Dana', siteAddress: address, phone: '', email: '' }), line);
     expect(out.fields.siteAddress).toBe(kept);
   });
+  it.each([
+    ['drop at 17 Yarrow Ln (rear door); for Oona Fen', '17 Yarrow Ln (rear door)', '17 Yarrow Ln'],
+    ['17 Yarrow Ln [use the bell], Dartmouth', '17 Yarrow Ln [use the bell], Dartmouth', '17 Yarrow Ln, Dartmouth'],
+    ['17 Yarrow Ln, Dartmouth, use the side entrance', '17 Yarrow Ln, Dartmouth, use the side entrance', '17 Yarrow Ln, Dartmouth'],
+    ['17 Yarrow Ln; just knock', '17 Yarrow Ln; just knock', '17 Yarrow Ln'],
+    ['17 Yarrow Ln', '17 Yarrow Ln (rear door)', '17 Yarrow Ln'],
+    ['18 Yarrow Ln (rear door)', '17 Yarrow Ln (rear door)', ''],
+    ['rear door 2', 'rear door 2', ''],
+    ['Yarrow Ln, rear door 2', 'Yarrow Ln, rear door 2', ''],
+  ])('keeps only a valid address stated in the line: %s', (line, address, kept) => {
+    const out = checkClientFields(JSON.stringify({ name: '', siteAddress: address, phone: '', email: '' }), line);
+    expect(out.fields.siteAddress).toBe(kept);
+    expect(out.leftOut).toEqual(kept ? [] : ['siteAddress']);
+  });
   it('a reply that is not JSON fills nothing', () => {
     expect(checkClientFields('no', 'Dana, 902 555 0143').nothingFilled).toBe(true);
   });
@@ -137,6 +151,26 @@ describe('A2 and A5 text checks', () => {
     expect(checkIntro('We will pending only.', ['pending only']).ok).toBe(false);
   });
   it.each(G.summaries)('A5 $id', (c) => expect(checkSummaryIntro(raw(c.reply)).ok).toBe(c.ok));
+  it.each([
+    'The trim was requested by the client.',
+    'The trim was asked for at the request of the homeowner.',
+    'The trim was asked by the contractor.',
+    'Client requested trim.',
+    'Owner asked for trim.',
+    'Trim was added per the customer.',
+    'Trim was added at the owner\u2019s request.',
+  ])('drops unsupported request attribution in "%s"', (sentence) => {
+    const first = 'The scope changed.';
+    const last = 'The hall gets new trim.';
+    expect(checkSummaryIntro(`${first} "${sentence}" ${last}`)).toEqual({ ok: true, text: `${first} ${last}` });
+    expect(checkSummaryIntro(sentence)).toEqual({ ok: false, text: '' });
+  });
+  it('keeps request attribution supported by the same role in the signed work', () => {
+    const text = 'The trim was added at the request of the owner.';
+    expect(checkSummaryIntro(text, true, ['OWNER asked for hall trim'])).toEqual({ ok: true, text });
+    expect(checkSummaryIntro(text, true, ['Client asked for hall trim', 'Trim was not requested by the owner']))
+      .toEqual({ ok: false, text: '' });
+  });
   it('A5 full summary: count, money, days, ledger lines, code intro', () => {
     const s = buildJobSummary(CODE_SUMMARY_INTRO, [
       { label: 'Change order 1', works: 'Move the outlet behind the tv wall', totalCents: 12696, days: 0 },

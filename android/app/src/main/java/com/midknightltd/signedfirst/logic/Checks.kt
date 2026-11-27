@@ -61,6 +61,8 @@ private val EMAIL_INSIDE = Regex("""[^@\s,;<>()]+@[^@\s,;<>()]+\.[^@\s,;<>()]{2,
 private val PHONE_INSIDE = Regex("""(?<![\p{L}\p{N}])(?:(?:\+?\d{1,3}[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}|\+\d[\d .-]{7,}\d|\d{3}[ .-]\d{4})(?![\p{L}\p{N}])""")
 private val CONTACT_LABEL = Regex("""(?<![\p{L}])(?:phone|tel|telephone|cell|mobile|email|e-mail)\s*[:.]?\s*(?=[,;|/]|$)""", RegexOption.IGNORE_CASE)
 private val ACCESS_NOTE = Regex("""\b(?:(?:back|front|rear|side)\s+(?:door|entrance)|(?:ring|use)\s+the\s+(?:bell|door)|just\s+knock)\b""", RegexOption.IGNORE_CASE)
+private val BRACKETED_ADDRESS_PART = Regex("""(?:[,;]\s*|\s*)(?:\([^()]*\)|\[[^\[\]]*\])""")
+private val DELIMITED_ADDRESS_PART = Regex("""[,;][^,;]*""")
 private val placeholder by lazy { readRepair("placeholder") }
 private val contactBreak = Regex("""[;|!?\r\n]|\s+/\s+""")
 private val contactDenial by lazy { readRepairs.getValue("contactDenial").jsonPrimitive.content }
@@ -83,6 +85,14 @@ private val jobSiteLabel by lazy { readRepair("jobSiteLabel") }
 private val CLIENT_LETTER = Regex("""\p{L}""")
 private val ADDRESS_NUMBER = Regex("""\p{N}""")
 
+private fun withoutAccessNote(address: String): String {
+    val unbracketed = BRACKETED_ADDRESS_PART.replace(address) {
+        if (ACCESS_NOTE.containsMatchIn(it.value)) "" else it.value
+    }
+    val note = DELIMITED_ADDRESS_PART.findAll(unbracketed).firstOrNull { ACCESS_NOTE.containsMatchIn(it.value) }
+    return unbracketed.substring(0, note?.range?.first ?: unbracketed.length).trim()
+}
+
 /** An address with every phone number and email taken out, and the marks and labels they leave behind. */
 private fun addressOnly(address: String): String {
     val cut = address.replace(EMAIL_INSIDE, "").replace(PHONE_INSIDE, "")
@@ -95,11 +105,12 @@ private fun checkedSite(address: String, line: String): String {
     if (!billingAddressLabel.containsMatchIn(line)) return addressOnly(address)
     val site = line.split(addressBreak).map { it.trim() }
         .filter { jobSiteLabel.containsMatchIn(it) && !billingAddressLabel.containsMatchIn(it) }
-        .singleOrNull()?.replace(jobSiteLabel, "")?.trim() ?: return ""
+        .singleOrNull()?.replace(jobSiteLabel, "") ?: return ""
+    val statedSite = withoutAccessNote(site)
     val proposed = address.split(addressBreak).any {
-        normQuote(it.trim().replace(jobSiteLabel, "")) == normQuote(site)
+        normQuote(it.trim().replace(jobSiteLabel, "")) == normQuote(statedSite)
     }
-    return if (proposed) addressOnly(site) else ""
+    return if (proposed) addressOnly(statedSite) else ""
 }
 
 private fun deniedContact(line: String, contact: String): Boolean {
@@ -459,6 +470,10 @@ private val explicitCredit by lazy { readRepair("explicitCredit") }
 private val negatedCredit by lazy { readRepair("negatedCredit") }
 private val creditWord = Regex("""\bcredit\b""", RegexOption.IGNORE_CASE)
 private val creditClauseBreak by lazy { readRepair("creditClauseBreak") }
+private val labourFollowUp = Regex(
+    """^[0-9]{1,4}\s*min(?:ute)?s?\s+(?:of\s+)?labou?r\s+for\s+(?:that|this|it)$""",
+    RegexOption.IGNORE_CASE,
+)
 private val creditLabel by lazy { readRepair("creditLabel") }
 private val creditCancellation by lazy { readRepair("creditCancellation") }
 private val creditMoney by lazy { readRepair("creditMoney") }
@@ -627,10 +642,15 @@ fun checkScopeDraft(raw: String, ctx: ScopeContext): ScopeResult {
         var labourSource = source
         var stated = statedMinutes(labourSource, qtyMilli)
         if (unit == "hour" && stated.kind == "none") {
-            val quote = parts.singleOrNull { quotePasses(it, source) }
-            if (quote != null) {
-                labourSource = quote
+            val quoteIndex = parts.indices.singleOrNull { quotePasses(parts[it], source) }
+            if (quoteIndex != null) {
+                labourSource = parts[quoteIndex]
                 stated = statedMinutes(labourSource, qtyMilli)
+                val next = parts.getOrNull(quoteIndex + 1)
+                if (stated.kind == "none" && next != null && quotePasses(source, labourSource) && labourFollowUp.matches(next)) {
+                    labourSource = next
+                    stated = statedMinutes(labourSource, qtyMilli)
+                }
             }
         }
         if (unit == "hour" && stated.kind == "stated" && roundHalfAway(mul(qtyMilli, 60L), 1000L) != stated.minutes) {
@@ -786,6 +806,12 @@ private val obligationRule by lazy { readRepair("obligation") }
 private val clauseException by lazy { readRepair("clauseException") }
 private val clauseOptional by lazy { readRepair("clauseOptional") }
 private val clauseDiscussion by lazy { readRepair("clauseDiscussion") }
+private val clauseWords = Regex("""[\p{L}\p{M}\p{N}]+(?:['\u2019-][\p{L}\p{M}\p{N}]+)*""")
+private val bareClauseStatus = Regex(
+    """^(?:(?:status|approval)\s*:\s*|(?:the )?(?:change(?: order)?|variation|request|order|work) (?:(?:is|was|has been) )?)?""" +
+        """(?:not |already |now |still )?(?:approved|accepted|rejected|declined|pending|signed|unsigned|cancelled|canceled|completed|done|in progress|on hold|awaiting approval|no decision)$""",
+    RegexOption.IGNORE_CASE,
+)
 private val clauseUnitBreak = Regex("""[;!?]|\.(?!\p{Nd})|\b(?:but|whereas)\b""", RegexOption.IGNORE_CASE)
 private val clauseEndMarks = charArrayOf(';', '.', '!', '?')
 private val clauseContent = Regex("""[\p{L}\p{N}]""")
@@ -860,6 +886,10 @@ fun checkClauseCards(raw: String, clause: String): ClauseCardsResult {
             continue
         }
         val key = normQuote(quote).trimEnd('.', ',', ';', ':', '!', '?')
+        if (clauseWords.findAll(key).take(2).count() < 2 || bareClauseStatus.matches(key)) {
+            dropped++
+            continue
+        }
         val statedDays = noticeDays(quote, beforeQuote)
         val proposed = mutableListOf<ClauseCardOut>()
         if (kind == "notice_within_days") {
@@ -905,8 +935,10 @@ internal fun checkClientFields(parsed: JsonElement?, line: String): ClientFields
     fun keep(key: String, valid: (String) -> Boolean): String {
         val value = parsed.getValue(key).jsonPrimitive.content.trim()
         if (value.isEmpty()) return ""
-        val kept = if (key == "siteAddress") checkedSite(value, line) else value
-        if (hay.contains(normQuote(value)) && !placeholder.matches(normQuote(kept)) && valid(kept) &&
+        val stated = if (key == "siteAddress") withoutAccessNote(value) else value
+        val found = hay.contains(normQuote(value)) || (stated != value && hay.contains(normQuote(stated)))
+        val kept = if (key == "siteAddress") checkedSite(stated, line) else value
+        if (found && !placeholder.matches(normQuote(kept)) && valid(kept) &&
             ((key != "phone" && key != "email") || !deniedContact(line, kept))
         ) return kept
         leftOut.add(key)
@@ -1019,15 +1051,33 @@ fun checkIntro(raw: String, works: List<String>): IntroCheckResult {
 private val summaryStatus by lazy { readRepair("summaryStatus") }
 private val summaryFinal by lazy { readRepair("summaryFinal") }
 private val summaryAgreement by lazy { readRepair("summaryAgreement") }
+private const val requesterRole = """(homeowner|contractor|customer|client|owner)s?\b"""
+private val summaryRequester = Regex(
+    """\b(?:requested\s+by|asked\s+by|at\s+(?:the\s+)?request\s+of|per)\s+(?:(?:the|a|an|our|their|this)\s+)?""" + requesterRole +
+        """|\b""" + requesterRole + """(?:\s+(?:(?:has|had)\s+)?(?:request(?:ed|s)?|ask(?:ed|s))\b|['\u2019]s\s+request\b)""",
+    RegexOption.IGNORE_CASE,
+)
+private val summarySentence = Regex("""[\s\S]+?(?:[.!?]+["'\u2019\u201D)\]]*(?=\s|$)|$)""")
+private val uncertainRequest = Regex("""\b(?:no|not|never|if|whether)\s+(?:(?:the|a|an|our|their|this)\s+)?$""", RegexOption.IGNORE_CASE)
 
 fun summaryClaimsAllowed(text: String, allSigned: Boolean): Boolean =
     !summaryFinal.containsMatchIn(text) && (allSigned || !summaryAgreement.containsMatchIn(text))
 
-fun checkSummaryIntro(raw: String, allSigned: Boolean = false): IntroCheckResult {
+fun checkSummaryIntro(raw: String, allSigned: Boolean = false, signedWorks: List<String> = emptyList()): IntroCheckResult {
     val text = raw.trim()
     val n = text.codePointCount(0, text.length)
     val ok = n in 1..400 && introOk(text.take(240)) && !SUMMARY_BAD.containsMatchIn(text)
-    return IntroCheckResult(ok = ok && !summaryStatus.containsMatchIn(text) && summaryClaimsAllowed(text, allSigned), text = text)
+    if (!ok || summaryStatus.containsMatchIn(text) || !summaryClaimsAllowed(text, allSigned)) return IntroCheckResult(false, text)
+    val supportedRoles = signedWorks.flatMap { work ->
+        summaryRequester.findAll(work)
+            .filterNot { uncertainRequest.containsMatchIn(work.substring(0, it.range.first)) }
+            .map { (it.groups[1] ?: it.groups[2]!!).value.lowercase() }
+            .toList()
+    }.toSet()
+    val kept = summarySentence.findAll(text).map { it.value }.filter { sentence ->
+        summaryRequester.findAll(sentence).all { (it.groups[1] ?: it.groups[2]!!).value.lowercase() in supportedRoles }
+    }.joinToString("").trim()
+    return IntroCheckResult(ok = kept.isNotEmpty(), text = kept)
 }
 
 fun buildJobSummary(intro: String, orders: List<SummaryOrder>, currency: Currency): String {

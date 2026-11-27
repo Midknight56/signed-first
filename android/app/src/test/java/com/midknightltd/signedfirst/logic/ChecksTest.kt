@@ -315,6 +315,25 @@ class ChecksTest {
     }
 
     @Test
+    fun keepsOnlyAValidAddressStatedInTheLine() {
+        listOf(
+            Triple("drop at 17 Yarrow Ln (rear door); for Oona Fen", "17 Yarrow Ln (rear door)", "17 Yarrow Ln"),
+            Triple("17 Yarrow Ln [use the bell], Dartmouth", "17 Yarrow Ln [use the bell], Dartmouth", "17 Yarrow Ln, Dartmouth"),
+            Triple("17 Yarrow Ln, Dartmouth, use the side entrance", "17 Yarrow Ln, Dartmouth, use the side entrance", "17 Yarrow Ln, Dartmouth"),
+            Triple("17 Yarrow Ln; just knock", "17 Yarrow Ln; just knock", "17 Yarrow Ln"),
+            Triple("17 Yarrow Ln", "17 Yarrow Ln (rear door)", "17 Yarrow Ln"),
+            Triple("18 Yarrow Ln (rear door)", "17 Yarrow Ln (rear door)", ""),
+            Triple("rear door 2", "rear door 2", ""),
+            Triple("Yarrow Ln, rear door 2", "Yarrow Ln, rear door 2", ""),
+        ).forEach { (line, address, kept) ->
+            val reply = """{"name":"","siteAddress":"$address","phone":"","email":""}"""
+            val out = checkClientFields(reply, line)
+            assertEquals(kept, out.fields.siteAddress, line)
+            assertEquals(if (kept.isEmpty()) listOf("siteAddress") else emptyList(), out.leftOut, line)
+        }
+    }
+
+    @Test
     fun testIntroAndSummaryIntro() {
         val notesCases = TestShared.cases(fixtureGuard, "notes")
         for (c in notesCases) {
@@ -331,6 +350,32 @@ class ChecksTest {
             val expectedOk = c.getValue("ok").jsonPrimitive.boolean
             assertEquals(expectedOk, checkSummaryIntro(raw(replyPath)).ok, "summary $id")
         }
+    }
+
+    @Test
+    fun dropsUnsupportedSummaryRequestAttribution() {
+        val first = "The scope changed."
+        val last = "The hall gets new trim."
+        for (sentence in listOf(
+            "The trim was requested by the client.",
+            "The trim was asked for at the request of the homeowner.",
+            "The trim was asked by the contractor.",
+            "Client requested trim.",
+            "Owner asked for trim.",
+            "Trim was added per the customer.",
+            "Trim was added at the owner\u2019s request.",
+        )) {
+            assertEquals(IntroCheckResult(true, "$first $last"), checkSummaryIntro("$first \"$sentence\" $last"))
+            assertEquals(IntroCheckResult(false, ""), checkSummaryIntro(sentence))
+        }
+    }
+
+    @Test
+    fun keepsSummaryRequestAttributionSupportedByTheSameRole() {
+        val text = "The trim was added at the request of the owner."
+        assertEquals(IntroCheckResult(true, text), checkSummaryIntro(text, true, listOf("OWNER asked for hall trim")))
+        val otherWork = listOf("Client asked for hall trim", "Trim was not requested by the owner")
+        assertEquals(IntroCheckResult(false, ""), checkSummaryIntro(text, true, otherWork))
     }
 
     @Test

@@ -99,6 +99,7 @@ interface RawLine {
 const explicitCredit = new RegExp(repairs.explicitCredit, 'iu');
 const negatedCredit = new RegExp(repairs.negatedCredit, 'iu');
 const creditClauseBreak = new RegExp(repairs.creditClauseBreak, 'iu');
+const labourFollowUp = /^[0-9]{1,4}\s*min(?:ute)?s?\s+(?:of\s+)?labou?r\s+for\s+(?:that|this|it)$/iu;
 const creditLabel = new RegExp(repairs.creditLabel, 'iu');
 const creditCancellation = new RegExp(repairs.creditCancellation, 'iu');
 const creditMoney = new RegExp(repairs.creditMoney, 'iu');
@@ -410,10 +411,15 @@ export function checkScopeDraft(raw: string, ctx: ScopeContext): ScopeResult {
     let labourSource = item.source;
     let stated = statedMinutes(labourSource, qtyMilli);
     if (item.unit === 'hour' && stated.kind === 'none') {
-      const quotes = parts.filter((part) => quotePasses(part, item.source));
-      if (quotes.length === 1) {
-        labourSource = quotes[0]!;
+      const quoteIndex = parts.findIndex((part) => quotePasses(part, item.source));
+      if (quoteIndex >= 0 && !parts.slice(quoteIndex + 1).some((part) => quotePasses(part, item.source))) {
+        labourSource = parts[quoteIndex]!;
         stated = statedMinutes(labourSource, qtyMilli);
+        const next = parts[quoteIndex + 1];
+        if (stated.kind === 'none' && next && quotePasses(item.source, labourSource) && labourFollowUp.test(next)) {
+          labourSource = next;
+          stated = statedMinutes(labourSource, qtyMilli);
+        }
       }
     }
     if (item.unit === 'hour' && stated.kind === 'stated' && roundHalfAway(mul(qtyMilli, 60), 1000) !== stated.minutes) {
@@ -552,6 +558,8 @@ const clauseUnitBreak = /[;!?]|\.(?!\d)|\b(?:but|whereas)\b/iu;
 const clauseException = new RegExp(repairs.clauseException, 'iu');
 const clauseOptional = new RegExp(repairs.clauseOptional, 'iu');
 const clauseDiscussion = new RegExp(repairs.clauseDiscussion, 'iu');
+const clauseWords = /[\p{L}\p{M}\p{N}]+(?:['\u2019-][\p{L}\p{M}\p{N}]+)*/gu;
+const bareClauseStatus = /^(?:(?:status|approval)\s*:\s*|(?:the )?(?:change(?: order)?|variation|request|order|work) (?:(?:is|was|has been) )?)?(?:not |already |now |still )?(?:approved|accepted|rejected|declined|pending|signed|unsigned|cancelled|canceled|completed|done|in progress|on hold|awaiting approval|no decision)$/iu;
 
 /** Keep the source's actual spacing and take the first copy if it occurs more than once. */
 function clauseQuote(clause: string, quote: string): RegExpExecArray | null {
@@ -604,6 +612,10 @@ export function checkClauseCards(raw: string, clause: string): { failed: boolean
       continue;
     }
     const key = normQuote(quote).replace(/[.,;:!?]+$/u, '');
+    if ((key.match(clauseWords)?.length ?? 0) < 2 || bareClauseStatus.test(key)) {
+      dropped++;
+      continue;
+    }
     const days = noticeDays(quote, beforeQuote);
     const proposed: ClauseCardOut[] = [];
     if (c.kind === 'notice_within_days') {
@@ -656,6 +668,8 @@ const EMAIL_INSIDE = /[^@\s,;<>()]+@[^@\s,;<>()]+\.[^@\s,;<>()]{2,}/g;
 const PHONE_INSIDE = /(?<![\p{L}\p{N}])(?:(?:\+?\d{1,3}[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}|\+\d[\d .-]{7,}\d|\d{3}[ .-]\d{4})(?![\p{L}\p{N}])/gu;
 const CONTACT_LABEL = /(?<![\p{L}])(?:phone|tel|telephone|cell|mobile|email|e-mail)\s*[:.]?\s*(?=[,;|/]|$)/giu;
 const ACCESS_NOTE = /\b(?:(?:back|front|rear|side)\s+(?:door|entrance)|(?:ring|use)\s+the\s+(?:bell|door)|just\s+knock)\b/iu;
+const BRACKETED_ADDRESS_PART = /(?:[,;]\s*|\s*)(?:\([^()]*\)|\[[^\[\]]*\])/gu;
+const DELIMITED_ADDRESS_PART = /[,;][^,;]*/gu;
 const placeholder = new RegExp(repairs.placeholder, 'iu');
 const contactBreak = /[;|!?\r\n]|\s+\/\s+/u;
 const deniedBefore = new RegExp('\\b(?:' + repairs.contactDenial + '\\b' +
@@ -672,6 +686,14 @@ const clientFieldChecks: Record<ClientFieldKey, (value: string) => boolean> = {
   email: (value) => EMAIL.test(value),
 };
 
+function withoutAccessNote(address: string): string {
+  const unbracketed = address.replace(BRACKETED_ADDRESS_PART, (part) => ACCESS_NOTE.test(part) ? '' : part);
+  for (const part of unbracketed.matchAll(DELIMITED_ADDRESS_PART)) {
+    if (ACCESS_NOTE.test(part[0])) return unbracketed.slice(0, part.index).trim();
+  }
+  return unbracketed.trim();
+}
+
 /** An address with every phone number and email taken out, and the marks and labels they leave behind. */
 function addressOnly(address: string): string {
   const cut = address.replace(EMAIL_INSIDE, '').replace(PHONE_INSIDE, '');
@@ -684,7 +706,7 @@ function checkedSite(address: string, line: string): string {
   if (!billingAddressLabel.test(line)) return addressOnly(address);
   const sites = line.split(addressBreak).map((part) => part.trim())
     .filter((part) => jobSiteLabel.test(part) && !billingAddressLabel.test(part))
-    .map((part) => part.replace(jobSiteLabel, '').trim());
+    .map((part) => withoutAccessNote(part.replace(jobSiteLabel, '')));
   if (sites.length !== 1) return '';
   const site = sites[0]!;
   const proposed = address.split(addressBreak).some((part) =>
@@ -713,8 +735,9 @@ export function checkClientFields(raw: string, line: string): { fields: ClientFi
       f[k] = '';
       continue;
     }
-    const found = hay.includes(normQuote(v));
-    const kept = k === 'siteAddress' ? checkedSite(v, line) : v;
+    const stated = k === 'siteAddress' ? withoutAccessNote(v) : v;
+    const found = hay.includes(normQuote(v)) || (stated !== v && hay.includes(normQuote(stated)));
+    const kept = k === 'siteAddress' ? checkedSite(stated, line) : v;
     if (found && !placeholder.test(normQuote(kept)) && clientFieldChecks[k](kept) &&
         ((k !== 'phone' && k !== 'email') || !deniedContact(line, kept))) f[k] = kept;
     else {
@@ -803,12 +826,30 @@ export function checkIntro(raw: string, works: readonly string[]): { ok: boolean
 const summaryStatus = new RegExp(repairs.summaryStatus, 'iu');
 const summaryFinal = new RegExp(repairs.summaryFinal, 'iu');
 const summaryAgreement = new RegExp(repairs.summaryAgreement, 'iu');
+const requesterRole = '(homeowner|contractor|customer|client|owner)s?\\b';
+const summaryRequester = new RegExp(
+  String.raw`\b(?:requested\s+by|asked\s+by|at\s+(?:the\s+)?request\s+of|per)\s+(?:(?:the|a|an|our|their|this)\s+)?` + requesterRole +
+  String.raw`|\b` + requesterRole + String.raw`(?:\s+(?:(?:has|had)\s+)?(?:request(?:ed|s)?|ask(?:ed|s))\b|['\u2019]s\s+request\b)`,
+  'giu',
+);
+const summarySentence = /[\s\S]+?(?:[.!?]+["'\u2019\u201D)\]]*(?=\s|$)|$)/gu;
+const uncertainRequest = /\b(?:no|not|never|if|whether)\s+(?:(?:the|a|an|our|their|this)\s+)?$/iu;
 
-export function checkSummaryIntro(raw: string, allSigned = false): { ok: boolean; text: string } {
+export function checkSummaryIntro(raw: string, allSigned = false, signedWorks: readonly string[] = []): { ok: boolean; text: string } {
   const text = raw.trim();
   const n = [...text].length;
   const ok = n >= 1 && n <= 400 && introOk(text.slice(0, 240)) && !/[0-9$£€<>*#_`\r\n]|\[(phone|email|address)\]/.test(text);
-  return { ok: ok && !summaryStatus.test(text) && !summaryFinal.test(text) && (allSigned || !summaryAgreement.test(text)), text };
+  if (!ok || summaryStatus.test(text) || summaryFinal.test(text) || (!allSigned && summaryAgreement.test(text))) {
+    return { ok: false, text };
+  }
+  const supportedRoles = new Set(signedWorks.flatMap((work) => [...work.matchAll(summaryRequester)]
+    .filter((match) => !uncertainRequest.test(work.slice(0, match.index)))
+    .map((match) => (match[1] ?? match[2]!).toLowerCase())));
+  const kept = [...text.matchAll(summarySentence)].map(([sentence]) => sentence)
+    .filter((sentence) => [...sentence.matchAll(summaryRequester)]
+      .every((match) => supportedRoles.has((match[1] ?? match[2]!).toLowerCase())))
+    .join('').trim();
+  return { ok: kept.length > 0, text: kept };
 }
 
 export const CODE_SUMMARY_INTRO = 'These are the signed changes on this job.';
