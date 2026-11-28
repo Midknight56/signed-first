@@ -491,7 +491,7 @@
         "schemaVersion": 1,
         "secondReader": {
           "forRevision": 1,
-          "status": "agrees"
+          "status": "off"
         },
         "status": "declined",
         "totals": {
@@ -571,7 +571,7 @@
         "schemaVersion": 1,
         "secondReader": {
           "forRevision": 1,
-          "status": "agrees"
+          "status": "off"
         },
         "signature": {
           "aspectMilli": 3000,
