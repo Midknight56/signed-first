@@ -6,34 +6,33 @@ Price a change on a renovation job, get it signed on the glass before the work s
 
 Signed First is a hybrid AI app for renovation contractors, built with Firebase AI Logic. Gemini Nano drafts on the
 device in Chrome and on Android, Apple Foundation Models draft on iPhone, and Gemini models in the cloud draft when the
-device has no model. A second cloud model checks the draft after you approve the check.
+device has no model. A different cloud model reads the ask a second time, once you allow the cloud.
 
 **Technological Implementation:** "How well is the project built, and how effectively does it use Firebase AI Logic hybrid inference as part of the solution?"
 Signed First turns a client's spoken extra into a priced, signed change order on the job site. Every model call goes
 through Firebase AI Logic, and each feature has its own mode and reason, the same on web, Android and iPhone.
-The draft of the extra runs PREFER_ON_DEVICE, because it has to work in a basement. The client's contact line and the
-client note run ONLY_ON_DEVICE. Saved client contact details can sync with the job to your cloud account.
-The second reader runs ONLY_IN_CLOUD, because it
-is a different model checking the first one. The contract clause cards and the job summary run PREFER_IN_CLOUD. On
-iPhone the device model calls our own `price_line` function once for each piece of work, and code prices it. Each
+Until you say yes to the cloud, the draft of the extra, the contract clause cards and the job summary run
+ONLY_ON_DEVICE. After the yes, the draft runs PREFER_ON_DEVICE, because it has to work in a basement, and the clause
+cards and the job summary run PREFER_IN_CLOUD. The client's contact line and the client note always run
+ONLY_ON_DEVICE: the details must not leave this device. The second reader runs ONLY_IN_CLOUD, because it is a different
+model checking the first one. On
+iPhone, when a draft stays on the device only, the model calls our own `price_line` function once for each piece of
+work, and code prices it. Each
 answer shows which side wrote it, read from the SDK's own `inferenceSource` on web and Android and `modelVersion` on
 iPhone. If the SDK does not say which side answered, the chip says "Source not reported" and never guesses. A draft that runs too long on the device, or comes back in the wrong shape, is tried once more on the same
 side before the app moves on. Plain code checks every answer
 against the schema and against the contractor's own words, and code writes every money line the client signs. App
 Check guards every cloud call: on 18 Nov a call with no token got HTTP 401 and a call with a token got HTTP 200. Sign
 in is quiet and anonymous, model names live in Remote Config, and Cloud Firestore keeps the job with no signal. Proof:
-the same note priced at Total +$372.60 with Days added 1 in the cloud, and on the device with the network off. 35 of
-35 Firestore rules tests pass, and 22 of them fail against a rules file that allows everything; 479 web, 500 Android
-and 42 browser tests pass.
+the same note priced at Total +$372.60 with Days added 1 in the cloud, and on the device with the network off.
+36 of 36 Firestore rules tests pass, and 22 of them fail against a rules file that allows everything. The 937 web, 1057 Android app, 324 Android kit and 86 browser tests pass (130 browser tests skipped, 0 failed). On iPhone, 174 unit tests and 21 UI tests pass.
 
 **Design:** "Does the project deliver a complete, coherent product experience, not just a technical proof of concept?"
-It is a finished tool for one job. Type the ask, read the price card, check the details, hand the phone to the
+It is a finished tool for one job. Type the ask, read the price card, check the details, hand this device to the
 client, sign, share the PDF. Around that: a price book, business rates, jobs with their extras, a contract clause, a
 ledger of each model call and which side answered, model status, a "What goes up" page that shows the exact words
 sent to the cloud, account linking, and Delete my data. A ready workspace loads a price book and one job so a judge
-can start at once. An outside judge walk followed the testing steps word for word and passed all 8: the first price
-came back in 14.1 seconds, and the signed change order downloaded as a real PDF.
-
+can start at once. On 27 Nov the desktop judge walk followed the steps and passed all 8. The first answer took 8.8 seconds, with 0 console errors. The phone run checked layout only. The signed change order downloaded as a real PDF. 
 **Potential Impact:** "Does the project make a credible, specific case for solving a real problem for a real audience, and does the solution address it based on what's demonstrated?"
 Unsigned extras are where contractors lose money. In a Procore survey of over 500 specialty contractors in the United
 States, Canada, the United Kingdom, Australia and New Zealand, "Approximately 30 percent of project revenue is lost
@@ -41,7 +40,13 @@ because of change orders that go unbilled and unpaid" ([Procore](https://www.pro
 Dodge Construction Network found that "97% of specialty trade contractors sometimes begin work before a change order
 is officially approved" ([Clearstory](https://www.clearstory.build/construction-blog/2026-sc-change-order-report), 17 Jun 2026). Those surveys cover commercial trades, not home renovators. The
 same habit hurts a small renovation crew more, because the extra is agreed out loud on site and argued about at the
-final invoice. Signed First gets it priced and signed before the work starts, with no signal.
+final invoice. Some places make it the rule: New York City's consumer agency checks that "All change orders to the
+contract must be in writing and signed by the contractor and the consumer." ([NYC DCWP](https://home4.nyc.gov/assets/dca/downloads/pdf/businesses/DCAInspectionChecklist_HomeImprovement.pdf), June 2026). Signed First
+gets it priced and signed before the work starts, with no signal.
+We ran it on an extra from a New Zealand Disputes Tribunal decision, where the two sides later disputed whether the
+extras were in the contract ([[2023] NZDT 419](https://www.disputestribunal.govt.nz/assets/Documents/Decisions/IT-v-A-Ltd-2023-NZDT-419-6-September-2023.pdf), 6 September 2023): "Replace 3 broken windows". The app drafted the line
+on this device and held the price at "Total not ready" with "Add hours on line 1.", so nothing goes to the client to
+sign until the contractor's own hours are in.
 
 **Quality of the Idea:** "Is this a creative, non-obvious use of Firebase AI Logic, and does the team show genuine understanding of the problem space?"
 Most hybrid apps pick the device for privacy. Here the device is picked because the cloud is not in the room when the
